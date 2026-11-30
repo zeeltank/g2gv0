@@ -15,16 +15,17 @@ const out = arg('out', 'tour-shots'); const base = arg('base', 'http://localhost
 const at = String(arg('at', 'labels')); const purity = process.argv.includes('--purity')
 const require = createRequire('C:/Users/MILAN/Downloads/lms_k12/')
 const { chromium } = require('playwright-core')
-const exe = readdirSync(process.env.LOCALAPPDATA + '/ms-playwright').filter((d) => d.startsWith('chromium-') && !d.includes('headless')).map((d) => `${process.env.LOCALAPPDATA}/ms-playwright/${d}/chrome-win64/chrome.exe`)[0]
+const exe = (() => { try { return readdirSync(process.env.LOCALAPPDATA + '/ms-playwright').filter((d) => d.startsWith('chromium-') && !d.includes('headless')).map((d) => `${process.env.LOCALAPPDATA}/ms-playwright/${d}/chrome-win64/chrome.exe`)[0] } catch { return undefined } })()   // no bundled Chromium: fall back to the installed Chrome
 mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ executablePath: exe, headless: true })
+const browser = await chromium.launch(exe ? { executablePath: exe, headless: true } : { channel: 'chrome', headless: true })
 const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } })
 await ctx.addCookies([{ name: 'gtg-session', value: '1', domain: new URL(base).hostname, path: '/' }])
 await ctx.addInitScript(() => {
   localStorage.setItem('userData', JSON.stringify({ user_id: 1, token: 'local-test-session', sub_institute_id: 6, syear: 2026 }))
   localStorage.setItem('gtg-session', JSON.stringify({ user: { id: 1, email: 'test@local', name: 'Local test', role: 'admin', profileName: 'Admin', subInstituteId: 6, syear: 2026 }, isAuthenticated: true, isLoading: false }))
 })
-const url = `${base}/module/lms/learning/client-presentation/atlas/${key}`
+const deckArg = arg('deck', 'scholarclone')   // --deck g2g: a slide of the G2G deck
+const url = `${base}/module/lms/learning/client-presentation/atlas/${key}${deckArg === 'g2g' ? '?deck=g2g' : ''}`
 async function open() {
   const page = await ctx.newPage()
   const errors = []

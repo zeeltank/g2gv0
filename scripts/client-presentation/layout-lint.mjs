@@ -10,16 +10,18 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ?
 const base = arg('base', 'http://localhost:3210'); const out = arg('out', 'layout-shots')
 const only = arg('slides', null)?.split(',').map(Number)
 const strict = process.argv.includes('--strict')
-const BEATS = { 1: 2, 2: 2, 3: 2, 4: 8, 5: 2, 6: 4, 7: 3, 8: 7, 9: 2, 10: 6, 11: 3, 12: 3, 13: 3, 14: 5, 15: 1, 16: 4, 17: 0 }
+const DECK = arg('deck', 'scholarclone')   // --deck g2g lints the G2G deck
+const G2G = DECK === 'g2g'
+const BEATS = G2G ? { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 3, 8: 5, 9: 3 } : { 1: 2, 2: 2, 3: 2, 4: 8, 5: 2, 6: 4, 7: 3, 8: 7, 9: 2, 10: 6, 11: 3, 12: 3, 13: 3, 14: 5, 15: 1, 16: 4, 17: 0 }
 // The Product Atlas slides (201 and up) and their beats come from the generated plan (build-atlas.mjs).
-const PLAN = JSON.parse(readFileSync(new URL('../../lib/client-presentation/generated/atlas-plan.json', import.meta.url), 'utf8'))
+const PLAN = JSON.parse(readFileSync(new URL(`../../lib/client-presentation/generated/${G2G ? 'g2g/' : ''}atlas-plan.json`, import.meta.url), 'utf8'))
 for (const a of PLAN) BEATS[a.n] = a.beats
-const ALL = [...Array.from({ length: 17 }, (_, i) => i + 1), ...PLAN.map((a) => a.n)]
+const ALL = [...Array.from({ length: G2G ? 9 : 17 }, (_, i) => i + 1), ...PLAN.map((a) => a.n)]
 const require = createRequire('C:/Users/MILAN/Downloads/lms_k12/')
 const { chromium } = require('playwright-core')
-const exe = readdirSync(process.env.LOCALAPPDATA + '/ms-playwright').filter((d) => d.startsWith('chromium-') && !d.includes('headless')).map((d) => `${process.env.LOCALAPPDATA}/ms-playwright/${d}/chrome-win64/chrome.exe`)[0]
+const exe = (() => { try { return readdirSync(process.env.LOCALAPPDATA + '/ms-playwright').filter((d) => d.startsWith('chromium-') && !d.includes('headless')).map((d) => `${process.env.LOCALAPPDATA}/ms-playwright/${d}/chrome-win64/chrome.exe`)[0] } catch { return undefined } })()   // no bundled Chromium: fall back to the installed Chrome
 mkdirSync(out, { recursive: true })
-const browser = await chromium.launch({ executablePath: exe, headless: true })
+const browser = await chromium.launch(exe ? { executablePath: exe, headless: true } : { channel: 'chrome', headless: true })
 const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } })
 await ctx.addCookies([{ name: 'gtg-session', value: '1', domain: new URL(base).hostname, path: '/' }])
 await ctx.addInitScript(() => {
@@ -108,7 +110,7 @@ const analyse = () => {
   }
   // 5. near-miss alignment: left edges 2 to 10 px apart between text blocks that are close in height and not rotated
   // (the product rail and the module pills of a product tour are badge-like controls whose positions follow their text widths: like .cp-badge, they are not content that should line up with a heading word)
-  const blocks = items.filter((t) => !t.rot && t.w > 60 && !t.el.closest('.cp-badge, .cp-credit, .cp-shot, .at-prodrail, .tr-mods, .sk-mods, .sk-mark, .sk-tabin, .sk-rbin, .sk-gchips, .at-top, svg'))   // .sk-tabin .sk-rbin .sk-gchips: the index tabs, the role list and the group chips are navigation whose left edges follow their text widths   // .sk-mark: a marked run inside a sentence, whose left edge is where the wrapped text happens to put it
+  const blocks = items.filter((t) => !t.rot && t.w > 60 && !t.el.closest('.cp-badge, .cp-credit, .cp-shot, .at-prodrail, .tr-mods, .sk-mods, .sk-mark, .gs-step, .sk-tabin, .sk-rbin, .sk-gchips, .at-top, svg'))   // .sk-tabin .sk-rbin .sk-gchips: the index tabs, the role list and the group chips are navigation whose left edges follow their text widths   // .sk-mark: a marked run inside a sentence, whose left edge is where the wrapped text happens to put it
   const seen = new Set()
   for (let i = 0; i < blocks.length; i++) for (let j = i + 1; j < blocks.length; j++) {
     const a = blocks[i]; const b = blocks[j]; const d = Math.abs(a.x - b.x)
@@ -124,7 +126,7 @@ let totalF = 0; let totalW = 0
 for (const n of ALL) {
   if (only && !only.includes(n)) continue
   for (let b = 0; b <= BEATS[n]; b++) {
-    await page.goto(`${base}/module/lms/learning/client-presentation/scholarclone?slide=${n}&beat=${b}`, { waitUntil: 'domcontentloaded', timeout: 90000 })
+    await page.goto(`${base}/module/lms/learning/client-presentation/${DECK}?slide=${n}&beat=${b}`, { waitUntil: 'domcontentloaded', timeout: 90000 })
     await page.waitForSelector('.cp-scene', { timeout: 90000 })
     await page.waitForTimeout(b === 0 ? 4200 : 900) // beat 0 plays its entrance (jump entry seeks to b0 at once, but fonts and images need a moment)
     const r = await page.evaluate(analyse)

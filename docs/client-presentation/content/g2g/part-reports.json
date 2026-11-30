@@ -1,0 +1,472 @@
+{
+ "family": "reports",
+ "family_sheet": {
+  "summary": "See what is happening on one dashboard, read rule-based findings with their evidence, build and share reports, and set up and review agents.",
+  "problem": "Leaders ask for the same numbers in meetings and chats, reports are rebuilt by hand each time, and nobody can see which problems need attention first.",
+  "benefit": "Seeing today's position, the findings behind it and a shareable report could become easier, with findings showing the records they rest on.",
+  "technology": [
+   "Rule-based insights with shown evidence",
+   "Role-based home screens",
+   "Reports and exports",
+   "Agent definitions with a run log"
+  ],
+  "workflow": [
+   "Open dashboard",
+   "Read findings",
+   "Build report",
+   "Share or export"
+  ],
+  "ai": [
+   "No AI writes the dashboard, findings or reports: fixed rules do.",
+   "You set agents up, a person launches them, every run is logged."
+  ],
+  "evidence": [
+   "g2gv0/components/domain/main-dashboard/hr/hr-dashboard.tsx",
+   "g2gv0/lib/intelligence-center/coverage-registry.ts",
+   "g2gv0/components/domain/reports/reports-shell.tsx",
+   "g2gv0/components/domain/agentic/ag-agent-library.tsx",
+   "g2gv0/docs/client-presentation/content/g2g/g2g-menu-2026-11-28.json",
+   "hp_erp/routes/api.php",
+   "hp_erp/routes/intelligence.php",
+   "hp_erp/app/Http/Controllers/Api/Dashboard/HrDashboardController.php",
+   "hp_erp/app/Domain/Intelligence/InsightService.php",
+   "hp_erp/app/Http/Controllers/Api/Agentic/RunController.php"
+  ]
+ },
+ "roles_matrix": {
+  "note": "Real role keys from hp_erp/app/Support/RoleKey.php:30 (ALL): employee, reporting_manager, department_head, hr_executive, hr_manager, administrator, executive, auditor, recruiter. Who SEES a sidebar row or a header link is set per organisation in Role and Permissions (tblgroupwise_rights_g2g); on dev tenant 6 the Admin, Employee and HR profiles hold the Main Dashboard row and the Agentic AI rows (Admin add/edit/delete, Employee and HR view only), and the other six profiles hold none. The lists below are who the BACKEND lets read or write the data behind each screen (read in source).",
+  "screens": [
+   {
+    "id": "reports-main-dashboard",
+    "reads": "administrator, hr_manager, hr_executive: the organisation-wide HR dashboard (profile:admin,hr guard, hp_erp/routes/api.php:3574-3579). The other six role keys (employee, reporting_manager, department_head, executive, auditor, recruiter): their own personal dashboard only, no subject parameter (api.php:3595-3599). The Intelligence panel on the HR dashboard follows the Intelligence scope below.",
+    "writes": "none, the dashboard only reads"
+   },
+   {
+    "id": "reports-intelligence",
+    "reads": "scope by role (IntelligenceCaller.php:26-39): employee sees own data; reporting_manager the team; department_head and hr_executive the department; hr_manager, administrator, executive, auditor and recruiter the organisation, executive and auditor as aggregates only. Each check also has its own gate: people checks by role key (for example attendance health excludes employee and recruiter, recruitment excludes everyone but hr_manager, administrator, recruiter, executive and auditor), sales and platform checks by the viewer's own menu right on the matching screen.",
+    "writes": "none, all three endpoints are GET and nothing is stored (routes/intelligence.php)"
+   },
+   {
+    "id": "reports-builder",
+    "reads": "any signed-in person of the organisation; a report is listed if it is public, owned by the viewer or shared with the viewer. The engine itself checks no menu right and no role (ReportController.php, ReportModuleController.php).",
+    "writes": "create: any signed-in person; edit: the owner or a person given edit; delete, share management and schedules: the owner only; export, email and text-message sends: anyone who can view the report"
+   },
+   {
+    "id": "reports-agentic-library",
+    "reads": "any signed-in person of the organisation: own agents and the shared catalogue (no role or menu-right check on /api/agentic, routes/api.php:3199-3256)",
+    "writes": "any signed-in person: create, edit, duplicate, deploy, pause, archive or delete the organisation's own agents; shared catalogue agents are read-only for everyone"
+   },
+   {
+    "id": "reports-create-agent",
+    "reads": "same as the library",
+    "writes": "any signed-in person of the organisation saves an agent; deploying needs instructions on the agent, not a role"
+   },
+   {
+    "id": "reports-run-log",
+    "reads": "any signed-in person of the organisation: every run of the organisation, shared-agent runs included; a second Sales and Marketing section only for a person with the right on Agent Run History",
+    "writes": "any signed-in person: cancel a running run, delete a run"
+   },
+   {
+    "id": "reports-agent-dashboard",
+    "reads": "any signed-in person of the organisation",
+    "writes": "none"
+   },
+   {
+    "id": "reports-analytics",
+    "reads": "any signed-in person of the organisation",
+    "writes": "none"
+   },
+   {
+    "id": "reports-reflection",
+    "reads": "any signed-in person of the organisation",
+    "writes": "any signed-in person: run an analysis, mark a suggestion applied, dismissed or open again"
+   }
+  ]
+ },
+ "items": [
+  {
+   "id": "reports-main-dashboard",
+   "name": "Main Dashboard",
+   "menu": "Main Dashboard",
+   "screens": [],
+   "summary": "One home screen of headline counts, items needing action, six-month attendance, hiring and learning figures, and rule-based findings from the organisation's records.",
+   "problem": "Leaders open several modules to learn how many people are in, what is overdue and what waits for approval.",
+   "features": [
+    "Headline tiles for people, attendance, approvals, tasks and compliance",
+    "Action Center rows open the module that needs attention",
+    "Six-month present, absent and leave chart with attendance rate",
+    "Hiring funnel, learning progress and upcoming events",
+    "Intelligence panel lists rule-based findings with their evidence"
+   ],
+   "technology": [
+    "Rule-based insights with shown evidence",
+    "Role-based home screens"
+   ],
+   "benefit": "Leaders could see today's position and what needs attention in one place, which could make daily check-ins easier.",
+   "workflow": [
+    "Open dashboard",
+    "Read tiles",
+    "Open Action Center",
+    "Check findings"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/app/dashboard/page.tsx",
+    "g2gv0/components/domain/main-dashboard/main-dashboard.tsx",
+    "g2gv0/components/domain/main-dashboard/hr/hr-dashboard.tsx",
+    "g2gv0/services/dashboard/hr-dashboard.ts",
+    "hp_erp/app/Http/Controllers/Api/Dashboard/HrDashboardController.php",
+    "hp_erp/app/Services/Dashboard/HrDashboardService.php",
+    "hp_erp/app/Services/Dashboard/WorkforceTrendService.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): administrator, hr_manager and hr_executive get the organisation-wide HR dashboard; the four /api/dashboard/hr routes are guarded by profile:admin,hr (hp_erp/routes/api.php:3574-3579). The other six role keys (employee, reporting_manager, department_head, executive, auditor, recruiter) get a personal dashboard of their own tasks, capability, courses, attendance, leave and certifications; those routes take no subject at all, only the token (api.php:3595-3599). The front end chooses which one to draw from the profile NAME (main-dashboard.tsx:11-27, types/role.ts:57-77); the server guard decides what may be fetched, so a profile named unexpectedly sees a refusal message, not another person's data. On dev tenant 6 the Admin, Employee and HR profiles hold the Main Dashboard menu row (menu row 300).",
+    "DATA ON DEV TENANT 6 IS REAL, SMALL AND PARTLY EMPTY (verified, dev database 202.47.117.220, tenant 6, deleted_at null, read 28 Nov 2026): 11 active employees in 7 departments; the approvals tile 3 (1 leave request and 2 competency approvals; the Performance Reviews row also exists and reads 0, not described here); Overdue Tasks 666 and Blocked Tasks 4 for task year 2025, the same 666 that the Task Management dashboard shows (see the tasks sheet for why that number is inflated by the data); Attendance Today and Compliance Rate show a dash because there is no attendance row for today (latest row 18 Nov 2026) and no certification requirement is defined; Upcoming Events is empty (no holiday, interview, calendar event or announcement ahead); the six-month chart has attendance rows in all six months shown, June to November 2026 (238 rows in total, 4 to 117 a month, so some bars are tiny); 7 active job postings, 23 applications; 6 courses and 6 course enrolments. Do not screenshot the dash tiles without saying why.",
+    "A DASH IS NOT ZERO (read in source): a tile that cannot be measured returns null and a reason, and the screen shows a dash (HrDashboardService.php:22-24, 559-580; hr-dashboard.tsx:366-372). Trend arrows are never drawn: the trend value is always null in the code read (HrDashboardService.php:401-418). Do not say 'trend'.",
+    "TWO OVERDUE NUMBERS: the dashboard counts overdue tasks of one academic year, for every assignee (WorkforceMetricsService.php:224-241: 666 on dev); the Intelligence panel counts open tasks past due across all years for active people in the viewer's scope (TaskWorkflowDetector.php:30-36: 580 on dev). Each is correct by its own definition; say which one a slide shows.",
+    "NOT DESCRIBED ON PURPOSE: the Performance Reviews row of the Action Center, the Recent Activity feed (it merges competency, performance, onboarding and leave logs), the Quick Actions grid (it includes Run Payroll and a disabled Request Approval), and the Top Departments pie. Only the Department filter works; Business Unit and Location are disabled on the screen with a reason (HrDashboardService.php:44-85). The links View All Actions, View All Activity and View Organization Chart are disabled because they have no destination (hr-dashboard.tsx:414, 587, 659).",
+    "HOW IT LOADS (read in source): four requests (filters, summary, workforce, signals) so that a slow section does not blank the page; every figure is computed from the tables at load time, nothing is cached or stored (HrDashboardController.php:12-40). The headline tiles open their module screens through links resolved from the live menu, so a tile whose screen the viewer cannot open stays unclickable.",
+    "The Intelligence panel is the same rule-based Intelligence described in the Intelligence sheet (contextual-insights.tsx, surface hr_dashboard). On dev it shows findings for the Admin and says plainly when a check lacks data. No AI is used anywhere on this screen.",
+    "The Attendance, Leave, Recruitment, Learning and Task screens that the tiles link to belong to other families; the personal dashboard also carries My performance and 'How my role's work is done' widgets that are not described here."
+   ]
+  },
+  {
+   "id": "reports-intelligence",
+   "name": "Intelligence",
+   "menu": "Intelligence",
+   "screens": [],
+   "summary": "Rule-based findings across people, hiring, learning, tasks, sales and platform checks, each with its evidence, data coverage and a link to act.",
+   "problem": "Problems such as overdue work, missing records or waiting approvals are noticed late because nobody reads every screen.",
+   "features": [
+    "Seven management domains, each with areas and open findings",
+    "Each finding shows what happened, why it matters, what next",
+    "Evidence and a note on how much data supports it",
+    "What each person sees depends on their role and rights",
+    "Coverage list shows what is checked and what is not"
+   ],
+   "technology": [
+    "Rule-based insights",
+    "Evidence and coverage shown with findings",
+    "Role-based access"
+   ],
+   "benefit": "Teams could notice overdue work, missing records and waiting approvals sooner, which could make weekly reviews easier.",
+   "workflow": [
+    "Open Intelligence",
+    "Pick a domain",
+    "Open a finding",
+    "Read evidence",
+    "Go to module"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/app/intelligence/page.tsx",
+    "g2gv0/components/domain/intelligence/home-view.tsx",
+    "g2gv0/components/domain/intelligence/insight-detail-view.tsx",
+    "g2gv0/lib/intelligence-center/coverage-registry.ts",
+    "g2gv0/lib/intelligence-center/domains.ts",
+    "hp_erp/routes/intelligence.php",
+    "hp_erp/app/Http/Controllers/Api/Intelligence/IntelligenceController.php",
+    "hp_erp/app/Domain/Intelligence/InsightService.php",
+    "hp_erp/app/Domain/Intelligence/DetectorRegistry.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): the scope follows the role key (IntelligenceCaller.php:26-39): employee sees own data, reporting_manager the team, department_head and hr_executive the department, hr_manager, administrator, executive, auditor and recruiter the organisation, with executive and auditor as aggregates only. Each check has its own gate (Detectors/Hr/*): for example attendance health excludes employee and recruiter, recruitment excludes everyone except hr_manager, administrator, recruiter, executive and auditor; sales and platform checks follow the viewer's own menu right on the matching screen (canAny of the screen links), not a person scope. Small groups are withheld and counted (SmallGroupGuard). Verified by running the checks read-only on dev for the Admin (organisation scope) and an Employee (self scope: 2 findings).",
+    "NO AI, AND THE SHEET MUST NOT SAY OTHERWISE (verified): detection is rules over records, read-only, with no model call (InsightDetector.php:17, config/intelligence.php:11-13, IntelligenceController.php:21). Every finding on dev carried the confidence label rule_based or measured; the label ai_estimate exists in the vocabulary but no check emits it (Taxonomy.php:11, grep of app/Domain/Intelligence). The front end makes no model call either; its narrative is composed from the findings' own sentences (derive.ts:458-480). Nothing is stored, cached or scheduled: the checks run on every request and the status of a finding is always open, so nothing can be dismissed or snoozed (Taxonomy.php:35-37; routes/intelligence.php:8).",
+    "WHAT IS CHECKED (read in source): 23 checks: 9 on people and work (attendance record health, leave approvals waiting, certification expiry, recruitment pipeline, onboarding and probation, organisation structure, task workflow, learning assignments, capability development), 6 on sales and signals, 6 on the platform and agent runs, 2 across modules that state a possible relationship and never a cause (DetectorRegistry.php:48-76). The coverage list holds 132 functions of the product: 36 marked partial (a check looks at one slice), 84 not assessed, 12 excluded by an owner decision (payroll, salary, compensation, performance reviews, disciplinary and offboarding are kept out entirely); counted with grep over coverage-registry.ts. 7 of the 36 rest only on the newer platform and agent checks and show as not yet assessed until the server reports them (coverage-registry.ts:199-213, 230, 262-267). Never say the product 'covers' a module: the coverage list itself says partial at best.",
+    "THRESHOLDS ARE NOT TUNED (read in source): every threshold is provisional and has not been calibrated against real data; the API says so in meta (InsightService.php:34, config/intelligence.php:14-17) and each finding shows a provisional note. The sheet says rule-based, never accurate.",
+    "WHAT TENANT 6 SHOWS ON DEV FOR THE ADMIN (verified by running all 23 checks read-only against the dev database on 28 Nov 2026, nothing written): 11 findings from 8 checks, and 9 of the 23 checks had enough data to run (one of them found nothing) (5 high: 16 sales opportunities stale or past their closing date, attendance records with no punch-out, attendance recorded for only part of the group, 580 open tasks past due, and no scheduled task has started recently; 3 attention; 3 info); 14 checks answered not enough data (for example leave: 1 record, at least 5 are needed; certifications: 0 of at least 10); 0 errors. The finding 'No scheduled task has started recently' is itself evidence that no clock runs on dev (2 runs ever, last 24 Sep 2026). On production the data differs and was not reachable.",
+    "DO NOT SCREENSHOT the findings without checking them: some findings list task or record ids, and the task and sales findings sit on real working data (see the tasks and sales sheets). The Employee login also sees a sales finding on dev because the Employee profile holds that screen's view right.",
+    "SECURITY OBSERVATION (read in source): the Intelligence API is registered outside the usual api middleware group on purpose, so the organisation's two-step verification policy and the sliding token expiry are not applied to it; it authenticates with its own strict token lookup and is limited to 30 requests a minute per address (routes/intelligence.php:8-26). Recorded in that file as a decision for the owner.",
+    "WHERE IT OPENS: the Intelligence link sits in the platform services bar under the header, not in the sidebar. On the Main Dashboard it opens the global centre; inside a module it offers that module's own Intelligence page (platform-services-subheader.tsx:123-131, 193-221; nav.ts:1-7)."
+   ]
+  },
+  {
+   "id": "reports-builder",
+   "name": "Report Builder",
+   "menu": "Task Management > Reports & Analysis",
+   "screens": [],
+   "summary": "Build table, summary, pivot or chart reports from tasks, events, projects and sales records, keep them in folders, share them and export to CSV.",
+   "problem": "Each report request becomes a hand-made spreadsheet, and the same numbers are rebuilt every time someone asks.",
+   "features": [
+    "Pick a module, fields, filters and a date range",
+    "Table, summary, pivot and chart report types",
+    "Starter reports in ready-made folders",
+    "Keep reports private, public or shared with colleagues",
+    "Export to CSV; email a copy where email is enabled"
+   ],
+   "technology": [
+    "Reports and exports",
+    "Owner and sharing controls"
+   ],
+   "benefit": "Managers could pull the numbers they need without a hand-made spreadsheet, and share the same report with colleagues.",
+   "workflow": [
+    "Choose module",
+    "Pick fields",
+    "Run report",
+    "Share or export"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/reports/reports-shell.tsx",
+    "g2gv0/components/domain/reports/builder/report-builder-wizard.tsx",
+    "g2gv0/components/domain/reports/report-view-page.tsx",
+    "g2gv0/components/domain/task/tm-reports-shell.tsx",
+    "hp_erp/app/Http/Controllers/Api/Reports/ReportController.php",
+    "hp_erp/app/Http/Controllers/Api/Reports/ReportEmailController.php",
+    "hp_erp/app/Domain/Reports/ReportQueryExecutionService.php",
+    "hp_erp/app/Domain/Reports/SystemReportSeeds.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation can build, list and run reports; a report is listed if it is public, owned by the viewer or shared with the viewer (ReportController.php:35-86). Edit: the owner or a person given edit (line 157); delete, share management and schedules: the owner only (lines 200, ReportShareController.php, ReportScheduleController.php:195-203); export and the two send options: anyone who can view the report (ReportEmailController.php:127-141). The sidebar right decides who reaches the screen.",
+    "SECURITY OBSERVATION (read in source, not tested with a request): the engine checks no menu right per module. /api/report-builder/modules lists the modules of whatever scope word the caller sends (the screens send task_management or crm; the registry also holds deal, renewal and signal modules), and a report runs for any signed-in person of the organisation (ReportModuleController.php:24-38, ReportModuleRegistry.php:35-60, ReportQueryExecutionService.php). A person without the Sales > Reports sidebar right could still build a sales report by calling the API, and a report on Tasks covers every task of the organisation.",
+    "WHERE IT OPENS: the same engine opens under Task Management > Reports & Analysis (task, event and project reports) and under Sales > Reports in the Custom CRM Query and BI Builder tab (sales records) (tm-reports-shell.tsx, crm-reports-shell.tsx). There is no Platform Services > Reports row in the live menu, and the old Reports module (menu row 6) is hidden. The task, sales, leave and attendance report screens belong to other families; this sheet is the engine only.",
+    "SCHEDULED SENDING IS NOT CLAIMED (verified): the Schedule dialog saves a daily, weekly or monthly row, and the command reports:send-scheduled (every 15 minutes, routes/console.php:350-366) would email it, but only while the server runs the Laravel scheduler every minute. On dev the run ledger g2g_platform_task_runs holds 2 rows ever (events:project and events:react, 24 Sep 2026, from a developer laptop), none for reports.send_scheduled, and report_schedules has 0 rows. The production database was not reachable; hp_erp/Docs/agentic-crm/OPS-SCHEDULER.md (3 Nov 2026) records that nothing runs on a clock on the live server. Do not say reports can be scheduled or sent automatically.",
+    "EMAIL (read in source, nothing was sent): Send by email attaches a CSV to up to 10 addresses typed by the sender, only if the organisation's outbound email switch is on (MailGate::allowedForTenant reads school_setup.outbound_email_enabled; 1 for tenant 6 and 0 for tenant 3 on dev) and the mail driver really delivers (dev is set to an SMTP driver). It sends at once with no draft or approval step (ReportAdHocMailer.php:24-60). The sheet says 'where email is enabled'.",
+    "TEXT MESSAGE AND CHAT SEND exist (ReportMobileSender.php) but are NOT in the sheet: they send one short message (sender, report title, a note, optionally a link that needs sign-in; not the report data) to up to 20 colleagues' mobile numbers through the organisation's own SMS gateway and chat account. 'Sent' means the gateway accepted it; with no chat account connected the chat option only prepares a click-to-chat link and sends nothing. Dev tenant 6 has an SMS gateway row; no chat credential row was found. Not tested because nothing may be sent.",
+    "DATA ON DEV TENANT 6 (verified, dev database, deleted_at null): 32 reports (22 sales, 10 task), all owned by one account and all created as starter reports in the 14 system folders, 8 of them run at least once (latest 17 Nov 2026), 0 shares and 0 schedules, so sharing and scheduling have never been exercised on dev.",
+    "LIMITS (read in source): a table report returns at most 2,000 rows, a grouped result at most 500 groups, summary, pivot and chart results are cached for 180 seconds, and export is CSV only (ReportQueryExecutionService.php:28-52, ReportController.php:395-423)."
+   ]
+  },
+  {
+   "id": "reports-agentic-library",
+   "name": "Agentic Library",
+   "menu": "Agentic AI > Agentic Library",
+   "screens": [],
+   "summary": "A catalogue of the agents set up for the organisation: purpose, tools, steps and status, with editable copies and a deploy switch.",
+   "problem": "People cannot tell which agents exist, what each is for, which tools it may use and whether it is switched on.",
+   "features": [
+    "Search and filter agents by status, module and tool",
+    "See each agent's purpose, tools, steps and recent runs",
+    "Duplicate a shared agent into your own editable copy",
+    "Deploy, pause, archive or delete your own agents",
+    "Catalogue agents carry a link to a related screen"
+   ],
+   "technology": [
+    "Shared catalogue plus your own agents",
+    "Role-based access to screens"
+   ],
+   "benefit": "Teams could keep one list of the agents in use and which are switched on, which could make oversight easier.",
+   "workflow": [
+    "Browse catalogue",
+    "Open an agent",
+    "Duplicate or edit",
+    "Deploy"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-agent-library.tsx",
+    "g2gv0/components/domain/agentic/agent-detail.tsx",
+    "g2gv0/hooks/content-map-m7.ts",
+    "hp_erp/app/Http/Controllers/Api/Agentic/AgentController.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation can list, create, edit, duplicate, deploy, pause, archive and delete the organisation's OWN agents and launch any deployed agent: the /api/agentic routes check the token and the organisation only, no role and no menu right (hp_erp/routes/api.php:3199-3256, ResolvesAgenticContext.php:27-39). The sidebar and launcher rows are the only restriction: on dev tenant 6 the Admin holds add, edit and delete and the Employee and HR profiles are view-only, yet an Employee token could call create or deploy directly. Shared (platform) agents are read-only for everyone; duplicate to edit (AgentController.php:94-123).",
+    "WHERE IT OPENS: the Agentic AI module is NOT drawn in the sidebar (SIDEBAR_HIDDEN_ACCESS_LINKS, use-sidebar-navigation.ts:99-109, 230); it opens from the AI & Intelligence panel in the header, which lists Agent Dashboard, Agentic Library, Create Agent, Run Log, Analytics, Multi-Agent and Reflection (gtg-platform-services-launcher.tsx:62-74). The live menu capture lists the module because the menu API returns it. Agent Workspace is reached only from six catalogue cards.",
+    "WHAT THE CATALOGUE IS, AND WHAT IT IS NOT (verified, dev, tenant 6 sees 18 shared agents and 0 of its own): 13 general agents (task assignment, skill drafting, job role drafting, self-rating check, course drafting, adaptive learning, marketing strategy, recruitment matching, content automation, newsletter, SEO, social media, website analysis) plus the 5 Sales and Marketing agents. None of the 13 has a service address (execution_mode none) and a tenant cannot edit a shared agent, so pressing Launch only records a run that stays running and produces no output (RunController.php:289-305; agent-launch-panel.tsx:136-139 says 'Records a run for an external process to pick up'). The cards describe intent; their Open buttons go to the module screen where the real feature, if any, lives. Do not say these agents run, and do not show a run.",
+    "The 5 Sales and Marketing agents also appear here (module GTM & Revenue, no description text). They are run from Sales and Marketing; launching one from this library only records a run. They are described in the sales sheet, not here.",
+    "The earlier read of the live site (21 agents: 18 platform and 3 of the tenant's own) cannot be reproduced on dev, where tenant 6 has 0 own agents; the live database is not reachable from here. Ask the owner what the 3 own agents are and whether they have a service address.",
+    "TOOLS: an agent can name up to seven tools (knowledge base, web search, email, SQL query, data visualization, file operations, an automation webhook; AgentController.php:36-44). Naming a tool grants nothing by itself: the Tools tab on an agent only RECORDS a tool call, it does not send the email or run the query (ToolController.php:11-22, 224-312). The wizard also stores a model name as plain text; the platform never calls that model.",
+    "The two catalogue agents that import spreadsheets for social media and content (agents 22 and 25) need the organisation's own sheet connection first; dev has 0 saved set-ups, so that path was not exercised. Not described."
+   ]
+  },
+  {
+   "id": "reports-create-agent",
+   "name": "Create Agent",
+   "menu": "Agentic AI > Create Agent",
+   "screens": [],
+   "summary": "A four-step form that saves an agent definition: name, model name, instructions, allowed tools and an optional address of your own service to call.",
+   "problem": "Agent set-ups live in chat messages and documents, so nobody can see which instructions and tools each agent was given.",
+   "features": [
+    "Four steps: details, model settings, instructions, tools",
+    "Choose which of seven tools the agent may use",
+    "Save as a draft or save and deploy",
+    "Optionally connect your own service address to run it",
+    "Edit your own agents with the same form"
+   ],
+   "technology": [
+    "Agent definitions saved per organisation",
+    "Service address checked before saving and before each call"
+   ],
+   "benefit": "Teams could set up an agent once, with its instructions and tools in one place, which could make reuse and review easier.",
+   "workflow": [
+    "Basic details",
+    "Model settings",
+    "Write instructions",
+    "Choose tools",
+    "Save draft"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-create-agent.tsx",
+    "hp_erp/app/Http/Controllers/Api/Agentic/AgentController.php",
+    "hp_erp/app/Http/Controllers/Api/Agentic/RunController.php",
+    "hp_erp/app/Support/OutboundUrlGuard.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation can save an agent and deploy it; the API checks the token and the organisation only (routes/api.php:3199-3256). Deploying needs instructions on the agent (AgentController.php:462-496) and nothing else: no approval step exists in Agentic AI.",
+    "WHAT CREATING DOES: it saves one row (name, description, module, role, model name, temperature, token limit, instructions, tools, optional service address). The agent does not run by itself. A run opens only when a person presses Launch; with a service address the platform posts the instructions, model settings, the typed inputs and the organisation's saved set-up values (which can include secrets) to that address and saves whatever comes back as the run result; with no address it only records the run (RunController.php:289-305, 316-468). The AI work, if any, happens in that outside service, and nobody approves its answer before it is saved.",
+    "SECURITY OBSERVATION: the saved set-up values travel to whatever address was saved. The address must be an absolute http or https URL and is checked when saved and again before each call (OutboundUrlGuard.php:13-18, RunController.php:379-391); header values are stored but never returned to the browser (AgentController.php:159-160). Confirm customers are told that an agent with an address sends their data there.",
+    "WHAT PROVES THE ADDRESS PATH (verified): dev tenant 3 holds 4 agents in http mode (probe agents named ZZ, deleted 1 Aug 2026), each with one run that ended in success with output; nothing equivalent exists on tenant 6, and no run to a real customer service was made for this check.",
+    "Dev tenant 6 has 0 agents of its own, so the form has never been used there. The model names the form offers are plain labels; the platform does not call them."
+   ]
+  },
+  {
+   "id": "reports-run-log",
+   "name": "Run Log",
+   "menu": "Agentic AI > Run Log",
+   "screens": [],
+   "summary": "A log of every recorded agent run with its input, result, error and duration, a step trace where recorded, plus filters and cancel.",
+   "problem": "When an agent does something unexpected, nobody can see what it was asked, what it returned or where it failed.",
+   "features": [
+    "Filter runs by agent, status, date range and text",
+    "Open a run to see its input, result and error",
+    "Step-by-step trace for runs that record steps",
+    "Cancel a run that is still running",
+    "Delete a run from the log"
+   ],
+   "technology": [
+    "Run records with step traces",
+    "Role-based access to screens"
+   ],
+   "benefit": "Teams could review what each agent was asked and returned, which could make checking and fixing failed runs easier.",
+   "workflow": [
+    "Open log",
+    "Filter runs",
+    "Open a run",
+    "Read trace"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-run-log.tsx",
+    "g2gv0/components/domain/agentic/ag-run-log-page.tsx",
+    "hp_erp/app/Http/Controllers/Api/Agentic/RunController.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation sees every run of the organisation, including runs of shared catalogue agents, and can cancel or delete one (RunController.php:88-129, 697-744). The second section of the page, for the Sales and Marketing agents, is offered only to a person whose profile holds a right on the Agent Run History row (ag-run-log-page.tsx:27-36, 45-62). That section belongs to the sales sheet.",
+    "WHAT TENANT 6 SHOWS ON DEV (verified, dev database, deleted_at null, read 28 Nov 2026): 11 runs, all of Sales and Marketing agents (Prospecting 8, RevOps 1, Deal Coach 2), 5 success and 6 error, between 10 and 12 Oct 2026, all started by one account (the owner's own company tenant). They are real clicks, not test fixtures, but few. The 6 errors are the agents' own refusals: no research signals to brief from (2), no account chosen (2) and the AI provider's quota or rate limit (2). None of the 11 has a step trace (0 rows in agentic_run_tasks for tenant 6), so the trace panel is empty for them. Any other agent in the library has 0 runs on tenant 6.",
+    "A run opened by pressing Launch on an agent with no service address stays running until someone cancels it or an outside process reports back through the API (PUT /api/agentic/runs/{id}); nothing on the platform completes it (RunController.php:289-305, 589-647). Dev tenant 3 has 2 such runs from 1 Aug 2026 still running. Cancel only marks the run cancelled; it cannot stop an outside service that is already working. Delete is a soft delete.",
+    "Step traces are written only by the service-address path and by tool-call records (RunController.php:279-287, 316-334; ToolController.php:287-309). Sales and Marketing runs write none.",
+    "DATA IN TENANT 3 IS TEST DATA: 215 runs from July to September 2026, including probe agents named ZZ; none of it belongs to tenant 6."
+   ]
+  },
+  {
+   "id": "reports-agent-dashboard",
+   "name": "Agent Dashboard",
+   "menu": "Agentic AI > Agent Dashboard",
+   "screens": [],
+   "summary": "Totals of recorded agent runs, outcomes, tokens and duration, a daily activity chart and the latest runs, for the organisation.",
+   "problem": "Nobody can say how often agents run, how many runs end in an error or how much work they consume.",
+   "features": [
+    "Tiles for agents, runs, success rate and token use",
+    "Daily bars of runs, with failures marked",
+    "Choose a seven, fourteen or thirty day window",
+    "Recent runs list with status, duration and tokens",
+    "Tiles open the library, run log or analytics"
+   ],
+   "technology": [
+    "Counts from recorded runs",
+    "Role-based access to screens"
+   ],
+   "benefit": "Teams could see agent activity and failures at a glance, which could make deciding what to fix easier.",
+   "workflow": [
+    "Open dashboard",
+    "Pick window",
+    "Read tiles",
+    "Open run log"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-agent-dashboard.tsx",
+    "hp_erp/app/Http/Controllers/Api/Agentic/AnalyticsController.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation reads it; nothing can be changed here (AnalyticsController.php:84-164).",
+    "WHAT EACH NUMBER COUNTS (read in source, AnalyticsController.php:93-164, checked against dev): Agents is the organisation's OWN agents split by status; the shared catalogue is not counted, so tenant 6 shows 0 while the library lists 18. Total Runs, Success Rate and the Token Use total are ALL-TIME figures for the organisation, not for the chosen window; the success rate is runs with status success divided by all runs and shows a dash when there are none (running runs stay in the divisor). The daily bars and sparklines use the chosen window. Tokens are the number the executor reported on the run.",
+    "DEV TENANT 6 (verified): 0 own agents; 11 runs, 5 success and 6 error, 11,627 tokens, none running; the last run was 12 Oct 2026, so the seven, fourteen and thirty day bars are empty and the screen says no runs in this window. All 11 runs are Sales and Marketing agent runs. The earlier read of 13 runs, a success rate of 53.8 and 8,611 tokens cannot be reproduced on dev (the dev run figures do not add up to 8,611); it must have come from another database, probably the live one, which is not reachable from here. Ask the owner which login produced it.",
+    "The fourth tile is labelled Spend and prints a dollar amount from the cost the executor reported (formatCost in shared.tsx:141-145); cost is empty for Sales and Marketing runs. Not described: do not screenshot that tile.",
+    "Do not describe this screen as the output of agents that the platform runs: apart from the Sales and Marketing agents, a run is only recorded here (see the Agentic Library note)."
+   ]
+  },
+  {
+   "id": "reports-analytics",
+   "name": "Analytics",
+   "menu": "Agentic AI > Analytics",
+   "screens": [],
+   "summary": "Trends of recorded agent runs over seven to ninety days: daily trend, run outcomes, recorded tool calls and a per-agent table.",
+   "problem": "Without a view over time, nobody can see which agents are used most or which fail more often.",
+   "features": [
+    "Windows of seven, fourteen, thirty or ninety days",
+    "Filter every chart to one agent",
+    "Daily trend of runs and outcomes",
+    "Per-agent table of runs, failures and tokens"
+   ],
+   "technology": [
+    "Counts from recorded runs",
+    "Role-based access to screens"
+   ],
+   "benefit": "Teams could compare agents over time and spot those that fail often, which could make tuning easier.",
+   "workflow": [
+    "Open analytics",
+    "Pick window",
+    "Pick agent",
+    "Read table"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-analytics.tsx",
+    "hp_erp/app/Http/Controllers/Api/Agentic/AnalyticsController.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation reads it; nothing can be changed here.",
+    "WHAT IT COUNTS (read in source, AnalyticsController.php:166-240): runs inside the chosen window for THIS organisation only, from the run records; the per-agent table lists up to 25 agents; Tool Usage counts recorded tool-call rows, which are records and not proof that a tool did anything (ToolController.php:11-22). On dev tenant 6 the seven, fourteen and thirty day windows are empty; the ninety day window holds the 11 October runs (47 days old), all from Sales and Marketing agents, and there are 0 tool-call rows for tenant 6 (24 for tenant 3, test data).",
+    "A cost column and a total cost are shown from the cost the executor reported; empty on tenant 6. Not described.",
+    "The per-agent table includes the Sales and Marketing agents because their runs are in the same table; they are described in the sales sheet."
+   ]
+  },
+  {
+   "id": "reports-reflection",
+   "name": "Reflection",
+   "menu": "Agentic AI > Reflection",
+   "screens": [],
+   "summary": "Groups failed agent runs into error types by fixed keyword rules, compares each period with the one before and lists suggested fixes to review.",
+   "problem": "Repeated agent failures are noticed one at a time, so the common cause behind them is easy to miss.",
+   "features": [
+    "Failed runs grouped into error types with examples",
+    "Success rate, duration and failures against the prior period",
+    "Run New Analysis turns each error type into a suggestion",
+    "Mark a suggestion applied or dismissed"
+   ],
+   "technology": [
+    "Rule-based insights",
+    "Fixed keyword rules group errors"
+   ],
+   "benefit": "Teams could see which kinds of failure repeat across agents, which could make deciding what to fix first easier.",
+   "workflow": [
+    "Open Reflection",
+    "Read patterns",
+    "Run analysis",
+    "Review suggestions"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-reflection.tsx",
+    "hp_erp/app/Http/Controllers/Api/Agentic/ReflectionController.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation can read it, run an analysis and mark a suggestion; there is no role or menu-right check on the API (ReflectionController.php:199-368).",
+    "NO AI (read in source): failures are grouped by looking for fixed words in the error text (rate limit, timeout, token, unauthorized, tool, json, network) and the recommendation under each group is a fixed sentence (ReflectionController.php:30-38, 54-117). An unmatched error goes to Uncategorised failures. Because matching is by simple words a group can be wrong.",
+    "MARKING A SUGGESTION APPLIED CHANGES NOTHING (read in source, ReflectionController.php:336-368): it only sets a status with the time and the person; the agent's instructions, tools and settings are not touched. Nobody approves anything here; the person who clicks decides. The sheet says 'mark', never 'apply the fix'.",
+    "Run New Analysis writes one open suggestion per error type (skipping a title that is already open) and one record of the analysis; it needs failed runs in the window (ReflectionController.php:256-334).",
+    "DEV TENANT 6 SHOWS NOTHING HERE (verified): the screen offers windows of 7, 14 and 30 days, and the 11 runs of tenant 6 are 47 days old, so every window reads no runs. Tenant 3 holds 1 analysis and 5 open suggestions from August (test data)."
+   ]
+  }
+ ]
+}

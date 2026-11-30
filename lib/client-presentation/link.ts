@@ -3,7 +3,7 @@
  * the plain "opens in a new tab" card. Mirrors lib/sales-training/deck.ts `salesTrainingKeyOf`, and ignores the host: the lesson row
  * stores an absolute address, the frame always loads the same-origin page.
  */
-export const CLIENT_PRESENTATION_KEYS = ['scholarclone'] as const
+export const CLIENT_PRESENTATION_KEYS = ['scholarclone', 'g2g'] as const
 export type ClientPresentationKey = (typeof CLIENT_PRESENTATION_KEYS)[number]
 
 export interface ClientPresentationLink {

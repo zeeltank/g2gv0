@@ -2,7 +2,7 @@
 
 import type { KeyboardEvent, ReactNode } from 'react'
 
-import { HUB_KEY, PRODUCT_NAV } from '@/lib/client-presentation/atlas'
+import { useAtlas } from '../atlas-context'
 
 import type { SceneProps } from './types'
 
@@ -21,6 +21,7 @@ export function Words({ text, split }: { text: string; split?: number }): ReactN
 
 /** The shortcut rail: all products, then one pill per product. Hidden in the video render (a video cannot be clicked). */
 export function Rail({ current, nav }: { current?: string; nav: SceneProps['nav'] }) {
+  const { HUB_KEY, PRODUCT_NAV } = useAtlas()
   return (
     <nav className="at-prodrail" aria-label="Products">
       <button type="button" className={`at-pill${current ? '' : ' on'}`} onKeyDown={stopKeys} onClick={() => nav.goto(HUB_KEY)}>All products</button>

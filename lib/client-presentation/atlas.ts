@@ -122,24 +122,62 @@ export function buildAtlasPlan(a: Atlas = ATLAS): AtlasSlide[] {
   return plan.map((s, i) => ({ ...s, key: `a${i + 1}`, n: 200 + i + 1, slug: names[i] }))
 }
 
-export const ATLAS_PLAN: AtlasSlide[] = buildAtlasPlan()
-export const ATLAS_KEYS: string[] = ATLAS_PLAN.map((s) => s.key)
-export const atlasByN = (n: number): AtlasSlide | undefined => ATLAS_PLAN.find((s) => s.n === n)
-
-/** The tour of the scene with this key ('a3'), or null when the scene is not a tour slide. */
-export const tourOf = (key: string): AtlasTour | null => {
-  const slide = ATLAS_PLAN.find((s) => s.key === key)
-  return slide?.kind === 'tour' ? (ATLAS.products.find((p) => p.key === slide.family)?.tour ?? null) : null
+/** One entry of the product rail: the product, a short name, and the scene key that opens it. */
+export interface ProductNavItem {
+  key: string
+  product: string
+  short: string
+  opener: string
 }
 
-export const productOf = (key: string): AtlasProduct | undefined => ATLAS.products.find((p) => p.key === key)
-export const HUB_KEY: string = ATLAS_PLAN[0]?.key ?? ''
-/** The scene key that opens a product. */
-export const openerKeyOf = (family: string): string => ATLAS_PLAN.find((s) => s.kind === 'opener' && s.family === family)?.key ?? HUB_KEY
-/** The products that have slides, in order, with the key of their opener and a short name for the rail. */
-export const PRODUCT_NAV: { key: string; product: string; short: string; opener: string }[] = ATLAS.products
-  .filter((p) => p.subs.length)
-  .map((p) => ({ key: p.key, product: p.product, short: p.product.replace(/^Scholar /, ''), opener: openerKeyOf(p.key) }))
+/** Everything a deck needs to know about its Product Atlas, built from one atlas.json. ScholarClone's is the default export below; another deck (G2G) builds its own. */
+export interface AtlasRuntime {
+  ATLAS: Atlas
+  ATLAS_PLAN: AtlasSlide[]
+  ATLAS_KEYS: string[]
+  HUB_KEY: string
+  PRODUCT_NAV: ProductNavItem[]
+  atlasByN: (n: number) => AtlasSlide | undefined
+  /** The tour of the scene with this key ('a3'), or null when the scene is not a tour slide. */
+  tourOf: (key: string) => AtlasTour | null
+  productOf: (key: string) => AtlasProduct | undefined
+  /** The scene key that opens a product. */
+  openerKeyOf: (family: string) => string
+}
+
+export function createAtlas(a: Atlas): AtlasRuntime {
+  const ATLAS_PLAN = buildAtlasPlan(a)
+  const HUB_KEY = ATLAS_PLAN[0]?.key ?? ''
+  const productOf = (key: string): AtlasProduct | undefined => a.products.find((p) => p.key === key)
+  const openerKeyOf = (family: string): string => ATLAS_PLAN.find((s) => s.kind === 'opener' && s.family === family)?.key ?? HUB_KEY
+  const tourOf = (key: string): AtlasTour | null => {
+    const slide = ATLAS_PLAN.find((s) => s.key === key)
+    return slide?.kind === 'tour' ? (productOf(slide.family ?? '')?.tour ?? null) : null
+  }
+  return {
+    ATLAS: a,
+    ATLAS_PLAN,
+    ATLAS_KEYS: ATLAS_PLAN.map((s) => s.key),
+    HUB_KEY,
+    // the products that have slides, in order, with the key of their opener and a short name for the rail
+    PRODUCT_NAV: a.products.filter((p) => p.subs.length).map((p) => ({ key: p.key, product: p.product, short: p.product.replace(/^Scholar /, ''), opener: openerKeyOf(p.key) })),
+    atlasByN: (n) => ATLAS_PLAN.find((s) => s.n === n),
+    tourOf,
+    productOf,
+    openerKeyOf,
+  }
+}
+
+const DEFAULT_ATLAS = createAtlas(ATLAS)
+export const ATLAS_PLAN: AtlasSlide[] = DEFAULT_ATLAS.ATLAS_PLAN
+export const ATLAS_KEYS: string[] = DEFAULT_ATLAS.ATLAS_KEYS
+export const atlasByN = DEFAULT_ATLAS.atlasByN
+export const tourOf = DEFAULT_ATLAS.tourOf
+export const productOf = DEFAULT_ATLAS.productOf
+export const HUB_KEY: string = DEFAULT_ATLAS.HUB_KEY
+export const openerKeyOf = DEFAULT_ATLAS.openerKeyOf
+export const PRODUCT_NAV: ProductNavItem[] = DEFAULT_ATLAS.PRODUCT_NAV
+export const DEFAULT_ATLAS_RUNTIME: AtlasRuntime = DEFAULT_ATLAS
 
 /** Deck slides for the atlas scenes, so presenter notes and slide numbers work the same way as for the story slides. */
 export function atlasSlides(plan: AtlasSlide[] = ATLAS_PLAN, a: Atlas = ATLAS): Slide[] {
@@ -147,7 +185,7 @@ export function atlasSlides(plan: AtlasSlide[] = ATLAS_PLAN, a: Atlas = ATLAS): 
     const p = s.family ? a.products.find((x) => x.key === s.family) : undefined
     const names = s.subs?.map((id) => p?.subs.find((x) => x.id === id)?.name).filter(Boolean).join(', ') ?? ''
     const say =
-      s.kind === 'hub' ? 'Which product would you like to see first? Click one, or press 1 to 5. Next shows them in order.'
+      s.kind === 'hub' ? `Which product would you like to see first? Click one, or press 1 to ${a.products.filter((x) => x.subs.length).length}. Next shows them in order.`
       : s.kind === 'opener' ? `${s.title}, ${s.kicker}: what it is, the problem it removes, the technology behind it and what could become easier.`
       : s.kind === 'subs' ? `${s.title}, ${s.kicker}: ${names}. One press of Next opens each sub-module: what it is, the problem it removes, its features, the technology behind it and what could become easier.`
       : s.kind === 'glance' ? `${s.title}: how the work flows through the product, what it runs on, and where AI and intelligence help.`

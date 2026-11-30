@@ -1,0 +1,260 @@
+{
+  "family": "capability",
+  "family_sheet": {
+    "summary": "Define the skills and behaviours each job role needs, keep them in one library, rate people against them, and keep a record of changes.",
+    "problem": "Roles are described vaguely, skills sit in spreadsheets, and nobody can say which skills people actually have or where the gaps are.",
+    "benefit": "Skill gaps by role and person could become easier to see, and training and hiring choices could start from one shared record of what each role needs.",
+    "technology": [
+      "Rule-based gap and coverage checks",
+      "AI-assisted drafting for staff",
+      "Role-based access and activity log",
+      "CSV import and export"
+    ],
+    "workflow": [
+      "Adopt roles and skills",
+      "Define competencies",
+      "Set role requirements",
+      "Rate people",
+      "See gaps",
+      "Review changes"
+    ],
+    "ai": [
+      "AI drafts task procedures in the Capability Library; a person must review before publishing.",
+      "AI proposes how each task is performed; a person approves before it counts.",
+      "AI drafts and marks assessments; people publish tests and approve rating changes.",
+      "AI writes a short gap summary for a manager; it is shown, not saved."
+    ],
+    "evidence": [
+      "g2gv0/hooks/content-map-m2.ts",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/CompetencyGapController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/AiAssessmentController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/TaskExecutionController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/EsoController.php",
+      "hp_erp/app/Services/Competency/ProficiencyService.php"
+    ]
+  },
+  "items": [
+    {
+      "id": "capability-dashboard",
+      "name": "Dashboard",
+      "menu": "Capability Intelligence > Dashboard",
+      "screens": [],
+      "summary": "One page of counts, progress and work queues for competencies, frameworks, role mapping, assessments, certifications and development plans.",
+      "problem": "Capability work is spread over many screens, so nobody sees at a glance what is set up and what needs attention.",
+      "features": [
+        "Six count tiles from the organisation's own records",
+        "Four progress rings: role mapping, assessments, certifications, plans",
+        "Work queues for approvals, reviews, expiring certificates, overdue plans",
+        "Filter by business unit, department, location, job family, role",
+        "Recent activity feed and a 60-day assessment calendar"
+      ],
+      "technology": [
+        "Rule-based work queues and completion rings"
+      ],
+      "benefit": "Leaders could spot what is unmapped, overdue or waiting for approval faster, without opening each competency screen in turn.",
+      "workflow": [
+        "Open dashboard",
+        "Apply filters",
+        "Read counts",
+        "Check work queues"
+      ],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-command-center.tsx",
+        "hp_erp/app/Http/Controllers/Api/Competency/CommandCenterController.php",
+        "hp_erp/app/Services/Competency/CommandCenterService.php",
+        "g2gv0/hooks/content-map-m2.ts"
+      ],
+      "owner_to_confirm": [
+        "Data on dev tenant 6 (host 202.47.117.220): 22 competencies, 10 frameworks, 270 roles, 98 ratings, created by a seed script (Tenant6DemoSeeder) and test sessions on the owner's own test organisation; assessments, certifications and cycles are 0, development plans 1. The screen reads real tables, but tenant 6 content is test content.",
+        "Tile 'Job Roles Mapped' and ring 'Role Mapping Completion' count roles that have role-skill rows (149 of 270 on tenant 6), not roles that have competency requirements (9 of 270). Do not describe the ring as competency coverage.",
+        "The 'View all', 'View details' and 'View all activity' buttons navigate to /module/competency-management/<id>, a module that is not in the live menu file (read in source, cm-command-center.tsx:386-391; not clicked in a browser). Do not click through in a demo. Only the 'Capability Gaps Needing a Course' queue links to a live page (LMS Capability Gap Inbox).",
+        "The Create New dialog and Quick Actions write skills, frameworks, assessments, certifications and development plans through generic endpoints; they are deliberately not described in the sheet.",
+        "Assessment, certification and development-plan tiles count records created in LMS and Talent screens that belong to other families."
+      ]
+    },
+    {
+      "id": "capability-capability-library",
+      "name": "Capability Library",
+      "menu": "Capability Intelligence > Capability Library",
+      "screens": [],
+      "summary": "The organisation's own library of skills, job roles, job role tasks and the knowledge, ability, attitude and behaviour items behind them.",
+      "problem": "Roles and skills are written differently in every department, so there is no shared base to build competencies from.",
+      "features": [
+        "Tabs for skills, roles, tasks, knowledge, ability, attitude, behaviour",
+        "Preview, then adopt roles and skills from a shared catalogue",
+        "Add, edit and export entries; merge duplicate job roles",
+        "Role detail shows tasks, skills and KASA attributes",
+        "AI drafts a task procedure; a person reviews it first"
+      ],
+      "technology": [
+        "Shared catalogue with adoption preview",
+        "AI-drafted task procedures, reviewed by staff"
+      ],
+      "benefit": "Teams could start from a ready catalogue instead of writing every role and skill from scratch, and keep one shared set of terms.",
+      "workflow": [
+        "Browse the catalogue",
+        "Preview adoption",
+        "Adopt roles, skills",
+        "Edit entries",
+        "Review tasks"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-libraries-taxonomy.tsx",
+        "g2gv0/components/domain/competency/libraries/library-config.ts",
+        "g2gv0/components/domain/competency/libraries/library-tab.tsx",
+        "g2gv0/components/domain/competency/libraries/catalogue-adopt-dialog.tsx",
+        "g2gv0/components/domain/competency/libraries/eso-panel.tsx",
+        "hp_erp/app/Http/Controllers/Api/Competency/CatalogueAdoptController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/LibraryController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/EsoController.php"
+      ],
+      "owner_to_confirm": [
+        "WHICH NUMBER A CUSTOMER SEES. Dev database 202.47.117.220, read 28 Nov 2026. Shared catalogue (reference tables, not per tenant): s_jobrole 3,347 roles, master_skills 5,640 skills, s_jobrole_task 55,961 tasks, s_jobrole_skills 62,208 role-skill links. Tenant 6's own library (what the tabs list): 270 roles, 129 skills (122 active), 3,573 tasks, 17 knowledge, 16 ability, 13 attitude, 13 behaviour items. The portfolio's 268 roles / 128 skills / 3,572 tasks matches tenant 6's own library at an earlier count, NOT the catalogue; the older draft's 3,347 roles is the catalogue. The production database could not be read, so catalogue size on production is unconfirmed.",
+        "A new customer starts with an EMPTY library: signup no longer copies the catalogue (SchoolSetupController.php:193). They see the catalogue only through 'From catalogue' / 'Browse the catalogue' on the Job Role and Skill tabs, and that action is administrator and HR only.",
+        "CONTRADICTS THE OLDER DRAFT. Adoption copies ONLY the role or skill row (with its catalogue id). It never copies tasks, role-skill links, competencies or departments (CatalogueAdoptController.php:29-33 and 283-285; the dialog itself says so, catalogue-adopt-dialog.tsx:241-243). Do not say a customer 'gets tasks and competencies copied in'. Tasks have to be added in the Job Role Task tab.",
+        "Tenant 6 roles and tasks mostly came from the old signup copy: 237 of 270 roles and 3,421 of 3,573 tasks carry a catalogue id; 0 of 129 skills do. The KASA tabs hold 13 to 17 rows each; the portfolio note already says these are thin.",
+        "AI features here need an AI service key on the server. On tenant 6, 3,551 of 3,572 task classifications are 'AI-proposed' and only 21 are 'Approved'; the work-composition headline counts approved ones only, so on tenant 6 it rests on 21 tasks. Of 3 execution procedures, 2 were AI-generated (1 draft, 1 published) and 1 was written by a person.",
+        "The Invisible tab lists 46 shared entries (frameworks, mental models) that are not per tenant. It is not described in the sheet.",
+        "The Skill tab approval column is set by an approval workflow, not edited here (library-config.ts).",
+        "SECURITY OBSERVATION (read in source, not tested with a request): creating a skill, role or knowledge item checks the 'add' right, but the update and delete routes for skills, job roles, job role tasks, KASA items and Invisible rows (routes/api.php lines 564-565, 574-575, 606-607, 618-619, 625-626) carry no role check, only the token and the tenant. The same holds for framework create and delete (api.php:799-800). The sheet therefore does not promise role-based access for edits here."
+      ]
+    },
+    {
+      "id": "capability-competency-library",
+      "name": "Competency Library",
+      "menu": "Capability Intelligence > Competency Library",
+      "screens": [],
+      "summary": "Create and manage named competencies, each bundled from knowledge, skill, ability, attitude and behaviour items with proficiency level descriptions.",
+      "problem": "Without agreed competency definitions, people are judged on different yardsticks and ratings cannot be compared across teams.",
+      "features": [
+        "Bundle weighted knowledge, skill, ability, attitude and behaviour items",
+        "Describe what each proficiency level means per competency",
+        "Import from CSV, export, clone and archive competencies",
+        "Search and filter by status, framework and type",
+        "Submit for approval; an administrator or HR decides"
+      ],
+      "technology": [
+        "Approval workflow with decision notes",
+        "CSV import and export"
+      ],
+      "benefit": "Competencies could be defined once, approved by administrators or HR and reused across roles, so ratings could mean the same everywhere.",
+      "workflow": [
+        "Create competency",
+        "Add KASBA items",
+        "Describe levels",
+        "Submit for approval",
+        "Reuse in roles"
+      ],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-competency-library.tsx",
+        "g2gv0/components/domain/competency/competency-form.tsx",
+        "hp_erp/app/Http/Controllers/Api/Competency/CompetencyLibraryCrudController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/CompetencyDefinitionController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/ApprovalController.php"
+      ],
+      "owner_to_confirm": [
+        "CONTRADICTS THE OLDER DRAFT AND THE MARKETING SLOTS: KASBA is knowledge, attitude, skill, behaviour and ABILITY, not 'attribute'. The database enum is skill, knowledge, ability, attitude, behaviour (competency_kasba_item.kasba_type); the Seeder, the form and the library tabs all say ability.",
+        "Dev tenant 6 holds 22 competencies with 60 KASBA items (21 skill, 16 knowledge, 9 ability, 7 attitude, 7 behaviour). They were created on 18 to 25 Aug 2026 by one user account (created_by 28); database/seeders/Tenant6DemoSeeder.php writes exactly this shape, so treat them as demo content. Their approval status is empty (never submitted) although 2 requests for competencies 446 and 447 sit in the approval queue.",
+        "Approvers are administrator, HR manager and HR executive (SubjectAuthority::RECORD_OWNERS). Not checked: whether an unapproved competency is blocked from being mapped to a role or rated. Do not say approval gates use.",
+        "AI ASSESSMENT (lives in LMS 'Assessments' and 'My Assessment', not on this screen). Built from the role's own KASBA items: HR or an administrator asks the AI to draft questions, the test is saved as a draft, a person must publish it, employees take it, multiple-choice is marked by rule, written and coding answers are marked by the AI and SAVED AT ONCE (scored_by 'ai'; HR can override a mark), and the result becomes a PROPOSED rating that HR approves or rejects before any rating changes (AiAssessmentController.php:224 and 438; AssessmentScoringService.php:245 and 568). On tenant 6 there are 0 attempts. Needs the AI service key.",
+        "A proficiency rating or required level accepts 1 to 5 only (KasbaRatingController.php:50-51, RoleCompetencyMapController.php:108), while the Proficiency Scale tab on Competency Framework shows 6 levels on tenant 6. The portfolio's '6-level scale' is not what ratings use."
+      ]
+    },
+    {
+      "id": "capability-competency-framework",
+      "name": "Competency Framework",
+      "menu": "Capability Intelligence > Competency Framework",
+      "screens": [],
+      "summary": "Group competencies into frameworks, set the level each job role needs, and keep the proficiency scale in one place.",
+      "problem": "Required skill levels live in people's heads or scattered files, so nobody can compare what a role needs with what a person has.",
+      "features": [
+        "Frameworks with competencies, KASBA items and target levels",
+        "Set each job role's required level, mandatory or not",
+        "Link tasks to the competencies they need",
+        "Reconciliation lists mismatches between frameworks and role requirements",
+        "Create, clone and submit frameworks for publishing"
+      ],
+      "technology": [
+        "Rule-based reconciliation of mismatches",
+        "Approval workflow before publishing"
+      ],
+      "benefit": "Role requirements could be set once in one place, and gaps could be calculated against them instead of against each manager's opinion.",
+      "workflow": [
+        "Create framework",
+        "Add competencies",
+        "Set role requirements",
+        "Link tasks",
+        "Check reconciliation",
+        "Submit for publishing"
+      ],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-framework-mapping.tsx",
+        "g2gv0/components/domain/competency/role-requirements-panel.tsx",
+        "hp_erp/app/Http/Controllers/Api/Competency/StudioController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/RoleCompetencyMapController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/JobroleTaskCompetencyMapController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/FrameworkController.php"
+      ],
+      "owner_to_confirm": [
+        "The page title is 'Competency Framework Studio' with eight tabs: Framework Structure, Role Mapping Matrix (view), Role Requirements, Task Competencies, Reconciliation, Weighting & Configuration, Proficiency Scale, Workflow & Review.",
+        "Dev tenant 6 (host 202.47.117.220): 10 active frameworks, 22 competencies, 22 role requirements across only 9 of 270 roles, 42 task-to-competency links, 6 proficiency levels, 15 people rated (98 ratings: 78 entered by staff, 20 self-ratings by one person). Frameworks, competencies and requirements were created by Tenant6DemoSeeder and test sessions (all 22 requirements share one timestamp, 25 Aug 2026), so treat the content as demo content on the owner's own test organisation.",
+        "SECURITY OBSERVATION (read in source): framework create and delete (routes/api.php:799-800, FrameworkController) check only the token and tenant, not a role. Role requirements, task links and mapping saves are limited to administrator and HR.",
+        "NOT CLAIMED: 'Category Weighting' saves numbers but nothing in the scoring code reads them (only FrameworkController and StudioController touch s_competency_framework_weights). Gaps use item weights through ProficiencyService. The screen text says 'in scoring'; do not repeat it.",
+        "NOT CLAIMED: the 'Workflow & Review' tab (role-mapping reviews). The only caller that created a review is no longer wired (cm-framework-mapping.tsx:201-203), so the queue is empty (0 rows on tenant 6). Framework publishing goes through the Approvals tab of the Audit & Activity Center instead.",
+        "The Role Mapping Matrix tab and the 'Mapping Summary' ring on the Weighting tab read the older role-skill matrix keyed by names, compared with a master baseline; the matrix is view-only. Role requirements (what gaps use) are only in the Role Requirements tab.",
+        "The portfolio line 'FRAC-aligned for government capacity building' has no FRAC feature in the code; FRAC appears only as a CRM need label (config/g2g_taxonomy.php:16). Not claimed.",
+        "The 'Proficiency Scale' tab shows 6 levels but requirements and ratings take 1 to 5; not claimed."
+      ]
+    },
+    {
+      "id": "capability-audit",
+      "name": "Audit & Activity Center",
+      "menu": "Capability Intelligence > Audit & Activity Center",
+      "screens": [],
+      "summary": "A single log of changes, approvals and imports across competencies, frameworks and role mappings, with an approval inbox for new competencies and frameworks.",
+      "problem": "When definitions and ratings change, nobody can show who changed what, or when, and approvals get lost in messages.",
+      "features": [
+        "Activity timeline: who did what to which record, and when",
+        "Filter by date range, record type, module, user or keyword",
+        "Export the filtered log as a file",
+        "Approvals tab: approve or reject with a reason",
+        "User actions log with each person's activity and screen visits"
+      ],
+      "technology": [
+        "Activity log written by competency screens",
+        "Approval workflow with decision notes",
+        "Role-based access (administrator and HR)",
+        "Reports and exports"
+      ],
+      "benefit": "Reviewers could answer who changed a definition, and when, in one place, and approvals could be decided from a single inbox.",
+      "workflow": [
+        "Open timeline",
+        "Filter by record",
+        "Open details",
+        "Decide approvals",
+        "Export log"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-audit.tsx",
+        "g2gv0/components/domain/competency/audit/approval-queue.tsx",
+        "hp_erp/app/Http/Controllers/Api/Competency/AuditController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/ApprovalController.php"
+      ],
+      "owner_to_confirm": [
+        "Dev tenant 6 holds 42 real log rows (library adds and removals, framework items, 3 ESO exports, 2 submissions for approval, 2 plan updates, 1 framework) written by two accounts of the tenant between 25 Aug and 6 Oct 2026, plus 2 competency approvals waiting in the queue. So the timeline and the Approvals tab show data.",
+        "On tenant 6 the Version History tab is empty (0 of 42 rows carry a field-level change) and the Comments tab is empty. Both are built; the sheet does not promise them.",
+        "The log covers the competency module only (competencies, frameworks, role mappings, assessments, certifications, development plans, employee competency records). It is not an ERP-wide audit trail.",
+        "The API allows administrator and HR only (routes/api.php:968-975) while the menu visibility rule also shows the row to executive and auditor, who would reach a refused page. Confirm the intended audience.",
+        "The 'User actions log' drill-in lists a person's screen visits from the page-visit log. Confirm the customer is comfortable with that before showing it.",
+        "The 'Record Link' inside an entry opens an old /module/competency-management path (read in source, AuditController.php SUBJECTS map); not tried in a browser.",
+        "Export is capped at 5,000 rows (AuditController.php EXPORT_LIMIT)."
+      ]
+    }
+  ]
+}

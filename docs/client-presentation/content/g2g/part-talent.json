@@ -1,0 +1,495 @@
+{
+  "family": "talent",
+  "family_sheet": {
+    "summary": "One place to hire, onboard, develop and move people: recruitment, onboarding, development plans, certifications, internal moves, succession and exits.",
+    "problem": "Hiring, joining, growth and exit records sit in separate files, so nobody sees one person's journey or who could fill the next role.",
+    "benefit": "Hiring, joining, development and exits could become easier to follow when every step is recorded against the same person.",
+    "technology": [
+      "AI-assisted application screening for recruiters",
+      "Rules and approval chains",
+      "Rule-based insights",
+      "Role-based access"
+    ],
+    "workflow": ["Recruit", "Onboard", "Develop", "Move or succeed", "Offboard"],
+    "ai": [
+      "AI scores typed application details against the job; the score moves no candidate.",
+      "AI writes candidate assessments and marks written answers; passing advances, failing rejects no one.",
+      "AI marks written answers in employee skills assessments; a person approves any rating change."
+    ],
+    "evidence": [
+      "g2gv0/hooks/content-map-m3.ts",
+      "g2gv0/docs/client-presentation/content/g2g/g2g-menu-2026-11-28.json",
+      "hp_erp/routes/api.php",
+      "hp_erp/config/portfolio_seed_data.json"
+    ]
+  },
+  "roles_matrix": {
+    "note": "Real role keys from hp_erp/app/Support/RoleKey.php:30 (ALL). On the dev database tenant 6 each role has a profile of the same name: Admin (administrator), HR (hr_manager), HR Executive (hr_executive), Reporting Manager (reporting_manager), Department Head (department_head), Executive (executive), Auditor (auditor), Recruiter (recruiter), Employee (employee). Who SEES a sidebar row is set per organisation in Role and Permissions (tblgroupwise_rights_g2g); the lists below are who the BACKEND lets read or write the data behind the screen (read in source, hp_erp/routes/api.php and the controllers named in each item's evidence).",
+    "screens": [
+      { "id": "talent-dashboard", "reads": "any signed-in user (no role check on the endpoint); names in the activity feed only for administrator, hr_manager, hr_executive, executive, auditor", "writes": "none" },
+      { "id": "talent-recruitment", "reads": "administrator, hr_manager, hr_executive, recruiter (candidates, applications, interviews, offers, assessments, feedback); job postings list: any signed-in user", "writes": "administrator, hr_manager, hr_executive, recruiter for candidates, interviews, offers; job posting create, edit, delete: administrator or HR roles or any profile holding the view right on the Recruitment page; hiring team roster edits: administrator, hr_manager, hr_executive only", "candidates_without_login": "careers page, application tracking, offer answer and assessment are public links, one token each" },
+      { "id": "talent-onboarding", "reads": "administrator, hr_manager, hr_executive", "writes": "administrator, hr_manager, hr_executive" },
+      { "id": "talent-employee-profiles", "reads": "own profile: every role; another person's profile: administrator, hr_manager, hr_executive, executive, auditor; employee picker list: administrator, hr_manager, hr_executive", "writes": "rating, evidence, notes: administrator, hr_manager, hr_executive, reporting_manager" },
+      { "id": "talent-development-career", "reads": "any signed-in user (list endpoints are organisation-wide)", "writes": "plans, actions, learning assignments: administrator, hr_manager, hr_executive, reporting_manager, department_head; career paths: no role check on the endpoint" },
+      { "id": "talent-certifications", "reads": "any signed-in user (list endpoint)", "writes": "administrator, hr_manager, hr_executive" },
+      { "id": "talent-my-certifications", "reads": "every role, own certifications only", "writes": "none" },
+      { "id": "talent-my-capability", "reads": "every role, own record only", "writes": "own self-rating and own assessment answers; rating proposals are decided by administrator, hr_manager, hr_executive" },
+      { "id": "talent-capability-progress", "reads": "roster of people: administrator, hr_manager, hr_executive, executive, auditor; every other role sees its own record", "writes": "none" },
+      { "id": "talent-mobility-succession", "reads": "internal jobs: any signed-in user; applications, transfers, promotions: own rows unless elevated; succession plans and talent pools: administrator, hr_manager, hr_executive, executive, auditor", "writes": "administrator, hr_manager, hr_executive" },
+      { "id": "talent-offboarding", "reads": "administrator, hr_manager, hr_executive, executive, auditor", "writes": "administrator, hr_manager, hr_executive" },
+      { "id": "talent-administration", "reads": "workflows list and audit trail: any signed-in user; hiring team roster: administrator, hr_manager, hr_executive, recruiter", "writes": "hiring team roster: administrator, hr_manager, hr_executive" }
+    ]
+  },
+  "items": [
+    {
+      "id": "talent-dashboard",
+      "name": "Talent Dashboard",
+      "menu": "Talent Management > Talent Dashboard",
+      "screens": [],
+      "summary": "One overview of open roles, candidates, onboarding, internal moves and exits, filtered by department, location and dates.",
+      "problem": "Leaders open several screens to learn how many roles are open, who is joining and which exits are awaiting action.",
+      "features": [
+        "Headline counts for open positions, candidates, onboarding, moves and exits",
+        "Hiring pipeline and onboarding progress charts",
+        "My Action Items: closing jobs, feedback due, offer approvals, clearances",
+        "Recent activity feed across talent records",
+        "Filter by department, location and date range"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Names in activity feed limited by role"
+      ],
+      "benefit": "Leaders could see open roles, joiners and exits together, which could make weekly reviews easier.",
+      "workflow": ["Set filters", "Read the counts", "Open action item", "Act on it"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/talent/dashboard/talent-dashboard.tsx",
+        "hp_erp/app/Http/Controllers/Api/TalentDashboardController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): the dashboard endpoint has no role check beyond sign-in (hp_erp/routes/api.php:2873), so the sidebar right decides who opens it. Names in Recent Activities show only for administrator, hr_manager, hr_executive, executive and auditor (TalentDashboardController.php:739).",
+        "Left out on purpose: the Performance headline card, the Performance Cycle Progress card, the Performance Reviews row in My Action Items and the Launch Review Cycle quick link all lead to the Performance screens, which are hidden from the menu (menu rows 49 and 50 have status 0). See the not-built file.",
+        "The Business Unit filter is disabled with the label Not configured because no business unit master exists (talent-dashboard.tsx:394). It is not described.",
+        "Dev database 202.47.117.220 (hp_erp), tenant 6: the screen reads live rows (20 job postings, 23 applications, 14 offers). Onboarding and exit counts are zero there."
+      ]
+    },
+    {
+      "id": "talent-recruitment",
+      "name": "Recruitment",
+      "menu": "Talent Management > Recruitment",
+      "screens": [],
+      "summary": "Run hiring from requisition to offer: job openings, a public careers page, candidate board, interviews and offers.",
+      "problem": "Applications, interview notes and offers are scattered across mail and spreadsheets, so nobody sees where each candidate stands.",
+      "features": [
+        "Job openings with a careers page and hiring posters",
+        "Candidate board by stage, with table view and filters",
+        "AI-assisted screening of applications entered in the app",
+        "Recruiter resume review and candidate skills assessments",
+        "Interview scoring, offer letters, candidate accept-or-decline link"
+      ],
+      "technology": [
+        "AI-assisted application screening",
+        "AI-written candidate assessments, HR pass mark",
+        "Rules and approval chains",
+        "Role-based access"
+      ],
+      "benefit": "Hiring steps could become easier to follow when applications, interviews and offers sit in one place.",
+      "workflow": ["Open requisition", "Post job", "Screen candidates", "Interview", "Make offer"],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/talent/recruitment/recruitment-center.tsx",
+        "g2gv0/components/domain/talent/recruitment/candidate-detail-panel.tsx",
+        "g2gv0/components/domain/talent/recruitment/candidate-application-form.tsx",
+        "g2gv0/app/api/screenCandidate/route.ts",
+        "g2gv0/app/careers/[slug]/page.tsx",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/talent/talent_screening_results_controller.php",
+        "hp_erp/app/Http/Controllers/talent/ResumeScreeningController.php",
+        "hp_erp/app/Services/Talent/CandidateAssessmentService.php",
+        "hp_erp/app/Http/Controllers/talent/TalentOfferController.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): candidates, applications, interviews, offers, assessments and feedback review are open to administrator, hr_manager, hr_executive and recruiter only (routes/api.php:329-337, 405-457). Job posting create, edit and delete pass for administrator or HR roles, or for any profile that holds the view right on the Recruitment page (routes/api.php:344-357). The hiring team roster is edited by administrator and HR only (routes/api.php:394-398). Candidates need no login: careers page, application tracking, offer answer and assessment are public links, one token each (routes/api.php:214-296).",
+        "SCREENING, WHO DECIDES AND WHAT IS STORED: when staff enter an application through Candidate Apply, the browser sends the typed fields (experience, education, skills, certifications) plus the job's skills to an AI service, which returns a match score, fit labels, skill gaps, strengths, a short summary and a recommendation. It is saved straight into talent_screening_results with no person approving it and is shown on the Screening tab. Nothing in the code moves or rejects a candidate because of it; recruiters move stages. The uploaded CV file is not read by the AI. If the AI call fails the application is still saved with no verdict. The sheet says 'AI-assisted screening of applications entered in the app' for that reason.",
+        "Applications that candidates send through the public careers page get no AI verdict (CareersController.php has no screening call), so their Screening tab has no AI analysis. The recruiter's own resume review works for both.",
+        "Data is marked mixed because the Cultural Fit bar on the Screening tab shows a fixed 78 for every candidate (talent_screening_results_controller.php:346) and Matched competencies is fixed at 4 of 4 (line 347). Neither is described. The Ranking Score is 0.95 times the match score by formula (candidate-application-form.tsx:143). The label Predicted Success is on the screen; it is not used in the sheet.",
+        "Assessments: HR sets the paper's rules (job role, test types, question count, total marks, pass mark) in LMS > Assessments, not on this screen. Inviting a candidate from the Screening tab generates a paper with AI from the job role's skills and tasks and gives a seven-day link (emailed only where outbound email is enabled for the organisation). AI marks written answers. At or above the pass mark the application moves to the interview stage by itself; below it the application stays and waits for a person; a low score never rejects (CandidateAssessmentService.php:32-33). Dev tenant 6 has no assessment blueprints.",
+        "Creating a job posting also sends the form fields and an AI read of the job description to an automation address on a Triz domain, hard-coded in g2gv0/services/talent/recruitment.ts:93, from the browser. The AI read is not stored on the posting. Confirm what that automation does before the deck mentions posting automation.",
+        "Security: /api/screenCandidate (a Next route) calls the AI providers with no sign-in check and is not in the protected-route list in g2gv0/proxy.ts, so anyone who can reach the site can spend AI credit.",
+        "Disabled or placeholder controls, not described: Assign Recruiter, Send Email and Add Tag in the Table view bulk bar (recruitment-center.tsx:642-660), and the Calendar view of candidates, which shows an empty explanatory card (recruitment-center.tsx:837-845).",
+        "Offers: the offer letter file is made when an offer is created and the email goes out only where outbound email is enabled for the organisation; otherwise the offer is saved and the screen says email was not sent (TalentOfferController.php:342). The offer template picker is empty (talent_offer_templates has no rows). Accepting an offer creates the employee record (OfferAcceptanceService.php:37). Internal approval of requisitions and offers applies only where a chain is configured in Platform Services; none is configured on dev tenant 6.",
+        "The careers page needs the organisation's careers address, set in Organization Profile; it is set for tenant 6 on dev.",
+        "Interview panel members who are ordinary employees can submit feedback by API (routes/api.php:2014) but this page loads its data only for the four roles above, so an interviewer without one of those roles cannot use the page."
+      ]
+    },
+    {
+      "id": "talent-onboarding",
+      "name": "Onboarding",
+      "menu": "Talent Management > Onboarding",
+      "screens": [],
+      "summary": "Follow each new joiner from accepted offer to confirmation: journey stages, tasks, documents, notes and probation decisions.",
+      "problem": "Joining paperwork, laptops, payroll details and probation dates are chased across emails and spreadsheets.",
+      "features": [
+        "Journey per hire, started by hand or from an offer",
+        "Tasks across IT, learning, payroll, benefits and compliance",
+        "Document requests with upload and verification status",
+        "Records of assets issued, benefits enrolled and policies acknowledged",
+        "Probation decisions: confirm, extend or terminate, with notes"
+      ],
+      "technology": [
+        "Rules and automation",
+        "Role-based access",
+        "Reports and exports"
+      ],
+      "benefit": "Joining could become easier to track when tasks, documents, assets and probation dates sit in one record.",
+      "workflow": ["Start journey", "Assign tasks", "Collect documents", "Decide probation"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/talent/onboarding/onboarding-center.tsx",
+        "g2gv0/components/domain/talent/onboarding/onboarding-tabs.tsx",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Onboarding/OnboardingProbationController.php",
+        "hp_erp/app/Http/Controllers/Api/Onboarding/OnboardingWorkstreamController.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): the whole onboarding API is behind profile:admin,hr, which means administrator, hr_manager and hr_executive only (routes/api.php:2942-3015). Every other role is refused.",
+        "Send reminders for open tasks only writes a line in the activity feed; nothing is delivered (OnboardingTaskController.php:332-345). It is not described.",
+        "A journey also starts by itself when an offer is accepted, through a background reactor (OnboardingLauncher) fed by the events:react command. The command is scheduled in routes/console.php:133 but a running scheduler on the live server is not proven, so the sheet says 'started by hand or from an offer' and the manual Start from accepted offer is what is shown.",
+        "Payroll setup stores bank, PAN, Aadhaar, UAN, PF and ESIC numbers on the employee record (OnboardingWorkstreamController.php:76). This is personal data; statutory payroll depth is not confirmed and nothing in the sheet claims payroll compliance.",
+        "The Learning and Training workstream only reads courses already assigned; it does not assign any (OnboardingWorkstreamController.php:551).",
+        "Terminating a probation also opens an involuntary exit case in the same save (OnboardingProbationController.php:300).",
+        "Dev database 202.47.117.220 (hp_erp), tenant 6: no journeys, tasks or documents yet. The screen is built end to end but has not been exercised with data there."
+      ]
+    },
+    {
+      "id": "talent-employee-profiles",
+      "name": "Employee Profiles",
+      "menu": "Talent Management > Employee Profiles",
+      "screens": [],
+      "summary": "Open one employee's skills record: ratings against the role, certifications, evidence, development plans and career path.",
+      "problem": "Skill ratings, certificates, evidence and development plans for one person are kept in different files.",
+      "features": [
+        "Competency ratings by category, required against current level",
+        "Rate skills, add evidence and private notes",
+        "Certifications and development plans on the same profile",
+        "Career path: current role and roles it can progress to",
+        "Employee picker for HR; export one profile as CSV"
+      ],
+      "technology": [
+        "Role-based access",
+        "Reports and exports"
+      ],
+      "benefit": "Reviews of one person's skills could become easier when ratings, certificates and plans sit on one page.",
+      "workflow": ["Pick employee", "Review ratings", "Rate or add evidence", "Assign plan"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-employee-profiles.tsx",
+        "g2gv0/hooks/content-map-m3.ts",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/EmployeeCompetencyProfileController.php",
+        "hp_erp/app/Support/SubjectAuthority.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): the employee picker list is administrator, hr_manager and hr_executive (routes/api.php:649); every other role sees only its own profile. Reading someone else's profile is allowed for administrator, hr_manager, hr_executive, executive and auditor (SubjectAuthority.php:71). Rating, evidence and notes writes are administrator, hr_manager, hr_executive and reporting_manager (routes/api.php:652-665).",
+        "The Competency History tab and the per-skill History popup list the current rating with its date and assessor; they do not show how a rating changed (EmployeeCompetencyProfileController.php:659). The change history is on Capability Progress. Not described as history.",
+        "The Career Path tab lists the roles named as related on the person's job role, or else other roles in the same department when none are named (EmployeeCompetencyProfileController.php:1043-1060). It is guidance from role records, not a computed recommendation.",
+        "Request Assessment creates an open assessment record, Assign Development Plan and Add Certification create records on the same person (g2gv0/services/competency/employee-profiles.ts:203-230).",
+        "The panel for rating a person on each skill item is administrator and HR only (kasba-rating-panel.tsx header)."
+      ]
+    },
+    {
+      "id": "talent-development-career",
+      "name": "Development & Career Paths",
+      "menu": "Talent Management > Development & Career Paths",
+      "screens": [],
+      "summary": "Create development plans with actions and gap views, build career paths, and assign learning to employees.",
+      "problem": "Growth plans, career steps and assigned courses live in separate trackers, so progress against skill gaps is hard to follow.",
+      "features": [
+        "Development plans with owner, due date and action items",
+        "Competency gaps tab: target level against current level",
+        "Named career paths built from ordered role steps",
+        "Career path explorer shows next roles with match score",
+        "Assign courses to employees and track due dates"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Role-based access"
+      ],
+      "benefit": "Development could become easier to steer when plans, career steps and assigned courses sit beside each person's skill gaps.",
+      "workflow": ["Create plan", "Review gaps", "Add actions", "Assign learning"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-development-career.tsx",
+        "g2gv0/hooks/content-map-m3.ts",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/DevelopmentPlanController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/CareerPathController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/LearningAssignmentController.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): the list and detail reads for plans, career paths and learning assignments have no role check and are organisation-wide for any signed-in user (routes/api.php:810-832, 839-845, 848-849). Plan, action and learning writes need administrator, hr_manager, hr_executive, reporting_manager or department_head (routes/api.php:811-836, 850-852). Creating, editing and deleting career paths has no role check at all (routes/api.php:842-845).",
+        "Security: on the dev database the Employee profile holds the view right on this page, so an employee can read every plan in the organisation through the API. Confirm whether that is intended before the deck says plans are private.",
+        "The match score on the career path explorer compares assessed skills with the target role's requirements and states how many were assessed (cm-development-career.tsx:1079-1126). Where nothing is assessed it says so.",
+        "Mentoring exists only as an action type label inside a plan (cm-development-career.tsx:139). There is no mentor matching and none is claimed.",
+        "A plan progress summary written by an AI exists in the backend (DevelopmentPlanController.php:915) but no screen calls it. Not described.",
+        "Dev database 202.47.117.220, tenant 6: one plan, one career path, four learning assignments."
+      ]
+    },
+    {
+      "id": "talent-certifications",
+      "name": "Certifications",
+      "menu": "Talent Management > Certifications",
+      "screens": [],
+      "summary": "Track employee certifications, expiry and compliance, with requirements, documents, verification and export.",
+      "problem": "Certificates expire unnoticed when records sit in folders and sheets, and nobody can show who is compliant.",
+      "features": [
+        "All, Expiring Soon and Expired tabs with filters",
+        "Compliance status worked out from expiry dates",
+        "Requirements by job role, with documents and history per credential",
+        "Mark verified, rejected or revoked, singly or in bulk",
+        "Export the list as a CSV file"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Role-based access",
+        "Reports and exports"
+      ],
+      "benefit": "Certification renewals could become easier to manage when expiry and compliance show on one screen.",
+      "workflow": ["Add certification", "Attach documents", "Verify", "Watch expiry"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-certifications.tsx",
+        "g2gv0/hooks/content-map-m3.ts",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/CertificationController.php",
+        "hp_erp/app/Support/Competency/CertificationCompliance.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): reading the list and a credential has no role check beyond sign-in (routes/api.php:806, 918). Add, edit, verify, revoke, bulk actions, document upload and delete need administrator, hr_manager or hr_executive (routes/api.php:807-808, 916-926). Reporting manager, department head, executive and auditor can read but not change. The requirement-policy endpoints have no role check (routes/api.php:929-932).",
+        "Security: the document list of a credential is organisation-scoped only (see the comment at routes/api.php:745-752), so any signed-in user of the organisation can read colleagues' certificate documents one id at a time. Confirm before the deck says certificate documents are private.",
+        "A daily command, certifications:scan-expiry, raises an expiring event 07:00 (routes/console.php:152). A running scheduler on the live server is not proven, so the sheet makes no promise of reminders.",
+        "The My Certifications tab inside this screen filters by a user id sent from the browser; employees use the separate My Certifications screen instead.",
+        "Dev database 202.47.117.220, tenant 6: no certifications and no requirement policies yet."
+      ]
+    },
+    {
+      "id": "talent-my-certifications",
+      "name": "My Certifications",
+      "menu": "Talent Management > My Certifications",
+      "screens": [],
+      "summary": "An employee sees their own certifications, expiry and compliance status, and downloads each certificate.",
+      "problem": "Employees cannot easily check which of their certificates are close to expiry or where the document is.",
+      "features": [
+        "Card list of the employee's own credentials only",
+        "Summary tiles that filter the list",
+        "Compliance status shown on every credential",
+        "Download the certificate document from each row"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Role-based access"
+      ],
+      "benefit": "Employees could keep certificates current more easily when expiry dates and documents sit on one page.",
+      "workflow": ["Open page", "Check expiry", "Download certificate"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/competency/my-certifications.tsx",
+        "g2gv0/hooks/content-map-m3.ts",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/MyCertificationsController.php",
+        "hp_erp/app/Support/Competency/CertificationCompliance.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): every role. One endpoint with no subject parameter returns only the caller's own credentials (routes/api.php:754), so it cannot be pointed at a colleague. On dev tenant 6 all nine profiles hold the view right.",
+        "The compliance status uses the same rule as the HR Certifications screen, so the two always agree (CertificationCompliance.php header).",
+        "Dev database 202.47.117.220, tenant 6: no certification rows yet, so the page shows its empty state there."
+      ]
+    },
+    {
+      "id": "talent-my-capability",
+      "name": "My Capability",
+      "menu": "Talent Management > My Capability",
+      "screens": [],
+      "summary": "An employee sees the skills their job role needs, where they stand, courses assigned, self-ratings and a skills assessment.",
+      "problem": "Employees do not know which skills their role needs or where they fall short.",
+      "features": [
+        "Skills the job role needs, with the employee's own levels",
+        "Gaps shown with the course assigned to close them",
+        "Self-rating that never overwrites a manager's rating",
+        "Take a published skills assessment",
+        "How your capability has changed over time"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "AI marks written assessment answers",
+        "Role-based access"
+      ],
+      "benefit": "Employees could see where to focus next when their role's skills, gaps and assigned courses sit together.",
+      "workflow": ["Open page", "Review gaps", "Self-rate skills", "Take assessment"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-my-capability-screen.tsx",
+        "g2gv0/hooks/content-map-m3.ts",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/MyRatingController.php",
+        "hp_erp/app/Services/Competency/AssessmentScoringService.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/AiAssessmentController.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): every role, own record only; the server refuses a colleague's record with 403 (cm-my-capability-screen.tsx header, routes/api.php:725, 756).",
+        "AI role: after the employee submits an assessment the AI marks the written answers; if the AI cannot be reached the answers stay unscored for a person (AiAssessmentController.php:1040-1046). Each result becomes a proposed rating that administrator, hr_manager or hr_executive approve or reject before any rating changes (AssessmentScoringService.php:17, routes/api.php:3432). The score itself is shown to the employee without waiting for that approval. Assessments are generated and published by administrator or HR elsewhere, not on this screen.",
+        "The page stays closed until about half of the team has been checked (a readiness gate); until then it shows 'Not enough people have been checked yet' while self-rating and the assessment still work (cm-my-capability-screen.tsx:238-245).",
+        "Courses shown against gaps are put there by an automatic assignment reactor or by hand from Development & Career Paths; a running scheduler on the live server is not proven, so no promise of automatic assignment is made.",
+        "Dev database 202.47.117.220, tenant 6: 98 rating rows, but the rating history table has no rows, so How your capability has changed is empty there."
+      ]
+    },
+    {
+      "id": "talent-capability-progress",
+      "name": "Capability Progress",
+      "menu": "Talent Management > Capability Progress",
+      "screens": [],
+      "summary": "See how each person's skill levels changed, what caused each change and which course was involved.",
+      "problem": "A skill rating shows today's level only, so nobody can tell whether it rose, when, or why.",
+      "features": [
+        "Roster of people with changes and improvements counted",
+        "Search a person and open their capability record",
+        "Starting level against current level per capability",
+        "Each change labelled: course quiz, assessment, assessor, self, import",
+        "Employees see only their own record"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Role-based access"
+      ],
+      "benefit": "Progress could become easier to show when every rating change keeps its cause and date.",
+      "workflow": ["Open roster", "Pick person", "Read changes"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/talent/development/capability-progress-record.tsx",
+        "g2gv0/components/domain/competency/cm-capability-progress.tsx",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/CapabilityProgressController.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): the roster of people is administrator, hr_manager, hr_executive, executive and auditor (CapabilityProgressController.php:201); any other role gets a refusal and the screen shows that person's own record (capability-progress-record.tsx:71). A colleague in another organisation answers not found.",
+        "Improvements counts genuine rises only; a first measurement or a drop is listed but not counted as progress (capability-progress-record.tsx header).",
+        "Dev database 202.47.117.220, tenant 6: the rating history table has no rows yet, so the roster shows nobody with movement there. The screen is built end to end and reads that table."
+      ]
+    },
+    {
+      "id": "talent-mobility-succession",
+      "name": "Mobility & Succession",
+      "menu": "Talent Management > Mobility & Succession",
+      "screens": [],
+      "summary": "Manage internal jobs, lateral transfers, promotions, succession nominations and talent pools for the organisation.",
+      "problem": "Internal moves and successor lists are tracked in spreadsheets, so leaders cannot see who is lined up for critical roles.",
+      "features": [
+        "Internal job vacancies: create, edit and close",
+        "Record lateral transfers and promotions with status",
+        "Nominate successors for critical roles, with readiness level",
+        "Talent pools with member lists",
+        "Overview of movement, succession coverage and top departments"
+      ],
+      "technology": [
+        "Rules and approval chains",
+        "Completed moves update the employee record",
+        "Role-based access"
+      ],
+      "benefit": "Succession and internal moves could become easier to review when nominations, pools and transfers share one screen.",
+      "workflow": ["Post internal job", "Record move", "Nominate successor", "Review coverage"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/talent/mobility-succession/mobility-center.tsx",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Mobility/MobilitySuccessionController.php",
+        "hp_erp/app/Http/Controllers/Api/Mobility/MobilityTransferController.php",
+        "hp_erp/app/Http/Controllers/Api/Mobility/MobilityPromotionController.php",
+        "hp_erp/app/Http/Controllers/Api/Mobility/MobilityTalentPoolController.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): internal jobs are readable by any signed-in user; applications, transfers and promotions are scoped to the caller's own rows unless the caller is elevated; succession plans and talent pools are readable only by administrator, hr_manager, hr_executive, executive and auditor; every write is administrator, hr_manager or hr_executive (routes/api.php:3042-3108).",
+        "Succession readiness (Ready Now, Ready in 1-2 Years, Ready in 2+ Years) is chosen by a person when nominating (MobilitySuccessionController.php:68). No capability or role-fit figure is shown on the Succession tab. The older draft and marketing line 'plan promotions, transfers and succession from real role fit' is therefore not supported here; the sheet does not say it.",
+        "The Applications tab lists internal applications and moves them through Screening, Interviewing, Offered or Rejected, but nothing on the screen can create one: the Apply Internally dialog has no opener (mobility-center.tsx:163, 516, 2653) and the create endpoint is administrator and HR only. Applications is not described.",
+        "Completing a transfer or promotion writes the employee's job role, grade, designation or department on the employee record (MobilityTransferController.php:107, MobilityPromotionController.php:209). Confirm HR wants that on Complete. A transfer completion can need approval only where a chain is configured (MobilityTransferApprovalWorkflow.php).",
+        "Save View is disabled and Export opens the browser print dialog (mobility-center.tsx:1216, 932). Neither is described.",
+        "Dev database 202.47.117.220, tenant 6: nine transfers; no internal jobs, applications, promotions, succession nominations or talent pools yet."
+      ]
+    },
+    {
+      "id": "talent-offboarding",
+      "name": "Offboarding",
+      "menu": "Talent Management > Offboarding",
+      "screens": [],
+      "summary": "Manage each exit from resignation to closure: clearance checklist, documents, exit interview, comments and activity.",
+      "problem": "Exit steps such as returning assets, paperwork and exit interviews are tracked by hand, so cases get stuck or missed.",
+      "features": [
+        "Exit cases for voluntary and involuntary exits",
+        "Six exit stages from resignation to closed",
+        "Clearance checklist across IT, HR, Finance and Admin",
+        "Exit documents with file upload, exit interview and comments",
+        "Exit analysis by type, reason and department; CSV export"
+      ],
+      "technology": [
+        "Rules and approval chains",
+        "Role-based access",
+        "Reports and exports"
+      ],
+      "benefit": "Exits could become easier to complete when clearance, documents and the exit interview sit in one case.",
+      "workflow": ["Open exit case", "Clear items", "Hold exit interview", "Close case"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/talent/offboarding/offboarding-center.tsx",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Offboarding/OffboardingController.php",
+        "hp_erp/app/Services/Talent/OffboardingCaseFactory.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): reading exit cases is open to administrator, hr_manager, hr_executive, executive and auditor; every write is administrator, hr_manager or hr_executive (routes/api.php:3142-3175). There is no employee self-service resignation route (comment at routes/api.php:3118-3140).",
+        "Awaiting F&F is a stage label only. No final settlement is calculated; Final Dues Calculation is a checklist line (OffboardingController.php:27). Nothing in the sheet claims settlement or payroll depth.",
+        "The default clearance list (eight items) and four exit documents are seeded on every new case (OffboardingController.php:20-47). Whether an organisation can change that list was not confirmed.",
+        "Closing a case needs a sign-off only where a closure approval chain is configured; none is configured on dev tenant 6 (OffboardingController.php:616).",
+        "A saved-views control is disabled (offboarding-center.tsx:845). Not described.",
+        "Dev database 202.47.117.220, tenant 6: no exit cases yet."
+      ]
+    },
+    {
+      "id": "talent-administration",
+      "name": "Administration",
+      "menu": "Talent Management > Administration",
+      "screens": [],
+      "summary": "See the approval points Talent uses, keep the hiring team roster, and read the audit trail of talent changes.",
+      "problem": "Who approves a requisition, an offer or an exit is unclear, and changes leave no trail anyone can read.",
+      "features": [
+        "Approval points for requisitions, offers, transfers and exit closure",
+        "Each workflow shows its stages and approvers",
+        "Hiring team roster: HR manager, recruiter, interviewer",
+        "Audit trail read from the append-only event record",
+        "Search and filter workflows and audit entries"
+      ],
+      "technology": [
+        "Approval chains from platform workflow settings",
+        "Append-only audit trail",
+        "Role-based access"
+      ],
+      "benefit": "Approvals and changes could become easier to explain when the approval points, the team roster and the audit trail sit on one screen.",
+      "workflow": ["Review approval points", "Keep hiring roster", "Read audit trail"],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/talent/administration/admin-center.tsx",
+        "g2gv0/components/domain/talent/administration/hiring-team-panel.tsx",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Talent/AdminWorkflowController.php",
+        "hp_erp/app/Http/Controllers/talent/HiringTeamController.php"
+      ],
+      "owner_to_confirm": [
+        "Data is marked mixed: the Templates, Integrations and Configuration tabs on this screen are placeholders that say Not built (admin-center.tsx:690-705). They are not described, and Create New is disabled (admin-center.tsx:277-281).",
+        "ROLES (read in source): the workflows list and the audit trail have no role check beyond sign-in (routes/api.php:2896-2897). The hiring team roster can be read by administrator, hr_manager, hr_executive and recruiter and changed by administrator, hr_manager and hr_executive (routes/api.php:392-398).",
+        "Security: the audit trail endpoint returns every event type of the organisation, with its payload, to any signed-in user (AdminWorkflowController.php:185-232), not only Talent events. Confirm before the deck calls the audit trail restricted.",
+        "The tab named Permissions is only the hiring team roster. It does not grant or remove anyone's access; that is set in Role and Permissions under Organizational Management.",
+        "The workflows list is read-only. The four approval points (requisition, offer, transfer, exit closure) are real, but the chains are set in the platform workflow settings; none is configured on dev tenant 6, so all four read as Draft there (AdminWorkflowController.php:54, 118-160).",
+        "The audit trail reads the append-only event record; entries cannot be edited or deleted (admin-center.tsx:655)."
+      ]
+    }
+  ]
+}

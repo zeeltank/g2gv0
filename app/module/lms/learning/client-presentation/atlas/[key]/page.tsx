@@ -1,11 +1,12 @@
 'use client'
 
 import { Suspense } from 'react'
-import { notFound, useParams } from 'next/navigation'
+import { notFound, useParams, useSearchParams } from 'next/navigation'
 
 import { ProtectedLayout } from '@/components/auth/protected-layout'
 import AtlasScene from '@/components/domain/lms/client-presentation/scenes/atlas-scenes'
-import { ATLAS_PLAN } from '@/lib/client-presentation/atlas'
+import { AtlasProvider } from '@/components/domain/lms/client-presentation/atlas-context'
+import { RUNTIMES } from '@/components/domain/lms/client-presentation/decks'
 import { DECKS, slideByN } from '@/lib/client-presentation/deck'
 import { rootVars } from '@/lib/client-presentation/palette'
 
@@ -20,9 +21,12 @@ import '@/components/domain/lms/client-presentation/styles/base.css'
 function Slide() {
   const params = useParams<{ key: string }>()
   const key = String(params?.key ?? '')
-  const plan = ATLAS_PLAN.find((s) => s.key === key)
+  const search = useSearchParams()
+  const deckKey = search?.get('deck') === 'g2g' ? 'g2g' : 'scholarclone'   // ?deck=g2g plays a slide of the G2G deck (default: ScholarClone)
+  const rt = RUNTIMES[deckKey]
+  const plan = rt.info.atlas.ATLAS_PLAN.find((s) => s.key === key)
   if (!plan) notFound()
-  const deck = DECKS.scholarclone
+  const deck = DECKS[deckKey]
   const slide = slideByN(deck, plan.n)
   return (
     <div className="fixed inset-0 z-[60] overflow-hidden bg-[#02080f]">
@@ -30,7 +34,9 @@ function Slide() {
           from it had dark text on a dark ground (found 26 Nov 2026 in the first tour stills; the 25 earlier atlas videos have it). */}
       <div className="cp-root at-render" style={{ ...(rootVars as React.CSSProperties), position: 'absolute', left: 0, top: 0, width: 1920, height: 1080 }} data-atlas-ready="1">
         <div className="cp-frame">
-          <AtlasScene deck={deck} slide={slide} beat={0} beats={plan.beats} entry="jump" reduced={false} short={false} nav={{ detour: () => {}, goto: () => {}, returnBack: () => {}, canReturn: false, setBeat: () => {} }} />
+          <AtlasProvider value={rt.info.atlas}>
+            <AtlasScene deck={deck} slide={slide} beat={0} beats={plan.beats} entry="jump" reduced={false} short={false} nav={{ detour: () => {}, goto: () => {}, returnBack: () => {}, canReturn: false, setBeat: () => {} }} />
+          </AtlasProvider>
         </div>
       </div>
     </div>

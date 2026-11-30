@@ -1,0 +1,312 @@
+{
+ "captured_on": "2026-11-28",
+ "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named",
+ "note": "Captures made by scripts/client-presentation/capture-g2g.mjs (read-only, default-deny masker, every write request aborted), reviewed by eye and by the list of still-readable text before approval. Only approved captures are processed.",
+ "screens": [
+  {
+   "id": "capability-intelligence--dashboard--dashboard",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "capability-intelligence--capability-library--capability-library",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "capability-intelligence--competency-library--competency-library",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "capability-intelligence--competency-framework--competency-framework",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "capability-intelligence--audit-and-activity-center--audit-and-activity-center",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--command-center--command-center",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--gtm--market-signals",
+   "dir": "g2g/run2",
+   "redact": [
+    {
+     "x": 120,
+     "y": 770,
+     "w": 1760,
+     "h": 310
+    }
+   ],
+   "note": "the first signal card below the fold shows readable prospect text: painted over"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--marketing--leads",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--opportunities-and-deals",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--products--products",
+   "as": "sales-and-marketing-intelligence--gtm--product-portfolio",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "organizational-management--guided-setup--guided-setup",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "organizational-management--readiness-gates--readiness-gates",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "organizational-management--organization-setup--organization-profile",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "organizational-management--user-management--employee-directory",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "talent-management--employee-profiles--employee-profiles",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "talent-management--development-and-career-paths--development-and-career-paths",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "lms--learning--learning-dashboard",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "lms--simulation-learning--simulation-learning",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "task-management--projects-and-workstreams--projects-and-workstreams",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "task-management--dependencies-and-workstreams--dependencies-and-workstreams",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "task-management--reports-and-analysis--reports-and-analysis",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "agentic-ai--agentic-library--agentic-library",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "organizational-management--organization-setup--department-management",
+   "dir": "g2g/run3"
+  },
+  {
+   "id": "organizational-management--organization-setup--shift-master",
+   "dir": "g2g/run3"
+  },
+  {
+   "id": "organizational-management--organization-setup--my-department-documents",
+   "dir": "g2g/run3"
+  },
+  {
+   "id": "organizational-management--user-management--role-and-permissions",
+   "dir": "g2g/run3"
+  },
+  {
+   "id": "organizational-management--compliance-and-discipline--compliance-library",
+   "dir": "g2g/run3"
+  },
+  {
+   "id": "home--dashboard",
+   "as": "main-dashboard--main-dashboard",
+   "dir": "g2g/run3",
+   "redact": [
+    {
+     "x": 1000,
+     "y": 166,
+     "w": 298,
+     "h": 150
+    }
+   ],
+   "note": "the Overdue Tasks tile (real never-closed work, hundreds of tasks) is painted over"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--gtm--ingestion-engine",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--gtm--sales-kit",
+   "dir": "g2g/run4",
+   "note": "the product page of the G2G product, Overview tab with the Sales Kit tab in the strip (the Sales Kit tab itself is rights-gated for this login)"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--gtm--playbooks",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--marketing--campaigns",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--marketing--outreach",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--marketing--agent-run-history",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--quotes",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--organizations",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--sales-orders",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--invoices",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--customer-success",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--reports",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "lms--learning--learning-catalog",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "lms--training-and-records--assignments",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "lms--training-and-records--sessions-and-calendar",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "lms--training-and-records--certifications-and-records",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "lms--training-and-records--capability-gap-inbox",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "lms--administration--course-builder",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "lms--administration--administration-and-governance",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "lms--assessments--assessments",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "task-management--my-tasks--my-tasks",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "task-management--task-calendar--task-calendar",
+   "dir": "g2g/run5",
+   "note": "captured in the Shared Calendar mode (owner, 28 Nov: use the shared view); every entry title is blurred"
+  },
+  {
+   "id": "task-management--administration--status-management",
+   "dir": "g2g/run4"
+  },
+  {
+   "id": "talent-management--onboarding--onboarding",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "talent-management--certifications--certifications",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "talent-management--my-certifications--my-certifications",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "talent-management--capability-progress--capability-progress",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "talent-management--mobility-and-succession--mobility-and-succession",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "talent-management--offboarding--offboarding",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "talent-management--administration--administration",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "hrit-management--attendance-management--attendance-tracking",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "hrit-management--leave-management--leave-dashboard",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "hrit-management--payroll-management--payroll-type",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "hrit-management--my-hr--my-hr",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "hrit-management--expense-management--expense-dashboard",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "hrit-management--travel-visit--travel-visit",
+   "dir": "g2g/run2"
+  },
+  {
+   "id": "agentic-ai--create-agent--create-agent",
+   "dir": "g2g/run6",
+   "redact": [
+    {
+     "x": 1712,
+     "y": 6,
+     "w": 150,
+     "h": 40
+    }
+   ],
+   "note": "the account name in the header chip is painted over; the form is empty"
+  },
+  {
+   "id": "agentic-ai--run-log--run-log",
+   "dir": "g2g/run6",
+   "redact": [
+    {
+     "x": 1712,
+     "y": 6,
+     "w": 150,
+     "h": 40
+    }
+   ],
+   "note": "the account name in the header chip is painted over; every run input and output is blurred by the masker"
+  }
+ ],
+ "not_approved": "Not used on purpose: the Task dashboard and task list (real overdue work and customer names), the Talent dashboard (test saved views named zz), the main dashboard (702 overdue tasks), Recruitment (failed to load: its page needs POSTs), pages that are empty on tenant 6. Also not used: My Learning (shows built-in sales cards), My Assessment and My Capability (the page failed to load), Recruitment (failed to load), the Talent dashboard (test saved views)."
+}

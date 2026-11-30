@@ -1,0 +1,265 @@
+{
+  "family": "people",
+  "style": "sketchbook",
+  "motion": "rich",
+  "labels": {
+    "draft": "File summary",
+    "hub": "Your records"
+  },
+  "summary": {
+    "lines": [
+      "Sets up the organisation, its departments, people and roles, with rights per role.",
+      "Runs attendance, leave, expense claims and pay records from the same employee records.",
+      "Gives every employee their own page for leave, payslips and documents."
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-people.json",
+      "g2gv0/components/domain/organization/department-management/department-list.tsx"
+    ]
+  },
+  "problem": {
+    "label": "An illustration, not your company",
+    "illustrative": true,
+    "beats": [
+      "An HR head is asked how many people report to each manager.",
+      "Staff lists sit in one sheet, leave in a register, pay in another file.",
+      "Every change has to be made in three places."
+    ],
+    "turn": "People Operations keeps people, roles and daily HR on one record.",
+    "scattered": [
+      "Staff sheets",
+      "Leave registers",
+      "Pay files"
+    ],
+    "record": "One employee record",
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-people.json"
+    ]
+  },
+  "intelligence": {
+    "lead": "Fixed rules count setup steps, readiness readings and attendance days from your own records.",
+    "modules": [
+      {
+        "id": "people-guided-setup",
+        "basis": "Setup status counted",
+        "asks": "Which setup steps are done, counted from our own records?"
+      },
+      {
+        "id": "people-readiness-gates",
+        "basis": "Rule-based insights",
+        "asks": "Is each area ready, settling, or the first to fix?"
+      },
+      {
+        "id": "people-attendance",
+        "basis": "Rule-based insights",
+        "asks": "Who was in, who was late, and which days were corrected?"
+      }
+    ],
+    "close": "The rules count. People decide what to fix first.",
+    "evidence": [
+      "g2gv0/app/organization/setup/page.tsx",
+      "g2gv0/components/domain/organization/organization-readiness.tsx",
+      "g2gv0/components/domain/hrms/hrit/attendance-management/attendance-tracking/page.tsx"
+    ]
+  },
+  "ai": {
+    "lead": "AI writes short summaries and rewrites procedure text. People review what matters.",
+    "uses": [
+      {
+        "name": "Competency summary",
+        "line": "Writes a short summary for a manager; shown, never saved."
+      },
+      {
+        "name": "Procedure rewrite",
+        "line": "Rewrites pasted procedure text it cannot read; a person reviews it."
+      },
+      {
+        "name": "File summaries",
+        "line": "Suggests a subject and summary for uploaded files; saved at once."
+      }
+    ],
+    "guard": "A person reviews every procedure rewrite; summaries for managers are never saved.",
+    "control": "File summaries are saved without approval.",
+    "sample": {
+      "label": "Sample file summary. Illustrative.",
+      "text": "Subject: Leave policy, revised. Summary: explains the leave types, how to apply, and who approves each request."
+    },
+    "evidence": [
+      "g2gv0/components/domain/organization/employee-directory.tsx",
+      "g2gv0/components/domain/organization/department-management/department-list.tsx",
+      "g2gv0/components/domain/documents/my-department-documents.tsx"
+    ]
+  },
+  "research": {
+    "items": []
+  },
+  "features": {
+    "groups": [
+      {
+        "title": "Set up the organisation",
+        "subs": [
+          {
+            "id": "people-guided-setup",
+            "tagline": "A checklist that ticks itself from your own records."
+          },
+          {
+            "id": "people-organization-profile",
+            "tagline": "Legal identity, address, logo, sister companies."
+          },
+          {
+            "id": "people-department-management",
+            "tagline": "Departments as a tree, with heads, headcount and rules."
+          },
+          {
+            "id": "people-role-permissions",
+            "tagline": "Tick what each role may see and do."
+          },
+          {
+            "id": "people-readiness-gates",
+            "tagline": "Five readiness readings, with the first thing to fix."
+          }
+        ]
+      },
+      {
+        "title": "Know your people",
+        "subs": [
+          {
+            "id": "people-employee-directory",
+            "tagline": "Everyone in one list, with a full record each."
+          },
+          {
+            "id": "people-my-department-documents",
+            "tagline": "Your own department's shared files, searchable."
+          },
+          {
+            "id": "people-compliance-discipline",
+            "tagline": "Compliance duties and disciplinary records, kept in registers."
+          },
+          {
+            "id": "people-shift-master",
+            "tagline": "Named shifts with times, breaks and grace minutes."
+          }
+        ]
+      },
+      {
+        "title": "Run the day",
+        "subs": [
+          {
+            "id": "people-attendance",
+            "tagline": "Punch in and out, corrections, reports and office hours."
+          },
+          {
+            "id": "people-leave",
+            "tagline": "Apply, approve, balances, reports and configuration."
+          },
+          {
+            "id": "people-my-hr",
+            "tagline": "Your leave, payslips and documents on one page."
+          }
+        ]
+      },
+      {
+        "title": "Pay and claim",
+        "subs": [
+          {
+            "id": "people-payroll",
+            "tagline": "Pay heads, salary structures, payslips and registers."
+          },
+          {
+            "id": "people-expense",
+            "tagline": "Claims, advances, approvals and payment records."
+          },
+          {
+            "id": "people-travel-visit",
+            "tagline": "Trips with route, distance, duration and photos."
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-people.json"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Administrators",
+      "who": "Administrator profile",
+      "benefits": [
+        "Choose which modules the organisation switches on.",
+        "Tick what each role may see and do on every menu row.",
+        "Create the nine standard roles with one button."
+      ],
+      "use": "Open Guided Setup, create the standard roles, and set rights in Role and Permissions.",
+      "modules": [
+        "people-guided-setup",
+        "people-role-permissions",
+        "people-organization-profile"
+      ]
+    },
+    {
+      "role": "HR teams",
+      "who": "HR manager and HR executive",
+      "benefits": [
+        "Add employees, move them between departments and suspend access.",
+        "Fix attendance days with a recorded reason.",
+        "Configure leave types and approval steps."
+      ],
+      "use": "Open the Employee Directory, correct an attendance day, and set up a leave type.",
+      "modules": [
+        "people-employee-directory",
+        "people-attendance",
+        "people-leave",
+        "people-department-management"
+      ]
+    },
+    {
+      "role": "Managers",
+      "who": "Reporting managers and department heads",
+      "benefits": [
+        "Decide the team's leave requests and expense claims.",
+        "See the team's trips and attendance corrections.",
+        "Read the reporting-line network of the organisation."
+      ],
+      "use": "Approve a leave request, decide an expense claim, and open the team trips.",
+      "modules": [
+        "people-leave",
+        "people-expense",
+        "people-travel-visit"
+      ]
+    },
+    {
+      "role": "Employees",
+      "who": "Every profile",
+      "benefits": [
+        "Punch in and out, and request a correction.",
+        "Apply for leave and follow each request.",
+        "Open your own payslips and salary certificate."
+      ],
+      "use": "Punch in, apply for leave, and open My HR for payslips and documents.",
+      "modules": [
+        "people-attendance",
+        "people-leave",
+        "people-my-hr"
+      ]
+    }
+  ],
+  "notes": {
+    "summary": "Three lines, one at a time. This is the foundation: people, departments, roles and rights, then attendance, leave and pay records on the same employee record. Ask: how many places hold the same employee today? Do not quote counts of employees or departments.",
+    "problem": "Tell it as an HR head asked who reports to whom. It is an illustration, not a description of this customer: say so. Then ask: when someone moves department, how many places do you change?",
+    "intelligence": "Three screens count by fixed rules from your own records: Guided Setup (which steps are done), Readiness Gates (five readings, each with its rule and what to fix first; a gate opens only after repeated passing readings) and Attendance (day status worked out from roster and punches, every correction logged with a reason). No AI here.",
+    "ai": "Three small AI helps. A short competency summary for a manager is shown and never saved. When pasted procedure text cannot be read, AI rewrites it and a person reviews it. AI suggests a subject and summary for uploaded files and saves them at once. Say who decides each time.",
+    "research": "This tab is hidden: no outside framework is cited by this module. Say nothing about research.",
+    "features": "Four groups. Open Guided Setup and the Employee Directory first. PAYROLL: describe what the screens do (pay heads, salary structures, payslips, registers); never claim tax filing, statutory compliance or a Form 16 tax form: the Form 16 row is a yearly pay statement. Do not open Travel Visit or the Shift Master in front of a customer as proof: both are thin on the demo data.",
+    "roles": "Administrators set up and set rights; HR teams run the directory, attendance and leave; managers decide leave and claims; employees use their own page. Ask: who in your company owns the employee record today?"
+  },
+  "owner_to_confirm": [
+    "PAYROLL: all 11 screens are empty shells on dev tenant 6 (1 pay head, 0 structures, 0 payslips). Statutory and tax depth is unconfirmed: the tour never claims compliance, TDS or tax filing. Form 16 is only a salary-structure statement with no tax code, and the Form 16 button on My HR points to a screen employees cannot open.",
+    "Shift Master is only a label: attendance and payroll never read it, and the 8 shifts are the demo seed list. It is flagged mixed and shown with a plain tagline.",
+    "Empty or demo on tenant 6: My Department Documents (0 of 32 files tagged to a department), Compliance (0), Disciplinary (0), Travel Visit (all 7 trips marked [Demo data]), Expense (seed-looking). Readiness Gates were last computed 28 Sep, so a running scheduler is not proven.",
+    "Not shown: employee import (CSV only, database column names, wrong headings insert blank rows, no role check), statutory payroll, TDS, bank transfer file, the Department Org Signals tab (AI, manual runs only), any HR or payroll system connector (none exists), the Travel Visit mobile app (unconfirmed).",
+    "The under construction tab in the Employee Directory is dead code: all nine tabs render (read, not clicked).",
+    "Adding an employee emails the invite at once when e-mail is set up. A role added on Role and Permissions gets no role key, so role-gated screens ignore it.",
+    "Security observations (read in source, not tested): the Compliance and Disciplinary registers have no role check and the Employee profile holds the menu right on tenant 6; department SOP, policy and process endpoints have no role check; department writes accept any profile holding the page View right.",
+    "Research tab hidden: no outside framework is cited by this module."
+  ]
+}

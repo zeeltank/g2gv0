@@ -8,21 +8,26 @@ import { readdirSync, readFileSync } from 'node:fs'
 
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1] }
 const base = arg('base', 'http://localhost:3412')
+const DECK = arg('deck', 'scholarclone')   // --deck g2g checks a tour of the G2G deck
+const G2G = DECK === 'g2g'
+const GEN = `../../lib/client-presentation/generated/${G2G ? 'g2g/' : ''}`
+const BEFORE = G2G ? 6 : 16   // story slides before the atlas hub (s1 to s6 for G2G, s1 to s16 for ScholarClone)
 // The slide positions come from the plan, so adding or removing a slide never makes this script lie. The deck is the 16 story slides, then the
 // atlas (its hub is slide 17), then the invitation: the position of atlas key aK is 16 + K and the total is 17 + the atlas length.
-const PLAN = JSON.parse(readFileSync(new URL('../../lib/client-presentation/generated/atlas-plan.json', import.meta.url), 'utf8'))
-const TOTAL = 17 + PLAN.length
-const posOf = (s) => s.pos ?? 16 + Number(s.key.slice(1))
-const family = arg('family', 'core')
+const PLAN = JSON.parse(readFileSync(new URL(`${GEN}atlas-plan.json`, import.meta.url), 'utf8'))
+const TOTAL = (G2G ? 9 : 17) + PLAN.length
+const posOf = (s) => s.pos ?? BEFORE + Number(s.key.slice(1))
+const family = arg('family', G2G ? 'capability' : 'core')
 const tourSlide = PLAN.find((s) => s.kind === 'tour' && s.family === family)
 const openerSlide = PLAN.find((s) => s.kind === 'opener' && s.family === family)
 const isLast = !PLAN[PLAN.indexOf(tourSlide) + 1]   // the last product has no next product: the closing invitation slide (the last of the deck) follows its tour
-const nextOpener = PLAN[PLAN.indexOf(tourSlide) + 1] ?? { title: 'the closing invitation', pos: TOTAL, key: null }
+// after the last product: ScholarClone's closing invitation is the last slide; G2G has three closing story slides (s7 to s9), so the next one is the slide right after the atlas
+const nextOpener = PLAN[PLAN.indexOf(tourSlide) + 1] ?? { title: G2G ? 'the first closing slide' : 'the closing invitation', pos: G2G ? BEFORE + PLAN.length + 1 : TOTAL, key: null }
 if (!tourSlide || !openerSlide) { console.log(`no tour for ${family}`); process.exit(1) }
 const slide = Number(arg('slide', tourSlide.n))
 // What the tour holds, read from the same generated files the deck is built from: nothing about a product's tour is typed twice here.
-const ATLAS = JSON.parse(readFileSync(new URL('../../lib/client-presentation/generated/atlas.json', import.meta.url), 'utf8'))
-const PRESENTER = JSON.parse(readFileSync(new URL('../../lib/client-presentation/generated/atlas-presenter.json', import.meta.url), 'utf8'))[family]
+const ATLAS = JSON.parse(readFileSync(new URL(`${GEN}atlas.json`, import.meta.url), 'utf8'))
+const PRESENTER = JSON.parse(readFileSync(new URL(`${GEN}atlas-presenter.json`, import.meta.url), 'utf8'))[family]
 const tour = ATLAS.products.find((p) => p.key === family).tour
 const P = (tour.style ?? 'ink') === 'sketchbook' ? 'sk' : 'tr'   // the scene's class prefix
 const TABS = ['summary', 'problem', 'intelligence', 'ai', ...(tour.research.items.length ? ['research'] : []), 'features', 'roles']
@@ -34,8 +39,8 @@ const coreKey = String(PLAN.filter((s) => s.kind === 'opener').findIndex((s) => 
 const here = (s) => new RegExp(`^${posOf(s)}/${TOTAL}$`)
 const require = createRequire('C:/Users/MILAN/Downloads/lms_k12/')
 const { chromium } = require('playwright-core')
-const exe = readdirSync(process.env.LOCALAPPDATA + '/ms-playwright').filter((d) => d.startsWith('chromium-') && !d.includes('headless')).map((d) => `${process.env.LOCALAPPDATA}/ms-playwright/${d}/chrome-win64/chrome.exe`)[0]
-const browser = await chromium.launch({ executablePath: exe, headless: true })
+const exe = (() => { try { return readdirSync(process.env.LOCALAPPDATA + '/ms-playwright').filter((d) => d.startsWith('chromium-') && !d.includes('headless')).map((d) => `${process.env.LOCALAPPDATA}/ms-playwright/${d}/chrome-win64/chrome.exe`)[0] } catch { return undefined } })()   // no bundled Chromium: fall back to the installed Chrome
+const browser = await chromium.launch(exe ? { executablePath: exe, headless: true } : { channel: 'chrome', headless: true })
 const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 } })
 await ctx.addCookies([{ name: 'gtg-session', value: '1', domain: new URL(base).hostname, path: '/' }])
 await ctx.addInitScript(() => {
@@ -50,6 +55,8 @@ page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
 let failed = 0
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`); if (!ok) failed++ }
 const settle = (ms = 1800) => page.waitForTimeout(ms)
+// the G2G tours play with `motion: 'rich'`: one press of Next or Back may take up to 7 s to finish (the beats with a pointer are the longest), so the walks wait for that
+const walk = (ms) => settle(G2G ? Math.max(ms, 7600) : ms)
 const counter = () => page.evaluate(() => document.querySelector('.cp-ui-pill span')?.textContent?.trim() ?? '')
 // which tab panel is showing, and which group / role inside it
 const state = () => page.evaluate((P) => {
@@ -59,7 +66,7 @@ const state = () => page.evaluate((P) => {
   const role = [...document.querySelectorAll(`.${P}-role`)].filter(vis).map((g) => Number(g.dataset.i))
   return { panels, group, role }
 }, P)
-const open = async (n, beat) => { await page.goto(`${base}/module/lms/learning/client-presentation/scholarclone?slide=${n}${beat ? `&beat=${beat}` : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 }); await page.waitForSelector('.cp-scene', { timeout: 120000 }); await settle(2200) }
+const open = async (n, beat) => { await page.goto(`${base}/module/lms/learning/client-presentation/${DECK}?slide=${n}${beat ? `&beat=${beat}` : ''}`, { waitUntil: 'domcontentloaded', timeout: 120000 }); await page.waitForSelector('.cp-scene', { timeout: 120000 }); await settle(2200) }
 
 await open(slide)
 check(`the tour opens on slide ${posOf(tourSlide)} of ${TOTAL}`, here(tourSlide).test(await counter()), await counter())
@@ -70,10 +77,10 @@ check(`the bar shows ${TABS.length} tabs${tour.research.items.length ? ', Resear
 
 // Next through every beat (the richest steps take about 2.6 s to settle, so wait for them)
 const seenTabs = []
-for (let i = 0; i < STEPS.length - 1; i++) { await page.keyboard.press('ArrowRight'); await settle(i < 4 ? 3200 : 3000); const st = await state(); seenTabs.push(st.panels[0] + (st.group.length ? `/g${st.group[0]}` : '') + (st.role.length ? `/r${st.role[0]}` : '')) }
+for (let i = 0; i < STEPS.length - 1; i++) { await page.keyboard.press('ArrowRight'); await walk(i < 4 ? 3200 : 3000); const st = await state(); seenTabs.push(st.panels[0] + (st.group.length ? `/g${st.group[0]}` : '') + (st.role.length ? `/r${st.role[0]}` : '')) }
 check(`Next walks the ${STEPS.length - 1} steps in order`, seenTabs.join() === STEPS.slice(1).join(), seenTabs.join(' '))
 check(`still the same slide after ${STEPS.length - 1} presses`, here(tourSlide).test(await counter()), await counter())
-await page.keyboard.press('ArrowLeft'); await settle(2600)
+await page.keyboard.press('ArrowLeft'); await walk(2600)
 s = await state()
 { // Back from the last step shows the step before it, whatever that is (a role, a feature group or a tab): read from the step list
   const prev = STEPS[STEPS.length - 2]; const [tab, sub] = prev.split('/')
@@ -114,13 +121,13 @@ check('a click on a feature group opens that group', s.group.join() === String(g
 
 // plain digits are still "open this product"
 await page.keyboard.press(coreKey); await settle(1500)
-check(`plain ${coreKey} still opens Scholar ${family[0].toUpperCase()}${family.slice(1)} (its opener, slide ${posOf(openerSlide)})`, here(openerSlide).test(await counter()), await counter())
+check(`plain ${coreKey} still opens ${openerSlide.title} (its opener, slide ${posOf(openerSlide)})`, here(openerSlide).test(await counter()), await counter())
 if (!isLast) {
   await page.keyboard.press(nextKey); await settle(1500)
   check(`plain ${nextKey} still opens ${nextOpener.title} (its opener, slide ${posOf(nextOpener)})`, here(nextOpener).test(await counter()), await counter())
   await page.keyboard.press('Shift+Digit3'); await settle(800)
   check('Shift + 3 on a slide that is not a tour does nothing', here(nextOpener).test(await counter()), await counter())
-  await page.keyboard.press('ArrowLeft'); await settle(2800)
+  await page.keyboard.press('ArrowLeft'); await walk(2800)
 } else {
   // the last product: the plain digit 1 opens the first product; then jump to the last step of this tour, and Next / Back around the closing invitation
   await page.keyboard.press('1'); await settle(1500)
@@ -128,7 +135,7 @@ if (!isLast) {
   await open(slide, 99)
   await page.keyboard.press('ArrowRight'); await settle(1500)
   check(`Next from the last step leaves for ${nextOpener.title}`, here(nextOpener).test(await counter()), await counter())
-  await page.keyboard.press('ArrowLeft'); await settle(2800)
+  await page.keyboard.press('ArrowLeft'); await walk(2800)
 }
 s = await state()
 check('Back from the next slide lands on the tour at its last step (the last role)', here(tourSlide).test(await counter()) && s.role.join() === String(LAST_ROLE), `${await counter()} ${JSON.stringify(s)}`)

@@ -2,13 +2,14 @@
 
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 
-import { atlasByN, HUB_KEY, PRODUCT_NAV, productOf, type AtlasProduct, type AtlasSlide, type AtlasSub } from '@/lib/client-presentation/atlas'
+import type { AtlasProduct, AtlasSlide, AtlasSub } from '@/lib/client-presentation/atlas'
 import { themeVars } from '@/lib/client-presentation/palette'
 
 import { gsap } from '../motion/gsap'
 import { useBeatTimeline } from '../motion/use-beat-timeline'
 
 import './atlas.css'
+import { useAtlas } from '../atlas-context'
 import { Rail, Words, pad2, stopKeys } from './atlas-shared'
 import { SketchTourScene } from './sketch-tour-scene'
 import { TourScene } from './tour-scene'
@@ -25,9 +26,13 @@ type P = SceneProps & { plan: AtlasSlide }
 
 
 
+/** The summary cut at a word with an ellipsis (0 = whole). The two-row hub shows three lines, so the text itself is shortened: a CSS clamp would leave the hidden lines in the layout. */
+const clipSummary = (t: string, max: number) => (max && t.length > max ? `${t.slice(0, Math.max(0, t.lastIndexOf(' ', max)))}…` : t)
+
 /* the hub: choose a product */
 function Hub({ plan, beat, beats, entry, reduced, nav }: P) {
   const ref = useRef<HTMLDivElement>(null)
+  const { PRODUCT_NAV, productOf } = useAtlas()
   useBeatTimeline(ref, (tl, { q }) => {
     tl.fromTo(q('.at-dots'), { autoAlpha: 0 }, { autoAlpha: 1, duration: 1.2 }, 0)
     tl.fromTo(q('.at-kicker'), { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.6 }, 0.1)
@@ -46,8 +51,9 @@ function Hub({ plan, beat, beats, entry, reduced, nav }: P) {
       <Rail nav={nav} />
       <div className="at-kicker">{plan.kicker}</div>
       <h2 className="at-hubtitle"><Words text={plan.title} split={2} /></h2>
-      <p className="at-hubsub">Open one product, or press Next to see them in order. Keys 1 to 5 open a product from anywhere.</p>
-      <div className="at-hubgrid" style={{ gridTemplateColumns: `repeat(${PRODUCT_NAV.length}, 1fr)` }}>
+      <p className="at-hubsub">{`Open one product, or press Next to see them in order. Keys 1 to ${PRODUCT_NAV.length} open a product from anywhere.`}</p>
+      {/* up to five products: one row of columns. More (G2G has seven): two rows of cards (atlas.css, data-many) */}
+      <div className="at-hubgrid" data-many={PRODUCT_NAV.length > 5 ? 'true' : undefined} style={PRODUCT_NAV.length > 5 ? undefined : { gridTemplateColumns: `repeat(${PRODUCT_NAV.length}, 1fr)` }}>
         {PRODUCT_NAV.map((pn, i) => {
           const p = productOf(pn.key) as AtlasProduct
           return (
@@ -56,9 +62,10 @@ function Hub({ plan, beat, beats, entry, reduced, nav }: P) {
               <span className="at-idx">{pad2(i + 1)}</span>
               <span className="at-prod">{p.product}</span>
               <span className="at-mod">{p.k12_module}</span>
-              <span className="at-sum">{p.family?.summary ?? p.subs[0]?.summary}</span>
+              <span className="at-sum">{clipSummary(p.family?.summary ?? p.subs[0]?.summary ?? '', PRODUCT_NAV.length > 5 ? 108 : 0)}</span>
               <span className="at-num">{p.subs.length}</span>
               <span className="at-numl">sub-modules</span>
+              <span className="at-cnt">{p.subs.length} sub-modules</span>
               <span className="at-open">Open ›</span>
             </button>
           )
@@ -71,6 +78,7 @@ function Hub({ plan, beat, beats, entry, reduced, nav }: P) {
 /* the opener of a product */
 function Opener({ plan, beat, beats, entry, reduced, nav }: P) {
   const ref = useRef<HTMLDivElement>(null)
+  const { productOf } = useAtlas()
   const p = productOf(plan.family ?? '') as AtlasProduct
   const f = p.family
   useBeatTimeline(ref, (tl, { q }) => {
@@ -103,6 +111,7 @@ function Opener({ plan, beat, beats, entry, reduced, nav }: P) {
 /* the sub-module spotlight: one sub-module per press of Next */
 function Subs({ plan, beat, beats, entry, reduced, nav }: P) {
   const ref = useRef<HTMLDivElement>(null)
+  const { productOf } = useAtlas()
   const p = productOf(plan.family ?? '') as AtlasProduct
   const subs = (plan.subs ?? []).map((id) => p.subs.find((s) => s.id === id)).filter(Boolean) as AtlasSub[]
   const n = subs.length
@@ -174,6 +183,7 @@ function Subs({ plan, beat, beats, entry, reduced, nav }: P) {
 /* how a product works: its workflow, what it runs on, where AI and intelligence help */
 function Glance({ plan, beat, beats, entry, reduced, nav }: P) {
   const ref = useRef<HTMLDivElement>(null)
+  const { productOf } = useAtlas()
   const p = productOf(plan.family ?? '') as AtlasProduct
   const f = p.family
   const wf = f?.workflow ?? []
@@ -230,6 +240,7 @@ function Glance({ plan, beat, beats, entry, reduced, nav }: P) {
 /* the screens of a product (nine to a slide) */
 function Gallery({ plan, beat, beats, entry, reduced, nav }: P) {
   const ref = useRef<HTMLDivElement>(null)
+  const { productOf } = useAtlas()
   const p = productOf(plan.family ?? '') as AtlasProduct
   const tiles = (plan.subs ?? []).map((id) => p.subs.find((s) => s.id === id)).filter((s): s is AtlasSub => Boolean(s && s.shots.length))
   useBeatTimeline(ref, (tl, { q }) => {
@@ -261,6 +272,7 @@ function Gallery({ plan, beat, beats, entry, reduced, nav }: P) {
 }
 
 export default function AtlasScene(props: SceneProps) {
+  const { atlasByN, productOf } = useAtlas()
   const plan = atlasByN(props.slide.n)
   if (!plan) return null
   const p: P = { ...props, plan }

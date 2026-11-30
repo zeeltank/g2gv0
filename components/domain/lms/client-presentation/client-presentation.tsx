@@ -1,6 +1,5 @@
 'use client'
 
-import { PRODUCT_NAV, tourOf } from '@/lib/client-presentation/atlas'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
 
@@ -10,13 +9,15 @@ import { rootVars } from '@/lib/client-presentation/palette'
 import { firstBeatOfTab, tabForCode } from '@/lib/client-presentation/tour'
 
 import './styles/base.css'
-import { beatsOf, SCENES } from './scenes'
+import { AtlasProvider } from './atlas-context'
+import { RUNTIMES } from './decks'
 import type { SceneNav } from './scenes/types'
 
 type Action =
   | { t: 'next' } | { t: 'prev' } | { t: 'beat'; beat: number } | { t: 'goto'; key: string; end?: boolean } | { t: 'detour'; key: string } | { t: 'return' } | { t: 'mode'; mode: Mode } | { t: 'sync'; state: NavState }
 
-function reducer(s: NavState, a: Action): NavState {
+// One reducer per deck: how many beats a scene has depends on the deck's scenes.
+const makeReducer = (beatsOf: (key: string) => number) => (s: NavState, a: Action): NavState => {
   switch (a.t) {
     case 'next': return navNext(s, beatsOf)
     case 'prev': return navPrev(s, beatsOf)
@@ -47,10 +48,14 @@ interface Props {
 
 export function ClientPresentation({ productKey, initialSlide, initialBeat, mode = 'full', embedded = false, presenter = true }: Props) {
   const deck: Deck = DECKS[productKey]
+  const rt = RUNTIMES[productKey]
+  const { beatsOf, scenes: SCENES } = rt
+  const { PRODUCT_NAV, tourOf } = rt.info.atlas
   const reducedPref = useReducedMotion()
   const reduced = Boolean(reducedPref)
+  const reducer = useMemo(() => makeReducer(rt.beatsOf), [rt])
   const [state, dispatch] = useReducer(reducer, undefined, () => {
-    const s = initial(mode, initialSlide ? (initialSlide > 200 ? `a${initialSlide - 200}` : `s${initialSlide}`) : undefined)   // 201 and up are the Product Atlas slides (a1, a2, ...)
+    const s = initial(mode, initialSlide ? (initialSlide > 200 ? `a${initialSlide - 200}` : `s${initialSlide}`) : undefined, rt.info.orders)   // 201 and up are the Product Atlas slides (a1, a2, ...)
     return initialBeat ? { ...s, beat: Math.min(Math.max(0, Math.floor(initialBeat)), beatsOf(keyAt(s))) } : s
   })
   const rootRef = useRef<HTMLDivElement>(null)
@@ -130,7 +135,7 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
       if (k === 'ArrowRight' || k === 'PageDown' || k === ' ' || k === 'Enter') { e.preventDefault(); dispatch({ t: 'next' }) }
       else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); dispatch({ t: 'prev' }) }
       else if (k === 'Home') dispatch({ t: 'goto', key: keyAt(initial(state.mode)) })
-      else if (k === 'End') dispatch({ t: 'goto', key: 's15', end: true })
+      else if (k === 'End') dispatch({ t: 'goto', key: rt.info.endKey, end: true })
       else if (k === 'Escape') { if (credits) setCredits(false); else if (state.back) dispatch({ t: 'return' }) }
       else if (/^[1-9]$/.test(k) && PRODUCT_NAV[Number(k) - 1]) dispatch({ t: 'goto', key: PRODUCT_NAV[Number(k) - 1].opener })   // 1 to 5: open a product of the Product Atlas
       else if ((k === 'p' || k === 'P') && presenter) openPresenter()
@@ -141,7 +146,7 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [credits, key, openPresenter, presenter, showUi, state.back, state.mode, toggleFullscreen])
+  }, [credits, key, openPresenter, presenter, rt, showUi, state.back, state.mode, toggleFullscreen, PRODUCT_NAV, tourOf])
 
   // Presenter window: broadcast the state, accept commands.
   useEffect(() => {
@@ -161,18 +166,19 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
     channel.current?.postMessage({ t: 'state', key: keyAt(state), beat: state.beat, mode: state.mode })
     if (embedded && typeof window !== 'undefined' && window.parent !== window) {
       const pct = Math.round(progress(state, beatsOf) * 100)
-      const last = keyAt(state) === 's15' && state.beat >= beatsOf('s15')
-      window.parent.postMessage({ src: 'g2g-client-presentation', key: productKey, type: last ? 'completed' : 'progress', slide: scene.slides[0], step: state.pos + 1, of: orderOf(state.mode).length, mode: state.mode, percent: pct }, window.location.origin)
+      const last = keyAt(state) === rt.info.endKey && state.beat >= beatsOf(rt.info.endKey)
+      window.parent.postMessage({ src: 'g2g-client-presentation', key: productKey, type: last ? 'completed' : 'progress', slide: scene.slides[0], step: state.pos + 1, of: orderOf(state.mode, rt.info.orders).length, mode: state.mode, percent: pct }, window.location.origin)
     }
-  }, [embedded, productKey, scene.slides, state])
+  }, [beatsOf, embedded, productKey, rt, scene.slides, state])
 
   const pct = Math.round(progress(state, beatsOf) * 100)
   const Scene = scene.Component
   const credited = Object.entries(deck.assets).filter(([, a]) => a.src && a.credit)
-  const atEnd = keyAt(state) === 's15' && state.beat >= beatsOf('s15')
-  const lastOfShort = state.mode === 'short' && keyAt(state) === 's15'
+  const atEnd = keyAt(state) === rt.info.endKey && state.beat >= beatsOf(rt.info.endKey)
+  const lastOfShort = state.mode === 'short' && keyAt(state) === rt.info.endKey
 
   return (
+    <AtlasProvider value={rt.info.atlas}>
     <div ref={rootRef} className="cp-root" data-ui={uiOn ? 'on' : 'off'} onMouseMove={showUi} style={rootVars as CSSProperties} role="region" aria-label={deck.title}>
       <div className="cp-progress" style={{ width: `${pct}%` }} aria-hidden="true" />
       <div className="cp-frame" style={frameStyle}>
@@ -190,12 +196,12 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
         </AnimatePresence>
       </div>
 
-      <div aria-live="polite" className="cp-sr">{`${slide.section}: slide ${state.pos + 1} of ${orderOf(state.mode).length}`}</div>
+      <div aria-live="polite" className="cp-sr">{`${slide.section}: slide ${state.pos + 1} of ${orderOf(state.mode, rt.info.orders).length}`}</div>
 
       <div className="cp-ui">
         <div className="cp-ui-pill">
           <button type="button" onClick={() => dispatch({ t: 'prev' })} aria-label="Previous">‹ Back</button>
-          <span style={{ padding: '0 8px', opacity: 0.8 }}>{state.mode === 'short' ? `Short ${state.pos + 1}/5` : `${state.pos + 1}/${orderOf(state.mode).length}`}</span>
+          <span style={{ padding: '0 8px', opacity: 0.8 }}>{state.mode === 'short' ? `Short ${state.pos + 1}/5` : `${state.pos + 1}/${orderOf(state.mode, rt.info.orders).length}`}</span>
           <button type="button" onClick={() => dispatch({ t: 'next' })} aria-label="Next" disabled={atEnd || lastOfShort && state.beat >= beatsOf('s15')}>Next ›</button>
           <span className="cp-sep" />
           {state.back && <button type="button" onClick={() => dispatch({ t: 'return' })}>↩ Return to journey</button>}
@@ -210,7 +216,7 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
         <div className="cp-credits" role="dialog" aria-label="Image credits" onClick={() => setCredits(false)}>
           <div className="cp-credits-card" onClick={(e) => e.stopPropagation()}>
             <h2>Image credits</h2>
-            <p>Photographs are illustrative stock imagery. They do not show ScholarClone customers.</p>
+            <p>{rt.info.creditsNote}</p>
             <ul style={{ padding: 0 }}>
               {credited.length === 0 && <li>No credited images are placed yet.</li>}
               {credited.map(([slot, a]) => <li key={slot}><b>{slot}</b>: {a.ai ? 'AI-generated image. ' : ''}{a.credit}</li>)}
@@ -220,5 +226,6 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
         </div>
       )}
     </div>
+    </AtlasProvider>
   )
 }

@@ -1,0 +1,182 @@
+{
+  "family": "capability",
+  "style": "sketchbook",
+  "motion": "rich",
+  "labels": {
+    "draft": "Procedure draft",
+    "hub": "Your records"
+  },
+  "art": {
+    "summary.photo": [
+      "capability-photo-summary"
+    ],
+    "summary.cut1": [
+      "capability-cartoon-hr-team"
+    ],
+    "problem.photo": [
+      "capability-photo-problem"
+    ],
+    "problem.cutout": [
+      "capability-cartoon-paper-desk"
+    ],
+    "roles.0": [
+      "capability-cartoon-hr-admin"
+    ]
+  },
+  "summary": {
+    "lines": [
+      "One library of roles, skills and competencies, described one way.",
+      "Each role lists the competencies it needs and the level it needs, set by administrators and HR.",
+      "Every change and approval is logged, so you can show who changed a definition and when."
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-capability.json",
+      "hp_erp/app/Http/Controllers/Api/Competency/RoleCompetencyMapController.php"
+    ]
+  },
+  "problem": {
+    "label": "An illustration, not your company",
+    "illustrative": true,
+    "beats": [
+      "A business head asks which of our people could run the new line next quarter.",
+      "Role descriptions sit in one document, skill lists in a spreadsheet, ratings in emails.",
+      "Each manager names skills differently, so no one can compare one team with another."
+    ],
+    "turn": "Capability Intelligence puts roles, skills and required levels in one place.",
+    "scattered": [
+      "Role documents",
+      "Skill sheets",
+      "Rating emails"
+    ],
+    "record": "One skills record",
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-capability.json"
+    ]
+  },
+  "intelligence": {
+    "lead": "Fixed rules count what is mapped, what waits for approval, and where frameworks and role requirements disagree.",
+    "modules": [
+      {
+        "id": "capability-dashboard",
+        "basis": "Rule-based work queues",
+        "asks": "What is set up, what waits for approval, and what needs attention?"
+      },
+      {
+        "id": "capability-competency-framework",
+        "basis": "Rule-based reconciliation",
+        "asks": "Where do frameworks and role requirements disagree?"
+      }
+    ],
+    "close": "The rules count and compare. People decide what to fix.",
+    "evidence": [
+      "hp_erp/app/Http/Controllers/Api/Competency/CommandCenterController.php",
+      "hp_erp/app/Services/Competency/CommandCenterService.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/StudioController.php"
+    ]
+  },
+  "ai": {
+    "lead": "AI helps with drafts and marking. A person publishes every test and approves every rating change.",
+    "uses": [
+      {
+        "name": "Task procedures",
+        "line": "Drafts how a task is performed; a person reviews it before publishing."
+      },
+      {
+        "name": "Test questions",
+        "line": "Drafts questions from a role's own skills; a person publishes the test."
+      },
+      {
+        "name": "Written answers",
+        "line": "Marks written answers at once; a rating changes only after HR approves."
+      },
+      {
+        "name": "Gap summary",
+        "line": "Writes a short gap summary for a manager; shown, never saved."
+      }
+    ],
+    "guard": "A person publishes every test and approves every rating change.",
+    "control": "Procedures wait for review. Marks and summaries show at once.",
+    "sample": {
+      "label": "Sample draft. Illustrative.",
+      "text": "Task: Prepare the monthly attendance summary. 1. Collect the records. 2. Check missing days with the manager. 3. Send the summary for review."
+    },
+    "evidence": [
+      "hp_erp/app/Http/Controllers/Api/Competency/TaskExecutionController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/AiAssessmentController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/CompetencyGapController.php"
+    ]
+  },
+  "research": {
+    "items": []
+  },
+  "features": {
+    "groups": [
+      {
+        "title": "Define, rate, review",
+        "subs": [
+          {
+            "id": "capability-dashboard",
+            "tagline": "Counts, rings and work queues across the capability set-up."
+          },
+          {
+            "id": "capability-capability-library",
+            "tagline": "Roles, skills and tasks, adopted from a shared catalogue."
+          },
+          {
+            "id": "capability-competency-library",
+            "tagline": "Named competencies with levels, approved by administrators or HR."
+          },
+          {
+            "id": "capability-competency-framework",
+            "tagline": "Frameworks, and the level each job role needs."
+          },
+          {
+            "id": "capability-audit",
+            "tagline": "Who changed what and when, with one approvals inbox."
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-capability.json"
+    ]
+  },
+  "roles": [
+    {
+      "role": "HR and administrators",
+      "who": "Administrator and HR profiles",
+      "benefits": [
+        "Adopt roles and skills from a shared catalogue, then edit them.",
+        "Set the level each job role needs, in one place.",
+        "Decide approvals from one inbox, with a reason recorded."
+      ],
+      "use": "Adopt roles from the catalogue, define a competency, set a role's required level, and decide approvals.",
+      "modules": [
+        "capability-capability-library",
+        "capability-competency-library",
+        "capability-competency-framework",
+        "capability-audit"
+      ]
+    }
+  ],
+  "notes": {
+    "summary": "Say the three lines slowly, one at a time. Ask: where do you keep the list of skills a role needs today, and who owns it? Do not quote any count of roles or skills: the numbers differ for every customer. A new customer starts with an empty library and adopts what they need from a shared catalogue.",
+    "problem": "Tell it as a business head asking who could run a new line. It is an illustration, not a description of this customer: say so. Then ask: when did someone last ask you a question like that, and how long did the answer take?",
+    "intelligence": "Two screens do the counting. The dashboard shows what is set up, what waits for approval and what needs attention; the framework screen lists where a framework and a job role's required level disagree. Both are fixed rules, not AI. Do not click the View all buttons on the dashboard in a demo.",
+    "ai": "Four AI helps. Task procedures wait for a person to review them; test questions wait for a person to publish; marks on written answers show at once and a rating changes only after HR approves; the gap summary is shown to the manager and is not saved. Say who decides each time. Never say AI rates people on its own.",
+    "research": "This tab is hidden: nothing in the product cites an outside framework. KASBA is the product's own model: knowledge, attitude, skill, behaviour and ability. Never say attribute.",
+    "features": "One group, five screens. Open the Capability Library first and show Browse the catalogue: adoption copies the role or skill itself, not its tasks. Then the Competency Library, the Framework, the Dashboard and the Audit page. Pick real screens only; do not describe a heatmap or mentor matching: neither is in the product.",
+    "roles": "HR and administrators set this up and decide approvals. Employees see their own capability under Talent Management, not here. Ask: who in your company owns the definition of a role today?"
+  },
+  "owner_to_confirm": [
+    "CONFIRM THE COUNTS BEFORE ANY IS QUOTED. Dev holds a shared catalogue of 3,347 roles and 5,640 skills; tenant 6's own library holds 270 roles and 129 skills. A new customer starts empty. No count is on any slide.",
+    "Adoption copies only the role or skill row, never tasks, competencies or links (CatalogueAdoptController.php rule 1). The older draft said it copies tasks and competencies: wrong.",
+    "KASBA is knowledge, attitude, skill, behaviour and ABILITY. The older draft and the marketing slots say attribute: wrong.",
+    "Tenant 6's competencies, frameworks and requirements were made by Tenant6DemoSeeder and test sessions: screens built on them are demo content, flagged mixed. Pick screens without odd numbers for the deck.",
+    "Held out: Capability Explorer (graph data not provable on tenant 6), role fit and the skill heatmap (API only, no screen), mentor matching (not built), Category Weighting (read by no scoring code), the Workflow & Review tab (empty, no way to submit).",
+    "The Proficiency Scale tab shows 6 levels but ratings and requirements accept 1 to 5 only; the portfolio's '6-level scale' is not what ratings use.",
+    "Dashboard View all buttons point at an old module path that is not in the live menu; the Audit row is shown to executive and auditor but its API allows administrator and HR only.",
+    "Security observations from the sheet (read in source, not tested): update and delete routes of the library and framework create/delete carry no role check.",
+    "Research tab hidden: no outside framework is cited by this family's code."
+  ]
+}

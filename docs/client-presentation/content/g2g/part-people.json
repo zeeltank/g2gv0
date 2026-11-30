@@ -1,0 +1,691 @@
+{
+  "family": "people",
+  "family_sheet": {
+    "summary": "Set up the organisation, its people and roles, then run attendance, leave, payroll screens, expense claims and field trips from the same employee records.",
+    "problem": "Employee records, working hours, leave and pay sit in separate files, so nobody can answer simply who works where, when, and what they are owed.",
+    "benefit": "Organisation structure, attendance, leave and pay records could become easier to keep in one place, with each person seeing only what their role allows.",
+    "technology": [
+      "Role-based access",
+      "Approval steps for leave and expenses",
+      "Reports and CSV exports",
+      "Rule-based readiness checks"
+    ],
+    "workflow": [
+      "Set up organisation",
+      "Add people and roles",
+      "Record attendance and leave",
+      "Run payroll",
+      "Settle expenses"
+    ],
+    "ai": [
+      "AI writes a short competency summary for a manager; shown, not saved.",
+      "AI rewrites pasted procedure text the parser cannot read; a person reviews it.",
+      "AI suggests subject and summary for uploaded files; saved without approval."
+    ],
+    "evidence": [
+      "g2gv0/hooks/content-map-m1.ts",
+      "g2gv0/hooks/content-map-m5.ts",
+      "g2gv0/docs/client-presentation/content/g2g/g2g-menu-2026-11-28.json",
+      "hp_erp/routes/api.php",
+      "hp_erp/routes/hrms.php",
+      "hp_erp/app/Support/RoleKey.php"
+    ]
+  },
+  "roles_matrix": {
+    "note": "Role keys come from hp_erp/app/Support/RoleKey.php:25-35. On dev tenant 6 (host 202.47.117.220) each key has a profile of the same name: Admin 16 (administrator), Employee 17 (employee), HR 18 (hr_manager), Reporting Manager 46, Department Head 47, HR Executive 48 (hr_executive), Executive 49, Auditor 50, Recruiter 51. 'Sidebar on tenant 6' is who holds the View right on the menu row in tblgroupwise_rights_g2g (queried 28 Nov 2026); who can reach the DATA behind a screen is set by the API gate named in each line (read in source, not tested with a request). A role with no rights rows at all is unfiltered, not denied.",
+    "screens": [
+      { "id": "people-guided-setup", "sidebar_tenant6": "administrator", "api": "status: any signed-in member; create the nine standard roles and choose modules: administrator" },
+      { "id": "people-organization-profile", "sidebar_tenant6": "administrator", "api": "read: any signed-in member; save: administrator, hr_manager, hr_executive (the screen offers Edit to administrator only)" },
+      { "id": "people-department-management", "sidebar_tenant6": "administrator, employee, hr_manager", "api": "read: any signed-in member; structure writes: administrator, hr_manager, hr_executive, or any profile holding View on the page; SOP, policy, rule and process writes: any signed-in member (no role check). The screen itself shows Access Restricted to employee" },
+      { "id": "people-shift-master", "sidebar_tenant6": "administrator, hr_manager, hr_executive", "api": "read: any signed-in member; write and assign: administrator, hr_manager, hr_executive" },
+      { "id": "people-my-department-documents", "sidebar_tenant6": "all nine roles", "api": "own department only, taken from the caller's own record" },
+      { "id": "people-employee-directory", "sidebar_tenant6": "administrator, employee, hr_manager", "api": "read: any signed-in member (mobile, birth date and address hidden from colleagues by each person's preference); add, edit, suspend, invite, documents: administrator, hr_manager, hr_executive" },
+      { "id": "people-role-permissions", "sidebar_tenant6": "administrator", "api": "read the matrix: any signed-in member; save rights and create a role: administrator" },
+      { "id": "people-compliance-discipline", "sidebar_tenant6": "administrator, employee, hr_manager (both screens)", "api": "no role check on either register: any signed-in member of the organisation can list, add, edit and delete (read in source)" },
+      { "id": "people-readiness-gates", "sidebar_tenant6": "administrator, hr_manager", "api": "administrator, hr_manager, hr_executive, and the View right on the Readiness Gates row" },
+      { "id": "people-attendance", "sidebar_tenant6": "Attendance Tracking: administrator, employee, hr_manager. Attendance Reports: administrator, hr_manager. Monthly Attendance Report and My Office Hours: all nine. Manage Employee Attendance: administrator, hr_manager, hr_executive", "api": "own punches, corrections requests and office-hours requests: every role; Attendance Reports and anyone's monthly report: administrator, hr_manager, hr_executive, executive, auditor (everyone else sees only their own month); HR desk, corrections, office-hours schedules and approvals: administrator, hr_manager, hr_executive" },
+      { "id": "people-leave", "sidebar_tenant6": "Dashboard and Requests: administrator, employee, hr_manager. Reports and Configuration: administrator, hr_manager", "api": "decided by the leave permission table, set per role in Leave Configuration. On tenant 6: scope Self for employee and recruiter, Team for reporting_manager, Department for department_head and hr_executive, Organization for hr_manager, administrator, executive, auditor; approve: all except employee, auditor, recruiter; configure: department_head, hr_executive, hr_manager, administrator, executive" },
+      { "id": "people-payroll", "sidebar_tenant6": "Payroll Type, Salary Structure, Payroll Deduction, Form 16, Salary Certificate, Monthly Payroll: administrator, hr_manager. Bank-wise Payment Advice, Employee Payroll History, Payroll Register, Salary Structure Report: administrator, hr_manager, hr_executive. Employee Ledger: all nine", "api": "every payroll endpoint: administrator, hr_manager, hr_executive. Employee Ledger: every role sees their own account, administrator and HR see everyone's and record salary payments" },
+      { "id": "people-my-hr", "sidebar_tenant6": "all nine roles", "api": "every role, own records only (no employee id is accepted)" },
+      { "id": "people-expense", "sidebar_tenant6": "Dashboard, My Expenses, Employee Advances: all nine. Approvals: administrator, hr_manager, reporting_manager, department_head, hr_executive, executive, auditor. Categories: administrator, hr_manager, hr_executive. Advance Summary, Unpaid Expense Claims: administrator, hr_manager, hr_executive, executive, auditor", "api": "own claims and advances: every role; decide a claim: the reporting manager it was routed to, or administrator/HR; mark paid and write categories: administrator, hr_manager, hr_executive; read everything: administrator, hr_manager, hr_executive, executive, auditor" },
+      { "id": "people-travel-visit", "sidebar_tenant6": "all nine roles", "api": "own trips always; a reporting manager with reports also sees the team; administrator, hr_manager, hr_executive, executive, auditor see everyone" }
+    ]
+  },
+  "items": [
+    {
+      "id": "people-guided-setup",
+      "name": "Guided Setup",
+      "menu": "Organizational Management > Guided Setup",
+      "screens": [],
+      "summary": "A step-by-step checklist for setting up a new organisation, with each step counted from the organisation's own records.",
+      "problem": "New organisations do not know what to set up first, and nobody can tell what is already done.",
+      "features": [
+        "Six steps: profile, roles, modules, departments, people, capability",
+        "Each step ticks itself from your own records",
+        "Create the nine standard roles with one button",
+        "Choose which modules the organisation switches on",
+        "Back, Skip and Continue on every step"
+      ],
+      "technology": [
+        "Setup status counted from your own records",
+        "Role-based access"
+      ],
+      "benefit": "A new organisation could become easier to set up in the right order, with nothing to remember or tick by hand.",
+      "workflow": [
+        "Open checklist",
+        "Open a step",
+        "Do the work",
+        "Return and review"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/app/organization/setup/page.tsx",
+        "g2gv0/services/organization/setup-status.ts",
+        "hp_erp/app/Http/Controllers/Api/Organization/OrganizationSetupController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Dev tenant 6 (host 202.47.117.220, read 28 Nov 2026): all six steps count as done. Profile filled in, 9 of 9 standard roles, 10 of 10 modules switched on for Admin, 7 departments, 21 people, 22 competencies with 60 items.",
+        "The sixth step, 'Capability framework', links to /module/competency-management/competency-library, an older path that is not in the live menu (OrganizationSetupController.php:303). The page asks resolveAccessLink to find a visible row first (page.tsx:333-345); not clicked in a browser.",
+        "Finishing stores nothing on purpose (page.tsx:51-61): do not call it 'go live' or 'setup complete'.",
+        "On tenant 6 only the Admin profile holds the sidebar right. The status endpoint itself is open to any signed-in member (routes/api.php:1407); creating the nine roles and choosing modules are administrator only (api.php:1408, 1481-1482).",
+        "Creating the nine roles assigns nobody and grants no rights (OrganizationSetupController.php:84-96)."
+      ]
+    },
+    {
+      "id": "people-organization-profile",
+      "name": "Organization Profile",
+      "menu": "Organizational Management > Organization Setup > Organization Profile",
+      "screens": ["Organization Profile"],
+      "summary": "The organisation's legal identity in one place: registration, tax numbers, address, contacts, logo, sister companies and a structure preview.",
+      "problem": "Company details are scattered across files and old documents, so staff and documents quote different names and numbers.",
+      "features": [
+        "Legal name, registration number, industry, organisation type",
+        "GSTIN, PAN and Udyam numbers on record",
+        "Registered address, contact details and company logo",
+        "Add sister companies or branches",
+        "Structure preview built from your real departments"
+      ],
+      "technology": [
+        "Role-based access (administrator edits)"
+      ],
+      "benefit": "Company details could become easier to keep right in one place, and other screens and documents could quote the same record.",
+      "workflow": [
+        "Open profile",
+        "Edit details",
+        "Upload logo",
+        "Add sister companies"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/organization/organization-information.tsx",
+        "g2gv0/components/domain/organization/organization-information-edit-panel.tsx",
+        "g2gv0/services/organization/index.ts",
+        "hp_erp/app/Http/Controllers/Api/Organization/OrganizationProfileController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Dev tenant 6: the profile row is filled (legal name, registration number, industry, address, logo present; GSTIN empty), 1 sister company, and the structure preview lists the tenant's 7 real departments.",
+        "Who can edit: the screen offers Edit Information to the administrator only (types/role.ts:98-104, organization-information.tsx:610); hr_manager, hr_executive, executive and auditor get a read-only view. The save endpoint, though, accepts administrator, hr_manager and hr_executive (routes/api.php:1499). On tenant 6 only the Admin profile holds the sidebar right, so HR does not see this row there.",
+        "The 'Total employees' tile counts people records in the organisation, not a typed number (OrganizationProfileController.php:172).",
+        "Organisation type is a stored field; a blank value is shown as blank, not as a default (organization-information.tsx:76-85).",
+        "The profile is also used when organisation details are quoted on other screens (OrganizationSetupController.php:136-139); only the employer PAN and TAN on the Form 16 screen were seen in this review."
+      ]
+    },
+    {
+      "id": "people-department-management",
+      "name": "Department Management",
+      "menu": "Organizational Management > Organization Setup > Department Management",
+      "screens": ["Department Management"],
+      "summary": "The organisation's departments as a tree and list, each with a head, headcount, employees, job roles, documents and working rules.",
+      "problem": "Reporting structure lives in people's heads, so nobody can see who heads which department or who works in it.",
+      "features": [
+        "Department tree and list with head, parent and headcount",
+        "Add, edit and reorder departments; export the list",
+        "Delete or merge a department after seeing what is attached",
+        "Move employees in and out; each move is logged",
+        "Per-department job roles, process maps, SOPs, policies and rules"
+      ],
+      "technology": [
+        "Role-based access",
+        "Process maps saved in versions"
+      ],
+      "benefit": "Department structure and ownership could become easier to see and keep current, with every employee move on record.",
+      "workflow": [
+        "Add department",
+        "Assign head",
+        "Move employees",
+        "Attach roles and rules"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/organization/department-management/department-list.tsx",
+        "g2gv0/components/domain/organization/department-management/department-detail-page.tsx",
+        "g2gv0/components/domain/organization/department-management/process-tab.tsx",
+        "hp_erp/app/Http/Controllers/HRMS/DepartmentManagementController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Dev tenant 6: 7 departments (6 top level, 1 sub-department), every one with a head named; 2 process maps, both still drafts; 4 department rules; 0 SOPs, 0 policies, 0 process runs. So the Process tab shows two draft maps and the rules, and the SOPs and Policies sections are empty.",
+        "NOT DESCRIBED: the 'Org Signals' tab. It lists AI-written signals per department (11 rows on tenant 6, all from manual runs, the latest on 1 Oct 2026) and needs an AI provider; the code says generated daily but no scheduled run is visible on dev. Left out until the owner confirms a running schedule.",
+        "NOT DESCRIBED: process runs (start a run of a published map; claim, complete or skip a step) and 'Assign and Publish' of tasks from a map. The routes exist (routes/api.php:1932-1939) but 0 runs exist on tenant 6 and nothing here was tried.",
+        "SECURITY OBSERVATION (read in source, not tested with a request): the structure writes accept administrator or HR, OR any profile holding the View right on the page (api.php:1637-1694). On tenant 6 the Employee profile holds that right although the screen shows Access Restricted to an employee. SOP, policy, rule and process endpoints check only the token and organisation, no role (api.php:1876-1936). The sheet therefore says role-based access only for the structure screen.",
+        "Screen rules by role (types/role.ts:105-120): administrator, hr_manager, hr_executive full; department_head and reporting_manager see only their own departments; auditor view. On tenant 6 only Admin, Employee and HR hold the sidebar right.",
+        "Deleting a department cascades to its sub-departments and the impact check counts what is attached first; merging moves everything to the target. LMS content tied to a department blocks a plain delete (DepartmentManagementController.php:72-88, 440-475)."
+      ]
+    },
+    {
+      "id": "people-shift-master",
+      "name": "Shift Master",
+      "menu": "Organizational Management > Organization Setup > Shift Master",
+      "screens": ["Shift Master"],
+      "summary": "A list of named shifts with start and end times, break and grace minutes, that HR can assign to employees.",
+      "problem": "Working hours are agreed verbally or kept in spreadsheets, so nobody has one named list of shifts.",
+      "features": [
+        "Add, edit and delete named shifts",
+        "Start and end time, break and grace minutes, colour",
+        "Overnight shifts and paid hours worked out for you",
+        "Set a shift inactive to hide it from new use",
+        "Move selected employees to a shift from the directory"
+      ],
+      "technology": [
+        "Role-based access (HR edits)"
+      ],
+      "benefit": "Shift names and timings could be kept in one list, so employee profiles could show the same shift everywhere.",
+      "workflow": [
+        "Add shift",
+        "Set times",
+        "Assign employees",
+        "Review headcount"
+      ],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/organization/shift-master.tsx",
+        "g2gv0/services/organization/shifts.ts",
+        "hp_erp/app/Http/Controllers/HRMS/ShiftController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "STARTER DATA, NOT THE CUSTOMER'S: dev tenant 6 holds 8 shifts (General, Morning, Afternoon, Night, Early, Late, Half Day, Flexible) that match the demo seeder's list exactly (app/Console/Commands/SeedHritDemoData.php:70-79). 11 employees carry a shift (9 General, 2 Early), 10 have none.",
+        "IMPORTANT: a shift is a label on the employee profile. Attendance and payroll do not read it. A search of hp_erp/app finds shift_id only in ShiftController, EmployeeDirectoryController, the seeder and an unrelated LMS query. Lateness and day status come from each person's own weekday in and out times (AttendanceTrackingApiController.php:395-416), which payroll also reads. Do not say shifts drive attendance, lateness or pay.",
+        "Assigning writes shift_id only (ShiftController.php:201-232). A shift with people on it cannot be deleted; the answer says how many to move first (ShiftController.php:19-22).",
+        "Reads need only a sign-in; writes are administrator, hr_manager, hr_executive (routes/api.php:1713-1722). On tenant 6 the sidebar right is held by Admin, HR and HR Executive."
+      ]
+    },
+    {
+      "id": "people-my-department-documents",
+      "name": "My Department Documents",
+      "menu": "Organizational Management > Organization Setup > My Department Documents",
+      "screens": ["My Department Documents"],
+      "summary": "Each employee's own department's shared document space: folders, upload, search, preview and download of files.",
+      "problem": "Department files sit in personal drives and chats, so colleagues cannot find the current version of a document.",
+      "features": [
+        "Folders for your own department, created and moved by you",
+        "Upload one or many files, or whole folders",
+        "Search finds words inside the uploaded files",
+        "Grid or list view, preview and download",
+        "Shows only your own department's files"
+      ],
+      "technology": [
+        "Text read from files for search",
+        "Department scope taken from your own record"
+      ],
+      "benefit": "Teams could find the current department files in one place, without asking colleagues for the latest copy.",
+      "workflow": [
+        "Open department space",
+        "Create folder",
+        "Upload files",
+        "Search and open"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/documents/my-department-documents.tsx",
+        "hp_erp/app/Http/Controllers/Documents/MyDepartmentDocumentsController.php",
+        "hp_erp/app/Services/Documents/Search/DocumentSearchService.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "EMPTY ON DEV TENANT 6: 0 of 32 live documents carry a department, and the only department-tagged folder points at id 319, which is not one of the tenant's 7 departments. The screen therefore shows nothing for any employee until a file is uploaded through it. Upload one before a demo.",
+        "On upload, text is read from the file, then an AI step suggests a document type (only if the uploader left it blank), a title (only if not typed), subject, keywords and a summary, and saves them with no approval step. It needs an AI service key; without one a keyword rule guesses the type (ProcessDocumentPipelineJob.php:216-243, DocumentClassificationService.php:5-50). Scanned files use an AI vision reading when the text layer is empty.",
+        "What a colleague can see inside the department space is decided by DocumentAccess (own plus organisation-visible documents); HR and administrators see more. Not tested with a second login.",
+        "The department is always taken from the caller's own record; the request cannot name another (MyDepartmentDocumentsController.php:12-35). An employee with no department sees an empty page by design.",
+        "All nine profiles hold the sidebar right on tenant 6."
+      ]
+    },
+    {
+      "id": "people-employee-directory",
+      "name": "Employee Directory",
+      "menu": "Organizational Management > User Management > Employee Directory",
+      "screens": ["Employee Directory"],
+      "summary": "A searchable list of everyone in the organisation, with a full record behind each person and tools to add, move and suspend people.",
+      "problem": "Employee details live in several files, so HR cannot quickly find a person, their role, department or manager.",
+      "features": [
+        "List, grid and reporting-line network views with filters",
+        "Add an employee and issue a sign-in invite",
+        "Record tabs: personal, attendance, documents, job role, competency, certificates",
+        "Select many to move department or shift, or export",
+        "Suspend or restore access for one or many"
+      ],
+      "technology": [
+        "Role-based access",
+        "Personal details hidden from colleagues by preference",
+        "AI competency summary for managers, shown not saved"
+      ],
+      "benefit": "HR could find any person and their role, manager and department faster, and keep one record per employee.",
+      "workflow": [
+        "Search or filter",
+        "Open employee",
+        "Edit record",
+        "Move or suspend"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/organization/employee-directory.tsx",
+        "g2gv0/components/domain/organization/employee-directory-sheets.tsx",
+        "g2gv0/components/domain/organization/employee-directory-parts/bulk-actions-bar.tsx",
+        "hp_erp/app/Http/Controllers/HRMS/EmployeeDirectoryController.php",
+        "hp_erp/app/Services/Account/ProfileVisibility.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Dev tenant 6: 21 people not deleted, 11 with active status, 9 with a reporting manager, all with a job role, 10 have ever signed in. The network view draws lines only for the 9 who have a manager.",
+        "THE 'UNDER CONSTRUCTION' TAB IS DEAD CODE, NOT A TAB. The message at employee-directory-sheets.tsx:1025 sits behind a condition that excludes all nine tab ids (line 1020). TOP_TABS (lines 115-152) lists nine tabs, Personal Information, Attendance, Upload Document, Jobrole Skill, Jobrole Tasks, Level of Responsibility, Competency, Capability Progress, Certificates, and each has its own panel (lines 819-1018). Read in source, not clicked in a browser.",
+        "NOT DESCRIBED, ON PURPOSE: the Import button. UserImportController accepts a CSV only (not Excel), the headings must equal the database column names, there is no template, mapping or duplicate check, and a file with wrong headings inserts rows that hold only the organisation id. The endpoint has no role check (routes/api.php:2649; UserImportController.php:21-110), and imported people get no profile, so they cannot sign in until HR sets one. The dialog also reads a created count the endpoint does not return. Do not demo it.",
+        "Invite: adding an employee issues a sign-in invite at once. When the organisation has outgoing email set up, the invite is emailed to the new person with no draft or approval step; when it has none, a link is shown to the HR user to copy (add-employee-sheet.tsx:186-203; EmployeeFactory.php:209-220). A re-issued invite is refused for an account that has already signed in (EmployeeDirectoryController.php:815-880).",
+        "The competency summary on the Competency tab is written by an AI model each time the tab opens, labelled 'Summary for your manager', and is not stored; it needs an AI model configured and is simply absent otherwise (employee-directory-sheets.tsx:455-480, 964-972; CompetencyGapController.php:270-312). The competency, job-role and certificate tabs are shared with the Capability and Talent families.",
+        "Mobile, birth date and address are hidden from colleagues according to each person's own visibility choice; HR, administrators and the person themselves see them (ProfileVisibility.php:8-44, EmployeeDirectoryController.php:284). The list returns at most 2,000 people (line 94). Export CSV is built in the browser from the loaded list (employee-directory.tsx:303).",
+        "Reads need only a sign-in; add, edit, suspend, invite and documents are administrator, hr_manager, hr_executive (routes/api.php:1804-1870). On tenant 6 Admin, Employee and HR hold the sidebar right."
+      ]
+    },
+    {
+      "id": "people-role-permissions",
+      "name": "Role & Permissions",
+      "menu": "Organizational Management > User Management > Role & Permissions",
+      "screens": ["Role & Permissions"],
+      "summary": "Choose a role and tick what it can see and do on every menu row, then save; new roles can be added.",
+      "problem": "Without per-role rights, everyone sees every screen, or access is changed by hand each time someone joins.",
+      "features": [
+        "One list of roles for your organisation",
+        "Tick View, Add, Edit and Delete for each menu row",
+        "Tick a whole module column or row at once",
+        "Saving changes what that role sees in the sidebar",
+        "Add a new role with a name and description"
+      ],
+      "technology": [
+        "Rights matrix per role and menu row",
+        "Role-based access (administrator only)"
+      ],
+      "benefit": "Access could become easier to set once per role instead of person by person, so each role sees only its own screens.",
+      "workflow": [
+        "Pick a role",
+        "Tick rights",
+        "Save",
+        "Check sidebar"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/organization/role-permissions.tsx",
+        "g2gv0/components/domain/organization/role-permissions-matrix.tsx",
+        "g2gv0/services/organization/role-permissions.ts",
+        "hp_erp/routes/user-api.php",
+        "hp_erp/app/Http/Controllers/user/tblmenumasterG2gController.php"
+      ],
+      "owner_to_confirm": [
+        "Dev tenant 6: 9 roles (profile ids 16, 17, 18 and 46 to 51) holding the standard role keys administrator, employee, hr_manager, reporting_manager, department_head, hr_executive, executive, auditor, recruiter; 538 rights rows.",
+        "A role with no rights rows at all is not denied: it is unfiltered and sees every menu row (services/organization/role-permissions.ts:17-24). Save each new role once.",
+        "A role added on this screen gets no role key (tblmenumasterG2gController.php:464-500). Screens that gate by role key (payroll, HR desk, leave configuration) do not treat it as any of the nine standard roles, so ticking a menu row for it does not by itself open those endpoints.",
+        "Many endpoints check the role key and not the matrix (for example every payroll endpoint is administrator, hr_manager, hr_executive whatever is ticked: routes/hrms.php:68), so the matrix decides what appears in the sidebar and in some gates, not everything.",
+        "Saving and creating a role are administrator only; reading any role's matrix needs only a sign-in (routes/user-api.php:43-65). Saving replaces the role's rows with exactly what is sent."
+      ]
+    },
+    {
+      "id": "people-compliance-discipline",
+      "name": "Compliance & Discipline",
+      "menu": "Organizational Management > Compliance & Discipline",
+      "screens": ["Compliance Library", "Disciplinary Library"],
+      "summary": "Two registers: compliance obligations with owner, due date and frequency, and disciplinary incidents with the action taken.",
+      "problem": "Compliance duties and conduct incidents are tracked in separate files, so nothing shows what is due or what happened.",
+      "features": [
+        "Compliance records: owner, department, due date, frequency, attachment",
+        "Search, filter and export compliance records to CSV",
+        "Log disciplinary incidents with witness, type and action taken",
+        "Incident totals, departments covered and escalated cases",
+        "Print or export incident reports to Excel or PDF"
+      ],
+      "technology": [
+        "Reports and exports"
+      ],
+      "benefit": "Compliance duties and conduct incidents could become easier to track in one register, each with an owner and a date.",
+      "workflow": [
+        "Open register",
+        "Add record",
+        "Assign owner",
+        "Search and export"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/hrms/compliance-discipline/compliance-library-management.tsx",
+        "g2gv0/components/domain/hrms/compliance-discipline/disciplinary-management.tsx",
+        "hp_erp/app/Http/Controllers/settings/instituteDetailController.php",
+        "hp_erp/app/Http/Controllers/settings/discliplinaryManagementController.php",
+        "hp_erp/routes/settings.php"
+      ],
+      "owner_to_confirm": [
+        "EMPTY ON DEV TENANT 6: master_compliance 0 rows and discliplinary_management 0 rows. Both screens are built end to end but show nothing until a record is added.",
+        "SECURITY OBSERVATION (read in source, not tested with a request): neither register checks a role. Both routes sit in the settings group that accepts any valid token (routes/settings.php:7-9, 59). The disciplinary list returns every incident of the organisation (discliplinaryManagementController.php:51-135), and create, update and delete have no role check either. On tenant 6 the Employee profile holds the sidebar right on both rows (menu 206 and 207), so an employee login can open them, read other people's incidents and change records. The sheet therefore does not promise role-based access. Confirm the intended audience before any demo with an employee login.",
+        "Disciplinary records are sensitive personal data (witness, misconduct type, action such as suspension or termination).",
+        "Due dates and frequency are stored fields. No reminder, alert or notification job reads master_compliance (searched app, routes, config); the sheet claims none.",
+        "Compliance attachments are uploaded as files with the record (instituteDetailController.php:362-413)."
+      ]
+    },
+    {
+      "id": "people-readiness-gates",
+      "name": "Readiness Gates",
+      "menu": "Organizational Management > Readiness Gates",
+      "screens": [],
+      "summary": "Five readiness readings, counted from the organisation's own records, showing what is ready, what is settling and what to fix first.",
+      "problem": "Features depend on clean data such as reporting lines and job roles, and nobody can tell if the data is good enough.",
+      "features": [
+        "Reporting coverage, task hygiene, capability coverage",
+        "Job roles defined and course mapping",
+        "Each reading shows its value, rule and what to fix",
+        "A gate opens only after repeated passing readings",
+        "A person acknowledges a warning before anything is switched off"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Role-based access (administrator and HR)"
+      ],
+      "benefit": "Teams could see sooner which data gaps hold back reporting features, and what to fix first.",
+      "workflow": [
+        "Open gates",
+        "Read each reading",
+        "Fix the data",
+        "Acknowledge warnings"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/organization/organization-readiness.tsx",
+        "hp_erp/app/Http/Controllers/Api/Readiness/ReadinessGateController.php",
+        "hp_erp/app/Services/Readiness/ReadinessGateRecomputer.php",
+        "hp_erp/app/Services/Readiness/ReadinessGateEnforcer.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Dev tenant 6 (tenant_readiness_gate): reporting_coverage blocked at 0 (no reporting lines on most people at the time), task_hygiene ready at 51, capability_coverage ready at 76, jobrole_definition ready at 274 roles, course_mapping ready at 52. Every row was last computed on 28 Sep 2026.",
+        "SCHEDULER NOT PROVEN: routes/console.php:39-43 schedules readiness:recompute daily at 02:00, but the newest computation on dev is two months old, so do not say the readings refresh daily. The command can be run by hand.",
+        "A first computation reads 'blocked' even when the value passes; a gate must pass three readings in a row to open (ReadinessGateRecomputer.php:51-53,183-185). The screen labels this 'not measured' or 'passing, settling'.",
+        "Today only one feature asks a gate before it answers: the capability gap reading (CompetencyGapController.php:92-102). The other readings are measurements with no feature switched by them.",
+        "Acknowledging is the only action that can turn a working feature off, and the confirm dialog states what would be lost and the days left (organization-readiness.tsx:18-32,267). Administrator, hr_manager, hr_executive only (routes/api.php:3366, 3386); sidebar right on tenant 6 is Admin and HR.",
+        "The on-screen state label for a falling reading uses an at-risk wording; the sheet avoids it."
+      ]
+    },
+    {
+      "id": "people-attendance",
+      "name": "Attendance Management",
+      "menu": "HRIT Management > Attendance Management",
+      "screens": [],
+      "summary": "Employees punch in and out and request corrections; HR sees attendance reports, fixes days with a recorded reason, and approves office hours.",
+      "problem": "Attendance is noted on paper or in chat, so corrections and disputes are settled from memory.",
+      "features": [
+        "Punch in and out as office, home or field",
+        "Request a correction for a day; approvers decide",
+        "Weekly trend, department and early-going reports; day-by-day monthly report",
+        "HR grid of every employee's month; corrections need a reason",
+        "Employees propose office hours; HR previews and approves"
+      ],
+      "technology": [
+        "Day status worked out from roster and punches",
+        "Every correction logged with a reason",
+        "Rule-based insights",
+        "Role-based access"
+      ],
+      "benefit": "Attendance could become easier to record and review, and every change to a day could show who made it and why.",
+      "workflow": [
+        "Punch in and out",
+        "Request correction",
+        "HR reviews",
+        "Read reports"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/hrms/hrit/attendance-management/attendance-tracking/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/attendance-management/attendance-reports/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/attendance-management/monthly-attendance-report/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/attendance-management/manage-employee-attendance/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/attendance-management/my-office-hours/page.tsx",
+        "hp_erp/app/Http/Controllers/Api/Attendance/AttendanceTrackingApiController.php",
+        "hp_erp/app/Http/Controllers/Api/Attendance/AttendanceAdminController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Dev tenant 6: 1,324 punch rows for 17 people between 11 Nov 2025 and 18 Nov 2026, all with work mode 'office'; 42 recorded corrections; 5 correction requests (4 approved, 1 awaiting a decision); 0 department office-hour schedules; 0 office-hour requests. So the HR grid and change history have content, the Office hours tab and My Office Hours are empty. Whether the punches are real, imported or test is not recorded in the table.",
+        "Day status depends on each person's own weekday in and out times. A person with none set reads differently on the Monthly report and on Tracking, which the HR grid shows as 'No roster set' (manage-employee-attendance/page.tsx header comment).",
+        "An attendance correction can change pay: payroll reads the punch difference and the second-Saturday times, and the correction dialog says so. Approving an office-hours request needs administrator or HR and the approve-leave permission (routes/api.php:1198-1204).",
+        "The two organisation-wide reports (department-wise, early-going) call older web-stack routes (services/hrms/index.ts:796-806) gated to administrator, HR, executive, auditor (routes/hrms.php:158). Not clicked in a browser in this review.",
+        "Correction requests are approved through the leave permission table (routes/api.php:1112-1119); on tenant 6 that is reporting_manager (team), department_head, hr_executive, hr_manager, administrator, executive.",
+        "Role gates: Attendance Reports endpoints are administrator, hr_manager, hr_executive, executive, auditor; anyone's monthly report is the same five roles, everyone else sees only their own month; the HR desk is administrator, hr_manager, hr_executive (routes/api.php:994-998, 1141-1190). On tenant 6 the sidebar rights differ by screen; see the roles matrix."
+      ]
+    },
+    {
+      "id": "people-leave",
+      "name": "Leave management",
+      "menu": "HRIT Management > Leave management",
+      "screens": [],
+      "summary": "Employees apply for leave and follow it through an approval chain; HR sees balances, trends and reports and configures types, holidays and rights.",
+      "problem": "Leave is requested by message and tracked in sheets, so balances, approvals and who is away are unclear.",
+      "features": [
+        "Apply for leave; see balance by leave type",
+        "Approve or reject one or many; cancel approved leave",
+        "Dashboard: waiting approvals, trend, department and type charts",
+        "Summary, register and balance reports as CSV",
+        "Configure types, entitlements, approval steps, holidays, rights"
+      ],
+      "technology": [
+        "Approval chain by role",
+        "Reports and CSV export",
+        "Leave rights per role, set by HR"
+      ],
+      "benefit": "Leave could become easier to request, approve and track, with balances and waiting approvals visible in one place.",
+      "workflow": [
+        "Apply for leave",
+        "Approver decides",
+        "Balance updates",
+        "Review reports"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/hrms/hrit/leave-management/leave-dashboard/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/leave-management/leave-requests/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/leave-management/leave-reports/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/leave-management/leave-configuration/page.tsx",
+        "hp_erp/app/Http/Controllers/Api/Leave/LeaveRequestApiController.php",
+        "hp_erp/app/Http/Controllers/Api/Leave/LeaveTypeApiController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Dev tenant 6: 3 leave requests (2 with a blank status, 1 awaiting a decision), 2 leave types, 9 holidays, 12 entitlement rows, 1 approval step, 9 role-permission rows. The dashboard charts and the reports will look thin. The blank status on 2 of 3 requests is a data oddity to check before a demo.",
+        "Who sees and does what is decided by the leave permission table (scope Self, Team, Department or Organization; approve, view reports, configure, bulk), set per role in Leave Configuration > Roles & Access, not by the menu alone (ResolvesLeaveAuthority.php:8-45). Tenant 6 values are in the roles matrix. A role with no row in that table gets self only and no approval.",
+        "The report 'Saved' list is kept in the browser only (leave-reports/page.tsx:31), and the catalogue has exactly three reports (LeaveReportApiController.php:44-66); the sheet does not describe saved reports.",
+        "Approvers and employees are notified through the platform's in-app event store; email only behind a switch that is off by default (LeaveNotifier.php:36-40). Delivery was not tested, so the sheet makes no notification claim.",
+        "Cancelling approved leave that has not started is built (routes/api.php:1028-1033).",
+        "On tenant 6 the sidebar right for Dashboard and Requests is Admin, Employee, HR; Reports and Configuration are Admin and HR."
+      ]
+    },
+    {
+      "id": "people-payroll",
+      "name": "Payroll Management",
+      "menu": "HRIT Management > Payroll Management",
+      "screens": [],
+      "summary": "HR defines pay heads and salary structures, generates and locks monthly payslips, and uses reports, a pay statement, certificates and an employee ledger.",
+      "problem": "Pay components and amounts sit in spreadsheets, so each month's payroll starts from scattered, unchecked figures.",
+      "features": [
+        "Define pay heads; set each employee's salary structure by year",
+        "Add monthly allowances or deductions; roll structures to next year",
+        "Generate payslips as PDF; lock months, reopen with reason",
+        "Register, bank advice, history and structure reports",
+        "Yearly pay statement, salary certificate and employee ledger"
+      ],
+      "technology": [
+        "Month lock with recorded reopen reason",
+        "Reports and CSV export",
+        "Role-based access (administrator and HR)"
+      ],
+      "benefit": "Monthly pay could become easier to prepare and check, with attendance, leave and pay figures readable side by side.",
+      "workflow": [
+        "Set pay heads",
+        "Set structures",
+        "Generate payroll",
+        "Lock month"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/hrms/hrit/payroll-management/payroll-type/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/payroll-management/salary-structure/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/payroll-management/monthly-payroll/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/payroll-management/payroll-register/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/payroll-management/employee-ledger/page.tsx",
+        "hp_erp/app/Http/Controllers/Payroll/PayrollController.php",
+        "hp_erp/app/Services/Payroll/PayrollMonthLock.php",
+        "hp_erp/routes/hrms.php"
+      ],
+      "owner_to_confirm": [
+        "EMPTY SHELLS ON DEV TENANT 6: payroll_types 1 row ('Basic', an earning), employee_salary_structures 0, employee_monthly_salary_data (payslips) 0, hrms_emp_payroll_deduction 0, payroll_month_locks 0, hrms_salary_certificate 0, hrms_salary_payments 0. Every payroll screen opens but shows an empty grid until structures are entered and a month is generated. Nothing described here was seen working with data on dev.",
+        "STATUTORY AND TAX DEPTH UNCONFIRMED. The save step re-derives provident fund and professional tax heads from the head's configuration and each employee's flags (salary-structure/page.tsx:46-52; PayrollController.php:589-596) and the monthly run applies slab and pro-rating rules in the controller (monthly-payroll/page.tsx:46-50). None of it was checked against any statutory rule. No income-tax or TDS computation was found in PayrollController.php (the only match is a commented line at 553). Do not claim statutory compliance, correct deductions or tax accuracy.",
+        "FORM 16 IS NOT A TAX FORM HERE. The screen builds a yearly statement from the saved salary structure (chosen allowance heads, deductions, 'net taxable income' equal to the net of those heads) and prints employer PAN and TAN and employee PAN; there is no tax, TDS, challan or Part A / Part B computation (form-16/page.tsx:70-110; PayrollController.php:780-930). The sheet calls it a yearly pay statement. On My HR the Form 16 button only says figures are ready on the Form 16 screen, which an employee cannot open (MyDocuments.tsx:80-95).",
+        "Bank-wise Payment Advice lists the month's paid employees with their account details and flags rows with no account number or IFSC; it exports a CSV, not a bank-format file (payroll-bank-report/page.tsx:1-70). It does not move money.",
+        "Roll-over copies the year's amounts into the next year and overwrites any structure already there (salary-structure/page.tsx:440-448). Payroll deductions saved under a month spelled wrongly are listed so HR resolves them one by one (PayrollController.php:1608-1760).",
+        "Lock and reopen: a locked month refuses a re-save and reopening needs a reason of up to 255 characters (PayrollController.php:3200-3256, PayrollMonthLock.php:1-50). Saving also files the payslip PDF under the employee's staff documents (monthly-payroll/page.tsx:46-50).",
+        "All payroll endpoints are administrator, hr_manager, hr_executive (routes/hrms.php:68-123). On tenant 6 the sidebar rows for Payroll Type, Salary Structure, Payroll Deduction, Form 16, Salary Certificate and Monthly Payroll are held by Admin and HR only; HR Executive holds Bank-wise Advice, History, Register and Structure Report but not Monthly Payroll. Employee Ledger: every role sees its own account, HR and administrators see all and record or reverse salary payments (routes/api.php:1776-1790).",
+        "Payroll uses web-stack routes reached with the same token as the rest of the app (routes/hrms.php:40-60); not clicked in a browser in this review."
+      ]
+    },
+    {
+      "id": "people-my-hr",
+      "name": "My HR",
+      "menu": "HRIT Management > My HR",
+      "screens": [],
+      "summary": "Each employee's own page: leave balance, where requests stand, payslips with a pay breakdown, and documents such as a salary certificate.",
+      "problem": "Employees ask HR for balances and payslips because they cannot see their own records.",
+      "features": [
+        "Leave remaining, requests waiting and latest payslip tiles",
+        "Where each leave request has got to, and with whom",
+        "Leave balance by leave type",
+        "Every payslip with its pay breakdown, as a PDF",
+        "Download your own salary certificate by year"
+      ],
+      "technology": [
+        "Each person sees only their own records"
+      ],
+      "benefit": "Employees could answer their own questions about leave and pay, which could reduce routine requests to HR.",
+      "workflow": [
+        "Open My HR",
+        "Check balances",
+        "Open payslip",
+        "Download"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/hrms/hrit/my-hr/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/my-hr/components/MyPayBreakdown.tsx",
+        "g2gv0/services/hrms/my-hr.ts",
+        "hp_erp/app/Http/Controllers/Api/MyHrController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Dev tenant 6 has 0 payslips and 0 salary structures, so the pay section and the salary certificate show their empty states; the leave balance table shows the 2 configured leave types.",
+        "Every endpoint takes the person from the sign-in and accepts no employee id (MyHrController.php:22-34; routes/api.php:3618-3640), so one employee cannot open another's payslip through this screen.",
+        "The 'My documents' card also has a Form 16 button; it only tells the employee the figures are ready on the Form 16 screen, which they cannot open. Not described in the sheet (MyDocuments.tsx:80-95).",
+        "The salary certificate needs a saved salary structure for the chosen year; the year list offers only years that have one (MyDocuments.tsx:36-40).",
+        "All nine profiles hold the sidebar right on tenant 6."
+      ]
+    },
+    {
+      "id": "people-expense",
+      "name": "Expense Management",
+      "menu": "HRIT Management > Expense Management",
+      "screens": [],
+      "summary": "Employees claim expenses and ask for advances; managers approve, HR records payment, and reports show what is owed and what is held.",
+      "problem": "Expense bills and advances are chased by message and spreadsheet, so nobody knows what is approved, paid or still owed.",
+      "features": [
+        "Claims with items, category limits and bill reference checks",
+        "Claims go to the reporting manager; to HR if none",
+        "HR records payment of an approved claim",
+        "Advances: request, approve, pay, settle against a claim",
+        "Dashboard, advance summary and unpaid claims by days waiting"
+      ],
+      "technology": [
+        "Approval routing to the reporting manager",
+        "Category limits and bill reference checks",
+        "Role-based access"
+      ],
+      "benefit": "Claims and advances could become easier to follow from request to payment, and HR could see what is still owed.",
+      "workflow": [
+        "Submit claim",
+        "Manager approves",
+        "HR records payment",
+        "Review summary"
+      ],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/hrms/hrit/expense-management/my-expenses/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/expense-management/expense-approvals/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/expense-management/expense-dashboard/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/expense-management/employee-advances/page.tsx",
+        "hp_erp/app/Http/Controllers/HRMS/ExpenseClaimController.php",
+        "hp_erp/app/Http/Controllers/HRMS/ExpenseAdvanceController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "SEEDED-LOOKING DATA ON DEV TENANT 6: 12 categories that match the demo seeder's list exactly (SeedHritDemoData.php:81-95), 18 claims from 10 employees (9 paid, 3 approved, 3 submitted, 1 draft, 1 rejected, 1 cancelled), 7 advances, 26 claim lines. 17 of the 18 claims were created at exactly 09:00:00 and none carries the seeder's '[Demo data]' marker, so whether they are demo or hand-made is not recorded. Treat as demo content.",
+        "The status 'paid' is a record that HR marked the claim paid with a payment reference; the screen does not move money (ExpenseClaimController.php:343-414). HR cannot settle their own claim.",
+        "A claim is routed at submit time to the employee's reporting manager; with none it goes to HR's queue (ExpenseClaimController.php:484-496). The owner can never approve their own claim; reject sends it back for editing (ExpenseClaimController.php:12-30).",
+        "A line may not exceed its category's limit, and a category can require a bill reference before submit (ExpenseClaimController.php:469-480, 534-565). Bill 'references' are text, not uploaded files.",
+        "The dashboard is scoped to the viewer: whole organisation for administrator, HR, executive and auditor, otherwise own claims and those routed to the person (expense-dashboard/page.tsx header comment).",
+        "Notifications: no email, notification or event call was found in the expense, travel, ledger or shift controllers (searched for mail, notification and event-recorder calls). Do not claim email or alerts.",
+        "Role gates are in the roles matrix. Expense routes are under /api/expenses with a token gate and the controller deciding per claim (routes/api.php:1725-1775)."
+      ]
+    },
+    {
+      "id": "people-travel-visit",
+      "name": "Travel Visit",
+      "menu": "HRIT Management > Travel Visit",
+      "screens": [],
+      "summary": "Work trips employees take, with the route on a map, distance, duration and start and end photos; managers see their team's trips.",
+      "problem": "Field visits are reported from memory, so managers cannot see where someone went, for how long or how far.",
+      "features": [
+        "Trip list for my trips, my team or everyone",
+        "Route drawn on a map with start and end markers",
+        "Play the route back as a moving marker",
+        "Distance, duration and start and end photos per trip",
+        "Summary of trips, ongoing trips and total distance"
+      ],
+      "technology": [
+        "Route drawn from recorded positions",
+        "Role-based access"
+      ],
+      "benefit": "Managers could see where field work happened and how long it took, which could make visit reviews easier.",
+      "workflow": [
+        "Open trips",
+        "Pick a trip",
+        "Watch route",
+        "Check distance"
+      ],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/hrms/hrit/travel-visit/page.tsx",
+        "g2gv0/components/domain/hrms/hrit/travel-visit/route-map.tsx",
+        "g2gv0/services/hrms/travel-visits.ts",
+        "hp_erp/app/Http/Controllers/HRMS/TravelVisitController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "DEMO DATA ONLY ON DEV TENANT 6: all 7 trips (6 completed, 1 ongoing) carry the remark '[Demo data] CCTV project work' and hold 237 position points between them, dated 17 to 19 Nov 2026. Do not present them as a customer's trips.",
+        "The web screen only READS trips. Trips are started, tracked (about one position a minute) and ended by a mobile app (TravelVisitController.php:12-18; routes start, points, end at routes/api.php:1793-1802). No mobile app code was found in the two repositories searched, so whether such an app ships is unconfirmed. The sheet describes the web screen only.",
+        "Location and selfie photos are personal data; confirm consent wording before showing a real organisation's trips. Photos are fetched with the sign-in header, not by public link (travel-visit/page.tsx:237-290).",
+        "Distance is worked out on the server from the position points, ignoring poor-accuracy fixes, jitter and impossible jumps (TravelVisitController.php:25-33); the app's own figure is shown separately as 'App distance'.",
+        "Who sees what: own trips always; a reporting manager with reports also sees the team; administrator, hr_manager, hr_executive, executive and auditor see everyone (TravelVisitController.php:458-473). All nine profiles hold the sidebar right on tenant 6."
+      ]
+    }
+  ]
+}
