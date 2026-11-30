@@ -468,19 +468,17 @@ describe('Company Opportunities: deciding on a signal', () => {
 describe('Company Opportunities: history, fit and score', () => {
   afterEach(disposeAll)
 
-  /** Opens a card's collapsed "Decision history" the way a browser does: the open attribute changes and the details report a toggle. */
+  /** Opens a card's "Evidence and details" the way a browser does: the open attribute changes and the details report a toggle. */
   async function openDetails(k: Awaited<ReturnType<typeof kit>>, card: HTMLElement) {
-    // CHANGED ON PURPOSE (single short card): there is no "View full signal" toggle any more; the history is read when its one collapsed line is opened. Opening it again does nothing.
-    const details = card.querySelector('[data-testid="history-details"]') as HTMLDetailsElement
-    if (!details.open) await k.act(async () => { details.open = true; details.dispatchEvent(new Event('toggle')) })
+    const details = card.querySelector('details') as HTMLDetailsElement
+    await k.act(async () => { details.open = true; details.dispatchEvent(new k.w.Event('toggle')) })
     await k.tick(20)
   }
 
   it('reads a card\'s decision history only when its details are opened, and shows it', async () => {
     const { k, historyCalls, cardOf } = await setup({ search: 'product=all' })
     assert.deepEqual(historyCalls, [], 'three cards on the page, no history asked for')
-    // CHANGED ON PURPOSE: the collapsed line "Decision history" is always on the card; what stays unread and unshown until opened is the history itself.
-    assert.ok(!cardOf('District office').textContent!.includes('Called the office.'))
+    assert.ok(!cardOf('District office').textContent!.includes('Decision history'))
 
     await openDetails(k, cardOf('District office'))
     assert.deepEqual(historyCalls, [1])
@@ -493,27 +491,30 @@ describe('Company Opportunities: history, fit and score', () => {
     assert.deepEqual(historyCalls, [1], 'opening it again does not ask again')
   })
 
-  it('shows the source link, the one date and the platform, and nothing of the source wording or evidence level (CHANGED ON PURPOSE: the short card)', async () => {
+  it('shows the source\'s own wording, its link and how the date was found: what a decision rests on', async () => {
     const { k, cardOf } = await setup({ search: 'product=all' })
-    const card = cardOf('District office')
-    const text = card.textContent!
-    assert.ok(text.includes('12 Oct 2026'), 'the evidence date')
-    assert.ok(!text.includes('invites sealed bids'), 'no quote')
-    assert.ok(!text.includes("The source's wording and date"))
-    assert.ok(!text.includes('Page text read'), 'no evidence level')
-    const link = Array.from(card.querySelectorAll('a')).find((a) => a.getAttribute('href') === 'https://district-notices.example/tenders/42' && a.textContent?.includes('opens in a new tab'))
+    const text = cardOf('District office').textContent!
+    assert.ok(text.includes('The source\'s wording and date'))
+    assert.ok(text.includes('“invites sealed bids for the supply and rollout of a school management system across 14 schools”'), 'the wording copied from the source')
+    assert.ok(text.includes('The source states the date the event happens or happened.'))
+    assert.ok(text.includes('Event 12 Oct 2026'), 'the kind of date, as a badge')
+    const link = Array.from(cardOf('District office').querySelectorAll('a')).find((a) => a.getAttribute('href') === 'https://district-notices.example/tenders/42' && a.textContent?.includes('opens in a new tab'))
     assert.ok(link, 'the source opens in a new tab')
     assert.equal(link!.getAttribute('rel'), 'noopener noreferrer')
-    assert.equal(cardOf('Board announces').querySelector('[data-testid="card-date"]'), null, 'a signal with no date shows no date line')
+    assert.ok(cardOf('Board announces').textContent!.includes('Date unknown'), 'a signal with no date says so')
     assert.ok(k.all('article').length === 3)
   })
 
-  it('does not show a Fit & score section on the card (removed on purpose)', async () => {
+  it('shows Fit & score from the signal\'s own fields', async () => {
     const { k, cardOf } = await setup({ search: 'product=all' })
     const text = cardOf('District office').textContent!
-    assert.ok(!text.includes('Fit & score'))
-    assert.ok(!text.includes('Fit with the product'))
-    assert.ok(!text.includes('Signal intelligence'))
+    assert.ok(text.includes('Fit & score'))
+    assert.ok(text.includes('Fit with the product'))
+    assert.ok(text.includes('71'), 'the fit total')
+    assert.ok(text.includes('band: High'))
+    assert.ok(text.includes('Asks for a school management system'), 'the reason the server gave for the part')
+    assert.ok(text.includes('24'), 'the total score')
+    assert.ok(text.includes('Problem fit'))
     assert.ok(k.all('article').length >= 2)
   })
 
@@ -628,11 +629,11 @@ async function pressText(k: K, label: string) {
   await k.tick(20)
 }
 
-/** Opens a card's collapsed "Decision history" (the single line at the bottom): the open attribute changes and the details report a toggle. */
+/** Opens a card's "Evidence and details" the way a browser does: the open attribute changes and the details report a toggle. */
 async function openCardDetails(k: K, card: HTMLElement) {
-  const details = card.querySelector('[data-testid="history-details"]') as HTMLDetailsElement | null
-  assert.ok(details, 'the card has a collapsed "Decision history"')
-  if (!details.open) await k.act(async () => { details.open = true; details.dispatchEvent(new Event('toggle')) })
+  const details = card.querySelector('details') as HTMLDetailsElement | null
+  assert.ok(details, 'the card has details to open')
+  await k.act(async () => { details.open = true; details.dispatchEvent(new k.w.Event('toggle')) })
   await k.tick(20)
 }
 
@@ -925,9 +926,11 @@ describe('Company Opportunities: the list, as the Signal Review\'s list tests pr
 describe('Company Opportunities: accessibility (axe on the fake page: names, roles, labels, ids; colour contrast is checked in contrast.test.ts)', () => {
   afterEach(disposeAll)
 
-  it('the list, its filters, its counts and its cards have no axe violation, with a card\'s decision history open', async () => {
+  it('the list, its filters, its counts and its cards have no axe violation, with a card\'s details open', async () => {
     const { k, cardOf } = await setup({ search: 'product=all' })
-    await openCardDetails(k, cardOf('District office'))
+    const details = cardOf('District office').querySelector('details') as HTMLDetailsElement
+    await k.act(async () => { details.open = true; details.dispatchEvent(new k.w.Event('toggle')) })
+    await k.tick(20)
     assert.deepEqual(await axeViolations(k.one('section[aria-label="All products signals"]')!), [])
   })
 

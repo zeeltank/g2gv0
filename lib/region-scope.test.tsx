@@ -110,7 +110,6 @@ describe('Region display', () => {
   })
 
   it('a signal shows what its source showed about the place', () => {
-    // CHANGED ON PURPOSE (single short card): the region badge was removed from the card with the buyer and organisation section.
-    assert.doesNotMatch(read('components/domain/signals/scholar-signals-view.tsx'), /Region not named in source/)
+    assert.match(read('components/domain/signals/scholar-signals-view.tsx'), /Region not named in source/)
   })
 })

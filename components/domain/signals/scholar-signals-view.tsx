@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
-  ExternalLink,
   FileUp,
+  Flame,
   Link2,
   Loader2,
   Radar,
@@ -16,9 +16,9 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useSignalContactSearch } from '@/components/domain/signals/signal-contact-panel'
-import { CompactContacts } from '@/components/domain/signals/signal-contact-section'
-import { ClaimTag, SourceIcon } from '@/components/domain/signals/signal-card-parts'
-import { cardEvidence, compactModel, nextStepOf, productMatch } from '@/lib/signals/signal-card-model'
+import { ContactDetailsSection, WhatToDoBox, WhyItMattersBox } from '@/components/domain/signals/signal-card-sections'
+import { EvidenceAndDetails } from '@/components/domain/signals/signal-card-details'
+import { formatDay } from '@/lib/signals/signal-display'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
@@ -27,8 +27,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/components/auth/gtg-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { replaceRow } from '@/lib/signals/opportunity-row'
-import { SignalCardActions, SignalCardHistory, SignalCardMessages, useSignalCard, type SignalCardService } from '@/components/domain/signals/signal-card-actions'
-import { SignalStatusChip } from '@/components/domain/signals/signal-parts'
+import { SignalCardActions, SignalCardMessages, useSignalCard, type SignalCardService } from '@/components/domain/signals/signal-card-actions'
+import { SignalDateBadge, SignalStatusChip } from '@/components/domain/signals/signal-parts'
 import { ApiError } from '@/services/core'
 import { signalReviewService } from '@/services/signal-review/signal-review-service'
 import type { ProductFilterOption } from '@/services/signal-review/signal-types'
@@ -374,100 +374,81 @@ const INTENT: Record<BuyingIntentLevel, { label: string; className: string }> = 
   unconfirmed: { label: 'Buying: not confirmed', className: 'bg-muted text-muted-foreground border-border' },
 }
 
-const INDICATOR_WORDS: Record<string, string> = {
-  open_tender: 'An open tender', vendor_selection: 'Asking for vendor recommendations', demo_or_proposal_request: 'Asking for demos or proposals',
-  procurement_notice: 'A procurement notice', implementation_project: 'A stated implementation project', system_role_hiring: 'Hiring for a school-system role',
-  partner_search: 'Looking for a technology partner', stated_problem: 'The school states a problem with its system', expansion: 'A new campus or branch',
-  leadership_change: 'New leadership', academic_hiring: 'Hiring academic or career staff',
+/** The source's publication day (an ISO date), from the signal itself, else from what the assessment read. Null when the source has none: never today's date. */
+function publishedDay(o: Opportunity): string | null {
+  const first = [o.source_published_at, o.assessment?.evidence?.source_published_at, o.date_info?.status === 'source_date_only' ? o.date_info.date : null]
+  return first.find((d) => formatDay(d) !== null) ?? null
 }
-
-const PRIORITY_LOOK: Record<'High' | 'Medium' | 'Low', string> = {
-  High: 'bg-red-500/10 text-red-600 border-red-500/30',
-  Medium: 'bg-amber-500/10 text-amber-600 border-amber-500/30',
-  Low: 'bg-muted text-muted-foreground border-border',
-}
-
 
 /**
- * One signal as ONE short card, whatever its source (a connector, an AI delivery, an ingested page or document, web research, an API or CSV import, a person).
- * It shows five things and nothing else: the signal's name and a short overview, which product matches (and the recorded percent), the evidence (the source link,
- * one date and the platform), the contact details (two at most), and the next step. Missing items are not rendered. Deciding on a signal (a reason, a note,
- * "someone decided first") and turning it into a lead (asked first, made once) are the Signal Review's own, shared through signal-card-actions; the decision
- * history is one collapsed line, read only when opened. The card never changes itself: a change is handed to `onChanged` as the signal's new version.
+ * One signal as ONE card, whatever its source. Top to bottom: five pills (how strong, buying intent, region, status, publication date), the organisation, the
+ * Overview (what happened), "Why it matters" and "What to do" (two boxes that each open for more), the folded Contact details, "Evidence and details" (the
+ * source line, the evidence and the decision history; a native details, as it always was) and the actions. Every value is the signal's own field; a pill or
+ * line with nothing behind it is not drawn. Deciding on a signal (a reason, a note, "someone decided first") and turning it into a lead (asked first, made
+ * once) are the Signal Review's own, shared through signal-card-actions. The card never changes itself: a change is handed to `onChanged` as the signal's new version.
  */
-export function SignalCard({ o, reasons = [], service = signalReviewService, onChanged }: {
+export function SignalCard({ o, runDateLabel, reasons = [], products, service = signalReviewService, onChanged }: {
   o: Opportunity
   runDateLabel?: string | null
   /** The reasons a person can give for "Not relevant" (the list's `filters.review_reasons`). */
   reasons?: ReasonOption[]
+  /** Product definitions, to name a signal's fit after the product (the list's `filters.products`). */
   products?: readonly ProductFilterOption[]
   service?: SignalCardService
   onChanged: (next: Opportunity) => void
 }) {
-  const m = compactModel(o)
+  const c = o.card
+  const a = o.assessment
+  const strength = o.strength ? STRENGTH[o.strength] : undefined
+  const intent = o.buying_intent ? INTENT[o.buying_intent] : null
+  const published = publishedDay(o)
   const card = useSignalCard({ signal: o, service, onChanged })
   const contactSearch = useSignalContactSearch({ signal: o, service, onChanged })
-  const canSearch = Boolean(o.contact) && o.contact?.research?.can_search !== false
-  const match = productMatch(o)
-  const ev = cardEvidence(o)
-  const next = nextStepOf(o)
-  const hasEvidence = Boolean(ev.url || ev.date || ev.source)
 
   return (
-    <article className="premium-card space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold">{m.organisation}</h2>
-          {m.location && <p className="text-xs text-muted-foreground" data-testid="card-location">{m.location}</p>}
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-          {m.priority && <Badge variant="outline" className={PRIORITY_LOOK[m.priority]} data-testid="card-priority">{m.priority} priority</Badge>}
-          <ClaimTag level={o.claim_level} />
-          <SignalStatusChip status={o.review_status} />
-        </div>
+    <article className="premium-card min-w-0 space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-center gap-2" data-testid="card-pills">
+        {strength && (
+          <Badge variant="outline" className={`gap-1 ${strength.className}`}>
+            {o.strength === 'hot' && <Flame className="size-3" />}
+            {strength.label}
+          </Badge>
+        )}
+        {intent && <Badge variant="outline" className={intent.className} title={a?.buying_intent?.meaning}>{intent.label}</Badge>}
+        {a?.region && (
+          <Badge variant="outline" className={a.region.status === 'confirmed' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'} title={a.region.status === 'confirmed' ? `The source itself names ${a.region.matched}.` : `The source does not name the requested place (${a.region.requested}); it is kept because only a country was requested.`}>
+            {a.region.status === 'confirmed' ? `Region: ${a.region.matched}` : 'Region not named in source'}
+          </Badge>
+        )}
+        <SignalStatusChip status={o.review_status} />
+        {published
+          ? <SignalDateBadge info={{ status: 'source_date_only', date: published }} />
+          : o.date_info && <SignalDateBadge info={o.date_info} />}
       </div>
 
-      <div>
-        <p className="text-sm font-medium" data-testid="card-headline">{m.headline}</p>
-        {m.summary && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground" data-testid="card-summary">{m.summary}</p>}
+      <h2 className="break-words text-xl font-semibold tracking-tight" data-testid="card-entity">{c?.organisation_line ?? o.company_name}</h2>
+
+      {/* What happened */}
+      <section aria-labelledby={`overview-${o.id}`} className="space-y-1">
+        <h3 id={`overview-${o.id}`} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Overview</h3>
+        <p className="text-sm font-medium" data-testid="card-headline">{c?.needs_line ?? c?.headline ?? o.title}</p>
+        {c?.context && <p className="text-sm text-muted-foreground" data-testid="card-summary">{c.context}</p>}
+      </section>
+
+      <div className="grid items-start gap-3 sm:grid-cols-2">
+        <WhyItMattersBox o={o} />
+        <WhatToDoBox o={o} />
       </div>
 
-      {match && (
-        <p className="text-sm" data-testid="card-product">
-          <span className="text-[11px] uppercase tracking-wide text-muted-foreground">Product </span>
-          <span className="font-medium">{match.name}</span>
-          {match.percent !== null && <span className="ml-2 font-semibold text-primary" data-testid="card-match-percent">{match.percent}% match</span>}
-          {match.fitTotal !== null && <span className="ml-2 text-xs text-muted-foreground" data-testid="card-fit-total">Fit score {match.fitTotal}{match.fitMax !== null ? ` of ${match.fitMax}` : ''}{match.fitBand ? ` · ${match.fitBand}` : ''}</span>}
-        </p>
-      )}
+      <ContactDetailsSection o={o} controller={contactSearch} />
 
-      {hasEvidence && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-testid="card-evidence">
-          {ev.url && <a href={ev.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-primary underline-offset-2 hover:underline" data-testid="card-source-link">Source <ExternalLink className="size-3 shrink-0" aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span></a>}
-          {ev.date && <span className="text-muted-foreground" data-testid="card-date">{ev.date}</span>}
-          {ev.source && <span className="inline-flex items-center gap-1 text-muted-foreground" data-testid="card-platform" data-source-kind={ev.source.kind}><SourceIcon kind={ev.source.kind} />{ev.source.name}</span>}
-        </div>
-      )}
-
-      <CompactContacts c={o.contact} />
-      {contactSearch.notice && <p role="status" className="text-xs text-foreground" data-testid="compact-contact-notice">{contactSearch.notice}</p>}
-
-      {next && <p className="rounded-lg bg-primary/5 px-3 py-2 text-sm" data-testid="card-next-step"><span className="font-medium">Next step: </span>{next}</p>}
+      {/* Evidence and the finer detail stay folded until asked for, so each card is short. */}
+      <EvidenceAndDetails o={o} card={card} products={products} runDateLabel={runDateLabel} strengthLabel={strength?.label ?? STRENGTH.watch.label} />
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        {canSearch && (
-          <Button type="button" size="sm" variant="outline" disabled={contactSearch.busy} onClick={contactSearch.onSearch} data-testid="find-contacts-compact">
-            {contactSearch.busy ? 'Searching…' : 'Find contacts'}
-          </Button>
-        )}
         <SignalCardActions card={card} signal={o} reasons={reasons} />
+        <SignalCardMessages card={card} reasons={reasons} />
       </div>
-      <SignalCardMessages card={card} reasons={reasons} />
-
-      <details className="text-xs" data-testid="history-details" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) card.openHistory() }}>
-        <summary className="cursor-pointer select-none text-muted-foreground">Decision history</summary>
-        <div className="pt-2"><SignalCardHistory card={card} bare /></div>
-      </details>
     </article>
   )
 }

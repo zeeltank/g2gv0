@@ -109,7 +109,7 @@ describe('Nothing LinkedIn-specific is left, and nothing opens the link', () => 
   it('the platform is shown in the dialog (as a hint under the link) and on the saved card', () => {
     assert.match(read('components/domain/signals/manual-opportunity-dialog.tsx'), /sourcePlatform\(form\.source_url\)/)
     assert.match(read('components/domain/signals/manual-opportunity-dialog.tsx'), /Source: \{platform\}/)
-    // CHANGED ON PURPOSE (single short card): the saved card shows the source platform (with its icon) on its evidence line instead of the old "from <platform>" note.
-    assert.match(read('components/domain/signals/scholar-signals-view.tsx'), /data-testid="card-platform"/)
+    // CHANGED ON PURPOSE (card restored, 1 Dec 2026): the "from <platform>" note lives in the card's Evidence and details block, which moved to signal-card-details.tsx.
+    assert.match(read('components/domain/signals/signal-card-details.tsx'), /from \$\{sourcePlatform\(o\.source_url\)\}/)
   })
 })
