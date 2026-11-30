@@ -1,4 +1,5 @@
 import { formatDay, safeHttpUrl } from '@/lib/signals/signal-display'
+import { fitModel } from '@/lib/signals/fit-score'
 import { sourcePlatform } from '@/lib/source-link'
 import type { FetchLevel, Opportunity } from '@/services/signals/opportunities'
 
@@ -186,10 +187,11 @@ export function trackingRows(o: Partial<Opportunity>): DateRow[] {
 }
 
 /** Consent words for one found contact. A contact with no stored consent is "Not recorded": never read as consent given. */
-export function consentText(p: { consent_status?: string | null; email_opt_out?: boolean | null; do_not_call?: boolean | null }): string[] {
+export function consentText(p: { consent_status?: string | null; email_opt_out?: boolean | null; do_not_call?: boolean | null }, hideEmpty = false): string[] {
   const out: string[] = []
   const status = str(p.consent_status)
-  out.push(status && status !== 'unknown' ? `Consent: ${status.replace(/_/g, ' ')}` : 'Consent: Not recorded')
+  if (status && status !== 'unknown') out.push(`Consent: ${status.replace(/_/g, ' ')}`)
+  else if (!hideEmpty) out.push('Consent: Not recorded')
   if (p.email_opt_out) out.push('Opted out of email')
   if (p.do_not_call) out.push('Do not call')
 
@@ -199,4 +201,45 @@ export function consentText(p: { consent_status?: string | null; email_opt_out?:
 /** Whether the signal came through a platform link, for "from LinkedIn" style notes (a person's own link). */
 export function linkPlatform(o: Partial<Opportunity>): string | null {
   return sourcePlatform(o.source_url)
+}
+
+export interface ProductMatch {
+  name: string
+  /** The recorded match percentage (matched_offers[0].match_score); null when none is recorded: it is never estimated. */
+  percent: number | null
+  /** The fit total the server recorded, when there is no percent (a score, not a percentage). */
+  fitTotal: number | null
+  fitMax: number | null
+  fitBand: string | null
+}
+
+/** Which product matches and by how much, only from recorded numbers. Null when no product is named. */
+export function productMatch(o: Partial<Opportunity>): ProductMatch | null {
+  const offer = Array.isArray(o.matched_offers) ? o.matched_offers[0] : null
+  const name = str(offer?.offer_name) ?? compactModel(o).product
+  if (!name) return null
+  const score = offer?.match_score
+  const percent = typeof score === 'number' && Number.isFinite(score) ? score : null
+  const fit = percent === null ? fitModel(o.assessment as never) : null
+
+  return { name, percent, fitTotal: fit?.total ?? null, fitMax: fit?.max ?? null, fitBand: fit?.band ?? null }
+}
+
+export interface CardEvidence {
+  url: string | null
+  /** The event day, else the source's publication day; null when neither is recorded. */
+  date: string | null
+  source: SourceIdentity | null
+}
+
+/** The only evidence the short card shows: the source link, one date and the platform. */
+export function cardEvidence(o: Partial<Opportunity>): CardEvidence {
+  const source = sourceIdentity(o)
+
+  return { url: sourceUrlOf(o), date: calendarDay(o.event_date) ?? calendarDay(o.source_published_at), source: source.kind === 'unknown' ? null : source }
+}
+
+/** The next step: what to do, else the soft angle, else the recommended action. */
+export function nextStepOf(o: Partial<Opportunity>): string | null {
+  return str(o.card?.what_to_do) ?? str(o.soft_marketing_angle) ?? str(o.recommended_action)
 }
