@@ -1,0 +1,319 @@
+{
+  "family": "tasks",
+  "family_sheet": {
+    "summary": "Assign work, follow it to done, plan projects and workstreams, map dependencies, see tasks and events on one calendar, and build reports.",
+    "problem": "Work is assigned in chats and spreadsheets, so nobody sees what is due, what is late, or which task is waiting on another.",
+    "benefit": "Assigning, following and reviewing work could become easier when tasks, projects, dependencies and dates sit in one place with clear owners.",
+    "technology": [
+      "Rule-based insights",
+      "Role-based access",
+      "Reports and exports",
+      "AI-assisted task drafting for assigners"
+    ],
+    "workflow": ["Assign task", "Update status", "Review and approve", "Plan projects", "Report"],
+    "ai": [
+      "AI fills task details from a title; the assigner edits and saves.",
+      "An AI-drafted procedure shows a draft warning until a person publishes it."
+    ],
+    "evidence": [
+      "g2gv0/hooks/content-map-m6.ts",
+      "g2gv0/docs/client-presentation/content/g2g/g2g-menu-2026-11-28.json",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/WorkspaceController.php",
+      "hp_erp/app/Support/SubjectAuthority.php"
+    ]
+  },
+  "roles_matrix": {
+    "note": "Real role keys from hp_erp/app/Support/RoleKey.php:30 (ALL): employee, reporting_manager, department_head, hr_executive, hr_manager, administrator, executive, auditor, recruiter. The task module has ONE elevated tier, TASK_PRIVILEGED (hp_erp/app/Support/SubjectAuthority.php:137-140) = administrator, hr_manager, hr_executive, executive, reporting_manager, department_head; employee, auditor and recruiter are outside it (TaskPermissionMiddleware.php). Who SEES a sidebar row is set per organisation in Role and Permissions (tblgroupwise_rights_g2g): on dev tenant 6 only the Admin, Employee and HR profiles hold any Task Management right, and only Admin holds the five Administration rows. The lists below are who the BACKEND lets read or write the data behind each screen (read in source, hp_erp/routes/api.php:2073-2354 and the controllers named in each item's evidence).",
+    "screens": [
+      { "id": "tasks-dashboard", "reads": "any signed-in user of the organisation (all nine role keys): the list, the counts, the approvals queue and the workload panel cover EVERY task of the organisation, including tasks marked private; deadline extension requests: the six elevated roles see all, a task's owner sees requests on their tasks, everyone else sees their own", "writes": "edit a task, follow-up copy: the task's assignee, owner or creator, or any of the six elevated roles; archive, approve or send back, bulk delete: the six elevated roles only; bulk reassign: checked row by row like an edit; Assign Task and backlog add: no role check on the route, so any signed-in user" },
+      { "id": "tasks-my-tasks", "reads": "own tasks: every role; Subordinate Tasks: people whose supervisor field names the viewer, any role; opening a task: own, assigned by the viewer, a subordinate's, or on any project of the organisation, and every task for the six elevated roles", "writes": "status change and remark: the assignee only, any role; quick add: self-assigned, any role; edit, follow-up, privacy flag: assignee, owner, creator or the six elevated roles" },
+      { "id": "tasks-projects", "reads": "any signed-in user of the organisation (projects, workstreams, backlog, linked tasks)", "writes": "create or manage projects, teams, workstreams and their records: the six elevated roles; backlog items: any signed-in user" },
+      { "id": "tasks-dependencies", "reads": "any signed-in user of the organisation (the whole graph and milestones)", "writes": "dependencies and milestones: the six elevated roles" },
+      { "id": "tasks-calendar", "reads": "own entries plus subordinates' plus calendars shared with the viewer; the six elevated roles see every entry; a private entry is hidden from everyone except its owner and the six elevated roles", "writes": "create, edit, reschedule own events, reminders, repeat rules, share own calendar: any role; delete an event: the six elevated roles; recolour another person's calendar: administrator" },
+      { "id": "tasks-reports", "reads": "any signed-in user with the sidebar right; a report built on Tasks covers every task of the organisation (no per-person filter in the query layer); a report is visible if public, owned, or shared with the viewer", "writes": "any signed-in user creates reports; edit: owner or a person given edit; delete: owner only" },
+      { "id": "tasks-administration", "reads": "statuses and priorities: any signed-in user; permission matrix, integration status: the six elevated roles; audit log and its CSV: the six elevated roles", "writes": "create, rename, deactivate statuses and priorities: the six elevated roles; the permission matrix and integration status are read-only for everyone" }
+    ]
+  },
+  "items": [
+    {
+      "id": "tasks-dashboard",
+      "name": "Task Management Dashboard",
+      "menu": "Task Management > Task Management Dashboard",
+      "screens": [],
+      "summary": "One organisation-wide view of tasks: counts, list or board, approvals, deadline extension requests, backlog and workload analytics.",
+      "problem": "Managers chase people for updates, so nobody sees at a glance which work is late, waiting for review, or unassigned.",
+      "features": [
+        "Four headline counts, each opening its matching view",
+        "Task list or board, grouped by status or priority",
+        "Approve or send back finished work with a reason",
+        "Deadline extension requests, backlog and team workload tabs",
+        "Assign tasks one by one, by role, or from CSV"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Role-based access",
+        "AI-assisted task drafting for assigners"
+      ],
+      "benefit": "Managers could spot late, unassigned and unreviewed work sooner, which could make weekly follow-up easier.",
+      "workflow": ["Open counts", "Filter list", "Open task", "Approve or send back"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/task/task-workspace.tsx",
+        "g2gv0/components/domain/task/create-task-modal.tsx",
+        "g2gv0/components/domain/task/extensions/extension-requests-view.tsx",
+        "g2gv0/components/domain/task/backlog-board.tsx",
+        "hp_erp/app/Http/Controllers/Api/TaskManagement/WorkspaceController.php",
+        "hp_erp/app/Http/Controllers/Api/TaskManagement/DeadlineExtensionController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): the dashboard endpoints have no role check beyond sign-in (hp_erp/routes/api.php:2117-2118, 2125). With scope All Tasks, WorkspaceController::baseQuery (WorkspaceController.php:820-854) filters only by organisation and year, so every signed-in user sees every task of the organisation, and the private flag is NOT applied here (it is applied on the calendar). On dev tenant 6 the Employee profile holds the view right on this row, so an ordinary employee sees all tasks. Approve, send back, archive and bulk delete need one of the six elevated roles (administrator, hr_manager, hr_executive, executive, reporting_manager, department_head). Assign Task has no role gate on its route.",
+        "THE LARGE OVERDUE NUMBER IS REAL, NOT A BUG AND NOT HARD-CODED (verified, dev database 202.47.117.220, tenant 6, year 2025, deleted_at null, read 28 Nov 2026). Blocked / Overdue = tasks that are on hold OR have a due date before today and are not completed (WorkspaceController.php:919-920, 996-997). On dev that is 666, and it equals Active (666) because every open task is past its due date: the latest open due date is 21 Nov 2026 and none is due today or later. Age: 1 task up to 7 days, 62 from 8 to 30 days, 200 from 31 to 90 days, 403 over 90 days. Who: 169 sit with one person, 91 with another, then 64, 61, 55, 53, 45, 45, 43 and smaller shares. They are the organisation's own work items typed by its team, not generated test rows, but the number is inflated by the data: 112 are rows from 21 to 27 Jan 2026 with no creator, no created time and a blank status (111 of them), which the screen counts as Pending; 188 are one day's entry on 18 and 19 May 2026 by one shared account, two rows per item. The count moves every day because it is measured against today.",
+        "PENDING REVIEW SHOWS 937 ON DEV AND OVERSTATES (verified). The card counts every completed task whose approval status is not 'approved' (WorkspaceController.php:917-918). 908 of those have a blank approval status, meaning nobody ever sent them for review; only 33 are marked pending, 33 approved and 1 sent back. The subtitle says Awaiting owner approval. Do not put the card in a screenshot without that caveat. Completed (136 this month) counts tasks completed whose last-updated time falls in the current month, not a completion date (WorkspaceController.php:921-922), so an edit to an old completed task counts.",
+        "DO NOT SCREENSHOT THE TASK LIST AS IT STANDS. The titles of many tenant-6 tasks start with customer and school names (135 of the 666 overdue rows carry such a prefix; the most common prefixes cover dozens of rows each), assignee names are real people, and the team workload panel lists 16 people. The deck's no-customer-names rule would be broken by the list, the board and the Analytics tab. The four headline cards alone carry no names.",
+        "AI AUTOFILL: the Autofill details button in Assign Task sends the typed title and the job role's name to an AI service through a public Laravel route, POST /gemini_chat (hp_erp/routes/web.php:297, outside the auth group that closes at line 245; AJAXController.php:1171). The AI answer fills description, repeat interval, due date, monitoring points, KRA, KPI and priority in the form; nothing is saved until the assigner presses Assign Task. SECURITY OBSERVATION (read in source, not tested with a request): the route carries no sign-in check, so anyone who can reach the server can spend the AI keys. Dev holds 4 active keys in gemini_api (count only).",
+        "AFTER EVERY ASSIGN TASK the browser also posts the task's title, description, assignees, department, job role, repeat settings, KRA and KPI to a hard-coded automation address on a Triz domain, a test-style webhook URL (create-task-modal.tsx:1110-1124). Confirm what that automation does and whether a customer's data should go there before the deck mentions assignment automation. The server also posts a smaller payload when an automation address is configured in the server environment (it is set on dev): LegacyTaskController.php:249-260, services.php.",
+        "ASSIGNEE NOTIFICATION IS NOT CLAIMED: the browser saves a notification into its own local storage under the assignee's id and posts to /api/send-notification, a route that does not exist in hp_erp/routes. The assigner's push to the assignee's phone (Firebase) runs only if the assignee has a phone token and a key file sits on the server (front_desk/taskController.php:156-215). See the not-built file.",
+        "The Assign Task form creates one row per repeat date: Repeat once in every N days until a date writes N-day-spaced rows, it is not a stored repeating series (create-task-modal.tsx:1435-1447, services/task/index.ts:1131-1170).",
+        "Bulk reassign and bulk delete work on the selected rows of the page; bulk delete is the privileged call. Tasks are archived (hidden), not erased.",
+        "Dev tenant 6 has 0 time entries, 0 subtasks, 0 task comments, 0 recurrences and 0 reminders, so the panel's Subtasks, Activity comments, repeat and reminder controls have not been exercised with data there. The extension queue holds 2 requests (1 pending, 1 withdrawn). Backlog: 47 items, 28 open.",
+        "DIFFERENCE FROM THE OLDER DRAFT: it lists Tasks and Projects as one LIVE module with templates and time tracking. Neither has a screen (see not-built-tasks.md)."
+      ]
+    },
+    {
+      "id": "tasks-my-tasks",
+      "name": "My Tasks",
+      "menu": "Task Management > My Tasks",
+      "screens": [],
+      "summary": "Each person's own work: today, due today, upcoming, recent and subordinates' tasks, with status updates, comments, subtasks and extension requests.",
+      "problem": "Employees keep their to-do lists in notebooks and messages, so managers cannot see what is assigned or why work slipped.",
+      "features": [
+        "Groups: all, today, due today, upcoming, recent, subordinates",
+        "List or board view with status and priority filters",
+        "Status change needs a remark; delays can carry a reason",
+        "Subtasks, comments, files and follow-up tasks per task",
+        "How-to tab shows the duty's written procedure"
+      ],
+      "technology": [
+        "Status rules limit allowed moves",
+        "Role-based access"
+      ],
+      "benefit": "Employees could see their own priorities in one place, and managers could follow subordinates' work with less chasing.",
+      "workflow": ["Open my tasks", "Pick a task", "Update status", "Add note"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/task/my-tasks-view.tsx",
+        "g2gv0/components/domain/task/task-detail/task-detail-panel.tsx",
+        "g2gv0/components/domain/task/task-instructions-panel.tsx",
+        "hp_erp/app/Http/Controllers/Api/TaskManagement/MyTasksController.php",
+        "hp_erp/app/Services/TaskManagement/TaskStatusTransitionService.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/TaskInstructionController.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): the list is the viewer's own tasks (MyTasksController.php:526-565); Subordinate Tasks are tasks of people whose supervisor field (tbluser.employee_id) names the viewer (lines 591-599). Dev tenant 6 has only 5 users with a supervisor and 3 supervisors, so the Subordinate Tasks group is empty for most people there. Only the assignee may change a status (line 365). Opening a task by id is allowed for own, assigned-by-me, a subordinate's, or any task on a project of the organisation, and for every task if the viewer holds one of the six elevated roles (lines 149-189).",
+        "STATUS RULES (read in source): a task moves Pending to In Progress, On Hold or Completed; a completed task can only be reopened to In Progress (TaskStatusTransitionService.php:17-22). A remark is required on every status change (MyTasksController.php:348). Moving ahead of an unfinished predecessor is allowed and returns a warning naming it (lines 412-426).",
+        "HOW-TO TAB: it shows the written procedure of the job-role duty a task was assigned from (TaskInstructionController.php), or says there is no duty or no procedure. A procedure that is not published carries a visible warning, and says 'drafted by AI' when an AI service wrote it (task-instructions-panel.tsx:148-153). On dev tenant 6 only 16 of 1,635 tasks are linked to a duty, 2 procedures exist (1 published, 1 draft, both AI-generated) and NO task reaches either, so on dev the tab shows the 'no procedure' message. The human, AI agent or hybrid wording appears only inside this tab, for a duty that has been classified; it is not described here. Procedures are authored in the Capability Library (see the capability sheet).",
+        "Reminders: a person can set one reminder per task; a toast with Snooze 5m, 30m and 1h appears while a Task Management screen is open and is checked every 60 seconds (use-task-reminders.ts:8-9, task-reminder-toast.tsx:8-12). It works from the due reminders directly, not from the scheduler (CalendarReminderService.php:91-101). Dev tenant 6 has 0 reminders, so it has not been exercised there.",
+        "Follow-up copies a task into a new pending task due in the person's own follow-up days setting (WorkspaceController.php:476-523); the link between the two is the title prefix only.",
+        "Extension requests: the assignee asks the task's owner for more time; the owner or an elevated role decides (DeadlineExtensionService.php:17-52). Nothing e-mails the owner (the inbox row it writes is not shown in the new screens; see not-built).",
+        "Unexercised on dev tenant 6: 0 subtasks, 0 task comments, 0 time entries."
+      ]
+    },
+    {
+      "id": "tasks-projects",
+      "name": "Projects & Workstreams",
+      "menu": "Task Management > Projects & Workstreams",
+      "screens": [],
+      "summary": "Projects with a team, linked tasks, timeline and backlog, and workstreams with deliverables, checkpoints, KPIs, risks and a computed health state.",
+      "problem": "Project plans live in documents, so nobody sees which workstream is falling behind or which tasks belong to which project.",
+      "features": [
+        "Project list with search, status filter and archive",
+        "Project page: workstreams, team, tasks, timeline, backlog",
+        "Workstream 360 view: deliverables, checkpoints, KPIs, risks",
+        "Lifecycle map linking delivery workstreams and governance layer",
+        "Health state for each workstream, with its reason"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Role-based access"
+      ],
+      "benefit": "Leaders could see project progress and workstream health from the work itself, which could make status meetings easier.",
+      "workflow": ["Create project", "Add workstreams", "Link tasks", "Check health"],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/task/projects-list-view.tsx",
+        "g2gv0/components/domain/task/project-detail-view.tsx",
+        "g2gv0/components/domain/task/workstream-detail-view.tsx",
+        "g2gv0/components/domain/task/workstream-flow-map.tsx",
+        "hp_erp/app/Http/Controllers/Api/TaskManagement/ProjectController.php",
+        "hp_erp/app/Http/Controllers/Api/TaskManagement/WorkstreamController.php",
+        "hp_erp/app/Services/TaskManagement/WorkstreamHealth.php",
+        "hp_erp/app/Services/TaskManagement/ProjectProgress.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): reading projects, workstreams, linked tasks and backlog is open to any signed-in user of the organisation (routes/api.php:2252-2255, 2312-2314); creating, editing and archiving projects, teams, workstreams and their records need one of the six elevated roles (routes/api.php:2254-2270, 2316-2354). Backlog items can be added by any signed-in user (routes/api.php:2305-2310).",
+        "DATA IS MIXED, WHY: dev tenant 6 holds 5 projects (3 with linked tasks: 61 links), 9 workstreams and 22 project members, all typed by the team. But the deliverables (25), risks (7), purpose and responsibility statements (85) and members of the four G2G workstreams (and the governance workstream of one other project) were written onto existing rows by a migration from the owner's own operating-model document (database/migrations/2026_09_01_120000_seed_tenant6_workstream_lifecycle.php, recorded as run on dev), not entered on screen. KPIs 0, checkpoints 0, external dependencies 0, milestones 0 on dev, so every workstream there reads as unmeasured.",
+        "HEALTH IS COMPUTED, NEVER STORED (WorkstreamHealth.php:20-80): five states (not started, unmeasured, on track, drifting, off track), each with a stated reason; a share of overdue linked tasks of a quarter or more moves a workstream to drifting. Progress is item-weighted across deliverables and linked tasks (ProjectProgress.php). The labels on screen use the word risk; the sheet does not.",
+        "The project form also has Budget Estimate, a client field and compliance flags. None is described; money is not stated. A project can be linked to a CRM organisation or opportunity in the data model (task_management_projects.crm_*), not offered in the project form.",
+        "Project names on dev are internal product names (K-12, G2G, Enterprise Brain and others). The G2G project's four workstream names are the owner's own operating model; fine for a demo, but they are real working content, not a sample.",
+        "The workstream flow map and the lifecycle linking are drawn from stored links (task_management_workstream_links), not guessed."
+      ]
+    },
+    {
+      "id": "tasks-dependencies",
+      "name": "Dependencies & Workstreams",
+      "menu": "Task Management > Dependencies & Workstreams",
+      "screens": [],
+      "summary": "Link tasks that wait on each other, see them on a map, timeline, workstream and milestone view, with blocking and longest-chain counts.",
+      "problem": "Tasks that wait on other tasks are tracked in heads and chats, so delays spread before anyone notices the blocker.",
+      "features": [
+        "Dependency map drawn from linked tasks",
+        "Dependencies refuse links that would form a loop",
+        "Summary counts: blocking, overdue, milestones, longest chain",
+        "Timeline, workstream and milestone views",
+        "Add, edit and delete milestones with target dates"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Role-based access"
+      ],
+      "benefit": "Teams could see what blocks what, and which chain is longest, which could make re-planning easier.",
+      "workflow": ["Pick tasks", "Add dependency", "Read the map", "Track milestones"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/task/dependencies-view.tsx",
+        "hp_erp/app/Http/Controllers/Api/TaskManagement/DependencyController.php",
+        "hp_erp/app/Services/TaskManagement/TaskDependencyResolutionService.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): the graph, tasks and milestones are readable by any signed-in user of the organisation (routes/api.php:2171, 2178); adding, editing or removing a dependency or a milestone needs one of the six elevated roles (routes/api.php:2172-2174, 2179-2181).",
+        "RULES (read in source, DependencyController.php): a dependency is blocking while neither task is completed (line 350); a task counts as overdue when its due date has passed and it is not completed (line 477); the longest chain is computed by walking the links, and a link that would create a loop is refused when it is added (lines 107, 138, 514-550). The screen's label for the overdue count is 'At Risk'; the sheet says overdue.",
+        "Dev tenant 6: 19 live dependencies, all finish-to-start, 18 of them blocking, all added by hand on 24 Aug 2026 between real product tasks; 0 milestones, so the Milestone view is empty there. The screen would show internal task titles (AI agent, K-12, G2G), not customer names, in the rows read.",
+        "When a task is completed, dependants are re-evaluated (TaskDependencyResolutionService, called from MyTasksController.php:410). It does not notify anyone.",
+        "The sub-module is called Dependencies & Workstreams in the menu; the workstream editing itself is on Projects & Workstreams."
+      ]
+    },
+    {
+      "id": "tasks-calendar",
+      "name": "Task Calendar",
+      "menu": "Task Management > Task Calendar",
+      "screens": [],
+      "summary": "One calendar for tasks, events, milestones and checkpoints, with month, week, day and list views, sharing, reminders and repeat rules.",
+      "problem": "Deadlines, meetings and project dates sit in separate places, so people double-book and miss what is due.",
+      "features": [
+        "Month, week and day grids; drag to reschedule",
+        "My calendar, shared calendar and list modes",
+        "Share your calendar with one person or everyone",
+        "Add events with attendees; import or export iCalendar files",
+        "Repeat rules and reminders on tasks and events"
+      ],
+      "technology": [
+        "Role-based access",
+        "Private entries hidden from others",
+        "Reminders while a task screen is open"
+      ],
+      "benefit": "People could see their own dates and a team's dates in one place, which could make planning easier.",
+      "workflow": ["Open calendar", "Choose scope", "Add or move", "Set reminder"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/task/task-calendar-view.tsx",
+        "g2gv0/components/domain/task/calendar-sidebar.tsx",
+        "g2gv0/components/domain/task/create-event-modal.tsx",
+        "hp_erp/app/Http/Controllers/Api/TaskManagement/CalendarController.php",
+        "hp_erp/app/Services/TaskManagement/CalendarFeedService.php",
+        "hp_erp/app/Services/TaskManagement/CalendarVisibilityService.php"
+      ],
+      "owner_to_confirm": [
+        "ONE CALENDAR, FOUR SOURCES (read in source): tasks, events, milestones and checkpoints are merged for display and each keeps its own table and permissions (CalendarFeedService.php:14-45). A task appears on its due date (or start date if it has no due date); events carry times. Events and tasks are not one table.",
+        "ROLES (read in source): a person sees their own entries, their subordinates', and calendars shared with them; the six elevated roles see every entry; a private entry is invisible to everyone but its owner and the six elevated roles (CalendarVisibilityService.php:33-60, CalendarFeedService.php:68-72, 118-120). Delete of an event needs an elevated role even for your own (routes/api.php:2209).",
+        "RECURRENCE (read in source): daily, weekly, monthly with an interval and an end date (recurrence-rule-picker.tsx:58-60). Occurrences are written 90 days ahead at creation (CalendarRecurrenceService.php:28); an open-ended series only continues past 90 days if the daily command calendar:materialize-recurrences runs (routes/console.php:55-60). The run ledger on the dev database (g2g_platform_task_runs) shows only 2 runs ever (events:project and events:react, both on 24 Sept 2026) and none for the calendar commands, so a running scheduler is NOT proven on dev and the sheet does not promise it. Dev tenant 6 has 0 repeat rules.",
+        "REMINDERS: the toast works without the scheduler, from due reminders the browser polls every 60 seconds while a Task Management screen is open (use-task-reminders.ts). A second path, the command calendar:fire-reminders every 5 minutes, writes an in-app inbox row (CalendarReminderDispatcher.php, routes/console.php:68-74); that inbox is not shown by the new screens (the bell reads a different table), and nothing e-mails or texts. 0 reminders on dev tenant 6.",
+        "ATTENDEES: inviting a person or an outside e-mail address saves an attendee row with an accept link token; no e-mail is sent by the code (CalendarIcsService.php:104-123). Do not say invitations are sent.",
+        "Dev tenant 6 holds 2 events, both created by the CRM schedule path and linked to organisations (one title names a school); 0 shares. Tasks fill October and early November; there are no tasks dated after 27 Nov, so a December view is empty.",
+        "The colour swatch for other people's calendars is administrator-only (calendar-sidebar.tsx header comment)."
+      ]
+    },
+    {
+      "id": "tasks-reports",
+      "name": "Reports & Analysis",
+      "menu": "Task Management > Reports & Analysis",
+      "screens": [],
+      "summary": "Build reports on tasks, events or projects as tables, summaries, pivots or charts, keep them in folders, share them and export to CSV.",
+      "problem": "Managers ask for task numbers by person, status and day, and each answer is a hand-made spreadsheet.",
+      "features": [
+        "Pick fields from tasks, events or projects",
+        "Table, summary, pivot and chart report types",
+        "Ready-made starter reports for tasks and events",
+        "Folders, public or private reports, sharing with colleagues",
+        "Export a report to CSV"
+      ],
+      "technology": [
+        "Reports and exports",
+        "Owner and sharing controls"
+      ],
+      "benefit": "Task numbers by person, status and date could become easier to produce and share without hand-made spreadsheets.",
+      "workflow": ["Choose module", "Pick fields", "Run report", "Share or export"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/task/tm-reports-shell.tsx",
+        "g2gv0/components/domain/reports/reports-shell.tsx",
+        "hp_erp/app/Http/Controllers/Api/Reports/ReportController.php",
+        "hp_erp/app/Domain/Reports/TaskManagement/TaskManagementReportModules.php",
+        "hp_erp/app/Domain/Reports/ReportCsvExporter.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): the report engine has no role gate; it identifies the person and the organisation (routes/api.php:4478-4540). A report built on the Tasks module covers every task of the organisation, because the query layer filters by organisation and soft-delete only (TaskManagementReportModules.php:40-60). On dev tenant 6 the Employee profile holds the view right on this row, so an employee can build a report over every colleague's tasks. A report is listed if it is public, owned by the viewer, or shared with the viewer (Api/Reports/ReportController.php:36-86); only the owner deletes (line 200).",
+        "SHARED ENGINE: the same screen is used by CRM and other modules and belongs to the Insight and Reports family. The engine also has Send by e-mail, Send by SMS or WhatsApp and Schedule dialogs (routes/api.php:4522-4540). Those are not described here; scheduled sending depends on a running scheduler, which is not proven on dev, and a send button works only where outbound e-mail or messaging is enabled. Say draft, check, approve if the reports sheet claims them.",
+        "Dev tenant 6 holds 10 saved task-module reports (5 tables, 3 summaries, 1 pivot, 1 chart; 9 public, 1 private) and 8 CRM ones. 6 of the 10 task reports have a last-run time between 30 Oct and 17 Nov 2026, so the screen has been used. Titles such as All Open Tasks, Workload by Assignee and Tasks by Status match the starter reports in SystemReportSeeds.php:76-170.",
+        "The report fields offered for Tasks include hours and delay category. Hours are not entered anywhere in the new screens (see not-built), so those columns are mostly empty.",
+        "The old flat Productivity, Delays and Learning screen was replaced by this engine (content-map-m6.ts line 38 comment); the endpoints /reports/productivity and /reports/delays still exist but no screen calls them."
+      ]
+    },
+    {
+      "id": "tasks-administration",
+      "name": "Administration",
+      "menu": "Task Management > Administration",
+      "screens": ["Status Management", "Priority Management", "Permision", "Integration", "Audit Log"],
+      "summary": "Set your own task statuses and priorities, read the permission matrix and integration status, and review the task audit trail.",
+      "problem": "Every team names its work stages differently, and nobody can see who may do what or who changed a task.",
+      "features": [
+        "Add custom statuses that behave like a system status",
+        "Add custom priorities with colour and order",
+        "Read-only matrix of who may do which task action",
+        "Status page for three server-side connections",
+        "Audit trail with filters and CSV export"
+      ],
+      "technology": [
+        "Role-based access",
+        "Audit trail of task changes"
+      ],
+      "benefit": "Administrators could fit task stages to their own words and review who changed what, which could make governance easier.",
+      "workflow": ["Define statuses", "Define priorities", "Check permissions", "Review audit log"],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/task/tm-status-management.tsx",
+        "g2gv0/components/domain/task/tm-priority-management.tsx",
+        "g2gv0/components/domain/task/tm-permissions.tsx",
+        "g2gv0/components/domain/task/tm-integrations.tsx",
+        "g2gv0/components/domain/task/tm-audit-logs.tsx",
+        "hp_erp/app/Http/Controllers/Api/TaskManagement/TaskOptionController.php",
+        "hp_erp/app/Http/Controllers/Api/TaskManagement/SessionController.php",
+        "hp_erp/app/Http/Controllers/Api/TaskManagement/AuditLogController.php",
+        "hp_erp/app/Services/TaskManagement/TaskOptionSetService.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): reading the status and priority lists is open to any signed-in user; creating, renaming or deactivating one, opening the permission matrix, the integration status, the audit log and its CSV all require one of the six elevated roles (routes/api.php:2077-2089, 2115-2116). On dev tenant 6 only the Admin profile holds the five sidebar rows.",
+        "STATUSES: the four system statuses (Pending, In Progress, On Hold, Completed) are fixed; a custom status is a label that behaves as one of the four, stored in task_management_statuses, accepted by every task write at once, and deactivated rather than deleted (TaskOptionSetService.php:19-26, TaskOptionController.php). Dev tenant 6 has 0 custom statuses and 0 custom priorities, so both screens show only the system rows there.",
+        "PRIORITIES: system levels High, Medium, Low are fixed. SLA hours are saved on a custom priority but nothing uses them; the screen itself says they are informational (tm-priority-management.tsx:127-128). They are not described.",
+        "PERMISSION MATRIX IS READ-ONLY AND OVERSTATES: it marks a privileged action as allowed for every profile except one whose NAME is Employee (SessionController.php:93), but the server's real rule is the six elevated role keys (TaskPermissionMiddleware.php, SubjectAuthority.php:137-140). So the screen shows Auditor and Recruiter as able to archive, approve and manage projects when the server refuses them. Fix the screen or leave it out of the demo. Per-organisation editing of this matrix does not exist.",
+        "INTEGRATION SCREEN is a status page only; nothing is connected or edited from it (tm-integrations.tsx header). It lists three server-side connections: a task webhook (set on dev), AI task drafting and mobile push (both read as Not configured on dev). The AI card tests a server key setting that is empty on dev, although Autofill works through keys stored in the database, so the card says Not configured while the feature works. The mobile push card tests a setting no task code uses (the push in the assign path uses a different key file). The cards name outside companies and products; check wording before a screenshot.",
+        "AUDIT LOG IS THIN: dev tenant 6 holds 19 task rows (7 created, 3 workspace edits, 3 edits, 2 legacy edits, 2 deletions, 1 status change, 1 rejection) between 19 Aug and 9 Oct 2026 for 1,635 tasks, 1,066 of them created since 19 Aug. The cause is not established: the Assign Task path does call the recorder (front_desk/taskController.php:150) but the quick-add and newer create endpoints do not (MyTasksController.php:263-336, LegacyTaskController.php:44-76), and most dev tasks may have arrived by import or those paths. Changes to custom statuses and priorities are written under a different entity type and are not listed on the screen (AuditLogController.php:129-135 reads only entity type task; TaskAuditService.php:138-170). The trail is filled by the scheduled command events:project; the ledger shows no run on dev since 24 Sept 2026.",
+        "The sidebar label is spelled Permision and the status/priority/permission/integration/audit rows appear under a menu group called Administration with no page of its own (menu row 222, access link empty). The live menu names are used as they are.",
+        "Hidden on purpose: menu row 337 Platform Services (status 0), where an approval chain for task completion is configured; none is configured for tenant 6 (g2g_platform_workflows has 0 rows). Not described."
+      ]
+    }
+  ]
+}

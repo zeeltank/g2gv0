@@ -1,0 +1,481 @@
+{
+ "product": "g2g",
+ "title": "G2G (Gaps to Growth): which skills will your company need next year?",
+ "short": [
+  {
+   "n": 1,
+   "title": "The question",
+   "uses": [
+    1
+   ]
+  },
+  {
+   "n": 2,
+   "title": "From a gap to a plan",
+   "uses": [
+    4
+   ]
+  },
+  {
+   "n": 3,
+   "title": "The modules",
+   "uses": [
+    6
+   ]
+  },
+  {
+   "n": 4,
+   "title": "What each person sees",
+   "uses": [
+    8
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Next step",
+   "uses": [
+    9
+   ]
+  }
+ ],
+ "scenarios": [],
+ "assets": {},
+ "slides": [
+  {
+   "n": 1,
+   "id": "hook",
+   "section": "Curiosity",
+   "lines": [
+    {
+     "role": "headline",
+     "text": "Which skills will your company need next year?",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "support",
+     "text": "Most companies know who they employ. Few know what those people can do.",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "closing",
+     "text": "Gaps to Growth shows the gaps, and how to close them.",
+     "kind": "approved-copy"
+    }
+   ],
+   "say": "Open with the question and wait. Let the room answer it out loud before you show anything. Every answer will be a guess, and that is the point.",
+   "ask": "If we asked your managers to list the skills the company will need next year, how many different lists would we get?",
+   "transition": "Show where the gaps hide.",
+   "limits": [
+    "Do not name a customer, a number or a result. The question does the work."
+   ],
+   "slots": []
+  },
+  {
+   "n": 2,
+   "id": "hidden-gap",
+   "section": "Curiosity",
+   "lines": [
+    {
+     "role": "headline",
+     "text": "Where do the gaps hide?",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "centre",
+     "text": "The gap",
+     "kind": "concept"
+    },
+    {
+     "role": "ring",
+     "text": "Skills nobody has rated",
+     "kind": "concept"
+    },
+    {
+     "role": "ring",
+     "text": "Roles nobody has defined",
+     "kind": "concept"
+    },
+    {
+     "role": "ring",
+     "text": "Training booked by habit",
+     "kind": "concept"
+    },
+    {
+     "role": "ring",
+     "text": "Certificates that lapse unnoticed",
+     "kind": "concept"
+    },
+    {
+     "role": "ring",
+     "text": "Successors nobody has named",
+     "kind": "concept"
+    }
+   ],
+   "say": "Five places a gap hides in most companies. None of them is a software problem yet: they are questions nobody has been able to answer from one place.",
+   "ask": "Which of these five costs you the most today?",
+   "transition": "Recognise the situation.",
+   "limits": [
+    "These are common situations, not findings about this customer. Say 'in many companies', never 'in your company'."
+   ],
+   "slots": []
+  },
+  {
+   "n": 3,
+   "id": "familiar",
+   "section": "Recognition",
+   "lines": [
+    {
+     "role": "headline",
+     "text": "Does this sound familiar?",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "card",
+     "text": "We hire first, and find the skill gap later.",
+     "kind": "concept"
+    },
+    {
+     "role": "card",
+     "text": "Training is booked by habit, not by need.",
+     "kind": "concept"
+    },
+    {
+     "role": "card",
+     "text": "Certificates lapse before anyone notices.",
+     "kind": "concept"
+    },
+    {
+     "role": "compare-left",
+     "text": "Today: spreadsheets and impressions",
+     "kind": "concept"
+    },
+    {
+     "role": "compare-right",
+     "text": "With G2G: one record of skills and gaps",
+     "kind": "concept"
+    }
+   ],
+   "say": "Three sentences we hear from HR and L&D heads. Read one, pause, and ask whether they have said it themselves. Then show the two columns: the same company, with and without a single record of skills.",
+   "ask": "Which of the three did you say last quarter?",
+   "transition": "From a gap to a plan.",
+   "limits": [
+    "Never claim these quotes come from a named company. They are situations, labelled illustrative when asked."
+   ],
+   "slots": []
+  },
+  {
+   "n": 4,
+   "id": "loop",
+   "section": "Recognition",
+   "lines": [
+    {
+     "role": "headline",
+     "text": "From a gap to a plan",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "step",
+     "text": "See: the skills each role needs",
+     "kind": "concept"
+    },
+    {
+     "role": "step",
+     "text": "Measure: rate people against them",
+     "kind": "concept"
+    },
+    {
+     "role": "step",
+     "text": "Close: link each gap to a plan and a course",
+     "kind": "concept"
+    },
+    {
+     "role": "step",
+     "text": "Grow: follow progress and plan careers",
+     "kind": "concept"
+    },
+    {
+     "role": "prompt",
+     "text": "Pick the question on your mind.",
+     "kind": "concept"
+    },
+    {
+     "role": "q",
+     "text": "Which skills are we missing?",
+     "kind": "question"
+    },
+    {
+     "role": "q",
+     "text": "Whom should we hire, train or move?",
+     "kind": "question"
+    },
+    {
+     "role": "q",
+     "text": "How do we keep certificates and compliance current?",
+     "kind": "question"
+    },
+    {
+     "role": "q",
+     "text": "Who can step into key roles?",
+     "kind": "question"
+    },
+    {
+     "role": "q",
+     "text": "Where do our next customers come from?",
+     "kind": "question"
+    }
+   ],
+   "say": "This is the Gaps to Growth loop in four words. Then hand the room the wheel: each chip below opens the part of the product that answers that question, and Return brings you back here. Start with the question the buyer reacted to most on the first three slides.",
+   "ask": "Which of these five questions would you most like answered before the next board meeting?",
+   "transition": "Name the product.",
+   "limits": [
+    "The chips open real product tours. Do not promise anything the tour does not show."
+   ],
+   "slots": []
+  },
+  {
+   "n": 5,
+   "id": "introducing",
+   "section": "The answer",
+   "lines": [
+    {
+     "role": "brand",
+     "text": "G2G",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "headline",
+     "text": "Gaps to Growth",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "definition",
+     "text": "A workforce skills platform: see what your people can do, find the gaps, and close them.",
+     "kind": "approved-copy"
+    }
+   ],
+   "say": "One sentence. G2G is the place where roles, skills and people meet, so every gap has an owner and a next step.",
+   "ask": "",
+   "transition": "Seven connected modules.",
+   "limits": [
+    "Say 'workforce skills platform'. Do not call it an HRMS only: it also covers sales and marketing intelligence."
+   ],
+   "slots": []
+  },
+  {
+   "n": 6,
+   "id": "modules",
+   "section": "The answer",
+   "lines": [
+    {
+     "role": "headline",
+     "text": "Seven connected modules",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "product",
+     "text": "Capability Intelligence",
+     "kind": "claim"
+    },
+    {
+     "role": "product",
+     "text": "Sales and Marketing Intelligence",
+     "kind": "claim"
+    },
+    {
+     "role": "product",
+     "text": "Talent Management",
+     "kind": "claim"
+    },
+    {
+     "role": "product",
+     "text": "People Operations",
+     "kind": "claim"
+    },
+    {
+     "role": "product",
+     "text": "Learning",
+     "kind": "claim"
+    },
+    {
+     "role": "product",
+     "text": "Task and Project Management",
+     "kind": "claim"
+    },
+    {
+     "role": "product",
+     "text": "Insight and Reports",
+     "kind": "claim"
+    }
+   ],
+   "say": "Lead with Capability Intelligence: it is where every conversation starts. Then offer both paths: start with skills and add the rest, or run the connected suite. Press a number key, or click a module, to open it.",
+   "ask": "Do you want to start with skills and gaps, or with the whole people cycle?",
+   "transition": "Open the module the buyer chose.",
+   "limits": [
+    "Do not read all seven. Open the one the buyer chose, then come back."
+   ],
+   "slots": []
+  },
+  {
+   "n": 7,
+   "id": "connected",
+   "section": "Connected",
+   "lines": [
+    {
+     "role": "headline",
+     "text": "One record behind every module",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "node",
+     "text": "People and roles",
+     "kind": "claim"
+    },
+    {
+     "role": "node",
+     "text": "Skills and gaps",
+     "kind": "claim"
+    },
+    {
+     "role": "node",
+     "text": "Learning and tasks",
+     "kind": "claim"
+    },
+    {
+     "role": "node",
+     "text": "Reports and decisions",
+     "kind": "claim"
+    },
+    {
+     "role": "link",
+     "text": "A gap leads to a plan and a course",
+     "kind": "claim"
+    },
+    {
+     "role": "link",
+     "text": "Ratings feed gaps and development plans",
+     "kind": "claim"
+    },
+    {
+     "role": "link",
+     "text": "Every module reads the same people and roles",
+     "kind": "claim"
+    }
+   ],
+   "say": "Show how one record serves every module. The same person, the same role, the same skills, whether you are hiring, onboarding, training or reporting.",
+   "ask": "Today, how many places hold the same employee's skills?",
+   "transition": "Who sees what.",
+   "limits": [
+    "Each link is shown only where the product really connects the two modules: check the module sheets before adding a link."
+   ],
+   "slots": []
+  },
+  {
+   "n": 8,
+   "id": "buyers",
+   "section": "In practice",
+   "lines": [
+    {
+     "role": "headline",
+     "text": "What each person sees",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "role",
+     "text": "Executives: pipeline reports, succession and talent pools",
+     "kind": "claim"
+    },
+    {
+     "role": "role",
+     "text": "HR teams: frameworks, gaps, hiring and onboarding",
+     "kind": "claim"
+    },
+    {
+     "role": "role",
+     "text": "Recruiters: candidates, interviews and offers",
+     "kind": "claim"
+    },
+    {
+     "role": "role",
+     "text": "Managers: skill ratings, development plans and team tasks",
+     "kind": "claim"
+    },
+    {
+     "role": "role",
+     "text": "Employees: my capability, my certificates and my tasks",
+     "kind": "claim"
+    }
+   ],
+   "say": "Five roles, five views of the same record. Pick the role in front of you and spend most of the time on their row. These are the roles the product really has.",
+   "ask": "Who in your company would open this first?",
+   "transition": "Agree the next step.",
+   "limits": [
+    "Roles are those the product has (administrator, HR, recruiter, reporting manager, executive, employee): do not invent a role for a customer, and there is no separate L&D role."
+   ],
+   "slots": []
+  },
+  {
+   "n": 9,
+   "id": "next-step",
+   "section": "Invitation",
+   "lines": [
+    {
+     "role": "headline",
+     "text": "Start with a fit review",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "support",
+     "text": "Tell us the problem that matters most.",
+     "kind": "approved-copy"
+    },
+    {
+     "role": "item",
+     "text": "You name the question that matters most",
+     "kind": "concept"
+    },
+    {
+     "role": "item",
+     "text": "We open the matching module on real screens",
+     "kind": "concept"
+    },
+    {
+     "role": "item",
+     "text": "You decide the next step",
+     "kind": "concept"
+    }
+   ],
+   "say": "Close on the smallest next step: a short fit review focused on one problem. Do not discuss price, dates or rollout here.",
+   "ask": "Which problem should the fit review start with?",
+   "transition": "",
+   "limits": [
+    "No price, trial, date or promise. Cost and rollout answers are written by the owner and shared in a personal conversation."
+   ],
+   "slots": []
+  },
+  {
+   "n": 10,
+   "id": "film",
+   "section": "The answer",
+   "lines": [
+    {
+     "role": "headline",
+     "text": "Gaps to Growth in 59 seconds",
+     "kind": "concept"
+    },
+    {
+     "role": "note",
+     "text": "Illustrative motion graphics with made-up company data.",
+     "kind": "concept"
+    }
+   ],
+   "say": "Let it play. It starts by itself, silent, with captions, and runs 59 seconds: the question, the gap, the loop from a gap to a plan, the seven modules and the next step. When it ends, open the module that matches the buyer's problem.",
+   "ask": "Which part of the film sounded like a problem you have today?",
+   "transition": "Open the module the buyer chose.",
+   "limits": [
+    "The film is illustrative motion graphics, not the live product. Real screens appear only on the Features step of each tour."
+   ],
+   "slots": []
+  }
+ ],
+ "appendix": []
+}

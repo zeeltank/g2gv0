@@ -1,5 +1,6 @@
 // Plays the film as the deck does (slide 6 of 17) in the installed Google Chrome, which decodes H.264 (the Chromium that Playwright ships does not).
-//   node scripts/client-presentation/verify-film.mjs [--base http://localhost:3210] [--out <dir for two screenshots>]
+//   node scripts/client-presentation/verify-film.mjs [--deck scholarclone|g2g] [--base http://localhost:3210] [--out <dir for two screenshots>]
+// --deck g2g plays the G2G film (slide 10 of the G2G deck, public/client-presentation/film/g2g-59s.mp4).
 // Checks, at 1920x1080 and at 1100x620: the video starts by itself (not paused, time advancing), is 1920x1080 and about 59 s long, and fills the
 // stage. Exit 1 on any failure. Needs public/client-presentation/film/scholarclone-59s.mp4 (register-film.mjs --publish).
 import { createRequire } from 'node:module'
@@ -8,6 +9,7 @@ import { join } from 'node:path'
 
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1] }
 const base = arg('base', 'http://localhost:3210'); const out = arg('out', null)
+const deckPath = arg('deck', 'scholarclone') === 'g2g' ? 'g2g?slide=10&beat=0' : 'scholarclone?slide=17&beat=0'
 const require = createRequire('C:/Users/MILAN/Downloads/lms_k12/')
 const { chromium } = require('playwright-core')
 const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync)
@@ -23,7 +25,7 @@ for (const vp of [{ width: 1920, height: 1080 }, { width: 1100, height: 620 }]) 
     localStorage.setItem('gtg-session', JSON.stringify({ user: { id: 1, email: 'test@local', name: 'Local test', role: 'admin', profileName: 'Admin', subInstituteId: 6, syear: 2026 }, isAuthenticated: true, isLoading: false }))
   })
   const page = await ctx.newPage()
-  await page.goto(`${base}/module/lms/learning/client-presentation/scholarclone?slide=17&beat=0`, { waitUntil: 'domcontentloaded', timeout: 90000 })
+  await page.goto(`${base}/module/lms/learning/client-presentation/${deckPath}`, { waitUntil: 'domcontentloaded', timeout: 90000 })
   await page.waitForSelector('.s17-video', { timeout: 30000 })
   await page.waitForTimeout(3500)
   const a = await page.evaluate(() => { const v = document.querySelector('.s17-video'); const fr = document.querySelector('.cp-frame').getBoundingClientRect(); const r = v.getBoundingClientRect(); return { t: v.currentTime, paused: v.paused, ready: v.readyState, w: v.videoWidth, h: v.videoHeight, d: v.duration, err: v.error && v.error.code, dw: Math.abs(fr.width - r.width), dh: Math.abs(fr.height - r.height) } })

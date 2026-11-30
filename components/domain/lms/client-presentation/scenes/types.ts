@@ -29,6 +29,14 @@ export interface SceneProps {
   short: boolean
 }
 
+export interface SceneDef {
+  key: string
+  /** Slide numbers whose text the scene shows; the first one supplies the presenter notes. */
+  slides: number[]
+  beats: number
+  Component: ComponentType<SceneProps>
+}
+
 export interface SceneModule {
   default: ComponentType<SceneProps>
   /** How many presses of Next reveal this scene in steps, after its entrance. */

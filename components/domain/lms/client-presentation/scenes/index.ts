@@ -1,5 +1,3 @@
-import type { ComponentType } from 'react'
-
 import { ATLAS_PLAN } from '@/lib/client-presentation/atlas'
 import { FULL_ORDER, SHORT_ORDER } from '@/lib/client-presentation/navigation'
 
@@ -23,15 +21,9 @@ import S16, { BEATS as B16 } from './s16-see-it-work'
 import S17, { BEATS as B17 } from './s17-film'
 import Short2, { BEATS as BS2 } from './short-2-hidden-challenge'
 import Short3, { BEATS as BS3 } from './short-3-approach'
-import type { SceneProps } from './types'
+import type { SceneDef } from './types'
 
-export interface SceneDef {
-  key: string
-  /** Slide numbers whose text the scene shows; the first one supplies the presenter notes. */
-  slides: number[]
-  beats: number
-  Component: ComponentType<SceneProps>
-}
+export type { SceneDef } from './types'
 
 export const SCENES: Record<string, SceneDef> = {
   s1: { key: 's1', slides: [1], beats: B01, Component: S01 },

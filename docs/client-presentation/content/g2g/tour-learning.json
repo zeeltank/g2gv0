@@ -1,0 +1,247 @@
+{
+  "family": "learning",
+  "style": "sketchbook",
+  "motion": "rich",
+  "labels": {
+    "draft": "Quiz question",
+    "apply": "Keep",
+    "discard": "Remove",
+    "hub": "Your records"
+  },
+  "art": {
+    "summary.photo": [
+      "learning-photo-summary"
+    ],
+    "summary.cut1": [
+      "learning-cartoon-staff-learning"
+    ],
+    "problem.photo": [
+      "learning-photo-problem"
+    ],
+    "problem.cutout": [
+      "learning-cartoon-papers"
+    ],
+    "roles.0": [
+      "learning-cartoon-staff-desk"
+    ],
+    "roles.1": [
+      "learning-cartoon-hr-admin"
+    ]
+  },
+  "summary": {
+    "lines": [
+      "Courses, quizzes, sessions and certificates in one place.",
+      "Assigns courses with due dates, and keeps each person's transcript and renewals.",
+      "Sets skills tests for a job role, with simulations to practise real decisions."
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-learning.json",
+      "g2gv0/components/domain/lms/course-builder/create-course-page.tsx"
+    ]
+  },
+  "problem": {
+    "label": "An illustration, not your company",
+    "illustrative": true,
+    "beats": [
+      "An L&D lead is asked who finished the safety course.",
+      "Courses sit in decks, assignments in mail, results in a spreadsheet.",
+      "Nobody can show which course closes which skill gap."
+    ],
+    "turn": "Learning keeps courses, assignments and results in one place.",
+    "scattered": [
+      "Course decks",
+      "Assignment mail",
+      "Result sheets"
+    ],
+    "record": "One learning record",
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-learning.json"
+    ]
+  },
+  "intelligence": {
+    "lead": "Fixed rules mark overdue courses, due dates and certificate expiry from your own records.",
+    "modules": [
+      {
+        "id": "learning-dashboard",
+        "basis": "Rule-based overdue and progress marks",
+        "asks": "Which courses are overdue or due soon?"
+      },
+      {
+        "id": "learning-assignments",
+        "basis": "Rule-based due and overdue marks",
+        "asks": "Who is overdue on an assigned course?"
+      },
+      {
+        "id": "learning-certifications-records",
+        "basis": "Rule-based expiry and renewal status",
+        "asks": "Which certificates are expiring or expired?"
+      }
+    ],
+    "close": "The rules mark the date. People decide the follow-up.",
+    "evidence": [
+      "g2gv0/components/domain/lms/dashboard/lms-dashboard.tsx",
+      "g2gv0/components/domain/lms/assignments/learning-assignments.tsx",
+      "g2gv0/components/domain/lms/records/certifications-records.tsx"
+    ]
+  },
+  "ai": {
+    "lead": "AI drafts courses, quizzes and skills tests, and marks written answers. People publish and approve.",
+    "uses": [
+      {
+        "name": "Course outline",
+        "line": "Drafts a course outline and slides; the author edits, then publishes."
+      },
+      {
+        "name": "Quiz questions",
+        "line": "Writes quiz questions from lesson text; they join the quiz at once."
+      },
+      {
+        "name": "Written answers",
+        "line": "Marks written quiz answers; ratings change only if the author switches that on."
+      },
+      {
+        "name": "Skills tests",
+        "line": "Drafts a skills test and marks written answers; HR publishes and approves rating changes."
+      }
+    ],
+    "guard": "Authors publish every course; HR publishes every skills test and approves its rating changes.",
+    "control": "Quiz questions join the quiz at once, and can be edited.",
+    "sample": {
+      "label": "Sample quiz question. Illustrative.",
+      "text": "Question: Which step comes first when you handle a customer complaint? Options: log it, investigate it, close it. Answer: log it."
+    },
+    "evidence": [
+      "g2gv0/components/domain/lms/course-builder/create-course-page.tsx",
+      "g2gv0/components/domain/competency/cm-assessment-workspace.tsx",
+      "g2gv0/components/domain/competency/cm-my-assessment.tsx"
+    ]
+  },
+  "research": {
+    "items": []
+  },
+  "features": {
+    "groups": [
+      {
+        "title": "Learn",
+        "subs": [
+          {
+            "id": "learning-dashboard",
+            "tagline": "Your courses, deadlines, sessions and learning hours."
+          },
+          {
+            "id": "learning-catalog",
+            "tagline": "Browse, filter, enrol or request approval."
+          },
+          {
+            "id": "learning-my-learning",
+            "tagline": "A course player with lessons, notes, quiz and certificate.",
+            "illustration": "my-learning"
+          },
+          {
+            "id": "learning-my-assessment",
+            "tagline": "Sit the skills test published for your job role.",
+            "illustration": "my-assessment"
+          },
+          {
+            "id": "learning-simulation-learning",
+            "tagline": "Practise real decisions in interactive simulations."
+          }
+        ]
+      },
+      {
+        "title": "Assign and track",
+        "subs": [
+          {
+            "id": "learning-assignments",
+            "tagline": "Assign courses, import enrolments, approve requests."
+          },
+          {
+            "id": "learning-sessions-calendar",
+            "tagline": "Schedule sessions, register seats, record attendance."
+          },
+          {
+            "id": "learning-certifications-records",
+            "tagline": "Certificates, transcript, renewals, verification by code."
+          },
+          {
+            "id": "learning-capability-gap-inbox",
+            "tagline": "Capabilities with no course yet: map one or build one."
+          }
+        ]
+      },
+      {
+        "title": "Build and govern",
+        "subs": [
+          {
+            "id": "learning-course-builder",
+            "tagline": "Five steps: basics, lessons, quiz, certificate, publish."
+          },
+          {
+            "id": "learning-assessments",
+            "tagline": "Draft, publish and assign a skills test; mark answers."
+          },
+          {
+            "id": "learning-governance",
+            "tagline": "Users, trainers, vendors, due days and an audit log."
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-learning.json"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Learners",
+      "who": "Every profile",
+      "benefits": [
+        "See your courses, deadlines and sessions on one page.",
+        "Play lessons, join discussions, take the quiz, claim a certificate.",
+        "Sit the skills test published for your job role."
+      ],
+      "use": "Open your learning page, play a lesson, take a quiz, and download your certificate.",
+      "modules": [
+        "learning-dashboard",
+        "learning-my-learning",
+        "learning-my-assessment",
+        "learning-certifications-records"
+      ]
+    },
+    {
+      "role": "HR and administrators",
+      "who": "Administrator and HR profiles",
+      "benefits": [
+        "Build a course in five steps, with a quiz and a certificate.",
+        "Assign courses with a due date, or import them from a CSV.",
+        "Publish a skills test, mark written answers, approve rating changes."
+      ],
+      "use": "Build a course, assign it, publish a skills test, and approve rating changes.",
+      "modules": [
+        "learning-course-builder",
+        "learning-assignments",
+        "learning-assessments",
+        "learning-capability-gap-inbox"
+      ]
+    }
+  ],
+  "notes": {
+    "summary": "Three lines, one at a time. This is the employee learning module of G2G, not the school product. Ask: how do you show today who finished which course? Do not quote course or learner counts.",
+    "problem": "Tell it as an L&D lead asked who finished the safety course. It is an illustration, not a description of this customer: say so. Then ask: how long would it take you to answer that today?",
+    "intelligence": "Three screens mark dates by fixed rules from your own records: the learning dashboard (overdue and progress), assignments (due and overdue) and certificates (expiring and expired). No AI here. People decide the follow-up.",
+    "ai": "Four AI helps; say who decides each time. AI drafts a course outline and slides and the author edits and publishes. AI writes quiz questions that join the quiz at once and can be edited. AI marks written quiz answers; a pass changes ratings only where the author has switched that on. AI drafts skills tests and marks written answers; HR publishes the test and approves rating changes.",
+    "research": "This tab is hidden: no outside framework is cited by this module. Say nothing about research.",
+    "features": "Three groups. Do NOT promise that capability gaps arrive on their own: the Gap Inbox is worked by HR and fills only when a background job runs. Do not describe suggested courses, peer rank, 3D simulations or re-certification alerts: none is in this product today. My Learning also holds built-in sales cards: do not open them.",
+    "roles": "Learners use their own pages; HR and administrators build, assign and approve. Ask: who owns the course catalogue in your company?"
+  },
+  "owner_to_confirm": [
+    "Gap Inbox rows, and the assignment of people waiting once HR maps a course, come only from the background command events:react. The dev scheduler ledger has 2 rows (both 24 Sep 2026) and none for this step; tenant 6 has 0 requests. The tour promises NO automatic assignment, though the dialog text says assigned automatically.",
+    "A quiz pass updates ratings with no person approving only where the author ticks a per-course switch: off by default, off on all 6 tenant-6 courses, no rating from a quiz exists on dev. No screen sets a mapped capability's target level. Tenant 6's 13 course-to-capability rows point at courses and competencies that no longer exist. The older draft's \"completion raises proficiency\" is true only for that quiz-pass path.",
+    "AI honesty: course outline and slides (author edits, then publishes); quiz questions saved straight into the quiz with no approval step; written quiz answers marked by AI (an answer it cannot mark has no screen for a person and blocks the certificate); skills tests (HR publishes and approves rating changes).",
+    "Held out: Suggested courses for a gap (plain save, no AI, no screen), the Assessments tabs Review Cycles, Calibration and Approvals (nothing adds people to a cycle; approve only flips a flag), Governance Roles & Permissions (writes the old rights tables) and the Integrations tab (hand-typed register, connect flow is a stub), Re-certification Alerts switch (stored, nothing reads it), course prerequisites (no screen), peer rank, skill progress, 3D simulations (tenant 7 only; tenant 6 has only the 2D Traffic Control Room).",
+    "Empty or sample on dev tenant 6: Gap Inbox, My Assessment, Assessments and Simulation Learning (its one session is in the past). My Learning is flagged mixed because of built-in sales and presentation cards, not described.",
+    "Security observations (read in source): /enroll and /enrolled_courses take the user id from the request; the Assignments list, status change and CSV import need only a sign-in, so an Employee with the sidebar row sees everything; review-cycle routes have no role check; the sidebar shows Gap Inbox, Assessments and Assignments to Employee on dev while the backend refuses or over-shares.",
+    "The background step writes assignment status assigned, a text the Assignments screen does not use; never run.",
+    "Research tab hidden: no outside framework is cited by this module."
+  ]
+}

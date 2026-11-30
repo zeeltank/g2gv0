@@ -6,7 +6,9 @@
  * and the image-slot briefs stay out of this file's data; only presenter-deck.ts imports them, and only the signed-in presenter
  * window loads that. Keep it that way: the public share page (app/present) bundles this module.
  */
-import { atlasSlides } from './atlas'
+import { atlasSlides, DEFAULT_ATLAS_RUNTIME, type AtlasRuntime } from './atlas'
+import { G2G_ATLAS } from './g2g-atlas'
+import g2gDeckJson from './generated/g2g.public.json'
 import deckJson from './generated/scholarclone.public.json'
 
 export interface Line {
@@ -68,17 +70,29 @@ export interface Deck {
 }
 
 /** The Product Atlas slides are appended after the story slides (numbers from 201), so notes and slide lookups work the same way. */
-export function withAtlas(d: Deck): Deck {
-  return { ...d, slides: [...d.slides, ...atlasSlides()] }
+export function withAtlas(d: Deck, atlas: AtlasRuntime = DEFAULT_ATLAS_RUNTIME): Deck {
+  return { ...d, slides: [...d.slides, ...atlasSlides(atlas.ATLAS_PLAN, atlas.ATLAS)] }
 }
 
-export const DECKS: Record<string, Deck> = { scholarclone: withAtlas(parseDeck(deckJson)) }
+/** What a deck must hold. ScholarClone: 12 to 18 slides, a five-slide version, five scenarios. G2G: 6 to 18 slides, a five-slide version, scenarios optional. */
+export interface DeckLimits {
+  minSlides: number
+  maxSlides: number
+  scenarios: number | null
+}
+export const SCHOLARCLONE_LIMITS: DeckLimits = { minSlides: 12, maxSlides: 18, scenarios: 5 }
+export const G2G_LIMITS: DeckLimits = { minSlides: 6, maxSlides: 18, scenarios: null }
+
+export const DECKS: Record<string, Deck> = {
+  scholarclone: withAtlas(parseDeck(deckJson)),
+  g2g: withAtlas(parseDeck(g2gDeckJson, G2G_LIMITS), G2G_ATLAS),
+}
 
 export const DECK_KEYS = Object.keys(DECKS)
 
-export function parseDeck(raw: unknown): Deck {
+export function parseDeck(raw: unknown, limits: DeckLimits = SCHOLARCLONE_LIMITS): Deck {
   const d = raw as Deck
-  if (!d || !Array.isArray(d.slides) || d.slides.length < 12 || d.slides.length > 18) throw new Error('deck: needs 12 to 18 slides')
+  if (!d || !Array.isArray(d.slides) || d.slides.length < limits.minSlides || d.slides.length > limits.maxSlides) throw new Error(`deck: needs ${limits.minSlides} to ${limits.maxSlides} slides`)
   const seen = new Set<number>()
   for (const s of d.slides) {
     if (seen.has(s.n)) throw new Error(`deck: duplicate slide ${s.n}`)
@@ -86,7 +100,7 @@ export function parseDeck(raw: unknown): Deck {
     if (!Array.isArray(s.lines) || !s.lines.length) throw new Error(`deck: slide ${s.n} has no lines`)
   }
   if (!Array.isArray(d.short) || d.short.length !== 5) throw new Error('deck: short version needs 5 slides')
-  if (!Array.isArray(d.scenarios) || d.scenarios.length !== 5) throw new Error('deck: needs 5 scenarios')
+  if (!Array.isArray(d.scenarios) || (limits.scenarios !== null && d.scenarios.length !== limits.scenarios)) throw new Error(`deck: needs ${limits.scenarios ?? 'a list of'} scenarios`)
   return d
 }
 

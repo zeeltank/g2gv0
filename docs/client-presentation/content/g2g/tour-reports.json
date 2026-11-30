@@ -1,0 +1,264 @@
+{
+  "family": "reports",
+  "style": "sketchbook",
+  "motion": "rich",
+  "labels": {
+    "draft": "Finding",
+    "hub": "Your records"
+  },
+  "art": {
+    "summary.photo": [
+      "reports-photo-summary"
+    ],
+    "summary.cut1": [
+      "reports-cartoon-analyst"
+    ],
+    "problem.photo": [
+      "reports-photo-problem"
+    ],
+    "problem.cutout": [
+      "reports-cartoon-report-stacks"
+    ],
+    "roles.0": [
+      "reports-cartoon-leader-chart"
+    ],
+    "roles.1": [
+      "reports-cartoon-manager-table"
+    ],
+    "roles.2": [
+      "reports-cartoon-staff-desk"
+    ],
+    "roles.3": [
+      "reports-cartoon-agent-builder"
+    ]
+  },
+  "summary": {
+    "lines": [
+      "One dashboard, rule-based findings and shareable reports.",
+      "Every finding shows the records it rests on and how much data supports it.",
+      "Agentic AI sets up agents and keeps a log of every run."
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-reports.json",
+      "g2gv0/app/intelligence/page.tsx",
+      "g2gv0/components/domain/agentic/ag-run-log.tsx"
+    ]
+  },
+  "problem": {
+    "label": "An illustration, not your company",
+    "illustrative": true,
+    "beats": [
+      "A leader asks for the same numbers in every meeting.",
+      "Reports are rebuilt by hand each time, from different files.",
+      "Nobody can say which problem needs attention first."
+    ],
+    "turn": "Insight and Reports puts the position and the proof together.",
+    "scattered": [
+      "Meeting slides",
+      "Sheet copies",
+      "Chat screenshots"
+    ],
+    "record": "One live view",
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-reports.json"
+    ]
+  },
+  "intelligence": {
+    "lead": "Fixed rules check your records, and your agent runs, and list findings with their evidence.",
+    "modules": [
+      {
+        "id": "reports-main-dashboard",
+        "basis": "Rule-based insights",
+        "asks": "What needs attention today, and which records show it?"
+      },
+      {
+        "id": "reports-intelligence",
+        "basis": "Rule-based insights",
+        "asks": "Which findings are open, and how much data backs each one?"
+      },
+      {
+        "id": "reports-reflection",
+        "basis": "Rule-based insights",
+        "asks": "Which kinds of failure repeat across my agents?"
+      }
+    ],
+    "close": "The rules show their evidence. People decide what to act on.",
+    "evidence": [
+      "g2gv0/app/dashboard/page.tsx",
+      "g2gv0/app/intelligence/page.tsx",
+      "g2gv0/components/domain/agentic/ag-reflection.tsx"
+    ]
+  },
+  "ai": {
+    "lead": "Findings and reports use fixed rules, not AI. Agents are the AI part: you set them up, a person launches them.",
+    "uses": [
+      {
+        "name": "Findings",
+        "line": "Come from fixed rules over your records, not generated text."
+      },
+      {
+        "name": "Agents",
+        "line": "You define them. A person launches each run from the screen."
+      },
+      {
+        "name": "Run log",
+        "line": "Every run keeps its input, result, error and duration."
+      }
+    ],
+    "guard": "Findings are read-only: nothing is changed, sent or decided for you.",
+    "control": "Every threshold is provisional, and each finding says so.",
+    "sample": {
+      "label": "Sample finding. Illustrative.",
+      "text": "Finding: Leave requests are waiting for approval. Why it matters: staff are waiting for an answer. Evidence: leave records this month. Next: open Leave Requests."
+    },
+    "evidence": [
+      "g2gv0/app/intelligence/page.tsx",
+      "g2gv0/components/domain/agentic/ag-create-agent.tsx"
+    ]
+  },
+  "research": {
+    "items": []
+  },
+  "features": {
+    "groups": [
+      {
+        "title": "See and report",
+        "subs": [
+          {
+            "id": "reports-main-dashboard",
+            "tagline": "Headline counts, action items and findings on one home screen."
+          },
+          {
+            "id": "reports-intelligence",
+            "tagline": "Findings across people, hiring, learning, tasks and sales.",
+            "illustration": "intelligence-findings"
+          },
+          {
+            "id": "reports-builder",
+            "tagline": "Table, summary, pivot and chart reports; share and export."
+          }
+        ]
+      },
+      {
+        "title": "Set up and run agents",
+        "subs": [
+          {
+            "id": "reports-agentic-library",
+            "tagline": "Browse the catalogue, copy an agent, deploy your own."
+          },
+          {
+            "id": "reports-create-agent",
+            "tagline": "Define an agent: details, instructions and allowed tools."
+          },
+          {
+            "id": "reports-run-log",
+            "tagline": "Every run with its input, result, error and duration."
+          }
+        ]
+      },
+      {
+        "title": "Watch and review agents",
+        "subs": [
+          {
+            "id": "reports-agent-dashboard",
+            "tagline": "Runs, outcomes and recent activity at a glance.",
+            "illustration": "agent-dashboard"
+          },
+          {
+            "id": "reports-analytics",
+            "tagline": "Trends by day and a table per agent.",
+            "illustration": "agent-analytics"
+          },
+          {
+            "id": "reports-reflection",
+            "tagline": "Repeated failures grouped, with suggestions to review.",
+            "illustration": "agent-reflection"
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-reports.json"
+    ]
+  },
+  "roles": [
+    {
+      "role": "HR and administrators",
+      "who": "Administrator, HR manager, HR executive",
+      "benefits": [
+        "Open the organisation-wide dashboard with counts and action items.",
+        "Read findings with their evidence and data coverage.",
+        "Build and share reports, and export them to CSV."
+      ],
+      "use": "Open the dashboard, read a finding with its evidence, and build a shared report.",
+      "modules": [
+        "reports-main-dashboard",
+        "reports-intelligence",
+        "reports-builder"
+      ]
+    },
+    {
+      "role": "Managers",
+      "who": "Reporting managers and department heads",
+      "benefits": [
+        "See findings for your team, or for your department.",
+        "Read the evidence behind each finding before acting.",
+        "Build a report on tasks, events or projects and share it."
+      ],
+      "use": "Open Intelligence, read a finding for your team, and build a report.",
+      "modules": [
+        "reports-intelligence",
+        "reports-builder"
+      ]
+    },
+    {
+      "role": "Employees",
+      "who": "Every profile",
+      "benefits": [
+        "Open your own dashboard.",
+        "Read findings about your own records.",
+        "Build and share a report of your own."
+      ],
+      "use": "Open your dashboard and read the findings about your own records.",
+      "modules": [
+        "reports-main-dashboard",
+        "reports-intelligence"
+      ]
+    },
+    {
+      "role": "Agent builders",
+      "who": "Anyone given the Agentic AI rights",
+      "benefits": [
+        "Define an agent with its instructions and the tools it may use.",
+        "Launch a run and read its input, result and error.",
+        "Watch daily activity and see repeated failures grouped."
+      ],
+      "use": "Create an agent, launch a run, then read the run log and the reflection screen.",
+      "modules": [
+        "reports-agentic-library",
+        "reports-create-agent",
+        "reports-run-log",
+        "reports-agent-dashboard",
+        "reports-analytics",
+        "reports-reflection"
+      ]
+    }
+  ],
+  "notes": {
+    "summary": "Three lines, one at a time. This is the layer where leaders see the position and the proof, and where agents are set up and logged. Ask: how do you get the same numbers into a meeting today? Do not quote counts: the demo tenant is small and partly empty, and a dash on a tile means it could not be measured, not zero. Do not say agents work by themselves.",
+    "problem": "Tell it as a leader asked for the same numbers every meeting. It is an illustration, not a description of this customer: say so. Then ask: how long does the Monday report take to build?",
+    "intelligence": "Three screens work by fixed rules: the dashboard (headline counts, action items, a six-month attendance chart, findings), Intelligence (23 checks across people, hiring, learning, tasks, sales and platform; each finding shows what happened, why it matters, the evidence and how much data supports it) and Reflection (failed agent runs grouped by fixed keywords, with a suggestion for each group). Say plainly that every threshold is provisional and not yet tuned, and that Reflection can group wrongly because it matches simple words. Say rule-based, never accurate.",
+    "ai": "Say plainly: findings and reports use no AI, only fixed rules over your records. Agents are the AI part, and a person controls them: in this module a run opens only when a person launches it. Where an agent has a service address of your own, the platform sends the run there and saves what comes back; without an address it only records the run. The ready-made catalogue cards describe an intent: do NOT launch one in front of a customer, it will only record a run. The Sales and Marketing agents are the ones that run on the platform; they are in the Sales tour. Nobody approves an agent's answer before it is saved: say so if asked. Marking a Reflection suggestion only records the decision, it changes nothing. Do not say predicts, forecasts or learns.",
+    "research": "This tab is hidden: no outside framework is cited by this module. Say nothing about research.",
+    "features": "Three groups of three. Group one: dashboard, Intelligence, Report Builder (real screens). Group two: Agent Library, Create Agent, Run Log (real screens, text blurred). Group three: Agent Dashboard, Analytics and Reflection are DRAWN SAMPLES marked Illustrative sample, not the live screens (the live ones show real run counts and failures): say so. The Report Builder follows no menu right per module and email works only where the organisation has switched it on: do not promise scheduled or emailed reports. Do not read out counts from the Library: it mixes catalogue cards with your own agents.",
+    "roles": "HR and administrators see the whole organisation; managers see their team or department; employees see their own. Agent builders are whoever the organisation gave the Agentic AI rights. Executives and auditors read aggregates only. Ask: who needs which numbers every week, and who would set up an agent?"
+  },
+  "owner_to_confirm": [
+    "AGENTIC AI IS IN THE DECK (owner, 28 Nov): six screens shown as modules in groups two and three (the sheet items carry every limit). Agent Dashboard, Analytics and Reflection are drawn animated samples labelled Illustrative sample, because the live screens show real run counts, failures and an empty window. Not claimed anywhere: that a catalogue agent runs, that a model is called (a model name is a plain label), that a tool call does anything (it records a row), that Multi-Agent runs agents (a manual checklist), any approval step (none exists; any signed-in person of the organisation can create, deploy and delete agents through the API), any schedule. The agent numbers seen on the live site (21 agents, 53.8 percent success) are not used.",
+    "Intelligence runs no AI: all 23 checks are rules, read-only, with no model call. On dev the tenant-6 Admin gets 11 findings from 8 checks and 14 checks say not enough data. Every threshold is untuned and each finding says provisional. 12 functions are excluded by owner decision (payroll, performance, disciplinary and similar) and are never claimed; the coverage list is 36 partial, 84 not assessed, 12 excluded.",
+    "The dashboard and Intelligence show different overdue counts (666 versus 580: different year and scope). A dash on a tile means it could not be measured. No trend arrows are drawn (the trend value is always null).",
+    "The Report Builder checks no menu right per module; email works only where the organisation email switch is on (on for tenant 6 on dev, nothing was sent); scheduled reports are not claimed (0 schedules on dev, the scheduler ran twice ever from a laptop on 24 Sep); text-message and chat send of reports is left out because it cannot be tested.",
+    "Do not capture the Intelligence findings or the Task and sales findings without checking: some list task or record ids on real working data. The Employee login also sees a sales finding on dev.",
+    "Research tab hidden: no outside framework is cited by this module."
+  ]
+}

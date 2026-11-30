@@ -1,0 +1,687 @@
+{
+ "captured": "2026-11-28",
+ "source": "menu API response of https://g2gv0.vercel.app for the Admin login of tenant 6 (names and routes only)",
+ "modules": [
+  {
+   "name": "Main Dashboard",
+   "href": "/dashboard",
+   "subs": []
+  },
+  {
+   "name": "Organizational Management",
+   "href": "/module/organizational-management",
+   "subs": [
+    {
+     "name": "Guided Setup",
+     "href": "/organization/setup",
+     "screens": []
+    },
+    {
+     "name": "Organization Setup",
+     "href": "/module/organizational-management/organization-setup",
+     "screens": [
+      {
+       "name": "Organization Profile",
+       "href": "/module/organizational-management/organization-setup/organization-profile"
+      },
+      {
+       "name": "Department Management",
+       "href": "/module/organizational-management/organization-setup/department-management"
+      },
+      {
+       "name": "Shift Master",
+       "href": "/module/organizational-management/organization-setup/shift-master"
+      },
+      {
+       "name": "My Department Documents",
+       "href": "/module/organizational-management/organization-setup/my-department-documents"
+      }
+     ]
+    },
+    {
+     "name": "User Management",
+     "href": "/module/organizational-management/user-management",
+     "screens": [
+      {
+       "name": "Employee Directory",
+       "href": "/module/organizational-management/user-management/employee-directory"
+      },
+      {
+       "name": "Role & Permissions",
+       "href": "/module/organizational-management/user-management/role-and-permissions"
+      }
+     ]
+    },
+    {
+     "name": "Compliance & Discipline",
+     "href": "/module/organizational-management/compliance-and-discipline",
+     "screens": [
+      {
+       "name": "Compliance Library",
+       "href": "/module/organizational-management/compliance-and-discipline/compliance-library"
+      },
+      {
+       "name": "Disciplinary Library",
+       "href": "/module/organizational-management/compliance-and-discipline/disciplinary-library"
+      }
+     ]
+    },
+    {
+     "name": "Readiness Gates",
+     "href": "/module/organizational-management/readiness-gates",
+     "screens": []
+    }
+   ]
+  },
+  {
+   "name": "Sales & Marketing Intelligence",
+   "href": "/module/crm",
+   "subs": [
+    {
+     "name": "Command Center",
+     "href": "/gtm/command-center",
+     "screens": []
+    },
+    {
+     "name": "Signal Review",
+     "href": "/signal-review",
+     "screens": []
+    },
+    {
+     "name": "GTM",
+     "href": "/gtm",
+     "screens": [
+      {
+       "name": "Market Signals",
+       "href": "/signals"
+      },
+      {
+       "name": "Market Signals",
+       "href": "/signals"
+      },
+      {
+       "name": "Ingestion Engine",
+       "href": "/ingestion"
+      },
+      {
+       "name": "Product Portfolio",
+       "href": "/portfolio"
+      },
+      {
+       "name": "Sales Kit",
+       "href": "/portfolio/sales-kit"
+      },
+      {
+       "name": "Playbooks",
+       "href": "/gtm/playbooks"
+      }
+     ]
+    },
+    {
+     "name": "Contacts",
+     "href": "/module/crm/marketing/contacts",
+     "screens": []
+    },
+    {
+     "name": "Marketing",
+     "href": "/module/crm/marketing",
+     "screens": [
+      {
+       "name": "Leads",
+       "href": "/module/crm/marketing/leads"
+      },
+      {
+       "name": "Campaigns",
+       "href": "/module/crm/marketing/campaigns"
+      },
+      {
+       "name": "Outreach",
+       "href": "/gtm/outreach"
+      },
+      {
+       "name": "Agent Run History",
+       "href": "/module/crm/marketing/agent-runs"
+      },
+      {
+       "name": "SMS Notifier",
+       "href": "/module/crm/sales/sms-notifier"
+      }
+     ]
+    },
+    {
+     "name": "Sales",
+     "href": "/module/crm/sales",
+     "screens": [
+      {
+       "name": "Opportunities & Deals",
+       "href": "/module/crm/sales/opportunities"
+      },
+      {
+       "name": "Quotes",
+       "href": "/module/crm/sales/quotes"
+      },
+      {
+       "name": "Organizations",
+       "href": "/module/crm/marketing/organizations"
+      },
+      {
+       "name": "Sales Orders",
+       "href": "/module/crm/sales/sales-orders"
+      },
+      {
+       "name": "Invoices",
+       "href": "/module/crm/sales/invoices"
+      },
+      {
+       "name": "Customer Success",
+       "href": "/gtm/customers"
+      },
+      {
+       "name": "Reports",
+       "href": "/module/crm/reports"
+      }
+     ]
+    },
+    {
+     "name": "Products",
+     "href": "/module/crm/sales/products",
+     "screens": []
+    },
+    {
+     "name": "Services",
+     "href": "/module/crm/sales/services",
+     "screens": []
+    },
+    {
+     "name": "Price Books",
+     "href": "/module/crm/sales/price-books",
+     "screens": []
+    }
+   ]
+  },
+  {
+   "name": "Capability Intelligence",
+   "href": "/module/capability-intelligence",
+   "subs": [
+    {
+     "name": "Dashboard",
+     "href": "/module/capability-intelligence/dashboard",
+     "screens": []
+    },
+    {
+     "name": "Capability Library",
+     "href": "/module/capability-intelligence/capability-library",
+     "screens": []
+    },
+    {
+     "name": "Competency Library",
+     "href": "/module/capability-intelligence/competency-library",
+     "screens": []
+    },
+    {
+     "name": "Competency Framework",
+     "href": "/module/capability-intelligence/competency-framework",
+     "screens": []
+    },
+    {
+     "name": "Capability Explorer",
+     "href": "/module/capability-intelligence/capability-explorer",
+     "screens": []
+    },
+    {
+     "name": "Audit & Activity Center",
+     "href": "/module/capability-intelligence/audit",
+     "screens": []
+    }
+   ]
+  },
+  {
+   "name": "Talent Management",
+   "href": "/module/talent-management",
+   "subs": [
+    {
+     "name": "Talent Dashboard",
+     "href": "/module/talent-management/talent-dashboard",
+     "screens": []
+    },
+    {
+     "name": "Recruitment",
+     "href": "/module/talent-management/recruitment",
+     "screens": []
+    },
+    {
+     "name": "Onboarding",
+     "href": "/module/talent-management/onboarding",
+     "screens": []
+    },
+    {
+     "name": "Employee Profiles",
+     "href": "/module/talent-management/employee-profiles",
+     "screens": []
+    },
+    {
+     "name": "Development & Career Paths",
+     "href": "/module/talent-management/development-and-career-paths",
+     "screens": []
+    },
+    {
+     "name": "Certifications",
+     "href": "/module/talent-management/certifications",
+     "screens": []
+    },
+    {
+     "name": "My Certifications",
+     "href": "/module/talent-management/my-certifications",
+     "screens": []
+    },
+    {
+     "name": "My Capability",
+     "href": "/module/talent-management/my-capability",
+     "screens": []
+    },
+    {
+     "name": "Capability Progress",
+     "href": "/module/talent-management/capability-progress",
+     "screens": []
+    },
+    {
+     "name": "Mobility & Succession",
+     "href": "/module/talent-management/mobility-and-succession",
+     "screens": []
+    },
+    {
+     "name": "Offboarding",
+     "href": "/module/talent-management/offboarding",
+     "screens": []
+    },
+    {
+     "name": "Administration",
+     "href": "/module/talent-management/administration",
+     "screens": []
+    }
+   ]
+  },
+  {
+   "name": "LMS",
+   "href": "/module/lms",
+   "subs": [
+    {
+     "name": "Learning",
+     "href": "/module/lms/learning",
+     "screens": [
+      {
+       "name": "Learning Dashboard",
+       "href": "/module/lms/learning/learning-dashboard"
+      },
+      {
+       "name": "Learning Catalog",
+       "href": "/module/lms/learning/learning-catalog"
+      },
+      {
+       "name": "My Learning",
+       "href": "/module/lms/learning/my-learning"
+      },
+      {
+       "name": "My Assessment",
+       "href": "/module/lms/learning/my-assessment"
+      }
+     ]
+    },
+    {
+     "name": "Training & Records",
+     "href": "/module/lms/training-and-records",
+     "screens": [
+      {
+       "name": "Assignments",
+       "href": "/module/lms/training-and-records/assignments"
+      },
+      {
+       "name": "Sessions & Calendar",
+       "href": "/module/lms/training-and-records/sessions-and-calendar"
+      },
+      {
+       "name": "Certifications & Records",
+       "href": "/module/lms/training-and-records/certifications-and-records"
+      },
+      {
+       "name": "Capability Gap Inbox",
+       "href": "/module/lms/training-and-records/capability-gap-inbox"
+      }
+     ]
+    },
+    {
+     "name": "Administration",
+     "href": "/module/lms/administration",
+     "screens": [
+      {
+       "name": "Course Builder",
+       "href": "/module/lms/administration/course-builder"
+      },
+      {
+       "name": "Administration & Governance",
+       "href": "/module/lms/administration/administration-and-governance"
+      }
+     ]
+    },
+    {
+     "name": "Assessments",
+     "href": "/module/lms/assessments",
+     "screens": []
+    },
+    {
+     "name": "Simulation Learning",
+     "href": "/module/lms/simulation-learning",
+     "screens": []
+    }
+   ]
+  },
+  {
+   "name": "HRIT Management",
+   "href": "/module/hrit-solutions",
+   "subs": [
+    {
+     "name": "Attendance Management",
+     "href": "/module/hrit-solutions/attendance-management",
+     "screens": [
+      {
+       "name": "Attendance Tracking",
+       "href": "/module/hrit-solutions/attendance-management/attendance-tracking"
+      },
+      {
+       "name": "Attendance Reports",
+       "href": "/module/hrit-solutions/attendance-management/attendance-reports"
+      },
+      {
+       "name": "Monthly Attendance Report",
+       "href": "/module/hrit-solutions/attendance-management/monthly-attendance-report"
+      },
+      {
+       "name": "Manage Employee Attendance",
+       "href": "/module/hrit-solutions/attendance-management/manage-employee-attendance"
+      },
+      {
+       "name": "My Office Hours",
+       "href": "/module/hrit-solutions/attendance-management/my-office-hours"
+      }
+     ]
+    },
+    {
+     "name": "Leave management",
+     "href": "/module/hrit-solutions/leave-management",
+     "screens": [
+      {
+       "name": "Leave Dashboard",
+       "href": "/module/hrit-solutions/leave-management/leave-dashboard"
+      },
+      {
+       "name": "Leave Requests",
+       "href": "/module/hrit-solutions/leave-management/leave-requests"
+      },
+      {
+       "name": "Leave Reports",
+       "href": "/module/hrit-solutions/leave-management/leave-reports"
+      },
+      {
+       "name": "Leave Configuration",
+       "href": "/module/hrit-solutions/leave-management/leave-configuration"
+      }
+     ]
+    },
+    {
+     "name": "Payroll Management",
+     "href": "/module/hrit-solutions/payroll-management",
+     "screens": [
+      {
+       "name": "Payroll Type",
+       "href": "/module/hrit-solutions/payroll-management/payroll-type"
+      },
+      {
+       "name": "Salary Structure",
+       "href": "/module/hrit-solutions/payroll-management/salary-structure"
+      },
+      {
+       "name": "Payroll Deduction",
+       "href": "/module/hrit-solutions/payroll-management/payroll-deduction"
+      },
+      {
+       "name": "Form 16",
+       "href": "/module/hrit-solutions/payroll-management/form-16"
+      },
+      {
+       "name": "Salary Certificate",
+       "href": "/module/hrit-solutions/payroll-management/salary-certificate"
+      },
+      {
+       "name": "Monthly Payroll",
+       "href": "/module/hrit-solutions/payroll-management/monthly-payroll-report"
+      },
+      {
+       "name": "Bank-wise Payment Advice",
+       "href": "/module/hrit-solutions/payroll-management/payroll-bank-report"
+      },
+      {
+       "name": "Employee Payroll History",
+       "href": "/module/hrit-solutions/payroll-management/payroll-history"
+      },
+      {
+       "name": "Payroll Register",
+       "href": "/module/hrit-solutions/payroll-management/payroll-register"
+      },
+      {
+       "name": "Salary Structure Report",
+       "href": "/module/hrit-solutions/payroll-management/salary-structure-report"
+      },
+      {
+       "name": "Employee Ledger",
+       "href": "/module/hrit-solutions/payroll-management/employee-ledger"
+      }
+     ]
+    },
+    {
+     "name": "My HR",
+     "href": "/module/hrit-solutions/my-hr",
+     "screens": []
+    },
+    {
+     "name": "Expense Management",
+     "href": "/module/hrit-solutions/expense-management",
+     "screens": [
+      {
+       "name": "Expense Dashboard",
+       "href": "/module/hrit-solutions/expense-management/expense-dashboard"
+      },
+      {
+       "name": "My Expenses",
+       "href": "/module/hrit-solutions/expense-management/my-expenses"
+      },
+      {
+       "name": "Expense Approvals",
+       "href": "/module/hrit-solutions/expense-management/expense-approvals"
+      },
+      {
+       "name": "Expense Categories",
+       "href": "/module/hrit-solutions/expense-management/expense-categories"
+      },
+      {
+       "name": "Employee Advances",
+       "href": "/module/hrit-solutions/expense-management/employee-advances"
+      },
+      {
+       "name": "Advance Summary",
+       "href": "/module/hrit-solutions/expense-management/advance-summary"
+      },
+      {
+       "name": "Unpaid Expense Claims",
+       "href": "/module/hrit-solutions/expense-management/unpaid-expense-claims"
+      }
+     ]
+    },
+    {
+     "name": "Travel Visit",
+     "href": "/module/hrit-solutions/travel-visit",
+     "screens": []
+    }
+   ]
+  },
+  {
+   "name": "Task Management",
+   "href": "/module/task-management",
+   "subs": [
+    {
+     "name": "Task Management Dashboard",
+     "href": "/module/task-management/task-management-dashboard",
+     "screens": []
+    },
+    {
+     "name": "My Tasks",
+     "href": "/module/task-management/my-tasks",
+     "screens": []
+    },
+    {
+     "name": "Projects & Workstreams",
+     "href": "/module/task-management/projects-and-workstreams",
+     "screens": []
+    },
+    {
+     "name": "Dependencies & Workstreams",
+     "href": "/module/task-management/dependencies-and-workstreams",
+     "screens": []
+    },
+    {
+     "name": "Task Calendar",
+     "href": "/module/task-management/task-calendar",
+     "screens": []
+    },
+    {
+     "name": "Reports & Analysis",
+     "href": "/module/task-management/reports-and-analysis",
+     "screens": []
+    },
+    {
+     "name": "Administration",
+     "href": null,
+     "screens": [
+      {
+       "name": "Status Management",
+       "href": "/module/task-management/task-status"
+      },
+      {
+       "name": "Priority Management",
+       "href": "/module/task-management/task-priority"
+      },
+      {
+       "name": "Permision",
+       "href": "/module/task-management/task-permission"
+      },
+      {
+       "name": "Integration",
+       "href": "/module/task-management/task-integrations"
+      },
+      {
+       "name": "Audit Log",
+       "href": "/module/task-management/task-audit-logs"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Agentic AI",
+   "href": "/module/agentic-ai",
+   "subs": [
+    {
+     "name": "Agentic Library",
+     "href": "/module/agentic-ai/agentic-library",
+     "screens": []
+    },
+    {
+     "name": "Agent Workspace",
+     "href": "/module/agentic-ai/agent-workspace",
+     "screens": []
+    },
+    {
+     "name": "Agent Dashboard",
+     "href": "/module/agentic-ai/agent-dashboard",
+     "screens": []
+    },
+    {
+     "name": "Create Agent",
+     "href": "/module/agentic-ai/create-agent",
+     "screens": []
+    },
+    {
+     "name": "Run Log",
+     "href": "/module/agentic-ai/run-log",
+     "screens": []
+    },
+    {
+     "name": "Analytics",
+     "href": "/module/agentic-ai/analytics",
+     "screens": []
+    },
+    {
+     "name": "Multi-Agent",
+     "href": "/module/agentic-ai/multi-agent",
+     "screens": []
+    },
+    {
+     "name": "Reflection",
+     "href": "/module/agentic-ai/reflection",
+     "screens": []
+    }
+   ]
+  },
+  {
+   "name": "Support",
+   "href": "/module/crm/support",
+   "subs": [
+    {
+     "name": "Tickets",
+     "href": "/module/crm/support/tickets",
+     "screens": []
+    },
+    {
+     "name": "FAQ",
+     "href": "/module/crm/support/faq",
+     "screens": []
+    },
+    {
+     "name": "Service Contracts",
+     "href": "/module/crm/support/service-contracts",
+     "screens": []
+    },
+    {
+     "name": "Assets",
+     "href": "/module/crm/support/assets",
+     "screens": []
+    },
+    {
+     "name": "SMS Notifier",
+     "href": "/module/crm/support/sms-notifier",
+     "screens": []
+    },
+    {
+     "name": "Contacts",
+     "href": "/module/crm/support/contacts",
+     "screens": []
+    },
+    {
+     "name": "Organizations",
+     "href": "/module/crm/support/organizations",
+     "screens": []
+    },
+    {
+     "name": "Email Templates",
+     "href": "/module/crm/support/email-templates",
+     "screens": []
+    },
+    {
+     "name": "Reports",
+     "href": "/module/crm/support/reports",
+     "screens": []
+    }
+   ]
+  }
+ ],
+ "note": "Menu for the Admin login of tenant 6 on the live G2G site, 2026-11-28: module, sub-module and screen names with the route each opens. The sidebar is rights-filtered, so counts differ by login. Some rows (Signal Review, Contacts, Products, Services, Price Books, Outreach on the old path) are hidden by the front end code even though the menu returns them."
+}

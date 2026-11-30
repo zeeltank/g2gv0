@@ -1,0 +1,279 @@
+{
+  "family": "sales",
+  "style": "sketchbook",
+  "motion": "rich",
+  "labels": {
+    "draft": "Signal card",
+    "apply": "Reviewed",
+    "discard": "Not relevant",
+    "hub": "Your records"
+  },
+  "summary": {
+    "lines": [
+      "Finds buying signals and keeps the evidence behind each one.",
+      "Takes each one through leads, deals, quotes, orders and invoices in one place.",
+      "Keeps the product list, sales kit and customer view next to the pipeline."
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-sales.json",
+      "g2gv0/components/domain/signals/company-opportunities.tsx"
+    ]
+  },
+  "problem": {
+    "label": "An illustration, not your company",
+    "illustrative": true,
+    "beats": [
+      "A sales head asks which companies are showing a reason to buy this month.",
+      "Leads sit in one sheet, quotes in another, invoices in a third.",
+      "Nobody can say where the proof for a lead came from."
+    ],
+    "turn": "Signal, evidence and deal stay together in one record.",
+    "scattered": [
+      "Lead sheets",
+      "Quote files",
+      "Invoice folders"
+    ],
+    "record": "One sales record",
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-sales.json"
+    ]
+  },
+  "intelligence": {
+    "lead": "Fixed rules score each signal, lead and customer, and show which rule fired.",
+    "modules": [
+      {
+        "id": "sales-market-signals",
+        "basis": "Rule-based insights",
+        "asks": "Which companies show a reason to buy, and how strong is the evidence?"
+      },
+      {
+        "id": "sales-leads",
+        "basis": "Rule-based lead scoring",
+        "asks": "Which leads match our rules, and which rule fired?"
+      },
+      {
+        "id": "sales-customer-success",
+        "basis": "Rule-based insights",
+        "asks": "Which customers need attention, and why?"
+      },
+      {
+        "id": "sales-command-center",
+        "basis": "Rule-based insights",
+        "asks": "What is open, what is won, and what is unreviewed?"
+      }
+    ],
+    "close": "The rules show their working. People decide the next step.",
+    "evidence": [
+      "g2gv0/components/domain/signals/company-opportunities.tsx",
+      "g2gv0/components/domain/crm/lead-list-view.tsx",
+      "g2gv0/components/domain/gtm/customers-view.tsx",
+      "g2gv0/components/domain/gtm/command-center-view.tsx"
+    ]
+  },
+  "ai": {
+    "lead": "AI reads sources and drafts signal cards. A person decides each one.",
+    "uses": [
+      {
+        "name": "Signal cards",
+        "line": "Reads public pages and drafts cards, each with a quoted source."
+      },
+      {
+        "name": "Link or file",
+        "line": "Reads a pasted link or file and lists findings with quotes."
+      },
+      {
+        "name": "Deal coach",
+        "line": "Scores a deal and summarises call notes; it changes no deal."
+      },
+      {
+        "name": "Organisation brief",
+        "line": "Writes a brief and adds notes and tasks, marked Agent."
+      },
+      {
+        "name": "Ask",
+        "line": "Answers questions from CRM records and cannot change any."
+      }
+    ],
+    "guard": "A person decides every signal, and a plain-rule check confirms each quote.",
+    "control": "Joining two records waits for approval; notes and tasks do not.",
+    "sample": {
+      "label": "Sample signal card. Illustrative.",
+      "text": "Signal: Company A is opening a second campus. Quote: 'new campus opens next term'. Source: its own news page. Status: Needs decision."
+    },
+    "evidence": [
+      "g2gv0/components/domain/signals/company-opportunities.tsx",
+      "g2gv0/components/domain/signals/ingestion-engine-view.tsx",
+      "g2gv0/components/domain/crm/opportunity-list-view.tsx"
+    ]
+  },
+  "research": {
+    "items": []
+  },
+  "features": {
+    "groups": [
+      {
+        "title": "Find buying signals",
+        "subs": [
+          {
+            "id": "sales-command-center",
+            "tagline": "Counts of accounts, deals and unreviewed signals in one view."
+          },
+          {
+            "id": "sales-market-signals",
+            "tagline": "Companies with a reason to buy, with quoted evidence."
+          },
+          {
+            "id": "sales-ingestion-engine",
+            "tagline": "Read one link or file and list the findings."
+          },
+          {
+            "id": "sales-product-portfolio",
+            "tagline": "Products, sub-products and their ideal customers in one list."
+          },
+          {
+            "id": "sales-sales-kit",
+            "tagline": "Decks and documents per product, with a public link."
+          }
+        ]
+      },
+      {
+        "title": "Reach and capture",
+        "subs": [
+          {
+            "id": "sales-outreach",
+            "tagline": "Find published contacts, write drafts, check, then approve."
+          },
+          {
+            "id": "sales-playbooks",
+            "tagline": "Written sales methods you copy, edit and restore."
+          },
+          {
+            "id": "sales-leads",
+            "tagline": "Capture, score and assign leads; convert to a deal."
+          },
+          {
+            "id": "sales-campaigns",
+            "tagline": "Plan campaigns and choose targets by search or saved view."
+          }
+        ]
+      },
+      {
+        "title": "Close and bill",
+        "subs": [
+          {
+            "id": "sales-opportunities",
+            "tagline": "Deals on a board, with contacts, quotes and notes."
+          },
+          {
+            "id": "sales-quotes",
+            "tagline": "Quotes with lines, discounts, tax and a PDF."
+          },
+          {
+            "id": "sales-organizations",
+            "tagline": "Companies with their people, deals, quotes and history."
+          },
+          {
+            "id": "sales-sales-orders",
+            "tagline": "Turn a quote into an order and track its stage."
+          },
+          {
+            "id": "sales-invoices",
+            "tagline": "Invoices from orders, payments recorded, overdue flagged."
+          }
+        ]
+      },
+      {
+        "title": "Keep and learn",
+        "subs": [
+          {
+            "id": "sales-customer-success",
+            "tagline": "Customer health with reasons, renewals and alerts."
+          },
+          {
+            "id": "sales-reports",
+            "tagline": "Ready-made reports and a builder for your own."
+          },
+          {
+            "id": "sales-workflows",
+            "tagline": "Build workflows, try them on one record, read runs.",
+            "illustration": "workflows"
+          },
+          {
+            "id": "sales-agent-run-history",
+            "tagline": "Every agent run recorded, with proposals for a person."
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-sales.json"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Administrators",
+      "who": "Administrator profile",
+      "benefits": [
+        "Set up products, ideal customers and playbooks in one place.",
+        "Approve outreach drafts and set what each agent may do alone.",
+        "Work signals, leads, deals and invoices in one system."
+      ],
+      "use": "Add a product, review a signal, approve an outreach draft, and set agent autonomy.",
+      "modules": [
+        "sales-product-portfolio",
+        "sales-market-signals",
+        "sales-outreach",
+        "sales-agent-run-history"
+      ]
+    },
+    {
+      "role": "Executives",
+      "who": "Executive profile",
+      "benefits": [
+        "Open the command center for counts of deals, accounts and signals.",
+        "Read customer health, with the reasons and the missing data.",
+        "Read ready-made revenue and pipeline reports."
+      ],
+      "use": "Open the command center, check customer health, and read the pipeline reports.",
+      "modules": [
+        "sales-command-center",
+        "sales-customer-success",
+        "sales-reports"
+      ]
+    },
+    {
+      "role": "HR and managers",
+      "who": "HR and manager profiles",
+      "benefits": [
+        "Read each signal's quote, source and product fit.",
+        "Mark a signal contacted, reviewed or not relevant; history is kept.",
+        "Search signals by product, region and source."
+      ],
+      "use": "Open Market Signals, read the evidence, and decide each signal.",
+      "modules": [
+        "sales-market-signals"
+      ]
+    }
+  ],
+  "notes": {
+    "summary": "Three lines, one at a time. This is the latest part of G2G: it finds who may buy, keeps the proof, and carries the deal to an invoice. Ask: where do your leads and their proof live today? Do not quote counts of signals or deals: the demo data is not a customer result.",
+    "problem": "Tell it as a sales head asking which companies show a reason to buy. It is an illustration, not a description of this customer: say so. Then ask: when a lead goes cold, can you still show where it came from?",
+    "intelligence": "Four screens do the scoring and counting, all by fixed rules that show their working: Market Signals (strength and evidence level), Leads (the rules that fired), Customer Success (health with reasons) and the Command Center (counts). No AI here. People decide the next step.",
+    "ai": "AI reads public pages and drafts signal cards; a plain-rule check confirms each quote appears in the cited page; a person decides each card. Say: draft, check, approve. Notes and tasks from the agent apply at once and are marked Agent; joining two records waits for approval. Never say nothing sends: a Send button exists where the organisation has switched sending on.",
+    "research": "This tab is hidden: no outside framework is cited by this module. Say nothing about research.",
+    "features": "Four groups. Walk the pipeline in order: signals, outreach and leads, deals to invoices, then customer health and reports. Open Market Signals first and show a quoted source. Do not open Outreach Send, and do not promise anything runs on a schedule.",
+    "roles": "Administrators set up and approve; executives read the command center, customer health and reports; HR and managers review signals. Ask: who in your team would own the first review of a signal?"
+  },
+  "owner_to_confirm": [
+    "Outreach has a Send now button: it works only when GTM_OUTREACH_SENDING_ENABLED is on (default off in config/gtm.php) and timed sends need a second switch. The tour says draft, check, approve and never says nothing sends. Confirm the setting on the live server.",
+    "No clock is proven on live (dev ledger last ran 24 Sep): nothing in the tour is automatic or scheduled.",
+    "AI output is not held: signal cards save at once as Needs decision; agent notes and tasks apply at once, marked Agent; deal-coach scores are saved estimates.",
+    "Both menu-rights flags are false, so fixed role tiers apply: signals admin, HR, manager; GTM admin, executive; writing outreach drafts administrator-only. The Workflows page is not yet granted to Sales profiles. The role views list only the tiers the code proves.",
+    "Customer Success lists only accounts whose GTM stage is customer; a CRM win does not set that for an existing account.",
+    "Not shown: Command Center Average ICP fit (nothing writes it), signal grades (stored, no screen shows them), AI signal sources (routes, no screen), the agent builder, Signal Review, Contacts, Products, Services, Price Books, SMS Notifier.",
+    "Dev rows are seeded (82 of 99 leads are Conference, 18 of 20 opportunities have no linked GTM deal): never use a count as proof.",
+    "The Opportunity coach says MEDDPICC; the playbooks are BANT and MEDDICC (default BANT).",
+    "The checker bans the words at risk: the tour says needs attention.",
+    "Research tab hidden: no outside framework is cited by this module."
+  ]
+}

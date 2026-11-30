@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 
 import { PublicPlayer } from '@/components/domain/lms/client-presentation/public-player'
@@ -6,6 +7,12 @@ import { readShareConfig, verifyShareToken } from '@/lib/client-presentation/sha
 
 // Every request is checked, so a revoked or expired link stops working at once and no copy of the deck page is ever served from a cache.
 export const dynamic = 'force-dynamic'
+
+/** The tab title names the deck (the layout above holds the no-index rules and a default title). */
+export async function generateMetadata({ params }: { params: Promise<{ product: string }> }): Promise<Metadata> {
+  const { product } = await params
+  return { title: product === 'g2g' ? 'G2G (Gaps to Growth)' : 'ScholarClone' }
+}
 
 /**
  * A client presentation for someone who is not signed in. It is NOT a way round sign-in: it is a separate address that opens ONE deck,

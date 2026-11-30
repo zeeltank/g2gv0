@@ -16,17 +16,44 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const DL = join(root, '..')                       // C:/Users/MILAN/Downloads: the sibling repos live here
-const dir = join(root, 'docs/client-presentation/content/atlas')
-const menu = JSON.parse(readFileSync(join(dir, 'k12-menu-2026-11-25.json'), 'utf8'))
 const checkOnly = process.argv.includes('--check-only')
+// --deck <key> picks which product's deck is built: scholarclone (the default, unchanged paths) or g2g (its own content folder, menu file, screenshots and generated files)
+const DECK = (() => { const i = process.argv.indexOf('--deck'); return i < 0 ? 'scholarclone' : process.argv[i + 1] })()
 
-const FAMILIES = [
-  { key: 'core', product: 'Scholar Core', k12: 'Institute ERP', files: ['part-core-1.json', 'part-core-2.json', 'part-core-3.json', 'part-core-family.json'] },
-  { key: 'learn', product: 'Scholar Learn', k12: 'LMS + PAL', files: ['part-learn.json'] },
-  { key: 'ccb', product: 'Scholar CCB', k12: 'People & Competency', files: ['part-ccb.json'] },
-  { key: 'insight', product: 'Scholar Insight', k12: 'Enterprise Brain', files: ['part-insight.json'] },
-  { key: 'compass', product: 'Scholar Compass', k12: 'Career Counseling', files: ['part-compass.json'] },
-]
+// `k12` is the live menu module the family covers (a name, or a list of names when a family spans two menu groups). Family keys of different decks never repeat,
+// because the picture register (assets/tour-art.json) and the picture folders are shared.
+const DECK_CFG = {
+  scholarclone: {
+    content: 'atlas', menu: 'k12-menu-2026-11-25.json', gen: '', shots: 'atlas', notes: 'atlas-notes.json',
+    families: [
+      { key: 'core', product: 'Scholar Core', k12: 'Institute ERP', files: ['part-core-1.json', 'part-core-2.json', 'part-core-3.json', 'part-core-family.json'] },
+      { key: 'learn', product: 'Scholar Learn', k12: 'LMS + PAL', files: ['part-learn.json'] },
+      { key: 'ccb', product: 'Scholar CCB', k12: 'People & Competency', files: ['part-ccb.json'] },
+      { key: 'insight', product: 'Scholar Insight', k12: 'Enterprise Brain', files: ['part-insight.json'] },
+      { key: 'compass', product: 'Scholar Compass', k12: 'Career Counseling', files: ['part-compass.json'] },
+    ],
+  },
+  g2g: {
+    content: 'g2g', menu: 'g2g-menu-2026-11-28.json', gen: 'g2g', shots: 'g2g-atlas', notes: 'g2g-atlas-notes.json',
+    families: [
+      { key: 'capability', product: 'Capability Intelligence', k12: 'Capability Intelligence', files: ['part-capability.json'] },
+      { key: 'sales', product: 'Sales and Marketing Intelligence', k12: 'Sales & Marketing Intelligence', files: ['part-sales.json'] },
+      { key: 'talent', product: 'Talent Management', k12: 'Talent Management', files: ['part-talent.json'] },
+      { key: 'people', product: 'People Operations', k12: ['Organizational Management', 'HRIT Management'], label: 'Organisation and HR operations', files: ['part-people.json'] },
+      { key: 'learning', product: 'Learning', k12: 'LMS', files: ['part-learning.json'] },
+      { key: 'tasks', product: 'Task and Project Management', k12: 'Task Management', files: ['part-tasks.json'] },
+      { key: 'reports', product: 'Insight and Reports', k12: 'Agentic AI', label: 'Dashboard, findings, reports and agents', files: ['part-reports.json'] },
+    ],
+  },
+}
+const CFG = DECK_CFG[DECK]
+if (!CFG) { console.log(`unknown deck "${DECK}" (use ${Object.keys(DECK_CFG).join(' or ')})`); process.exit(1) }
+const FAMILIES = CFG.families
+const dir = join(root, 'docs/client-presentation/content', CFG.content)
+const menu = JSON.parse(readFileSync(join(dir, CFG.menu), 'utf8'))
+const GEN = join(root, 'lib/client-presentation/generated', CFG.gen)
+const modName = (F) => [].concat(F.k12).join(' + ')
+const modLabel = (F) => F.label ?? modName(F)   // what the slide prints as the module (a family may name a menu module only to look its screens up, e.g. Insight and Reports)
 const BANNED = [
   [/\d\s*%|\bpercent/i, 'percentage'], [/₹|\bRs\.?\s*\d|\$\s*\d|\blakh\b|\bcrore\b/i, 'money'], [/\bfree\b/i, 'free'], [/guarantee/i, 'guarantee'], [/\bROI\b/, 'ROI'],
   [/\bpredict/i, 'predict'], [/at-risk/i, 'at-risk'], [/\bNEP\b/, 'NEP'], [/one login/i, 'one login'], [/Anand|Lions/i, 'customer name'], [/testimonial|\bproven\b/i, 'testimonial or proven'],
@@ -66,6 +93,11 @@ function checkSheet(where, x, limits) {
 // illustrated scene (paper, cut-outs, stop-motion). The caps are what each scene's layout can hold; the validator enforces them so a long list cannot
 // overflow a fixed layout.
 const STYLES = { ink: { insights: [1, 8], uses: [1, 6], research: 6 }, sketchbook: { insights: [1, 4], uses: [1, 5], research: 6 } }
+// the drawn dashboard pictures a Features card may use instead of a screenshot (components/domain/lms/client-presentation/scenes/dash-art.tsx; lib/client-presentation/tour.ts)
+const ILLUSTRATIONS = [
+  'task-dashboard', 'intelligence-findings', 'agent-dashboard', 'agent-analytics', 'agent-reflection',
+  'talent-dashboard', 'recruitment-board', 'my-capability', 'my-learning', 'my-assessment', 'workflows',
+]
 const NO_AI_WORDS = /\bAI\b|machine learning|artificial intelligence/i   // the Intelligence tab is about rules and records, never about AI
 const IMAGE_KINDS = ['photo', 'cartoon', 'sketch']
 // The pictures of the illustrated tours: docs/client-presentation/assets/tour-art.json (id, family, kind, file, size, alt, provenance, sha256).
@@ -152,7 +184,9 @@ function buildTour(F, subs) {
     const gs = list(`${w}.features.groups[${gi}].subs`, g.subs, 3, 7).map((x, xi) => {
       const sub = need(`${w}.features.groups[${gi}].subs[${xi}]`, x.id); placed.push(x.id)
       checkText(`${w}.features.groups[${gi}].subs[${xi}].tagline`, x.tagline, 10)
-      return sub && { id: x.id, name: sub.name, tagline: x.tagline, shot: sub.shots[0] ?? null }
+      if (x.illustration !== undefined && !ILLUSTRATIONS.includes(x.illustration)) fail(`${w}.features.groups[${gi}].subs[${xi}].illustration: "${x.illustration}" is not one of ${ILLUSTRATIONS.join(', ')}`)
+      // a drawn illustration stands in for the screenshot (the live screen shows real people, work or failed runs); the two are never both shown
+      return sub && { id: x.id, name: sub.name, tagline: x.tagline, shot: x.illustration ? null : (sub.shots[0] ?? null), ...(x.illustration ? { illustration: x.illustration } : {}) }
     }).filter(Boolean)
     return { title: g.title, subs: gs }
   })
@@ -170,30 +204,32 @@ function buildTour(F, subs) {
   let labels = null
   if (t.labels) {
     labels = {}
-    for (const k of ['draft', 'apply', 'discard']) if (t.labels[k] !== undefined) { checkText(`${w}.labels.${k}`, t.labels[k], 3); labels[k] = t.labels[k] }
+    for (const k of ['draft', 'apply', 'discard', 'hub']) if (t.labels[k] !== undefined) { checkText(`${w}.labels.${k}`, t.labels[k], 3); labels[k] = t.labels[k] }
     if (!labels.draft) fail(`${w}.labels.draft: the heading of the sample card is missing`)
     if (!!labels.apply !== !!labels.discard) fail(`${w}.labels: give both apply and discard, or neither (the buttons exist only where the product has them)`)
   } else if (style === 'sketchbook') fail(`${w}.labels: a sketchbook tour needs labels.draft (and labels.apply + labels.discard where the product has those buttons)`)
+  if (t.motion !== undefined && t.motion !== 'rich') fail(`${w}.motion: "${t.motion}" is not a known motion level (only "rich")`)
   const art = resolveArt(F, w, t.art)
   if (style === 'sketchbook' && !Object.keys(art).length) fail(`${w}.art: a sketchbook tour needs pictures (docs/client-presentation/assets/tour-art.json)`)
   const TABS = ['summary', 'problem', 'intelligence', 'ai', 'research', 'features', 'roles']
   for (const tab of TABS) if (typeof t.notes?.[tab] !== 'string' || !t.notes[tab].trim()) fail(`${w}.notes.${tab}: the presenter script for this tab is missing`)
   const notes = { evidence: Object.fromEntries(TABS.map((k) => [k, t[k]?.evidence ?? null])), owner_to_confirm: t.owner_to_confirm ?? [] }
   return {
-    tour: { ...(t.style ? { style } : {}), ...(labels ? { labels } : {}), ...(Object.keys(art).length ? { art } : {}), summary: { lines: sum }, problem: { label: t.problem.label, beats, turn: t.problem.turn, scattered, record: t.problem.record }, intelligence: { lead: t.intelligence.lead, modules: insights, close: t.intelligence.close }, ai: { lead: t.ai.lead, uses, guard: t.ai.guard, control: t.ai.control, sample: { label: t.ai.sample.label, text: t.ai.sample.text } }, research: { ...(t.research?.lead ? { lead: t.research.lead } : {}), items }, features: { groups: outGroups }, roles },
+    tour: { ...(t.style ? { style } : {}), ...(t.motion === 'rich' ? { motion: 'rich' } : {}), ...(labels ? { labels } : {}), ...(Object.keys(art).length ? { art } : {}), summary: { lines: sum }, problem: { label: t.problem.label, beats, turn: t.problem.turn, scattered, record: t.problem.record }, intelligence: { lead: t.intelligence.lead, modules: insights, close: t.intelligence.close }, ai: { lead: t.ai.lead, uses, guard: t.ai.guard, control: t.ai.control, sample: { label: t.ai.sample.label, text: t.ai.sample.text } }, research: { ...(t.research?.lead ? { lead: t.research.lead } : {}), items }, features: { groups: outGroups }, roles },
     notes,
     presenter: t.notes,
   }
 }
 
-const shotDir = join(root, 'public/client-presentation/atlas')
+const shotDir = join(root, 'public/client-presentation', CFG.shots)
 const shots = existsSync(shotDir) ? readdirSync(shotDir).filter((f) => f.endsWith('.webp')) : []
 const out = { captured: menu.captured, products: [] }
 const notes = { products: [] }
 const presenter = {}
 for (const F of FAMILIES) {
-  const live = menu.modules.find((m) => m.name === F.k12)
-  if (!live) { fail(`${F.key}: module ${F.k12} not in the live menu file`); continue }
+  const liveMods = [].concat(F.k12).map((n) => menu.modules.find((m) => m.name === n))
+  if (liveMods.some((m) => !m)) { fail(`${F.key}: module ${modName(F)} not in the live menu file`); continue }
+  const live = { subs: liveMods.flatMap((m) => m.subs.map((x) => ({ ...x, __module: m.name }))) }
   const items = []; let family = null
   for (const f of F.files) {
     const p = join(dir, f)
@@ -203,36 +239,46 @@ for (const F of FAMILIES) {
     if (d.family_sheet && !d.items) continue
     items.push(...(d.items || []))
   }
-  const seen = new Set()
+  const seen = new Set(); const coveredSubs = new Set()
   const subs = []; const subNotes = []
   for (const it of items) {
     if (seen.has(it.id)) fail(`${it.id}: duplicate id`); seen.add(it.id)
-    for (const k of ['id', 'name', 'k12_menu', 'summary', 'problem', 'features', 'technology', 'benefit', 'workflow', 'data', 'evidence']) if (it[k] === undefined) fail(`${it.id}: missing ${k}`)
+    if (it.menu === undefined && it.k12_menu === undefined) fail(`${it.id}: missing menu`)
+    it.k12_menu = it.k12_menu ?? it.menu ?? ''
+    for (const k of ['id', 'name', 'summary', 'problem', 'features', 'technology', 'benefit', 'workflow', 'data', 'evidence']) if (it[k] === undefined) fail(`${it.id}: missing ${k}`)
     checkSheet(it.id, it, { summary: 24, problem: 24, benefit: 24 })
     if (!Array.isArray(it.features) || it.features.length < 3 || it.features.length > 5) fail(`${it.id}.features: needs 3 to 5`)
     else it.features.forEach((t, i) => checkText(`${it.id}.features[${i}]`, t, 10))
     checkEvidence(`${it.id}.evidence`, it.evidence, 2)
     // real screen names come from the live menu, not from the older documents
-    const subName = (it.k12_menu.split('>').pop() || it.name).trim()
-    const liveSub = live.subs.find((s) => norm(s.name) === norm(subName)) || live.subs.find((s) => norm(s.name).startsWith(norm(it.name)))
-    const screens = liveSub && liveSub.screens.length ? liveSub.screens.map((c) => c.name) : (it.screens || [])
+    // a menu path has two parts (Module > Sub-module) or, for an item that is one screen of a sub-module, three (Module > Sub-module > Screen; G2G's sales sheet)
+    const menuParts = it.k12_menu.split('>').map((x) => x.trim()).filter(Boolean)
+    const screenLevel = menuParts.length >= 3
+    const subName = screenLevel ? menuParts[1] : (menuParts[menuParts.length - 1] || it.name)
+    if (screenLevel) coveredSubs.add(norm(menuParts[1]))
+    const ownMod = menu.modules.find((m) => norm(m.name) === norm(menuParts[0]))
+    const ownSub = ownMod && !liveMods.some((m) => m === ownMod) ? ownMod.subs.find((s) => norm(s.name) === norm(subName)) : undefined   // the menu path names a module this family does not map
+    const liveSub = live.subs.find((s) => norm(s.name) === norm(subName)) || (ownSub ? { ...ownSub, __module: ownMod.name } : undefined) || (screenLevel ? undefined : live.subs.find((s) => norm(s.name).startsWith(norm(it.name))))
+    const screens = screenLevel ? (it.screens || []) : (liveSub && liveSub.screens.length ? liveSub.screens.map((c) => c.name) : (it.screens || []))
     if (!liveSub && !/^learn-pal-/.test(it.id)) warns.push(`${it.id}: no live sub-module "${subName}"; screens taken from the sheet`)
     const subSlug = liveSub ? slug(liveSub.name) : slug(subName)
-    const mine = shots.filter((s) => s.startsWith(`${slug(F.k12)}--${subSlug}--`)).sort()
+    // an item that is a whole top-level page with no sub-menu (the Main Dashboard) is named by that page alone
+    const shotPrefix = menuParts.length === 1 ? `${slug(menuParts[0])}--` : `${slug(liveSub ? liveSub.__module : (ownMod ? ownMod.name : modName(F)))}--${subSlug}--${screenLevel ? slug(menuParts[2]) : ''}`
+    const mine = shots.filter((s) => s.startsWith(shotPrefix)).sort()
     subs.push({
       id: it.id, name: it.name, screens, screen_count: screens.length, summary: it.summary, problem: it.problem, features: it.features,
       research: it.research ? it.research.text : null, technology: it.technology, benefit: it.benefit, workflow: it.workflow, data: it.data,
-      shots: mine.map((s) => `/client-presentation/atlas/${s}`),
+      shots: mine.map((s) => `/client-presentation/${CFG.shots}/${s}`),
     })
     subNotes.push({ id: it.id, evidence: it.evidence, research_evidence: it.research?.evidence ?? [], owner_to_confirm: it.owner_to_confirm ?? [] })
   }
   const liveNames = new Set(live.subs.map((s) => norm(s.name)))
-  for (const s of live.subs) if (!subs.some((x) => norm(x.name) === norm(s.name) || norm(s.name).startsWith(norm(x.name)))) warns.push(`${F.key}: live sub-module "${s.name}" has no sheet`)
+  for (const s of live.subs) if (!coveredSubs.has(norm(s.name)) && !subs.some((x) => norm(x.name) === norm(s.name) || norm(s.name).startsWith(norm(x.name)))) warns.push(`${F.key}: live sub-module "${s.name}" has no sheet`)
   if (family) { checkSheet(`${F.key}.family`, family, { summary: 28, problem: 28, benefit: 28 }); checkEvidence(`${F.key}.family.evidence`, family.evidence, 1); (family.ai || []).forEach((t, i) => checkText(`${F.key}.family.ai[${i}]`, t, 14)) }
   else warns.push(`${F.key}: no family sheet`)
   const built = buildTour(F, subs)
   if (built) presenter[F.key] = built.presenter
-  out.products.push({ key: F.key, product: F.product, k12_module: F.k12, family: family && { summary: family.summary, problem: family.problem, benefit: family.benefit, technology: family.technology, research: family.research?.text ?? null, workflow: family.workflow, ai: family.ai ?? [] }, subs, ...(built ? { tour: built.tour } : {}) })
+  out.products.push({ key: F.key, product: F.product, k12_module: modLabel(F), family: family && { summary: family.summary, problem: family.problem, benefit: family.benefit, technology: family.technology, research: family.research?.text ?? null, workflow: family.workflow, ai: family.ai ?? [] }, subs, ...(built ? { tour: built.tour } : {}) })
   notes.products.push({ key: F.key, family_evidence: family?.evidence ?? [], subs: subNotes, ...(built ? { tour: built.notes } : {}) })
 }
 // cross-cutting technology and design basis (tech.json)
@@ -273,9 +319,9 @@ function buildPlan() {
   return plan.map((x, i) => ({ ...x, key: `a${i + 1}`, n: 200 + i + 1, slug: names[i] }))
 }
 if (!checkOnly) {
-  const o = join(root, 'lib/client-presentation/generated/atlas.json'); mkdirSync(dirname(o), { recursive: true })
+  const o = join(GEN, 'atlas.json'); mkdirSync(dirname(o), { recursive: true })
   writeFileSync(o, JSON.stringify(out, null, 1) + '\n', 'utf8')
-  writeFileSync(join(root, 'docs/client-presentation/atlas-notes.json'), JSON.stringify(notes, null, 1) + '\n', 'utf8')
+  writeFileSync(join(root, 'docs/client-presentation', CFG.notes), JSON.stringify(notes, null, 1) + '\n', 'utf8')
   console.log('wrote', o)
   writeFileSync(join(dirname(o), 'atlas-plan.json'), JSON.stringify(buildPlan(), null, 1) + '\n', 'utf8')
   console.log('wrote atlas-plan.json')

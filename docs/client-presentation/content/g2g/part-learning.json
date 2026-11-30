@@ -1,0 +1,635 @@
+{
+  "family": "learning",
+  "family_sheet": {
+    "summary": "Build and run employee learning: catalogue, course builder, assignments, live sessions, certificates, skills tests, simulations and a queue of capability gaps needing a course.",
+    "problem": "Training sits in decks, mail and spreadsheets, so nobody can show who was assigned what, who finished it, or which course closes which skill gap.",
+    "benefit": "Training could become easier to run and record when courses, assignments, sessions and certificates sit in one place, linked to the capabilities people are missing.",
+    "technology": [
+      "Rule-based capability gap checks",
+      "AI-assisted course, quiz and test drafting for staff",
+      "Role-based access",
+      "CSV exports"
+    ],
+    "workflow": [
+      "Build a course",
+      "Map capabilities",
+      "Assign or enrol",
+      "Learn and quiz",
+      "Certify and record"
+    ],
+    "ai": [
+      "AI drafts course outlines and slides; the author edits, then publishes.",
+      "AI writes quiz questions from lesson text; the author keeps, edits or removes them.",
+      "AI marks written quiz answers; the course author decides whether a pass updates ratings.",
+      "AI drafts skills tests and marks written answers; HR publishes and approves rating changes."
+    ],
+    "evidence": [
+      "g2gv0/hooks/content-map-m4.ts",
+      "g2gv0/docs/client-presentation/content/g2g/g2g-menu-2026-11-28.json",
+      "hp_erp/routes/api.php",
+      "hp_erp/config/portfolio_seed_data.json",
+      "hp_erp/app/Services/Lms/QuizScoringService.php",
+      "hp_erp/app/Services/Events/CapabilityGapResponder.php"
+    ]
+  },
+  "roles_matrix": {
+    "note": "Real role keys from hp_erp/app/Support/RoleKey.php:30 (ALL). On the dev database tenant 6 each role has a profile of the same name: Admin (administrator), HR (hr_manager), HR Executive (hr_executive), Reporting Manager (reporting_manager), Department Head (department_head), Executive (executive), Auditor (auditor), Recruiter (recruiter), Employee (employee). In the LMS code the words 'admin' and 'hr' mean administrator, hr_manager and hr_executive (RoleKey.php:49-55, ResolvesLmsIdentity.php:70-77). Who SEES a sidebar row is set per organisation in Role and Permissions (tblgroupwise_rights_g2g); on dev tenant 6 only the profiles Admin, Employee and HR hold LMS rows. The lists below are who the BACKEND lets read or write the data behind the screen (read in source, hp_erp/routes/api.php and the controllers named in each item's evidence). 'Authoring roles' below means administrator, hr_manager, hr_executive.",
+    "screens": [
+      {
+        "id": "learning-dashboard",
+        "reads": "every role, own courses, deadlines, sessions and achievements; the course list call takes a user id from the request, so any signed-in user can ask for another person's list inside the same organisation",
+        "writes": "any signed-in user: enrol, set a course started or completed, unenrol (no role check on /enroll)"
+      },
+      {
+        "id": "learning-catalog",
+        "reads": "any signed-in user: course list, filters and course detail for the organisation",
+        "writes": "create or edit a course: authoring roles, or any profile holding the view right on the Course Builder row; bulk activate, deactivate, delete and single delete: authoring roles; Build with AI (scope options, outline, presentation, publish): authoring roles; enrol or request a course: any signed-in user (the enrol call takes the user id from the request)"
+      },
+      {
+        "id": "learning-my-learning",
+        "reads": "every role, own courses, lessons, notes, quiz attempts and certificates",
+        "writes": "own progress, notes, discussion posts, quiz attempts and certificate claim: every role; add, edit or delete modules and lessons: authoring roles"
+      },
+      {
+        "id": "learning-my-assessment",
+        "reads": "every role, own test only (the endpoints take no user id)",
+        "writes": "own answers: every role; candidates use public links instead"
+      },
+      {
+        "id": "learning-assignments",
+        "reads": "list, counts, enrolments and learner picker: any signed-in user (token only, organisation-wide)",
+        "writes": "assign a course to people: authoring roles, or any profile holding the add right on the Assignments row; approve or reject requests: authoring roles; status change, bulk status change and CSV import: any signed-in user (no role check); request a course: any signed-in user, for themselves"
+      },
+      {
+        "id": "learning-sessions-calendar",
+        "reads": "any signed-in user: sessions, seat counts and deadlines",
+        "writes": "create, edit, delete a session and mark attendance: authoring roles; register or cancel own seat: any signed-in user; register or cancel for someone else: authoring roles"
+      },
+      {
+        "id": "learning-certifications-records",
+        "reads": "own certificates, transcript, history and renewals: every role; organisation-wide list: authoring roles; verify by code: public",
+        "writes": "claim own certificate: every role; reissue a certificate: authoring roles"
+      },
+      {
+        "id": "learning-capability-gap-inbox",
+        "reads": "authoring roles only (profile:admin,hr on every call)",
+        "writes": "dismiss, reopen and map a course: authoring roles"
+      },
+      {
+        "id": "learning-course-builder",
+        "reads": "course detail and the capability mapping: any signed-in user (routes/api.php:699, 1525); quiz questions with their answer keys and the list of people with the gap: authoring roles",
+        "writes": "authoring roles, or any profile holding the view right on the Course Builder row for the course itself; quiz questions, AI question writing, capability mapping and assigning an audience: authoring roles"
+      },
+      {
+        "id": "learning-governance",
+        "reads": "authoring roles only",
+        "writes": "authoring roles only"
+      },
+      {
+        "id": "learning-assessments",
+        "reads": "generate, drafts, results and rating proposals: authoring roles (profile:admin,hr)",
+        "writes": "generate, publish, assign, mark written answers and decide rating proposals: authoring roles; the review-cycle lists on the same page need only a sign-in"
+      },
+      {
+        "id": "learning-simulation-learning",
+        "reads": "play and browse: authoring roles, or any profile holding the view right on the Simulation Learning row",
+        "writes": "add and switch on: authoring roles or the add right; save and publish: authoring roles or the edit right; remove, restore and switch off: authoring roles or the delete right"
+      }
+    ]
+  },
+  "items": [
+    {
+      "id": "learning-dashboard",
+      "name": "Learning Dashboard",
+      "menu": "LMS > Learning > Learning Dashboard",
+      "screens": [
+        "Learning Dashboard"
+      ],
+      "summary": "One personal page of a learner's courses, deadlines, upcoming sessions, achievements and learning hours, with a shortcut to the catalogue.",
+      "problem": "Employees do not know what training they owe, when it is due or what they have finished.",
+      "features": [
+        "Counts of assigned, started, overdue and completed courses",
+        "Upcoming deadlines and training sessions in one view",
+        "Mark a course started or completed, or leave it",
+        "Achievements earned and learning hours this week",
+        "Enrol in a catalogue course from a side panel"
+      ],
+      "technology": [
+        "Rule-based overdue and progress marks"
+      ],
+      "benefit": "Learners could find it easier to see what is due and what they have finished, without asking a manager.",
+      "workflow": [
+        "Open dashboard",
+        "Read deadlines",
+        "Open a course",
+        "Update status"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/lms/dashboard/lms-dashboard.tsx",
+        "g2gv0/hooks/use-lms-dashboard.ts",
+        "hp_erp/app/Http/Controllers/lms_course_enroll/LmsCourseEnrollController.php",
+        "hp_erp/app/Http/Controllers/Api/SkillDevelopmentController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): the screen is for every role. Its calls need only a sign-in. The course list call takes a user id from the request (LmsCourseEnrollController.php:55), so any signed-in user can ask for another person's course list in the same organisation, and the enrol, status and unenrol calls work on the same terms (routes/api.php:1226-1228, 1609-1611). Security observation for the owner. On dev tenant 6 the sidebar row is held by Admin, Employee and HR.",
+        "Dev database 202.47.117.220 (hp_erp), tenant 6: the screen reads live rows (6 enrolments, 3 achievement definitions of its own plus 1 platform one, 0 earned-badge rows saved). The Skill Progress widget reads s_skill_matrix (0 rows) and the Calendar widget reads calendar_events (0 rows), so both show their empty message. Not tried in a browser.",
+        "Left out on purpose: Skill Progress, the calendar widget, the streak, and the Peer Comparison tile (it ranks the person against colleagues; confirm the owner wants that shown to customers).",
+        "Completed on this screen is partly self-declared: the learner can set a course completed from the dashboard card (PUT /enroll). The certificate gate in My Learning is stricter (all lessons, attended sessions, quiz passed). The deck should not call a dashboard completion a verified completion.",
+        "A course enrolled from the dashboard's own Enrol panel gets a default 60-day window set in the browser (hooks/use-lms-dashboard.ts:34-41); an enrolment from the Catalog sends no end date.",
+        "The employee side of capability gaps ('Your required learning') sits on Talent Management > My Capability, not on this screen."
+      ]
+    },
+    {
+      "id": "learning-catalog",
+      "name": "Learning Catalog",
+      "menu": "LMS > Learning > Learning Catalog",
+      "screens": [
+        "Learning Catalog"
+      ],
+      "summary": "Browse the organisation's courses, filter and sort, enrol or request approval; authors manage courses or build them with AI.",
+      "problem": "Staff cannot see which courses exist or whether they may join them, and authors keep course lists in spreadsheets.",
+      "features": [
+        "Search and filter courses by category, type, role",
+        "Enrol in a course, or request approval",
+        "Dates, restrictions and approval are checked on enrolment",
+        "Authors activate, deactivate or delete courses in bulk",
+        "Authors build a course with AI, then publish"
+      ],
+      "technology": [
+        "AI-assisted course drafting for authors",
+        "Rules checked at enrolment",
+        "Role-based access"
+      ],
+      "benefit": "Learners could find it easier to see which courses exist and join them, and authors to keep the list current.",
+      "workflow": [
+        "Search the catalogue",
+        "Check the rules",
+        "Enrol or request",
+        "Open My Learning"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/lms/catalog/learning-catalog.tsx",
+        "g2gv0/components/domain/lms/catalog/ai-course-sheet.tsx",
+        "hp_erp/app/Http/Controllers/Api/LmsCourseController.php",
+        "hp_erp/app/Http/Controllers/lms_course_enroll/LmsCourseEnrollController.php",
+        "hp_erp/app/Http/Controllers/Api/AiCourseController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): reading the catalogue needs only a sign-in (routes/api.php:1383-1384, 1517, 1525). Create or edit a course: authoring roles (administrator, hr_manager, hr_executive) or any profile holding the view right on the Course Builder row (api.php:1523-1527). Bulk actions and delete: authoring roles only (api.php:1388, 1528). Build with AI: authoring roles (AiCourseController.php:33, 54-59). Enrol: any signed-in user, and the enrol call takes the user id from the request (LmsCourseEnrollController.php:391-420), so a signed-in user can enrol a colleague in the same organisation, or record a completed status for them; the enrolment rules are applied only when the status is enrolled (line 434). Security observation for the owner.",
+        "AI, WHO DECIDES (read in source): an AI service writes a slide-by-slide outline from the scope the author picks (departments, job roles, capabilities, tasks). The author reviews and edits the outline in the sheet (ai-course-sheet.tsx:808), an AI presentation service then renders slides, and the author presses Publish to catalog. Publishing builds the course (a module per section, a lesson per slide) as an active course and maps the chosen capabilities at target level 3 (AiCourseController.php:618-722, ai-course-sheet.tsx:434-468). There is no second approval. The AI step is disabled with a reason when the AI or presentation service is not set up for the organisation (AiCourseController.php:264-278).",
+        "Dev tenant 6 holds 8 saved outlines: 7 old drafts and 1 that was published as a course (5 Sep 2026); that course no longer exists. So the flow ran end to end once; it was not run again for this sheet.",
+        "The Avg Completion tile shows a rate on screen. No figure is quoted in the sheet.",
+        "A learner may also ask for a course instead of joining it; the request lands in the Approval Queue of Assignments (learning-catalog.tsx:251-275, assignmentController.php:437).",
+        "LEFT OUT ON PURPOSE: course prerequisites. The enrolment code checks them (LmsCourseEnrollController.php:235-262) but no screen sets them: the Course Builder carries the list and cannot edit it (create-course-page.tsx:135, use-course-builder.ts:399) and dev tenant 6 holds 0 prerequisite rows. The dates, department and role restrictions and the approval rule are set in the Course Builder and are checked."
+      ]
+    },
+    {
+      "id": "learning-my-learning",
+      "name": "My Learning",
+      "menu": "LMS > Learning > My Learning",
+      "screens": [
+        "My Learning"
+      ],
+      "summary": "Each learner's own courses and a course player with lessons, notes, discussions, a quiz and a downloadable certificate.",
+      "problem": "Learners lose track of courses, lesson progress and certificates when course material and records live in different places.",
+      "features": [
+        "Course list with lesson progress for each course",
+        "Play video, PDF, slides, documents, images and links",
+        "Keep notes and join course discussions",
+        "Sit the course quiz and see the result",
+        "Claim a certificate once the course is done"
+      ],
+      "technology": [
+        "Rule-based completion and certificate checks",
+        "AI marks written quiz answers",
+        "Role-based access"
+      ],
+      "benefit": "Learning could become easier to follow when lessons, quiz results and certificates sit in one course view.",
+      "workflow": [
+        "Open a course",
+        "Work through lessons",
+        "Take the quiz",
+        "Claim certificate"
+      ],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/lms/delivery/learning-delivery-workspace.tsx",
+        "g2gv0/components/domain/lms/delivery/course-quiz-panel.tsx",
+        "hp_erp/app/Http/Controllers/Api/LmsLearningController.php",
+        "hp_erp/app/Http/Controllers/Api/LmsQuizController.php",
+        "hp_erp/app/Services/Lms/QuizScoringService.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): every role sees only its own courses, notes, attempts and certificates; identity comes from the token (LmsLearningController.php:54-57, LmsQuizController.php:62-70). Authoring roles (administrator, hr_manager, hr_executive) also get add, edit and delete on modules and lessons inside the player (routes/api.php:1559-1567, LmsLearningController.php:40-45). Discussion posts can be removed by their author or an instructor.",
+        "Data is marked mixed because the screen also shows a Sales row and built-in sales-training and presentation cards that are fixed front-end content, not course records (learning-delivery-workspace.tsx:46-63, 282-290). They are not described, as the lead asked. The course cards come from live rows: tenant 6 has 6 courses, 18 modules, 45 lessons, 9 quiz attempts and 2 certificates on dev.",
+        "AI, WHO DECIDES (read in source): the course quiz is marked by the server; multiple-choice answers are scored against the saved answer key, written answers are marked by an AI service (QuizScoringService.php:352-420). An answer the AI cannot mark stays unscored, not zero, and an attempt with unmarked answers cannot earn a certificate (LmsLearningController.php:143-185). No screen in LMS lets a person mark such an answer, so the 'held for a person' wording in the Course Builder has no matching screen. The marking console under Assessments works on skills tests, a different table.",
+        "COMPLETION AND RATINGS (read in source): marking a course complete changes the enrolment and assignment status only (LmsLearningController.php:1746-1795). It does not touch any capability rating. A rating moves only when a quiz is passed on a course that is mapped to a capability AND the author switched on 'Update capability records when a learner passes' (QuizScoringService.php:479-665). The switch is off for all 6 tenant-6 courses on dev, and no rating with source lms_quiz exists on dev, so this chain has not been exercised there. The sheet does not say completion raises proficiency.",
+        "Mark as complete on a lesson, and Complete on a course, are the learner's own declaration; the certificate and the 'course completed' event need every lesson, every registered session attended and the quiz passed (LmsLearningController.php:1797-1830).",
+        "Certificates are claimed by the learner with a button and made at once (LmsLearningController.php:2353-2420). A background step that could also issue them when a course-completed event is read depends on the scheduled command events:react, which is not confirmed to run (see not-built)."
+      ]
+    },
+    {
+      "id": "learning-my-assessment",
+      "name": "My Assessment",
+      "menu": "LMS > Learning > My Assessment",
+      "screens": [
+        "My Assessment"
+      ],
+      "summary": "A learner sits the skills test published for their job role, with a timer where one is set, and sees a result.",
+      "problem": "Skills are rated by opinion because staff have no common test that shows what they can do.",
+      "features": [
+        "Answer the test published for your job role",
+        "Multiple-choice answers are scored at once",
+        "Written answers are marked by AI after submitting",
+        "A countdown submits the answers when time ends",
+        "See your result after submitting"
+      ],
+      "technology": [
+        "AI-assisted marking of written answers",
+        "Rating changes need HR approval"
+      ],
+      "benefit": "Skills evidence could become easier to gather when each person sits the same test for their role.",
+      "workflow": [
+        "Open your test",
+        "Answer questions",
+        "Submit answers",
+        "Read result"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-my-assessment.tsx",
+        "g2gv0/components/domain/competency/assessment-paper.tsx",
+        "hp_erp/app/Http/Controllers/Api/Competency/AiAssessmentController.php",
+        "hp_erp/app/Services/Competency/AssessmentScoringService.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): every role sits its own test. The endpoints take no user id and read the caller from the token (AiAssessmentController.php:518-535; routes/api.php:3394-3395, 3411-3414). Candidates use their own public links and never this page.",
+        "AI, WHO DECIDES (read in source): the employee presses submit, then an AI service marks the written and coding answers (AiAssessmentController.php:1046-1080, AssessmentScoringService.php:129). The mark is saved as given. A score never changes a rating by itself: it becomes a proposal and HR approves or rejects it under LMS > Assessments (AssessmentScoringService.php:14-19, 568-660). An answer the AI cannot mark stays unmarked and HR can mark it by hand there.",
+        "The screen offers the one published test aimed at the person's job role. Tests assigned to someone outside that role can be started by API (AiAssessmentController.php:1129-1148) but this list is built from the job role only (line 518-560); not tried in a browser.",
+        "Dev tenant 6: 1 published test and 0 attempts, so no one has sat it there; the result screen was not seen with data. The same test engine is described in the Capability Intelligence sheets; the sidebar names it My Assessment here."
+      ]
+    },
+    {
+      "id": "learning-assignments",
+      "name": "Assignments",
+      "menu": "LMS > Training & Records > Assignments",
+      "screens": [
+        "Assignments"
+      ],
+      "summary": "Assign courses to people, import enrolments from CSV, review course requests and update statuses in one queue.",
+      "problem": "Mandatory training is assigned by mail and tracked in sheets, so due dates and approvals get lost.",
+      "features": [
+        "Assign a course to chosen people with a due date",
+        "Import enrolments from a CSV file",
+        "Approve or reject learners' course requests",
+        "Update status for one or many assignments",
+        "Filter by status, type and due date"
+      ],
+      "technology": [
+        "Rule-based due and overdue marks",
+        "Role-based approval of requests"
+      ],
+      "benefit": "Assigning and chasing training could become easier when requests, due dates and statuses sit in one queue.",
+      "workflow": [
+        "Pick people and course",
+        "Set type, due date",
+        "Learner starts",
+        "Review and update"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/lms/assignments/learning-assignments.tsx",
+        "hp_erp/app/Http/Controllers/lms/assignment/assignmentController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): assigning people needs the add right on the Assignments row or an authoring role (administrator, hr_manager, hr_executive), routes/api.php:1249-1250. Approving or rejecting requests needs an authoring role (assignmentController.php:557, 651). The list, counts, enrolments, learner picker, single and bulk status change and the CSV import need only a sign-in and read or change the whole organisation (assignmentController.php:65-70, 160-165, 327-345, 373-380, 702-710, 770-775, 818-823). The page hides only the review buttons for non-authoring roles (learning-assignments.tsx:535). On dev the Employee profile holds the sidebar row, so an Employee can open the queue and read every assignment name, course and due date. Security observation for the owner.",
+        "Dev tenant 6: 4 assignments, all completed, none waiting for approval, so the Approval Queue is empty there. Not tried in a browser.",
+        "Rows written by the capability-gap step carry the source capability_gap and the competency; none exist on dev (assignmentController.php:111-138).",
+        "Due-soon reminders for assignments are a daily scheduled command (ScanLearningAssignmentsDue); that scheduler is not confirmed to run, so reminders are not described.",
+        "The screen's own label for a started course is the stored status text; the sheet says started."
+      ]
+    },
+    {
+      "id": "learning-sessions-calendar",
+      "name": "Sessions & Calendar",
+      "menu": "LMS > Training & Records > Sessions & Calendar",
+      "screens": [
+        "Sessions & Calendar"
+      ],
+      "summary": "Schedule classroom or virtual training sessions, let people register for seats, and record who attended.",
+      "problem": "Instructor-led training is organised by mail, so seats, trainers and attendance are not recorded in one place.",
+      "features": [
+        "Week calendar and list view of sessions",
+        "Schedule a session with seats, trainer, venue or join link",
+        "Learners register for a seat or cancel it",
+        "Mark each registered person attended or no-show",
+        "Attendance feeds the linked course's completion"
+      ],
+      "technology": [
+        "Seat limits enforced at registration",
+        "Role-based scheduling and attendance"
+      ],
+      "benefit": "Running instructor-led training could become easier when seats, trainers and attendance are recorded together.",
+      "workflow": [
+        "Schedule session",
+        "Learners register",
+        "Hold session",
+        "Mark attendance"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/lms/sessions/sessions-calendar.tsx",
+        "g2gv0/components/domain/lms/sessions/session-form-sheet.tsx",
+        "hp_erp/app/Http/Controllers/Api/LmsSessionController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): any signed-in user can read sessions, seats and deadlines and register or cancel their own seat; scheduling, editing, deleting, marking attendance and registering someone else need an authoring role (administrator, hr_manager, hr_executive), LmsSessionController.php:30-46, 369-380, 421-432, 486-497, 526-545, 686-697. The page shows New Session and the attendee marks only to those roles (sessions-calendar.tsx:175).",
+        "Nothing in the session code sends an invitation, reminder or email, so none is described. Joining notes are shown to registered learners on the screen.",
+        "A session counts toward a course only for a learner who is registered on it: registered and attended raise progress, a no-show holds the course back until the registration is cancelled (LmsLearningController.php:60-130).",
+        "Dev tenant 6 holds 1 session, dated 27 Aug 2026, for a course that no longer exists, with 2 registrations (1 registered, 1 attended). The calendar for the current week is therefore empty there. Not tried in a browser.",
+        "The trainer list comes from the Trainers register under Administration & Governance (session-form-sheet.tsx:382); it is empty on dev, so a trainer is typed by name."
+      ]
+    },
+    {
+      "id": "learning-certifications-records",
+      "name": "Certifications & Records",
+      "menu": "LMS > Training & Records > Certifications & Records",
+      "screens": [
+        "Certifications & Records"
+      ],
+      "summary": "Learners see their certificates, transcript, completion history and renewals; HR sees the whole organisation and can reissue.",
+      "problem": "Proof of training is kept in files and folders, so renewals are missed and certificates are hard to check.",
+      "features": [
+        "Certificate list with status: active, expiring, expired",
+        "Download a certificate as PDF",
+        "Verify a certificate by its code",
+        "Learning transcript and completion history",
+        "HR sees everyone's records and reissues certificates"
+      ],
+      "technology": [
+        "Rule-based expiry and renewal status",
+        "Role-based access"
+      ],
+      "benefit": "Training records could become easier to find and check when certificates, transcripts and renewals are in one place.",
+      "workflow": [
+        "Open Certificates",
+        "Check status",
+        "Download or verify",
+        "Reissue if needed"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/lms/records/certifications-records.tsx",
+        "g2gv0/hooks/use-certifications.ts",
+        "hp_erp/app/Http/Controllers/Api/LmsLearningController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): every role sees its own certificates, transcript, history and renewals; the organisation-wide list and the reissue button need an authoring role (administrator, hr_manager, hr_executive), LmsLearningController.php:1583, 1689, 1960-1966. The verify-by-code endpoint is public by design and returns the learner's name, course and dates for anyone holding the code (routes/api.php:1573-1577, LmsLearningController.php:1899-1951).",
+        "Dev tenant 6 holds 2 active certificates. Certificates come from the claim button in My Learning; this screen lists them.",
+        "The Renewals Due tab lists certificates near expiry from their dates. No alert is sent: the Course Builder switch 'Enable Re-certification Alerts' is stored but nothing in the code reads it (see not-built), and the expiry scan command reads Talent certifications, not these.",
+        "These certificates are course certificates. Talent Management > Certifications and My Certifications are a different register and are described in the Talent sheets; do not mix them.",
+        "Reissue marks the old certificate superseded and keeps the learner's progress (LmsLearningController.php:1953-1960); not tried in a browser."
+      ]
+    },
+    {
+      "id": "learning-capability-gap-inbox",
+      "name": "Capability Gap Inbox",
+      "menu": "LMS > Training & Records > Capability Gap Inbox",
+      "screens": [
+        "Capability Gap Inbox"
+      ],
+      "summary": "HR works a queue of capabilities where people fall short and no course is mapped yet: map a course or build one.",
+      "problem": "Skill gaps are found but nobody tracks which of them still have no course to close them.",
+      "features": [
+        "One row per capability, with how many people are affected",
+        "Filter by department, role, severity and days waiting",
+        "Open a row to see affected people, worst gap first",
+        "Map an existing course, or create one in the builder",
+        "Dismiss with a reason, or reopen later"
+      ],
+      "technology": [
+        "Rule-based gap checks against role needs",
+        "Role-based access for HR"
+      ],
+      "benefit": "Course gaps could become easier to see and close when each uncovered capability shows who is affected and for how long.",
+      "workflow": [
+        "Review flagged gap",
+        "See who is affected",
+        "Map or build course",
+        "Resolve or dismiss"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/lms/gap-inbox/capability-gap-inbox.tsx",
+        "g2gv0/components/domain/lms/gap-inbox/gap-detail-drawer.tsx",
+        "g2gv0/components/domain/lms/gap-inbox/map-existing-course-dialog.tsx",
+        "hp_erp/app/Http/Controllers/Api/Competency/CapabilityCourseRequestController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/CourseCompetencyMapController.php",
+        "hp_erp/app/Services/Events/CapabilityGapResponder.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): every call behind this screen needs an authoring role (administrator, hr_manager, hr_executive): routes/api.php:710-715 and 700-701. The sidebar row is also held by the Employee profile on dev (tblgroupwise_rights_g2g, menu 475), so an Employee would open a page whose calls are refused.",
+        "HOW A ROW ARRIVES, AND WHAT IS NOT CONFIRMED (read in source): rows are written only by a background step, CapabilityGapResponder, run by the command events:react. It starts when a competency rating is written (an HR rating, a self-rating, an approved assessment result or an auto-applied quiz pass), re-checks the person against their job role's requirement, assigns the mapped course if one exists, and otherwise raises or updates one row for that competency (CapabilityGapResponder.php:115-205, 363-484; RatingWriter.php:526-555). The schedule says every ten minutes (routes/console.php:132-139), but the scheduler ledger on dev (g2g_platform_task_runs) holds 2 rows, both from 24 Sep 2026, and g2g_event_delivery has no row for this step on dev. A running clock is not confirmed on dev or production, so the sheet does not say that gaps arrive or courses are assigned on their own.",
+        "MAPPING A COURSE (read in source): the dialog says everyone waiting is assigned automatically (map-existing-course-dialog.tsx:140-141). In code the mapping is saved at once and the request is marked Course mapped (CourseCompetencyMapController.php:129-250), but the people waiting are assigned by the same background step when it next runs (CapabilityGapResponder.php:214-263). It is not described as instant.",
+        "ASSIGNMENT RULES (read in source): the assignment is recorded as approved, by 'system', Mandatory or Recommended according to the requirement, with a due date from the course or the default days set under Administration & Governance (CapabilityGapResponder.php:300-321). No person approves each assignment; HR approves by choosing the course. Assignments are not withdrawn when a rating rises. A dismissed row comes back by itself after a cooling-off period (default 30 days) if the gap persists (CapabilityGapResponder.php:382, 415-419).",
+        "STATUS TEXT MISMATCH (read in source, never run): the background step stores a new assignment with the status text assigned (CapabilityGapResponder.php:306) while the Assignments screen counts and filters its own status texts (assignmentController.php:169-178, 280). A gap-assigned row would be listed there but would miss the Not Started count and filter until it moves on. The same step skips a person only when an existing row holds one of three lowercase texts (CapabilityGapResponder.php:286-292) that the Assignments screen does not write, so a person already assigned the course there could be given a second row. Confirm before promising automatic assignment.",
+        "AI: none. The older draft's 'Suggested courses for a gap' as an AI feature is not supported by the code (see not-built).",
+        "EMPTY ON DEV: tenant 6 has 0 requests, 0 competency.rating_changed events, and its 13 course-to-capability rows belong to course ids that no longer exist, so the screen shows its empty state. Not tried in a browser; the filters and drawer were read in code only.",
+        "HR is notified through the notification channel when a new row is raised (RecipientResolver.php:88); email leaves only where outbound email is enabled for the organisation.",
+        "The portfolio screen gives G2G-04 a readiness label of its own (hp_erp/config/portfolio_seed_data.json:113-136). This item is the part that exists. The 'completion raises proficiency' half is described under Course Builder and My Learning with its limits."
+      ]
+    },
+    {
+      "id": "learning-course-builder",
+      "name": "Course Builder",
+      "menu": "LMS > Administration > Course Builder",
+      "screens": [
+        "Course Builder"
+      ],
+      "summary": "Authors build a course in five steps: basics, lessons, quiz, certificate and publish rules, with the capabilities it develops.",
+      "problem": "Courses are assembled from files and decks with no pass mark, rules or link to the skills they are meant to build.",
+      "features": [
+        "Upload video, PDF, slides, documents, images or links as lessons",
+        "Write quiz questions by hand or have AI write five",
+        "Map the capabilities the course builds",
+        "Set pass mark, attempts, certificate and enrolment rules",
+        "Assign to departments, roles or people with the gap"
+      ],
+      "technology": [
+        "AI-assisted quiz and course drafting",
+        "Rule-based audience from capability gaps",
+        "Role-based access"
+      ],
+      "benefit": "Building a course tied to the capabilities it should develop could become easier in one guided flow.",
+      "workflow": [
+        "Basic information",
+        "Add lessons",
+        "Add quiz",
+        "Certificate rules",
+        "Publish and assign"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/lms/course-builder/create-course-page.tsx",
+        "g2gv0/components/domain/lms/course-builder/course-audience-panel.tsx",
+        "g2gv0/components/domain/competency/course-competency-inline-panel.tsx",
+        "hp_erp/app/Http/Controllers/Api/LmsCourseController.php",
+        "hp_erp/app/Http/Controllers/Api/LmsAssessmentController.php",
+        "hp_erp/app/Services/Lms/CourseQuizGenerator.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/CourseCompetencyMapController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): saving the course needs an authoring role (administrator, hr_manager, hr_executive) or the view right on the Course Builder row (routes/api.php:1523-1527). Quiz papers and questions, and AI question writing: authoring roles (LmsAssessmentController.php:35, 51-56, 811-818). Capability mapping: authoring roles (routes/api.php:700-701). Who has the gap and assigning an audience: authoring roles (LmsCourseController.php:1257-1285, 1367-1390). On dev tenant 6 the sidebar row is held by Admin and HR only.",
+        "AI, QUIZ (read in source): 'Write 5 with AI' reads the course's modules and lessons and the mapped capabilities and saves five multiple-choice questions straight into the quiz (LmsAssessmentController.php:811-923, CourseQuizGenerator.php:81-120). There is no separate approval step: the author sees the questions listed in step 3 and can edit or delete them. A question can name the capability it tests.",
+        "AI, COURSE: the Generate with AI option in the lesson step opens the same Build with AI sheet as the Catalog (create-course-page.tsx:669, 1777); see the Catalog item for who decides.",
+        "A PASS CAN UPDATE RATINGS WITHOUT A PERSON APPROVING (read in source): the checkbox 'Update capability records when a learner passes' (create-course-page.tsx:1290-1307) is off by default. When on, a passing quiz with at least two scored questions raises the learner's rating on every mapped capability. A self-rating can be superseded, an assessor's rating never is, and a result that would lower a rating stays as a proposal (QuizScoringService.php:479-665, RatingWriter.php:60-92). Every change is written to the rating history with the attempt that caused it. The author's choice of the switch is the only approval. Nothing in this chain has run on dev: all 6 tenant-6 courses have the switch off and no mapped capability, and no rating with source lms_quiz exists. A proposal that stays waiting can be decided under Assessments > Rating proposals, but that path was not exercised for a quiz-sourced proposal.",
+        "Left out on purpose: 'Enable Re-certification Alerts' (stored, nothing reads it) and the Global Assessment Rules pass mark, which the screen shows as a rate. Written quiz answers the AI cannot mark have no screen for a person to mark (see My Learning).",
+        "'Assign to people with the gap' uses a rule: people below the level their role requires on the capabilities the course is mapped to; people nobody has rated are listed apart and are not assigned unless chosen (LmsCourseController.php:1181-1214, 1257-1323). Assignment is immediate and by an authoring role, not by the background step. Not tried in a browser.",
+        "Dev tenant 6 data: 6 courses, 18 modules, 45 lessons, 12 quiz papers with 105 questions. 4 courses are capability courses built by the team; 2 are product-learning courses that sit beside the built-in sales cards in My Learning.",
+        "NO SCREEN SETS A TARGET LEVEL (read in source): the builder panel sends only the capability, not a target level or primary flag, and saving rewrites the course's whole list without them (course-competency-inline-panel.tsx:105-118, CourseCompetencyMapController.php:187-213). Only a course published by Build with AI carries target level 3 (AiCourseController.php:705-722). The target level does not affect which ratings a quiz pass moves. The sheet therefore says mapping, not target level."
+      ]
+    },
+    {
+      "id": "learning-governance",
+      "name": "Administration & Governance",
+      "menu": "LMS > Administration > Administration & Governance",
+      "screens": [
+        "Administration & Governance"
+      ],
+      "summary": "Administrators manage users, trainers and vendors, set due days for gap courses and read the audit log.",
+      "problem": "Learning administration is spread over several tools, so nobody keeps one list of trainers, vendors and who changed what.",
+      "features": [
+        "Add, edit, deactivate or import users from CSV",
+        "Keep a register of trainers, used when scheduling sessions",
+        "Keep a register of training vendors",
+        "Set default days to finish courses assigned for gaps",
+        "Search the organisation's audit log"
+      ],
+      "technology": [
+        "Role-based access",
+        "Activity log of changes"
+      ],
+      "benefit": "Administration could become easier when users, trainers, vendors and the change log are managed from one screen.",
+      "workflow": [
+        "Open Governance",
+        "Pick a tab",
+        "Add or edit records",
+        "Check audit log"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/lms/governance/lms-governance.tsx",
+        "g2gv0/components/domain/lms/governance/governance-panels.tsx",
+        "hp_erp/app/Http/Controllers/Api/LmsGovernanceController.php",
+        "hp_erp/app/Http/Controllers/Api/LmsPartnerController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): every call needs an authoring role (administrator, hr_manager, hr_executive): LmsGovernanceController.php:31, 86-89 and LmsPartnerController.php:29; the words 'super' and 'principal' in those lists match no current role. On dev tenant 6 the sidebar row is held by Admin and HR only.",
+        "LEFT OUT ON PURPOSE, Roles & Permissions tab: its permission matrix reads tblmenumaster and writes tblgroupwise_rights (LmsGovernanceController.php:992, 1090-1102), the older tables, while the G2G sidebar and the route gates read tblmenumaster_g2g and tblgroupwise_rights_g2g (MenuRight.php:9-45). Saving the matrix here therefore does not change what the G2G sidebar shows. The working screen is Organizational Management > User Management > Role & Permissions. Confirm with the owner before the deck mentions rights on this screen.",
+        "LEFT OUT ON PURPOSE, Integrations tab and the health tiles: the tab is a register of provider, status and settings; nothing in the code uses a row to connect to or sync with a provider except a status label on the health tile (LmsGovernanceController.php:1286-1300). The only connect flow, the calendar sign-in controller, is a deliberate stub that answers not configured (NangoController.php:7-24), so a row can only be typed by hand.",
+        "The audit log reads g2g_audit_log, which holds the whole organisation's audit rows, not only learning ones (LmsGovernanceController.php:1134-1200). It is filled by the scheduled command events:project; on dev tenant 6 it holds 2,972 rows and the newest is 21 Oct 2026, so a running clock is not confirmed.",
+        "The default-days setting (Settings tab) is read when a course is assigned for a gap by the background step (RemediationDueDate.php); because that step is not confirmed to run, the setting is real but its effect is unconfirmed.",
+        "Users: creating a user stores a hashed password; CSV import gives each user a random password the screen does not show (LmsGovernanceController.php:373-440, 589-710). How imported users learn their login is not shown in code. Trainers 0, vendors 0 on dev tenant 6."
+      ]
+    },
+    {
+      "id": "learning-assessments",
+      "name": "Assessments",
+      "menu": "LMS > Assessments",
+      "screens": [],
+      "summary": "HR has AI draft a skills test for a job role, reads and publishes it, assigns it, marks written answers and approves rating changes.",
+      "problem": "Skill ratings rest on opinion because there is no common test per role and no step between a test score and a rating.",
+      "features": [
+        "AI drafts a skills test for a job role",
+        "HR reads the draft, then publishes it",
+        "Assign the test to chosen people with a due date",
+        "Mark written answers and see each person's results",
+        "Approve or reject proposed rating changes"
+      ],
+      "technology": [
+        "AI-assisted test drafting and marking",
+        "Fixed score bands map to 1-5 ratings",
+        "Rating changes need HR approval"
+      ],
+      "benefit": "Skills evidence could become easier to collect and compare when everyone in a role sits the same test.",
+      "workflow": [
+        "Draft test",
+        "Review and publish",
+        "Assign people",
+        "Mark answers",
+        "Approve ratings"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/competency/cm-assessment-workspace.tsx",
+        "g2gv0/components/domain/competency/cm-assessment-generator.tsx",
+        "g2gv0/components/domain/competency/cm-assessment-console.tsx",
+        "hp_erp/app/Http/Controllers/Api/Competency/AiAssessmentController.php",
+        "hp_erp/app/Http/Controllers/Api/Competency/AssessmentReviewController.php",
+        "hp_erp/app/Services/Competency/AssessmentScoringService.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): generating, reading drafts, publishing, assigning, results, marking written answers and deciding rating proposals need an authoring role (administrator, hr_manager, hr_executive): routes/api.php:3393-3432. The sidebar row is held by Employee on dev, so an Employee can open this page; the generator and console calls are refused for them, while the review-cycle lists load for any sign-in (see below).",
+        "AI, WHO DECIDES (read in source): an AI service writes the questions as a DRAFT only for capability items that exist for the chosen job role (AiAssessmentController.php:65-260, 224). HR reads each question and its answer key, then publishes; publishing a new test for the same role retires the earlier one (AiAssessmentController.php:438-500). AI marks written and coding answers when the employee submits, and the mark is saved as given. A score never changes a rating by itself: it becomes a proposal and an authoring role approves or rejects it (AssessmentReviewController.php:390-465, AssessmentScoringService.php:568-660). Bands from score to rating 1-5 are fixed in code (AssessmentScoringService.php:44-59) and need at least 2 scored questions per item.",
+        "LEFT OUT ON PURPOSE (same page): the Review Cycles list, Participant Ratings, Calibration, Approvals and Closed Cycles tabs. A cycle can be created but this screen has no way to add people to it, approve, calibrate and reject only change a review flag and do not move a rating, 'View Configuration' is disabled, and tenant 6 holds 0 cycles and 0 cycle assessments (cm-assessment-workspace.tsx:231-241, 336-346; AssessmentCycleController.php:134-190, 397-440). The cycle lists and the create call carry no role check (routes/api.php:628-645): any signed-in user can list or create a cycle. Security observation for the owner.",
+        "The Candidate Assessments tab sets hiring-test rules per job role (pass mark, question counts) for Recruitment; it is covered in the Talent sheets and allowed for administrator, hr_manager, hr_executive and recruiter (routes/api.php:432-440).",
+        "Dev tenant 6: 1 published test, 0 attempts, 0 proposals. Nobody has sat or marked a test there, so the results and proposals tabs were read in code only; not tried in a browser."
+      ]
+    },
+    {
+      "id": "learning-simulation-learning",
+      "name": "Simulation Learning",
+      "menu": "LMS > Simulation Learning",
+      "screens": [],
+      "summary": "A gallery of interactive simulations a learner plays in the browser, with saved progress; managers can publish, add or remove them.",
+      "problem": "Some skills are learned by doing; slides and videos cannot let people try decisions and see what happens.",
+      "features": [
+        "Gallery with search, category and progress filters",
+        "Play a simulation full screen in a protected player",
+        "Progress and place are saved for each learner",
+        "Managers publish, unpublish or remove simulations, with undo",
+        "Add a simulation by importing a package"
+      ],
+      "technology": [
+        "Browser-based interactive simulation player",
+        "Role-based access"
+      ],
+      "benefit": "Practising decisions in a safe simulation could become easier than reading about them, with progress followed per learner.",
+      "workflow": [
+        "Open gallery",
+        "Pick a simulation",
+        "Play missions",
+        "Progress saved"
+      ],
+      "data": "mixed",
+      "evidence": [
+        "g2gv0/components/domain/lms/simulations/simulation-learning.tsx",
+        "g2gv0/components/domain/lms/simulations/simulation-player.tsx",
+        "g2gv0/components/domain/lms/simulations/add-simulation-dialog.tsx",
+        "hp_erp/app/Http/Controllers/Api/LmsSimulationController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "ROLES (read in source): play and browse need an authoring role (administrator, hr_manager, hr_executive) or the view right on the Simulation Learning row; add, edit and delete follow the add, edit and delete rights on the same row (LmsSimulationController.php:411-440, routes/api.php:1348-1381). On dev tenant 6 Admin has all four, Employee and HR have view.",
+        "WHAT EXISTS AND RUNS (dev, tenant 6): 1 published simulation, Traffic Control Room, a back-end design exercise on a 2D control-room board (4 missions, about 15 minutes, no 3D model needed). It was imported by a team member on 26 Oct 2026, so it is sample content, hence mixed. It needs no extra setup. Nobody has played it on dev (0 progress rows).",
+        "3D: the player can show 3D models loaded from private object storage (LmsSimulationController.php:93-110). The 3D and physics simulations that exist on dev (How the Eye Sees, Projectile Lab, Pendulum Lab, Ramp Lab) belong to a different organisation (tenant 7), so tenant 6 does not see them. The platform library holds 0 ready-to-switch-on simulations, so Add > G2G library is empty on dev. Do not promise 3D to a tenant until its own simulation is imported with its models.",
+        "Progress is what the player reports; the server records it and does not check it, and it does not touch any competency record (LmsSimulationController.php:28-31). It is not a score.",
+        "No AI in this screen: simulations are imported as specification packages, not generated.",
+        "Reading orientation only from the docs of the simulation project; the sheet rests on the code above."
+      ]
+    }
+  ]
+}

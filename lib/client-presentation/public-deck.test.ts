@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url'
 
 import { DECKS } from './deck'
 import { ATLAS } from './atlas'
+import { G2G_ATLAS } from './g2g-atlas'
+import g2gTourNotes from './generated/g2g/atlas-presenter.json'
+import g2gPublic from './generated/g2g.public.json'
 import tourNotesJson from './generated/atlas-presenter.json'
 import fullJson from './generated/scholarclone.deck.json'
 import publicJson from './generated/scholarclone.public.json'
@@ -47,6 +50,17 @@ test('the speaker script of a product tour is in the presenter file only, never 
   const publicText = JSON.stringify(publicJson) + JSON.stringify(ATLAS) + JSON.stringify(DECKS.scholarclone)
   for (const t of scripts) assert.equal(publicText.includes(t), false, `public data contains a tour script: ${t.slice(0, 50)}`)
   assert.equal('notes' in (ATLAS.products.find((p) => p.key === 'core')?.tour ?? {}), false)
+})
+
+test('the speaker script of a G2G tour is in the presenter file only, never in the public deck or the public G2G atlas data', () => {
+  const scripts = Object.values(g2gTourNotes as Record<string, Record<string, string>>).flatMap((tabs) => Object.values(tabs))
+  assert.ok(scripts.length >= 14 && scripts.every((t) => t.length > 20), 'the control: the presenter file really holds the G2G tab scripts')
+  const publicText = JSON.stringify(g2gPublic) + JSON.stringify(G2G_ATLAS.ATLAS) + JSON.stringify(DECKS.g2g)
+  for (const t of scripts) assert.equal(publicText.includes(t), false, `public data contains a G2G tour script: ${t.slice(0, 50)}`)
+  // the private notes (owner_to_confirm, held-out lists) never enter any generated file the browser can import
+  const generatedText = JSON.stringify(G2G_ATLAS.ATLAS)
+  assert.equal(/owner_to_confirm|held.out|not-built/i.test(generatedText), false)
+  for (const p of G2G_ATLAS.ATLAS.products) assert.equal('notes' in (p.tour ?? {}), false, p.key)
 })
 
 test('what a viewer sees is identical in both: every on-slide line, scenario, short version and image', () => {
@@ -98,7 +112,8 @@ test('nothing under the public page can reach the full deck JSON, the presenter 
   for (const e of entries) for (const f of reachable(e)) seen.add(f.replace(/\\/g, '/'))
   assert.ok([...seen].some((f) => f.endsWith('lib/client-presentation/generated/scholarclone.public.json')), 'the walk did not reach the public deck: the check is blind')
   assert.ok([...seen].some((f) => f.endsWith('components/domain/lms/client-presentation/client-presentation.tsx')), 'the walk did not reach the player: the check is blind')
-  for (const banned of ['generated/scholarclone.deck.json', 'generated/atlas-presenter.json', 'lib/client-presentation/presenter-deck.ts', 'presenter-view.tsx']) {
+  assert.ok([...seen].some((f) => f.endsWith('lib/client-presentation/generated/g2g.public.json')), 'the walk did not reach the G2G public deck: the check is blind')
+  for (const banned of ['generated/scholarclone.deck.json', 'generated/atlas-presenter.json', 'generated/g2g.deck.json', 'generated/g2g/atlas-presenter.json', 'lib/client-presentation/presenter-deck.ts', 'presenter-view.tsx']) {
     assert.deepEqual([...seen].filter((f) => f.endsWith(banned)), [], `the public page reaches ${banned}`)
   }
 })
@@ -107,6 +122,7 @@ test('control: the signed-in page DOES reach the presenter deck (the walk can se
   const seen = [...reachable(join(root, 'app/module/lms/learning/client-presentation/[product]/page.tsx'))].map((f) => f.replace(/\\/g, '/'))
   assert.ok(seen.some((f) => f.endsWith('lib/client-presentation/presenter-deck.ts')))
   assert.ok(seen.some((f) => f.endsWith('generated/scholarclone.deck.json')))
+  assert.ok(seen.some((f) => f.endsWith('generated/g2g.deck.json')) && seen.some((f) => f.endsWith('generated/g2g/atlas-presenter.json')))
 })
 
 test('only presenter-deck.ts imports the full deck JSON or the tour scripts among the app files', () => {
@@ -115,7 +131,7 @@ test('only presenter-deck.ts imports the full deck JSON or the tour scripts amon
     for (const name of readdirSync(dir)) {
       const p = join(dir, name)
       if (statSync(p).isDirectory()) scan(p)
-      else if (/\.(tsx?|mjs)$/.test(name) && !/\.test\./.test(name) && /generated\/(scholarclone\.deck|atlas-presenter)\.json/.test(readFileSync(p, 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, ''))) offenders.push(p.replace(/\\/g, '/'))
+      else if (/\.(tsx?|mjs)$/.test(name) && !/\.test\./.test(name) && /generated\/(scholarclone\.deck|g2g\.deck|atlas-presenter|g2g\/atlas-presenter)\.json/.test(readFileSync(p, 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, ''))) offenders.push(p.replace(/\\/g, '/'))
     }
   }
   for (const d of ['app', 'components/domain/lms/client-presentation', 'lib/client-presentation']) scan(join(root, d))
