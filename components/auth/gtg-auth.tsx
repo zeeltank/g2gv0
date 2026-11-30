@@ -11,7 +11,8 @@ import {
   saveLaravelSession,
   type LaravelSessionData,
 } from '@/lib/laravel-session'
-import { clearBrowserStateOnSignOut } from '@/lib/browser-storage'
+import { clearBrowserStateOnSignOut, clearTenantBoundBrowserState } from '@/lib/browser-storage'
+import { clearQueryCache } from '@/components/providers/query-provider'
 import { accountService } from '@/services/account'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import {
@@ -19,6 +20,7 @@ import {
   isLoginSuccess,
   resolveLoginMessage,
   LOGIN_FAILED_MESSAGE,
+  type LaravelLoginResponse,
 } from '@/services/auth'
 import { ApiError } from '@/services/core'
 
@@ -87,6 +89,12 @@ interface AuthContextType extends Session {
   ) => Promise<void>
   logout: () => void
   switchRole: (role: Role) => void
+  /**
+   * Make the body of a successful `/group/switch` or `/group/return` THE session,
+   * then reload on the dashboard. Throws, and changes nothing, if the body is not a
+   * successful sign-in-shaped one. See the function itself for what it replaces.
+   */
+  applySwitchedSession: (response: LaravelLoginResponse) => void
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -479,8 +487,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  /**
+   * A group admin has entered a branch (or come back): store the new identity and
+   * start over inside it.
+   *
+   * ═══════════════════════════════════════════════════════════════════════
+   * THE SAME THREE WRITES AS `login()`, THROUGH THE SAME HELPERS
+   * ═══════════════════════════════════════════════════════════════════════
+   *
+   * The server answers a switch with a sign-in-shaped body whose `sessionData.token`
+   * is the branch's, and it has already retired the token that made the call. So the
+   * old session cannot be patched: `userData`, the `gtg-session` mirror and the
+   * presence cookie are each overwritten whole, or the next request would send a
+   * dead token and sign the person out of both institutes.
+   *
+   * `remember` is READ, not defaulted. `saveLaravelSession` defaults to `true`, which
+   * would turn somebody's deliberately temporary sign-in into a thirty-day one the
+   * first time they used the dropdown; the choice made at sign-in is what carries
+   * over, exactly as `switchRole` carries it.
+   *
+   * `requestSidebarFirstOpenExpansion()` is NOT repeated - that is a welcome for a
+   * fresh sign-in, and this is the same person carrying on.
+   *
+   * ── THEN EVERYTHING FETCHED AS THE OLD INSTITUTE IS DROPPED ───────────────
+   *
+   * React Query's answers (keyed by the old token, but the cache holds them for
+   * minutes), and the sessionStorage entries that name a tenant: the cached menu,
+   * the cached account, the onboarding steps. Cleared through the registry in
+   * `lib/browser-storage.ts` rather than by `clearSidebarCache()`: that function
+   * lives in a hook which itself imports `useAuth` from this file, and this
+   * provider wraps the whole app, so importing it here would pull the navigation
+   * code into every page and make the two files import each other. The registry
+   * sweeps the same `gtg-sidebar-cache-v3` keys.
+   *
+   * ── A HARD NAVIGATION, FOR THE REASON SIGN-OUT USES ONE ───────────────────
+   *
+   * Many hooks read the session during render and never subscribe to it, so a
+   * soft route change would leave screens rendered for the previous institute.
+   * Reloading is the one way to be sure nothing in memory outlives the switch.
+   */
+  const applySwitchedSession = (response: LaravelLoginResponse) => {
+    const sessionData = response.sessionData
+
+    // Validate before touching anything: a body that is not a success must leave the
+    // current, still-valid session exactly as it was.
+    if (!isLoginSuccess(response.status) || !sessionData?.token) {
+      throw new Error(resolveLoginMessage(response.message, 'The server did not return a session for that institute.'))
+    }
+
+    const remember = readRememberChoice()
+
+    saveLaravelSession(sessionData, remember)
+    const user = toUser(sessionData)
+
+    const newSession: Session = { user, isAuthenticated: true, isLoading: false }
+    setSession(newSession)
+    storeSession(newSession, remember)
+    setSessionCookie(remember)
+
+    clearQueryCache()
+    clearTenantBoundBrowserState()
+
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate: a full page load is the point (see the note above), and `router.push` would keep every provider's state.
+    window.location.assign('/dashboard')
+  }
+
   return (
-    <AuthContext.Provider value={{ ...session, login, logout, switchRole }}>
+    <AuthContext.Provider value={{ ...session, login, logout, switchRole, applySwitchedSession }}>
       {children}
     </AuthContext.Provider>
   )

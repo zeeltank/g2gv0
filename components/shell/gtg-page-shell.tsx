@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { GtgSidebar } from '@/components/shell/gtg-sidebar'
 import { GtgHeaderBase } from '@/components/shell/gtg-header-base'
+import { GroupBanner } from '@/components/shell/group-banner'
 import PlatformServicesLauncher from '@/components/shell/gtg-platform-services-launcher'
 import { PlatformServicesSubheader } from '@/components/shell/platform-services-subheader'
 import { BreadcrumbItemsProvider } from '@/components/shell/gtg-breadcrumb'
@@ -208,6 +209,7 @@ export function GtgPageShell({ children, initialActive, breadcrumbItems }: GtgPa
           onToolbarToggle={() => setToolbarOpen((open) => !open)}
           toolbarButtonRef={toolbarButtonRef}
         />
+        <GroupBanner />
         <div ref={subheaderPanelRef}>
           <PlatformServicesSubheader open={subheaderOpen} />
         </div>
