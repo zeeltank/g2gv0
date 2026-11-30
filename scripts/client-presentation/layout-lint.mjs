@@ -1,8 +1,8 @@
 // Fast layout tester for the client presentation: finds what a human spots in a screenshot (overlaps, clipped or crossing text,
 // text outside the stage, cramped margins, near-miss alignment, tiny type) and saves an annotated screenshot of every problem.
 //   node scripts/client-presentation/layout-lint.mjs [--base http://localhost:3210] [--out <dir>] [--slides 1,2,3] [--strict]
-// FAIL = text over text, text crossing a box edge, text outside the 1920 x 1080 stage.  WARN = cramped margin, near-aligned edges (2 to 10 px
-// apart), type under 20 px.  Exit 1 on any FAIL (and on WARN with --strict). Runs every slide at every beat at 1920 x 1080 (the stage scales).
+// FAIL = text over text, text crossing a box edge, text outside the 1920 x 1080 stage, a pill or chip whose label wraps to two lines.  WARN = cramped margin,
+// text or a box outside the design grid (x 140 to 1780), text under 6 px from the border of its own pill or card, near-aligned edges (2 to 10 px apart), type under 20 px.  Exit 1 on any FAIL (and on WARN with --strict). Runs every slide at every beat at 1920 x 1080 (the stage scales).
 import { createRequire } from 'node:module'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 
@@ -12,11 +12,11 @@ const only = arg('slides', null)?.split(',').map(Number)
 const strict = process.argv.includes('--strict')
 const DECK = arg('deck', 'scholarclone')   // --deck g2g lints the G2G deck
 const G2G = DECK === 'g2g'
-const BEATS = G2G ? { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 3, 8: 5, 9: 3 } : { 1: 2, 2: 2, 3: 2, 4: 8, 5: 2, 6: 4, 7: 3, 8: 7, 9: 2, 10: 6, 11: 3, 12: 3, 13: 3, 14: 5, 15: 1, 16: 4, 17: 0 }
+const BEATS = G2G ? { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 3, 8: 5, 9: 3, 10: 0 } : { 1: 2, 2: 2, 3: 2, 4: 8, 5: 2, 6: 4, 7: 3, 8: 7, 9: 2, 10: 6, 11: 3, 12: 3, 13: 3, 14: 5, 15: 1, 16: 4, 17: 0 }
 // The Product Atlas slides (201 and up) and their beats come from the generated plan (build-atlas.mjs).
 const PLAN = JSON.parse(readFileSync(new URL(`../../lib/client-presentation/generated/${G2G ? 'g2g/' : ''}atlas-plan.json`, import.meta.url), 'utf8'))
 for (const a of PLAN) BEATS[a.n] = a.beats
-const ALL = [...Array.from({ length: G2G ? 9 : 17 }, (_, i) => i + 1), ...PLAN.map((a) => a.n)]
+const ALL = [...Array.from({ length: G2G ? 10 : 17 }, (_, i) => i + 1), ...PLAN.map((a) => a.n)]
 const require = createRequire('C:/Users/MILAN/Downloads/lms_k12/')
 const { chromium } = require('playwright-core')
 const exe = (() => { try { return readdirSync(process.env.LOCALAPPDATA + '/ms-playwright').filter((d) => d.startsWith('chromium-') && !d.includes('headless')).map((d) => `${process.env.LOCALAPPDATA}/ms-playwright/${d}/chrome-win64/chrome.exe`)[0] } catch { return undefined } })()   // no bundled Chromium: fall back to the installed Chrome
@@ -108,9 +108,49 @@ const analyse = () => {
     else if (!t.el.closest('.cp-credit') && (t.x < 70 || t.x + t.w > 1850 || t.y < 28 || t.y + t.h > 1052)) flag(warns, 'cramped-margin', `"${t.txt}" at ${Math.round(t.x)},${Math.round(t.y)}`, [t])
     if (t.fs < 20 && !t.el.closest('.cp-credit')) flag(warns, 'tiny-type', `"${t.txt}" ${t.fs.toFixed(0)}px`, [t])
   }
+  // 4b. the design grid: text AND boxes stay between the left margin (140) and the right edge (1780), 2 px of tolerance. Full-bleed layers (the credit, a photo frame and its tape, a cut-out
+  // figure, the dotted backdrop, a 3D screenshot stage) and rotated or 3D-transformed boxes (their bounding box is not their layout box) are exempt.
+  const GL = 140; const GR = 1780; const TOL = 2
+  const bleed = (e) => e.closest('.cp-credit, .cp-shot, .sk-frame, .sk-tape, .sk-cut, .sk-stamp, .at-dots, .at-glow, .sk-grain, .at-stage3d, .at-shot, .at-lens, .at-gal-grid, .sk-mapsvg')
+  const flat = (e) => { for (let n = e; n && n !== scene.parentElement; n = n.parentElement) if (/matrix3d/.test(getComputedStyle(n).transform)) return false; return !rotated(e) }
+  for (const t of items) if (!bleed(t.el) && flat(t.el) && (t.x < GL - TOL || t.x + t.w > GR + TOL)) flag(warns, 'off-grid-text', `"${t.txt}" spans ${Math.round(t.x)} to ${Math.round(t.x + t.w)} (grid ${GL} to ${GR})`, [t])
+  for (const be of boxEls) {
+    const br = st(be.getBoundingClientRect())
+    if (!bleed(be) && flat(be) && (br.x < GL - TOL || br.x + br.w > GR + TOL)) flag(warns, 'off-grid-box', `a box spans ${Math.round(br.x)} to ${Math.round(br.x + br.w)} (grid ${GL} to ${GR})`, [br])
+  }
+  // 4c. padding: text closer than 6 px to the border (or edge) of its own pill or card. Only the sides that are drawn count (a box with a rule on top only is judged on its top).
+  const MINPAD = 6
+  for (const t of items) {
+    if (t.rot || bleed(t.el) || !flat(t.el)) continue
+    const be = ownBox(t.el); if (!be) continue
+    const cs = getComputedStyle(be); const br = st(be.getBoundingClientRect())
+    const bg = cs.backgroundColor && !/rgba?\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor) && parseFloat((cs.backgroundColor.match(/,\s*([\d.]+)\)$/) || [0, 1])[1]) > 0.25
+    const bwCss = (s) => (cs['border' + s + 'Style'] !== 'none' ? parseFloat(cs['border' + s + 'Width']) : 0)
+    const bw = (s) => bwCss(s) / sc
+    const side = (s) => bg || bwCss(s) >= 1.5
+    const gaps = []
+    if (side('Left')) gaps.push([t.x - (br.x + bw('Left')), 'left'])
+    if (side('Right')) gaps.push([br.x + br.w - bw('Right') - (t.x + t.w), 'right'])
+    if (side('Top')) gaps.push([t.y - (br.y + bw('Top')), 'top'])
+    if (side('Bottom')) gaps.push([br.y + br.h - bw('Bottom') - (t.y + t.h), 'bottom'])
+    const worst = gaps.sort((a, b) => a[0] - b[0])[0]
+    // a gap below 0 is the spill rule's business (2.); here only a text that is inside but crowded
+    if (worst && worst[0] >= -2 && worst[0] < MINPAD) flag(warns, 'tight-padding', `"${t.txt}" is ${worst[0].toFixed(1)}px from the ${worst[1]} border of its box`, [t, br])
+  }
+  // 4d. a pill or chip (a box under 70 px high, or a rounded one) must hold ONE line of text: two lines in a label box mean the label wrapped
+  for (const be of boxEls) {
+    const br = st(be.getBoundingClientRect()); const r = parseFloat(getComputedStyle(be).borderTopLeftRadius) || 0
+    if (!(br.h < 70 || r >= br.h * 0.45) || bleed(be) || !flat(be)) continue
+    const own = items.filter((t) => !t.rot && ownBox(t.el) === be).sort((a, b) => a.y - b.y)
+    const lines = []
+    for (const t of own) { const last = lines[lines.length - 1]; if (last && t.y < last.y + 0.7 * t.h) last.items.push(t); else lines.push({ y: t.y, items: [t] }) }
+    if (lines.length > 1) flag(fails, 'wrapped-label', `"${own[0].txt}" wraps to ${lines.length} lines inside a ${Math.round(br.w)}x${Math.round(br.h)}px pill`, [br, ...own])
+  }
   // 5. near-miss alignment: left edges 2 to 10 px apart between text blocks that are close in height and not rotated
-  // (the product rail and the module pills of a product tour are badge-like controls whose positions follow their text widths: like .cp-badge, they are not content that should line up with a heading word)
-  const blocks = items.filter((t) => !t.rot && t.w > 60 && !t.el.closest('.cp-badge, .cp-credit, .cp-shot, .at-prodrail, .tr-mods, .sk-mods, .sk-mark, .gs-step, .sk-tabin, .sk-rbin, .sk-gchips, .at-top, svg'))   // .sk-tabin .sk-rbin .sk-gchips: the index tabs, the role list and the group chips are navigation whose left edges follow their text widths   // .sk-mark: a marked run inside a sentence, whose left edge is where the wrapped text happens to put it
+  // (the module pills of a product tour are badge-like controls whose positions follow their text widths: like .cp-badge, they are not content that should line up with a heading word. The product rail IS checked now)
+  // a word in the middle of a line (the words of a title, each in its own span) starts where the words before it end: it is not the start of a block, so it takes no part
+  const midline = (t) => items.some((o) => o !== t && o.el.parentElement === t.el.parentElement && o.x < t.x && o.x + o.w <= t.x + 3 && Math.abs(o.y - t.y) < 3)
+  const blocks = items.filter((t) => !t.rot && t.w > 60 && !midline(t) && !t.el.closest('.cp-badge, .cp-credit, .cp-shot, .tr-mods, .sk-mods, .sk-mark, .gs-step, .sk-tabin, .sk-rbin, .sk-gchips, .at-top, svg'))   // .sk-tabin .sk-rbin .sk-gchips: the index tabs, the role list and the group chips are navigation whose left edges follow their text widths   // .sk-mark: a marked run inside a sentence, whose left edge is where the wrapped text happens to put it
   const seen = new Set()
   for (let i = 0; i < blocks.length; i++) for (let j = i + 1; j < blocks.length; j++) {
     const a = blocks[i]; const b = blocks[j]; const d = Math.abs(a.x - b.x)

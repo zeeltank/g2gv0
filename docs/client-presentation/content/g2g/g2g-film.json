@@ -1,0 +1,121 @@
+{
+  "meta": {
+    "title": "Gaps to Growth in 59 seconds",
+    "length_seconds": 59,
+    "fps": 30,
+    "disclosure": "Illustrative scenes, made-up data",
+    "note": "Text and timing of the G2G 59-second film (film-studio/g2g.html). Nine beats, contiguous from 0 to 59 s. A line of kind 'quoted' must equal a line of the named story slide of g2g.story.json exactly (export-g2g-deck.mjs checks it); a line of kind 'concept' states no product fact. Every line obeys the deck's word rules (no percentages, money, guarantees, predictions, status words, outside vendor names) and has at most 12 words. The film is motion graphics with made-up data, not a screen recording; it shows no product screenshot.",
+    "art": {
+      "photos": ["capability-photo-problem", "tasks-photo-problem", "learning-photo-problem", "people-photo-problem", "talent-photo-problem"],
+      "cartoons": [
+        "capability-cartoon-hr-team", "sales-cartoon-leader-chart", "talent-cartoon-hr-team", "people-cartoon-hr-admin", "learning-cartoon-staff-learning", "tasks-cartoon-presenter-chart", "reports-cartoon-analyst",
+        "reports-cartoon-leader-chart", "capability-cartoon-hr-admin", "talent-cartoon-hr-files", "people-cartoon-manager-table", "tasks-cartoon-staff-desk"
+      ],
+      "dashboards": ["my-capability", "my-assessment", "my-learning", "talent-dashboard", "workflows"]
+    }
+  },
+  "beats": [
+    {
+      "id": "question", "start": 0, "end": 5,
+      "lines": [
+        { "role": "headline", "text": "Which skills will your company need next year?", "kind": "quoted", "slide": 1 }
+      ]
+    },
+    {
+      "id": "hidden", "start": 5, "end": 12,
+      "lines": [
+        { "role": "headline", "text": "Where do the gaps hide?", "kind": "quoted", "slide": 2 },
+        { "role": "ring", "text": "Skills nobody has rated", "kind": "quoted", "slide": 2 },
+        { "role": "ring", "text": "Roles nobody has defined", "kind": "quoted", "slide": 2 },
+        { "role": "ring", "text": "Training booked by habit", "kind": "quoted", "slide": 2 },
+        { "role": "ring", "text": "Certificates that lapse unnoticed", "kind": "quoted", "slide": 2 },
+        { "role": "ring", "text": "Successors nobody has named", "kind": "quoted", "slide": 2 }
+      ]
+    },
+    {
+      "id": "loop", "start": 12, "end": 19,
+      "lines": [
+        { "role": "kicker", "text": "From a gap to a plan", "kind": "quoted", "slide": 4 },
+        { "role": "step", "text": "See: the skills each role needs", "kind": "quoted", "slide": 4 },
+        { "role": "step", "text": "Measure: rate people against them", "kind": "quoted", "slide": 4 },
+        { "role": "step", "text": "Close: link each gap to a plan and a course", "kind": "quoted", "slide": 4 },
+        { "role": "step", "text": "Grow: follow progress and plan careers", "kind": "quoted", "slide": 4 }
+      ]
+    },
+    {
+      "id": "name", "start": 19, "end": 24.5,
+      "lines": [
+        { "role": "headline", "text": "Gaps to Growth", "kind": "quoted", "slide": 5 },
+        { "role": "support", "text": "A workforce skills platform.", "kind": "concept" }
+      ]
+    },
+    {
+      "id": "modules", "start": 24.5, "end": 32,
+      "lines": [
+        { "role": "headline", "text": "Seven connected modules", "kind": "quoted", "slide": 6 },
+        { "role": "product", "text": "Capability Intelligence", "kind": "quoted", "slide": 6 },
+        { "role": "product", "text": "Sales and Marketing Intelligence", "kind": "quoted", "slide": 6 },
+        { "role": "product", "text": "Talent Management", "kind": "quoted", "slide": 6 },
+        { "role": "product", "text": "People Operations", "kind": "quoted", "slide": 6 },
+        { "role": "product", "text": "Learning", "kind": "quoted", "slide": 6 },
+        { "role": "product", "text": "Task and Project Management", "kind": "quoted", "slide": 6 },
+        { "role": "product", "text": "Insight and Reports", "kind": "quoted", "slide": 6 }
+      ]
+    },
+    {
+      "id": "samples", "start": 32, "end": 38.5,
+      "lines": [
+        { "role": "l1", "text": "Rate people against the skills each role needs.", "kind": "concept" },
+        { "role": "l2", "text": "Link each gap to a plan and a course.", "kind": "concept" },
+        { "role": "tag", "text": "Illustrative samples", "kind": "concept" }
+      ]
+    },
+    {
+      "id": "record", "start": 38.5, "end": 45,
+      "lines": [
+        { "role": "headline", "text": "One record behind every module", "kind": "quoted", "slide": 7 },
+        { "role": "node", "text": "People and roles", "kind": "quoted", "slide": 7 },
+        { "role": "node", "text": "Skills and gaps", "kind": "quoted", "slide": 7 },
+        { "role": "node", "text": "Learning and tasks", "kind": "quoted", "slide": 7 },
+        { "role": "node", "text": "Reports and decisions", "kind": "quoted", "slide": 7 },
+        { "role": "link", "text": "Every module reads the same people and roles", "kind": "quoted", "slide": 7 },
+        { "role": "chip", "text": "Capability", "kind": "concept" },
+        { "role": "chip", "text": "Sales", "kind": "concept" },
+        { "role": "chip", "text": "Talent", "kind": "concept" },
+        { "role": "chip", "text": "People", "kind": "concept" },
+        { "role": "chip", "text": "Learning", "kind": "concept" },
+        { "role": "chip", "text": "Tasks", "kind": "concept" },
+        { "role": "chip", "text": "Reports", "kind": "concept" }
+      ]
+    },
+    {
+      "id": "roles", "start": 45, "end": 52,
+      "lines": [
+        { "role": "headline", "text": "What each person sees", "kind": "quoted", "slide": 8 },
+        { "role": "role", "text": "Executives: pipeline reports, succession and talent pools", "kind": "quoted", "slide": 8 },
+        { "role": "role", "text": "HR teams: frameworks, gaps, hiring and onboarding", "kind": "quoted", "slide": 8 },
+        { "role": "role", "text": "Recruiters: candidates, interviews and offers", "kind": "quoted", "slide": 8 },
+        { "role": "role", "text": "Managers: skill ratings, development plans and team tasks", "kind": "quoted", "slide": 8 },
+        { "role": "role", "text": "Employees: my capability, my certificates and my tasks", "kind": "quoted", "slide": 8 }
+      ]
+    },
+    {
+      "id": "invitation", "start": 52, "end": 59,
+      "lines": [
+        { "role": "headline", "text": "Start with a fit review", "kind": "quoted", "slide": 9 },
+        { "role": "support", "text": "Tell us the problem that matters most.", "kind": "quoted", "slide": 9 },
+        { "role": "lockup", "text": "G2G, Gaps to Growth", "kind": "concept" }
+      ]
+    }
+  ],
+  "transitions": [
+    { "from": 1, "to": 2, "at": 4.65, "dur": 0.7, "mode": "mosaic" },
+    { "from": 2, "to": 3, "at": 11.65, "dur": 0.7, "mode": "zoom" },
+    { "from": 3, "to": 4, "at": 18.65, "dur": 0.7, "mode": "panels" },
+    { "from": 4, "to": 5, "at": 24.2, "dur": 0.6, "mode": "whip" },
+    { "from": 5, "to": 6, "at": 31.65, "dur": 0.7, "mode": "mosaic" },
+    { "from": 6, "to": 7, "at": 38.15, "dur": 0.7, "mode": "iris" },
+    { "from": 7, "to": 8, "at": 44.65, "dur": 0.7, "mode": "panels" },
+    { "from": 8, "to": 9, "at": 51.65, "dur": 0.7, "mode": "zoom" }
+  ]
+}

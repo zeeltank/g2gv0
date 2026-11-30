@@ -1,0 +1,289 @@
+{
+  "rendered": "2026-11-30",
+  "tool": "film-studio/render.mjs (page /g2g.html)",
+  "file": "film/g2g-59s.mp4",
+  "poster": "film/g2g-59s-poster.jpg",
+  "width": 1920,
+  "height": 1080,
+  "seconds": 59,
+  "codec": "h264",
+  "pixel_format": "yuv420p",
+  "bytes": 9881442,
+  "sha256": "5ee2d6228cf7e86217b3b0234366850ec6eef1920d78127102b80f1826651c8a",
+  "audio": "none, by decision (silent, captions on screen)",
+  "source": "Motion graphics rendered frame by frame from film-studio/g2g.html: three.js procedural geometry (tile matrices, glass cards, a node graph; no downloaded models, HDRIs or textures), one paused GSAP master timeline for the captions set in HTML, shader seams; captured through Chrome DevTools on the NVIDIA GPU and encoded with ffmpeg H.264. It is motion graphics with made-up data, not a screen recording, and shows no product screenshot.",
+  "beats": [
+    {
+      "id": "question",
+      "start": 0,
+      "end": 5
+    },
+    {
+      "id": "hidden",
+      "start": 5,
+      "end": 12
+    },
+    {
+      "id": "loop",
+      "start": 12,
+      "end": 19
+    },
+    {
+      "id": "name",
+      "start": 19,
+      "end": 24.5
+    },
+    {
+      "id": "modules",
+      "start": 24.5,
+      "end": 32
+    },
+    {
+      "id": "samples",
+      "start": 32,
+      "end": 38.5
+    },
+    {
+      "id": "record",
+      "start": 38.5,
+      "end": 45
+    },
+    {
+      "id": "roles",
+      "start": 45,
+      "end": 52
+    },
+    {
+      "id": "invitation",
+      "start": 52,
+      "end": 59
+    }
+  ],
+  "seams": [
+    {
+      "from": 1,
+      "to": 2,
+      "at": 4.65,
+      "dur": 0.7,
+      "mode": "mosaic"
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "at": 11.65,
+      "dur": 0.7,
+      "mode": "zoom"
+    },
+    {
+      "from": 3,
+      "to": 4,
+      "at": 18.65,
+      "dur": 0.7,
+      "mode": "panels"
+    },
+    {
+      "from": 4,
+      "to": 5,
+      "at": 24.2,
+      "dur": 0.6,
+      "mode": "whip"
+    },
+    {
+      "from": 5,
+      "to": 6,
+      "at": 31.65,
+      "dur": 0.7,
+      "mode": "mosaic"
+    },
+    {
+      "from": 6,
+      "to": 7,
+      "at": 38.15,
+      "dur": 0.7,
+      "mode": "iris"
+    },
+    {
+      "from": 7,
+      "to": 8,
+      "at": 44.65,
+      "dur": 0.7,
+      "mode": "panels"
+    },
+    {
+      "from": 8,
+      "to": 9,
+      "at": 51.65,
+      "dur": 0.7,
+      "mode": "zoom"
+    }
+  ],
+  "photos": [
+    {
+      "id": "capability-photo-problem",
+      "kind": "photo",
+      "creator": "Ron Lach",
+      "origin": "downloaded",
+      "source_url": "https://www.pexels.com/photo/documents-notes-and-copybooks-scattered-on-office-desks-10347136/",
+      "licence": "Pexels License: free to use and modify, no credit required (https://www.pexels.com/license/)",
+      "sha256": "712603518d911ec2dbde0101f62b81e754736b8a4a33c9368602074c106be775"
+    },
+    {
+      "id": "tasks-photo-problem",
+      "kind": "photo",
+      "creator": "Tara Winstead",
+      "origin": "downloaded",
+      "source_url": "https://www.pexels.com/photo/sticky-notes-scattered-on-white-desk-8386687/",
+      "licence": "Pexels License: free to use and modify, no credit required (https://www.pexels.com/license/)",
+      "sha256": "2429b82d9e6ba2d6b0afabec1719a1fb36b14a0dde047e3097c3cb47c427b215"
+    },
+    {
+      "id": "learning-photo-problem",
+      "kind": "photo",
+      "creator": "Mikhail Nilov",
+      "origin": "downloaded",
+      "source_url": "https://www.pexels.com/photo/black-and-silver-chairs-on-white-table-9300726/",
+      "licence": "Pexels License: free to use and modify, no credit required (https://www.pexels.com/license/)",
+      "sha256": "0a2c0c1e45b9718c9da1c09cdc31c70a0ce17fc131f371f165fcc329a9ea1524"
+    },
+    {
+      "id": "people-photo-problem",
+      "kind": "photo",
+      "creator": "John-Mark Kuznietsov",
+      "origin": "downloaded",
+      "source_url": "https://www.pexels.com/photo/piled-soft-bound-books-on-table-14154/",
+      "licence": "Pexels License: free to use and modify, no credit required (https://www.pexels.com/license/)",
+      "sha256": "87b08aad7d95844020d86c3cd3419c5e5d69c72a8974bc02ae77ddbcf2634496"
+    },
+    {
+      "id": "talent-photo-problem",
+      "kind": "photo",
+      "creator": "Tima Miroshnichenko",
+      "origin": "downloaded",
+      "source_url": "https://www.pexels.com/photo/a-gray-room-with-shelves-full-of-brown-drawers-6549926/",
+      "licence": "Pexels License: free to use and modify, no credit required (https://www.pexels.com/license/)",
+      "sha256": "d764ff42dd5b35e8c30bf120e8112c02cf8396c52862fe1c34006ad80cef0270"
+    }
+  ],
+  "cartoons": [
+    {
+      "id": "capability-cartoon-hr-team",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "a84c75f74d9db44595d5650d36e5a5767eb1a02b20b992460975fae9211d21e0"
+    },
+    {
+      "id": "sales-cartoon-leader-chart",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "e604b4b9f34b622cb835907b3d771a097e15969eea4c1cc19d6c7002292cd798"
+    },
+    {
+      "id": "talent-cartoon-hr-team",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "c5bce10d69ba4f097f190148a5f905cb5f8b069f12b443b30cfe4002893a708a"
+    },
+    {
+      "id": "people-cartoon-hr-admin",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "acafdd8e16465a8be1dc740f6f496609ad17acb3c477383d88b28a74e36c063e"
+    },
+    {
+      "id": "learning-cartoon-staff-learning",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "548c160d369ad215aea7fc2bc05daf7b8e56bdb868e212a71f36ed40e8b1649f"
+    },
+    {
+      "id": "tasks-cartoon-presenter-chart",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "1b058eb537f79fb2be3c7d6d3667e0944ff1ebc32929dcec86bd1df79aad43a9"
+    },
+    {
+      "id": "reports-cartoon-analyst",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "bb2dc9d6cb5a4fb0f8e66dd949fc99c7f3e7d2ccf5929851696775702765a0c6"
+    },
+    {
+      "id": "reports-cartoon-leader-chart",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "e5ac97bccf0fd0dd2811e25e252a0cc1f054ca9ca1fc4225e6d333e06ad89636"
+    },
+    {
+      "id": "capability-cartoon-hr-admin",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "2e0c28eb4b83d85fdf95bc4ac40ed1c1e867fac73d7095dbac8025784d8fe54f"
+    },
+    {
+      "id": "talent-cartoon-hr-files",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "34434db05b976c00698701eaac9ec10460fac4743c5fa69fe9e5c5e2fbd85650"
+    },
+    {
+      "id": "people-cartoon-manager-table",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "9b3a388082bce7e07dc14bc96b288216770accf91a42e7c27378ca393305509e"
+    },
+    {
+      "id": "tasks-cartoon-staff-desk",
+      "kind": "cartoon",
+      "origin": "generated",
+      "source_url": null,
+      "licence": null,
+      "sha256": "8b42a41c64a1b1e5f7ed831d1bb3368145838ae26e5b7e688db93a08b87d8cc7"
+    }
+  ],
+  "dashboards": [
+    {
+      "kind": "my-capability",
+      "source": "components/domain/lms/client-presentation/scenes/dash-art.tsx, drawn once to a transparent PNG by film-studio/g2g-shoot-dash.mjs; each says Illustrative sample"
+    },
+    {
+      "kind": "my-assessment",
+      "source": "components/domain/lms/client-presentation/scenes/dash-art.tsx, drawn once to a transparent PNG by film-studio/g2g-shoot-dash.mjs; each says Illustrative sample"
+    },
+    {
+      "kind": "my-learning",
+      "source": "components/domain/lms/client-presentation/scenes/dash-art.tsx, drawn once to a transparent PNG by film-studio/g2g-shoot-dash.mjs; each says Illustrative sample"
+    },
+    {
+      "kind": "talent-dashboard",
+      "source": "components/domain/lms/client-presentation/scenes/dash-art.tsx, drawn once to a transparent PNG by film-studio/g2g-shoot-dash.mjs; each says Illustrative sample"
+    },
+    {
+      "kind": "workflows",
+      "source": "components/domain/lms/client-presentation/scenes/dash-art.tsx, drawn once to a transparent PNG by film-studio/g2g-shoot-dash.mjs; each says Illustrative sample"
+    }
+  ],
+  "privacy_scan": "passed: the film text is the quoted story lines and concept lines of g2g-film.json (checked by export-g2g-deck.mjs); no e-mail address, phone number, name or number appears",
+  "confirmed_by_module_owner": null
+}

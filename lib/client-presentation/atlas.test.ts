@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import planJson from './generated/atlas-plan.json'
-import { ATLAS, ATLAS_KEYS, ATLAS_PLAN, GALLERY_PER_SLIDE, HUB_KEY, PRODUCT_NAV, atlasByN, atlasSlides, buildAtlasPlan, chunk, openerKeyOf } from './atlas'
+import { ATLAS, ATLAS_KEYS, ATLAS_PLAN, GALLERY_PER_SLIDE, HUB_KEY, PRODUCT_NAV, atlasByN, atlasSlides, buildAtlasPlan, chunk, createAtlas, openerKeyOf } from './atlas'
+import { G2G_ATLAS, G2G_SHORT_NAMES } from './g2g-atlas'
 import { tourBeats } from './tour'
 
 test('chunk splits evenly and never exceeds the maximum', () => {
@@ -106,4 +107,21 @@ test('no plan title carries a banned claim', () => {
 
 test('the generated plan file (read by the lint, shoot and render scripts) matches the TypeScript plan', () => {
   assert.deepEqual(planJson, ATLAS_PLAN)
+})
+
+test('a deck can give its products shorter rail labels; without them the default strips "Scholar " and nothing else changes', () => {
+  const custom = createAtlas(ATLAS, { [ATLAS.products.find((p) => p.subs.length)!.key]: 'Short' })
+  assert.equal(custom.PRODUCT_NAV[0].short, 'Short')
+  assert.deepEqual(custom.PRODUCT_NAV.slice(1), PRODUCT_NAV.slice(1))
+  assert.deepEqual(createAtlas(ATLAS).PRODUCT_NAV, PRODUCT_NAV)
+})
+
+test("G2G's rail: one short label per product, short enough for one line on the 1640 px rail, the full name kept on the product", () => {
+  assert.equal(G2G_ATLAS.PRODUCT_NAV.length, 7)
+  for (const n of G2G_ATLAS.PRODUCT_NAV) {
+    assert.equal(n.short, G2G_SHORT_NAMES[n.key], n.key)
+    assert.ok(n.short.length <= 18, `${n.short} is too long for the rail`)
+    assert.ok(n.product.length >= n.short.length - 2, `${n.product}`)
+  }
+  assert.ok(G2G_ATLAS.PRODUCT_NAV.reduce((w, n) => w + n.short.length * 11 + 48 + 10, 0) < 1640, 'all pills fit on one rail line (estimate)')
 })

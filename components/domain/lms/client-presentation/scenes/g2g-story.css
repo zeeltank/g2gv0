@@ -5,7 +5,7 @@
 
 /* headlines */
 .gs-h { position: absolute; left: 140px; top: 200px; width: 760px; margin: 0; font-size: 88px; line-height: 1.04; color: #fff; }
-.gs-h-left { top: 220px; width: 700px; font-size: 80px; }
+.gs-h-left { top: 110px; width: 700px; font-size: 80px; }   /* the same top as the other content slides (s3, s4, s6, s7, s8) */
 .gs-h-paper { color: var(--cp-text-ink); }
 .gs-h-top { top: 110px; width: 1640px; font-size: 80px; }
 .gs-h-wide { top: 170px; width: 1640px; font-size: 104px; }
@@ -13,8 +13,8 @@
 .gs-support-top { top: 390px; width: 1400px; font-size: 44px; }
 
 /* 1. the hook */
-.gs-grid { position: absolute; left: 960px; top: 250px; display: grid; grid-template-columns: repeat(9, 78px); gap: 12px; }
-.gs-cell { width: 78px; height: 78px; border-radius: 10px; background: rgba(14, 159, 142, 0.28); border: 1.5px solid rgba(14, 159, 142, 0.55); box-sizing: border-box; }
+.gs-grid { position: absolute; left: 980px; top: 270px; width: 800px; display: grid; grid-template-columns: repeat(9, 1fr); gap: 12px; }   /* 980 to 1780 */
+.gs-cell { aspect-ratio: 1 / 1; border-radius: 10px; background: rgba(14, 159, 142, 0.28); border: 1.5px solid rgba(14, 159, 142, 0.55); box-sizing: border-box; }
 .gs-cell.gap { background: transparent; border: 1.5px dashed rgba(234, 242, 251, 0.4); }
 .gs-closing { position: absolute; left: 140px; top: 820px; width: 800px; margin: 0; font-size: 38px; line-height: 1.3; font-weight: 700; color: #7fe3d6; }
 
@@ -26,8 +26,8 @@
 .gs-cards { position: absolute; left: 140px; top: 330px; width: 760px; display: grid; gap: 24px; }
 .gs-card { margin: 0; padding: 30px 34px; border-radius: 14px; background: #fff; color: var(--cp-text-ink); font-size: 34px; line-height: 1.3; font-weight: 500; border-left: 8px solid var(--g2g-accent); box-shadow: 0 24px 50px -30px rgba(12, 42, 74, 0.5); }
 .gs-cmp { position: absolute; top: 330px; width: 380px; }
-.gs-cmp-l { left: 990px; }
-.gs-cmp-r { left: 1420px; }
+.gs-cmp-l { left: 980px; }
+.gs-cmp-r { left: 1400px; }   /* 380 wide: ends at 1780 */
 .gs-cmp > b { display: block; margin-bottom: 26px; font-size: 28px; line-height: 1.25; font-weight: 700; color: var(--cp-text-ink); }
 .gs-notes { position: relative; height: 420px; }
 .gs-notes i { position: absolute; width: 150px; height: 118px; border-radius: 4px; background: #f6d977; box-shadow: 0 8px 18px -8px rgba(12, 42, 74, 0.5); }
@@ -41,24 +41,29 @@
 .gs-row:nth-child(even) { background: #4bb3a6; }
 
 /* 4. from a gap to a plan */
-.gs-step { position: absolute; width: 300px; transform: translate(-50%, -50%); text-align: center; }
+/* the loop is scaled and moved as one block: it must fill the stage, or it scales about a zero-height box and drifts up into the headline */
+.gs-loop { position: absolute; inset: 0; pointer-events: none; }
+/* each step is a small card (like the question chips on the right), so the dotted orbit runs behind the cards and never through a word */
+.gs-step { position: absolute; box-sizing: border-box; width: 300px; padding: 18px 20px 20px; transform: translate(-50%, -50%); text-align: center; border-radius: 18px; background: #08192d; border: 1.5px solid rgba(14, 159, 142, 0.55); }
 .gs-step-n { display: grid; place-items: center; width: 66px; height: 66px; margin: 0 auto 10px; border-radius: 50%; background: var(--g2g-accent); color: #04201c; font-size: 32px; font-weight: 800; }
 .gs-step b { display: block; font-family: var(--cp-display), Georgia, serif; font-size: 44px; font-weight: 420; color: #fff; }
 .gs-step small { display: block; margin-top: 6px; font-size: 24px; line-height: 1.3; color: var(--cp-on-ink-soft); }
-.gs-choose { position: absolute; left: 1040px; top: 290px; width: 780px; font-family: var(--cp-display), Georgia, serif; font-size: 46px; line-height: 1.15; color: #fff; }
-.gs-chips { position: absolute; left: 1040px; top: 380px; width: 780px; display: grid; gap: 16px; }
+.gs-choose { position: absolute; left: 980px; top: 290px; width: 800px; font-family: var(--cp-display), Georgia, serif; font-size: 46px; line-height: 1.15; color: #fff; }
+.gs-chips { position: absolute; left: 980px; top: 380px; width: 800px; display: grid; gap: 16px; }
 .gs-chip { all: unset; box-sizing: border-box; cursor: pointer; padding: 22px 28px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); border: 1.5px solid rgba(14, 159, 142, 0.6); color: #eaf2fb; font-size: 30px; line-height: 1.2; font-weight: 600; }
 .gs-chip:hover:not([disabled]) { background: var(--g2g-accent); color: #04201c; }
 .gs-chip:focus-visible { outline: 3px solid var(--g2g-amber); outline-offset: 3px; }
 .gs-chip[disabled] { cursor: default; opacity: 0.6; }
 
 /* 5. introducing G2G */
-.gs-brand { position: absolute; left: 130px; top: 120px; font-family: var(--cp-display), Georgia, serif; font-size: 300px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; color: var(--g2g-accent); }
+.gs-brand { position: absolute; left: 140px; top: 120px; font-family: var(--cp-display), Georgia, serif; font-size: 300px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; color: var(--g2g-accent); }
 .gs-name { position: absolute; left: 140px; top: 460px; margin: 0; font-size: 120px; line-height: 1; color: #fff; }
 .gs-def { position: absolute; left: 140px; top: 640px; width: 980px; margin: 0; font-size: 42px; line-height: 1.3; color: var(--cp-on-ink-soft); }
 
 /* 6. the modules */
-.gs-tiles { position: absolute; left: 140px; top: 330px; width: 1640px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+.gs-tiles { position: absolute; left: 140px; top: 330px; width: 1640px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 24px; }   /* seven tiles as 4 + 3: every tile spans two columns and the second row is centred */
+.gs-tiles > .gs-tile { grid-column: span 2; }
+.gs-tiles > .gs-tile:nth-child(5) { grid-column: 2 / span 2; }
 .gs-tile { all: unset; box-sizing: border-box; cursor: pointer; height: 210px; padding: 26px 28px; border-radius: 18px; background: #fff; border: 2px solid rgba(12, 42, 74, 0.12); display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 24px 50px -32px rgba(12, 42, 74, 0.55); }
 .gs-tile:hover:not([disabled]) { border-color: var(--g2g-accent-d); }
 .gs-tile:focus-visible { outline: 3px solid var(--g2g-accent-d); outline-offset: 3px; }
@@ -73,7 +78,7 @@
 .gs-link { position: absolute; top: 650px; width: 340px; margin: 0; transform: translateX(-50%); text-align: center; font-size: 26px; line-height: 1.3; font-weight: 700; color: var(--g2g-accent-d); }
 
 /* 8. what each person sees */
-.gs-roles { position: absolute; left: 140px; top: 320px; width: 1640px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 25px; }
+.gs-roles { position: absolute; left: 140px; top: 330px; width: 1640px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 25px; }
 .gs-role { all: unset; box-sizing: border-box; cursor: pointer; height: 560px; padding: 30px; border-radius: 18px; background: rgba(255, 255, 255, 0.06); border: 1.5px solid rgba(14, 159, 142, 0.45); display: flex; flex-direction: column; align-items: flex-start; color: #eaf2fb; }
 .gs-role:focus-visible { outline: 3px solid var(--g2g-amber); outline-offset: 3px; }
 .gs-role-n { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--g2g-accent); color: #04201c; font-size: 28px; font-weight: 800; }
@@ -84,3 +89,6 @@
 .gs-items { position: absolute; left: 140px; top: 700px; width: 1640px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; }
 .gs-item-n { display: grid; place-items: center; width: 70px; height: 70px; border-radius: 50%; background: var(--g2g-accent); color: #04201c; font-size: 34px; font-weight: 800; }
 .gs-item p { margin: 22px 0 0; max-width: 480px; font-size: 36px; line-height: 1.25; color: #fff; }
+
+/* balanced line breaks on the short captions, so no caption ends on a one-word last line */
+.gs-link, .gs-step small, .gs-item p, .gs-role > span:last-child, .gs-cmp > b, .gs-card { text-wrap: balance; }

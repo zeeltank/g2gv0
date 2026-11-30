@@ -1,5 +1,7 @@
 /* Product Atlas scenes: fixed 1920 x 1080 stage, equal columns, one baseline, labels in the same place in every cell. No repeated cards. */
-.at { --at-sky: #9fd0ff; --at-line: rgba(159, 208, 255, 0.28); }
+/* The design grid of the whole deck (1920 x 1080 stage): margins 140, right edge 1780, two columns of 800 (140..940 and 980..1780). Written once here; the G2G rules
+   (data-many) and sketch-tour.css use these names, and layout-lint.mjs checks the same 140 and 1780. */
+.at { --at-sky: #9fd0ff; --at-line: rgba(159, 208, 255, 0.28); --g-l: 140px; --g-r: 1780px; --g-w: 1640px; --g-c1: 140px; --g-c2: 980px; --g-cw: 800px; --g-gut: 32px; }
 .at[data-theme='paper'] { --at-line: rgba(12, 42, 74, 0.2); }
 .at * { box-sizing: border-box; }
 .at-abs { position: absolute; }
@@ -131,6 +133,9 @@
 .at-pill.on { background: var(--cp-blue); border-color: var(--cp-blue); color: #fff; }
 .at-pill:focus-visible, .at-hubcol:focus-visible { outline: 3px solid #9fd0ff; outline-offset: 3px; }
 .at-render .at-prodrail { display: none; }
+/* more than five products (G2G's seven): one line per label, the rail runs exactly from the left margin to the right edge of the grid and never wraps */
+.at-prodrail[data-many='true'] { right: var(--g-l); justify-content: space-between; gap: 10px; }
+.at-prodrail[data-many='true'] .at-pill { flex: none; height: 46px; padding: 0 20px; white-space: nowrap; line-height: 1; }   /* 20 + the 2 px border: the label starts 22 px in, where the text of a paper note on the tour slides starts */
 
 /* ---- the hub: one big button per product ---- */
 .at-hubtitle { position: absolute; left: 140px; top: 150px; width: 1640px; margin: 0; font: 300 118px/1.04 var(--cp-display), Georgia, serif; letter-spacing: -0.035em; }
@@ -174,17 +179,26 @@
 .at-hubcol .at-numl { bottom: 18px; }
 .at[data-theme='paper'] .at-top { color: var(--cp-blue-d); }
 
-/* the hub with more than five products (G2G's seven): two rows of cards instead of one row of columns. ScholarClone's five keep the columns above. */
+/* the hub with more than five products (G2G's seven): cards instead of one row of columns, on an eight-column grid so every card spans two and the last row of three is CENTRED
+   (the fifth card starts in column 2). ScholarClone's five keep the columns above. Sizes: name 38 px in a box for two lines, summary 22 px (four lines), count 22 px. */
 .at-cnt { display: none; }
-.at-hubgrid[data-many='true'] { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 280px; row-gap: 22px; height: 590px; }
-.at-hubgrid[data-many='true'] .at-hubcol { padding: 0 26px 0 32px; }
+.at-hubgrid[data-many='true'] { grid-template-columns: repeat(8, 1fr); grid-auto-rows: 292px; row-gap: 16px; height: 600px; }
+.at-hubgrid[data-many='true'] .at-hubcol { grid-column: span 2; padding: 0 26px 0 35px; }   /* 35: the third card's text starts where the rail's People label does (x 995) */
+.at-hubgrid[data-many='true'] .at-hubcol:nth-child(5) { grid-column: 2 / span 2; }
 .at-hubgrid[data-many='true'] .at-hubcol:nth-child(4n + 1) { padding-left: 0; }
 .at-hubgrid[data-many='true'] .at-hubcol:nth-child(4n + 1) .at-vrule { display: none; }
 .at-hubgrid[data-many='true'] .at-hubcol:first-child .at-vrule { display: none; }
-.at-hubgrid[data-many='true'] .at-prod { height: 78px; font-size: 38px; line-height: 1.06; margin-top: 10px; }
+.at-hubgrid[data-many='true'] .at-prod { height: 90px; font-size: 38px; line-height: 1.1; margin-top: 10px; }
 .at-hubgrid[data-many='true'] .at-mod, .at-hubgrid[data-many='true'] .at-num, .at-hubgrid[data-many='true'] .at-numl { display: none; }
-.at-hubgrid[data-many='true'] .at-sum { -webkit-line-clamp: 3; max-height: 88px; font-size: 21px; margin-top: 4px; }
-.at-hubgrid[data-many='true'] .at-cnt { display: block; position: absolute; left: 32px; bottom: 36px; font: 800 20px/1 var(--cp-sans), sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cp-on-ink-soft); }
+.at-hubgrid[data-many='true'] .at-sum { -webkit-line-clamp: 4; max-height: 124px; font-size: 22px; line-height: 1.38; margin-top: 8px; }
+.at-hubgrid[data-many='true'] .at-cnt { display: block; position: absolute; left: 35px; bottom: 0; font: 800 22px/1 var(--cp-sans), sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cp-on-ink-soft); }
 .at-hubgrid[data-many='true'] .at-hubcol:nth-child(4n + 1) .at-cnt { left: 0; }
-.at-hubgrid[data-many='true'] .at-open { left: 32px; bottom: 0; }
-.at-hubgrid[data-many='true'] .at-hubcol:nth-child(4n + 1) .at-open { left: 0; }
+.at-hubgrid[data-many='true'] .at-hubcol .at-open { left: auto; right: 18px; bottom: 0; font-size: 24px; }
+
+/* the G2G deck (data-many on the scene): the kicker and the line at the top right are the same size, so their baselines match */
+.at[data-many='true'] .at-kicker, .at[data-many='true'] .at-top { font-size: 24px; }
+/* the opener of a G2G product: the long names step down so the title stays on one line inside the grid, and the two columns are 800 wide (140..940 and 980..1780) */
+.at[data-many='true'] .at-intro-name { max-width: var(--g-w); white-space: nowrap; }
+.at[data-many='true'] .at-intro-name[data-len='l'] { font-size: 136px; }
+.at[data-many='true'] .at-intro .at-r { width: var(--g-cw); }
+.at[data-many='true'] .at-intro .at-c2 { left: var(--g-c2); }

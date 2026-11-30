@@ -28,3 +28,16 @@ node render.mjs --name scholarclone-59s-v2           # the film: about 6 minutes
 `CREDITS.json` lists every downloaded model, HDRI and texture (Poly Haven and ambientCG, all CC0). Photographs are Pexels, credited on
 screen. three.js is MIT; GSAP 3.15 is free including its plugins; check the GSAP licence terms for company use before publishing the
 repository.
+
+## G2G film (second entry, `g2g.html`)
+The 59-second G2G film is built beside the ScholarClone one, with the same engine and a different look: a mix of 2D kinetic type and cheap 3D,
+procedural geometry only (tile matrices, glass cards, a node graph; light from three's built-in `RoomEnvironment`), no downloaded model, HDRI or texture.
+- Page `g2g.html` loads `src/g2g-main.js` (a copy of `main.js`: its beats and seam table come from `docs/client-presentation/content/g2g/g2g-film.json`,
+  two new seams: mode 5 mosaic cell-flip wave, mode 6 staggered panel bars; grain 0.012; the grain stops at 57 s so the last two seconds are identical frames).
+  `src/g2g/kit.js` holds the palette, easing, index hashes, instanced tiles (also a word sampled from a canvas bitmap), glass cards, cartoon stickers and the
+  HTML caption helpers; `src/g2g/b1.js` to `b9.js` are the nine beats, each a pure function of `t`. `common.js`, `dom.js`, `layout.js` and `render.mjs` are shared unchanged.
+- Pictures: the G2G cartoons and problem photographs of the tours (`/art/` = `public/client-presentation/tour`), and the drawn dashboards of `dash-art.tsx`
+  rendered ONCE to transparent PNGs by `node g2g-shoot-dash.mjs` (into `D:/client-presentation-assets/g2g-film/dash`, served as `/dash/`). No product screenshot.
+- Run: `node server.mjs 3322`, then `node shot.mjs --page /g2g.html --base http://127.0.0.1:3322 --times 1,5,9 --out <dir> --sheet s --per 6` for contact sheets,
+  then `node render.mjs --page /g2g.html --base http://127.0.0.1:3322 --name g2g-59s --out D:/client-presentation-assets/g2g-film/out --crf 21 --maxrate 1500k`
+  (about 5 minutes on the MX550), then `node scripts/client-presentation/register-film.mjs --deck g2g --publish`.

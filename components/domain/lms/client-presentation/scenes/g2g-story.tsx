@@ -17,7 +17,7 @@ import type { SceneProps } from './types'
  * The story scenes of the G2G deck (slides 1 to 9). Each reads its words from the slide's lines by role, lays itself out on the 1920 x 1080 stage and plays from one
  * paused timeline (use-beat-timeline.ts). Nothing here is random: every position is a fixed number or a pure function of an index, so Back, a jump and the renderer agree.
  */
-export const BEATS_OF: Record<number, number> = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 3, 8: 5, 9: 3 }
+export const BEATS_OF: Record<number, number> = { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 3, 8: 5, 9: 3, 10: 0 }
 
 /** "See: the skills each role needs" -> ["See", "the skills each role needs"]. */
 const split = (t: string): [string, string] => {
@@ -62,8 +62,9 @@ export function G2GHook({ slide, beat, beats, entry, reduced }: SceneProps) {
 }
 
 /* ---------- 2. where the gaps hide: five places around "the gap" ---------- */
-const RING_C = { x: 1400, y: 560 }
-const RING_POS = [{ x: 1400, y: 215 }, { x: 1640, y: 440 }, { x: 1640, y: 830 }, { x: 1150, y: 830 }, { x: 1105, y: 440 }]
+// the ring and its five tags stay inside the deck grid (the widest tag, centred on x 1580, ends at about 1776)
+const RING_C = { x: 1340, y: 560 }
+const RING_POS = [{ x: 1340, y: 215 }, { x: 1580, y: 440 }, { x: 1580, y: 830 }, { x: 1090, y: 830 }, { x: 1045, y: 440 }]
 
 export function G2GHidden({ slide, beat, beats, entry, reduced }: SceneProps) {
   const ref = useRef<HTMLDivElement>(null)
@@ -143,7 +144,7 @@ export function G2GLoop({ slide, beat, beats, entry, reduced, nav }: SceneProps)
     tl.fromTo(q('.gs-step'), { autoAlpha: 0, scale: 0.7 }, { autoAlpha: 1, scale: 1, duration: 0.6, stagger: 0.35, ease: 'back.out(1.8)' }, 0.8)
     tl.addLabel('b0', 2.8)
     // b1: the loop steps aside and the room picks the question on its mind.
-    tl.to(q('.gs-loop'), { x: -230, scale: 0.8, transformOrigin: '50% 50%', duration: 0.9, ease: 'power3.inOut' }, 'b0')
+    tl.to(q('.gs-loop'), { x: -150, scale: 0.9, transformOrigin: '50% 50%', duration: 0.9, ease: 'power3.inOut' }, 'b0')
     tl.fromTo(q('.gs-choose'), { autoAlpha: 0, x: 60 }, { autoAlpha: 1, x: 0, duration: 0.7, ease: 'power3.out' }, 'b0+=0.5')
     tl.fromTo(q('.gs-chip'), { autoAlpha: 0, x: 40 }, { autoAlpha: 1, x: 0, duration: 0.6, stagger: 0.1, ease: 'power2.out' }, 'b0+=0.8')
     tl.addLabel('b1', 'b0+=1.8')
@@ -190,8 +191,8 @@ export function G2GIntro({ slide, beat, beats, entry, reduced }: SceneProps) {
     <div ref={ref} className="cp-scene gs" data-theme="ink" style={themeVars('ink')}>
       <div className="gs-wash" />
       <svg className="gs-svg" viewBox="0 0 1920 1080" aria-hidden="true">
-        <path className="gs-curve" d="M140 1000 C 600 1000, 900 960, 1180 800 S 1560 470, 1790 250" fill="none" stroke="var(--g2g-accent)" strokeWidth="6" strokeLinecap="round" />
-        <circle cx="1790" cy="250" r="14" fill="var(--g2g-amber)" />
+        <path className="gs-curve" d="M140 1000 C 600 1000, 900 960, 1180 800 S 1550 470, 1766 250" fill="none" stroke="var(--g2g-accent)" strokeWidth="6" strokeLinecap="round" />
+        <circle cx="1766" cy="250" r="14" fill="var(--g2g-amber)" />
       </svg>
       <div className="gs-brand">{textOf(slide, 'brand')}</div>
       <h2 className="cp-display gs-name">{textOf(slide, 'headline')}</h2>
@@ -210,7 +211,7 @@ export function G2GModules({ slide, beat, beats, entry, reduced, nav }: ScenePro
     tl.fromTo(q('.gs-tile'), { autoAlpha: 0, y: 44 }, { autoAlpha: 1, y: 0, duration: 0.7, stagger: 0.12, ease: 'power3.out' }, 0.4)
     tl.addLabel('b0', 2.0)
     // b1: the lead module: where most conversations start.
-    tl.to(q('.gs-tile-0'), { scale: 1.04, duration: 0.6, ease: 'power2.out' }, 'b0')
+    tl.to(q('.gs-tile-0'), { scale: 1.04, transformOrigin: '0% 50%', duration: 0.6, ease: 'power2.out' }, 'b0')   // grows to the right, so it never crosses the left margin
     tl.to(q('.gs-tile:not(.gs-tile-0)'), { opacity: 0.55, duration: 0.6 }, 'b0')
     tl.addLabel('b1', 'b0+=0.9')
   }, { beat, beats, entry, reduced })
@@ -233,7 +234,8 @@ export function G2GModules({ slide, beat, beats, entry, reduced, nav }: ScenePro
 }
 
 /* ---------- 7. one record behind every module ---------- */
-const CONN_X = [330, 780, 1230, 1680]
+// four nodes of width 300 spread evenly from the left margin (140) to the right edge (1780)
+const CONN_X = [290, 737, 1183, 1630]
 
 export function G2GConnected({ slide, beat, beats, entry, reduced }: SceneProps) {
   const ref = useRef<HTMLDivElement>(null)

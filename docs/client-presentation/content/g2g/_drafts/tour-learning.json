@@ -5,7 +5,8 @@
   "labels": {
     "draft": "Quiz question",
     "apply": "Keep",
-    "discard": "Remove"
+    "discard": "Remove",
+    "hub": "Your records"
   },
   "summary": {
     "lines": [

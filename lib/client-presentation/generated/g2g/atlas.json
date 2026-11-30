@@ -1043,7 +1043,8 @@
     "labels": {
      "draft": "Signal card",
      "apply": "Reviewed",
-     "discard": "Not relevant"
+     "discard": "Not relevant",
+     "hub": "Your records"
     },
     "art": {
      "summary.photo": [
@@ -1809,7 +1810,8 @@
     "style": "sketchbook",
     "motion": "rich",
     "labels": {
-     "draft": "Test question"
+     "draft": "Test question",
+     "hub": "Your records"
     },
     "art": {
      "summary.photo": [
@@ -3502,7 +3504,8 @@
     "labels": {
      "draft": "Quiz question",
      "apply": "Keep",
-     "discard": "Remove"
+     "discard": "Remove",
+     "hub": "Your records"
     },
     "art": {
      "summary.photo": [
@@ -4048,7 +4051,8 @@
     "style": "sketchbook",
     "motion": "rich",
     "labels": {
-     "draft": "Task draft"
+     "draft": "Task draft",
+     "hub": "Your records"
     },
     "art": {
      "summary.photo": [

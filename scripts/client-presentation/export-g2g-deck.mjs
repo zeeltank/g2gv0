@@ -63,6 +63,27 @@ for (const [i, sc] of (story.scenarios ?? []).entries()) {
   if (!/illustrative/i.test(sc.label ?? '')) fail(`scenarios[${i}].label: must say Illustrative`)
 }
 
+// The text of the 59-second film (film-studio/g2g.html): same word rules as the slides, 12 words per line, beats contiguous from 0 to 59 s,
+// and every line marked 'quoted' must equal a line of the story slide it names, character for character.
+const filmPath = join(root, 'docs/client-presentation/content/g2g/g2g-film.json')
+if (existsSync(filmPath)) {
+  const film = JSON.parse(readFileSync(filmPath, 'utf8')); let at = 0, nLines = 0
+  checkText('film.meta.disclosure', film.meta?.disclosure, 12)
+  for (const b of film.beats ?? []) {
+    if (b.start !== at) fail(`film beat ${b.id}: starts at ${b.start}, expected ${at} (beats must be contiguous from 0)`)
+    at = b.end
+    for (const [i, l] of b.lines.entries()) {
+      nLines++; checkText(`film ${b.id}.lines[${i}] (${l.role})`, l.text, 12)
+      if (!['quoted', 'concept'].includes(l.kind)) fail(`film ${b.id}.lines[${i}]: kind must be quoted or concept`)
+      if (l.kind === 'quoted' && !story.slides.find((s) => s.n === l.slide)?.lines.some((x) => x.text === l.text)) fail(`film ${b.id}.lines[${i}]: not a line of story slide ${l.slide}: "${l.text}"`)
+    }
+  }
+  if (at !== 59 || film.meta?.length_seconds !== 59) fail(`film: beats end at ${at} s, expected 59`)
+  const art = new Set(JSON.parse(readFileSync(join(root, 'docs/client-presentation/assets/tour-art.json'), 'utf8')).images.map((i) => i.id))
+  for (const id of [...(film.meta.art?.photos ?? []), ...(film.meta.art?.cartoons ?? [])]) if (!art.has(id)) fail(`film art: ${id} is not in tour-art.json`)
+  if (!fails.length) console.log(`ok   film: ${film.beats.length} beats, 0 to ${at} s, ${nLines} lines checked`)
+}
+
 for (const f of fails) console.log('FAIL ' + f)
 if (fails.length) { console.log(`${fails.length} failure(s)`); process.exit(1) }
 console.log(`ok   ${story.slides.length} story slides, ${(story.short ?? []).length} in the short version`)
