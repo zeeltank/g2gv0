@@ -80,6 +80,8 @@ export function AiSignalConnectors({ service = aiSignalsService, productKey, onS
   const polls = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wasSyncing = useRef(false)
+  // The polling timer calls the latest `watch` through this ref, so `watch` does not refer to itself while it is being defined.
+  const watchRef = useRef<(res: AiSignalsOverview | null) => void>(() => {})
 
   // `keepError`: refresh the cards after an action failed without wiping the reason that action just gave.
   const load = useCallback(async (keepError = false) => {
@@ -101,7 +103,7 @@ export function AiSignalConnectors({ service = aiSignalsService, productKey, onS
     if (syncing) wasSyncing.current = true
     if (syncing && polls.current < MAX_POLLS) {
       polls.current += 1
-      timer.current = setTimeout(async () => watch(await load()), pollMs)
+      timer.current = setTimeout(async () => watchRef.current(await load()), pollMs)
     } else if (!syncing && wasSyncing.current) {
       wasSyncing.current = false
       polls.current = 0
@@ -109,9 +111,11 @@ export function AiSignalConnectors({ service = aiSignalsService, productKey, onS
     }
   }, [load, onSyncCompleted, pollMs])
 
+  useEffect(() => { watchRef.current = watch }, [watch])
+
   useEffect(() => {
     let live = true
-    void load().then((res) => { if (live) watch(res) })
+    void Promise.resolve().then(() => load()).then((res) => { if (live) watch(res) })
     return () => { live = false; if (timer.current) clearTimeout(timer.current) }
   }, [load, watch])
 

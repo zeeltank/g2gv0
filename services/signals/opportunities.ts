@@ -210,7 +210,18 @@ export interface ContactPerson {
   website?: string | null
   /** The address as it was printed on the page it came from. */
   location?: string | null
-  verification: 'unverified'
+  /** The stored verification state (never assumed): 'unverified' unless someone verified it. */
+  verification: string
+  /** The contact's department, when one is stored. */
+  department?: string | null
+  /** How the contact was added: found by the public search, or entered by hand. */
+  contact_source?: string | null
+  /** Consent and discovery details as stored (null/absent = not recorded, never read as consent given). */
+  consent_status?: string | null
+  email_opt_out?: boolean | null
+  do_not_call?: boolean | null
+  is_primary?: boolean | null
+  researched_at?: string | null
 }
 
 export interface Opportunity {
@@ -269,6 +280,10 @@ export interface Opportunity {
   region_scope?: Array<{ country: string; state?: string; city?: string }> | string | null
   icp_version?: number | null
   import_source?: string | null
+  /** The ingestion source's type (file | url) and connector platform, when the signal came through the Ingestion Engine or a connector. */
+  ingestion_type?: string | null
+  ingestion_platform?: string | null
+  updated_at?: string | null
   created_at?: string | null
   run_started_at?: string | null
   customer_model?: 'b2b' | 'b2c' | 'b2g' | string | null
@@ -548,8 +563,12 @@ export interface OpportunityQuery {
   allSignals?: boolean
   /** The sub-product, ICP type and places above are FILTERS of the list (each narrows only when sent; a place matches the places inside it), not one exact run scope. */
   scopeFilter?: boolean
-  /** Filter by origin: 'all' (default), 'generated', or 'manual'. */
-  source?: 'all' | 'generated' | 'manual'
+  /** Filter by origin, applied by the server before paging: 'all' (default), 'generated' (research runs), 'connectors' (connectors, pages, AI sources) or 'manual' (everything else with no run). */
+  source?: 'all' | 'generated' | 'connectors' | 'manual'
+  /** The ICP type is still the screen's untouched default: signals with no customer model (Unclassified) stay in the list. An explicit choice is strict. */
+  includeUnclassified?: boolean
+  /** The places are still the screen's untouched default: signals with no stored region stay in the list. */
+  includeUnscoped?: boolean
 }
 
 export interface ProviderCheck {
@@ -652,7 +671,7 @@ export interface IngestionRun {
   error_message: string | null
 }
 
-export type ProcessingStatus = 'uploaded' | 'generating' | 'completed' | 'completed_with_warnings' | 'failed'
+export type ProcessingStatus = 'uploaded' | 'generating' | 'completed' | 'completed_no_signals' | 'completed_with_warnings' | 'failed'
 
 export interface IngestionSourceInfo {
   id: number
@@ -725,7 +744,7 @@ export interface IngestionSourceDetail extends IngestionSourceInfo {
   preview: { ref: string; text: string }[]
   analyses: IngestionRun[]
   findings: IngestionFindingInfo[]
-  linked_opportunities?: Opportunity[]
+  linked_opportunities?: (Opportunity & { generated_at?: string | null })[]
 }
 
 export type ConnectorStatus =
@@ -1018,6 +1037,8 @@ export const opportunitiesService = {
     if (q.allSignals) params.all_signals = '1'
     if (q.scopeFilter) params.scope_filter = '1'
     if (q.source && q.source !== 'all') params.source = q.source
+    if (q.includeUnclassified) params.include_unclassified = '1'
+    if (q.includeUnscoped) params.include_unscoped = '1'
     return apiClient.get<OpportunityListResponse>('/signals/opportunities', params)
   },
 

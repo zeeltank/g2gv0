@@ -41,6 +41,16 @@ describe('Signals requests', () => {
     assert.equal(calls[1].url.searchParams.has('product'), false)
   })
 
+  it('sends the connectors source and the keep-unclassified flags only when set', async () => {
+    await opportunitiesService.list(ctx, { product: 'all', source: 'connectors', includeUnclassified: true, includeUnscoped: true })
+    const q = calls[0].url.searchParams
+    assert.equal(q.get('source'), 'connectors')
+    assert.equal(q.get('include_unclassified'), '1')
+    assert.equal(q.get('include_unscoped'), '1')
+    await opportunitiesService.list(ctx, { product: 'all' })
+    for (const name of ['source', 'include_unclassified', 'include_unscoped']) assert.equal(calls[1].url.searchParams.has(name), false, name)
+  })
+
   it('sends the selectors as filters of the list with scope_filter, and nothing for a selector that is not set (S17)', async () => {
     await opportunitiesService.list(ctx, { product: 'all', scopeFilter: true, offerId: 'SCH-11', customerModel: 'b2g', regions: [{ country: 'India', state: 'Gujarat' }] })
     const q = calls[0].url.searchParams

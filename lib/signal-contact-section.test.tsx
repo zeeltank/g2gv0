@@ -87,6 +87,18 @@ describe('signal contact section', () => {
     assert.match(html, /Not Available/)   // the second person has neither phone nor email
   })
 
+  it('shows a contact\'s department, how it was added and its stored verification, and hides the line when there is none', () => {
+    const person = { name: 'Asha Rao', designation: 'Principal', email: null, phone: null, linkedin: null, source_url: null, email_source_url: null, phone_source_url: null, verification: 'unverified' }
+    const html = renderToStaticMarkup(<ContactSection c={{
+      ...base, status: 'partial',
+      contacts: [{ ...person, department: 'Administration', contact_source: 'manual', verification: 'verified' }, { ...person, name: 'Vikram Shah' }],
+    }} />)
+    assert.equal((html.match(/data-testid="found-meta"/g) ?? []).length, 1, 'no meta line for a contact with neither value')
+    assert.match(html, /Administration · Added: added by hand/)
+    assert.match(html, /data-testid="found-verification"[^>]*>Verified</)
+    assert.match(html, /data-testid="found-verification"[^>]*>Unverified</)
+  })
+
   it('offers the search when it can run, and hides it when no provider is set up', () => {
     const on = renderToStaticMarkup(<ContactSection c={{ ...base, research: { state: 'not_searched', searched_at: null, can_search: true } }} onSearch={() => {}} onRefresh={() => {}} />)
     assert.match(on, /data-testid="find-contacts"/)

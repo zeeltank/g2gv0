@@ -288,7 +288,7 @@ describe('Company Opportunities: the address, with no filter boxes of its own', 
     const first = await setup({ search: link })
     assert.deepEqual(
       { ...first.listCalls[0], regions: undefined },
-      { product: 'all', reviewStatus: 'Dismissed', freshness: 'undated', businessFit: 'eb', sort: 'priority', perPage: 5, page: 2, search: 'fee', expired: 'include', scopeFilter: true, source: 'all', regions: undefined, offerId: undefined, customerModel: 'b2b', productMasterId: undefined, runDate: undefined, from: undefined, to: undefined, runId: undefined },
+      { product: 'all', reviewStatus: 'Dismissed', freshness: 'undated', businessFit: 'eb', sort: 'priority', perPage: 5, page: 2, search: 'fee', expired: 'include', scopeFilter: true, source: 'all', includeUnclassified: true, includeUnscoped: true, regions: undefined, offerId: undefined, customerModel: 'b2b', productMasterId: undefined, runDate: undefined, from: undefined, to: undefined, runId: undefined },
     )
     assert.equal((first.k.one('input[aria-label="Search signals"]') as HTMLInputElement).value, 'fee')
     assert.equal(first.listCalls.length, 1, 'opening on page two does not send the list back to page one')
@@ -470,8 +470,9 @@ describe('Company Opportunities: history, fit and score', () => {
 
   /** Opens a card's "Evidence and details" the way a browser does: the open attribute changes and the details report a toggle. */
   async function openDetails(k: Awaited<ReturnType<typeof kit>>, card: HTMLElement) {
-    const details = card.querySelector('details') as HTMLDetailsElement
-    await k.act(async () => { details.open = true; details.dispatchEvent(new k.w.Event('toggle')) })
+    // CHANGED ON PURPOSE (canonical signal card): the details open with the card's "View full signal" button (aria-expanded), not a native <details>. Opening an open card again does nothing.
+    const toggle = card.querySelector('[data-testid="toggle-full-signal"]') as HTMLButtonElement
+    if (toggle.getAttribute('aria-expanded') !== 'true') await k.click(toggle)
     await k.tick(20)
   }
 
@@ -493,6 +494,8 @@ describe('Company Opportunities: history, fit and score', () => {
 
   it('shows the source\'s own wording, its link and how the date was found: what a decision rests on', async () => {
     const { k, cardOf } = await setup({ search: 'product=all' })
+    await openDetails(k, cardOf('District office'))   // CHANGED ON PURPOSE: the evidence is in the expanded card
+    await openDetails(k, cardOf('Board announces'))
     const text = cardOf('District office').textContent!
     assert.ok(text.includes('The source\'s wording and date'))
     assert.ok(text.includes('“invites sealed bids for the supply and rollout of a school management system across 14 schools”'), 'the wording copied from the source')
@@ -507,6 +510,7 @@ describe('Company Opportunities: history, fit and score', () => {
 
   it('shows Fit & score from the signal\'s own fields', async () => {
     const { k, cardOf } = await setup({ search: 'product=all' })
+    await openDetails(k, cardOf('District office'))   // CHANGED ON PURPOSE: Fit & score is in the expanded card
     const text = cardOf('District office').textContent!
     assert.ok(text.includes('Fit & score'))
     assert.ok(text.includes('Fit with the product'))
@@ -631,9 +635,9 @@ async function pressText(k: K, label: string) {
 
 /** Opens a card's "Evidence and details" the way a browser does: the open attribute changes and the details report a toggle. */
 async function openCardDetails(k: K, card: HTMLElement) {
-  const details = card.querySelector('details') as HTMLDetailsElement | null
-  assert.ok(details, 'the card has details to open')
-  await k.act(async () => { details.open = true; details.dispatchEvent(new k.w.Event('toggle')) })
+  const toggle = card.querySelector('[data-testid="toggle-full-signal"]') as HTMLButtonElement | null
+  assert.ok(toggle, 'the card has a "View full signal" button')
+  if (toggle.getAttribute('aria-expanded') !== 'true') await k.click(toggle)
   await k.tick(20)
 }
 
@@ -928,8 +932,7 @@ describe('Company Opportunities: accessibility (axe on the fake page: names, rol
 
   it('the list, its filters, its counts and its cards have no axe violation, with a card\'s details open', async () => {
     const { k, cardOf } = await setup({ search: 'product=all' })
-    const details = cardOf('District office').querySelector('details') as HTMLDetailsElement
-    await k.act(async () => { details.open = true; details.dispatchEvent(new k.w.Event('toggle')) })
+    await k.click(cardOf('District office').querySelector('[data-testid="toggle-full-signal"]') as HTMLButtonElement)
     await k.tick(20)
     assert.deepEqual(await axeViolations(k.one('section[aria-label="All products signals"]')!), [])
   })
@@ -1058,5 +1061,22 @@ describe('Company Opportunities: the four selectors filter the list', () => {
     assert.equal(listCalls.at(-1)?.scopeFilter, true)
     assert.equal(generate().disabled, true)
     assert.equal(generate().title, 'Choose one product to generate signals for it.')
+  })
+
+  it('the opening B2B keeps signals with no customer model; an explicit pick is strict', async () => {
+    const { k, listCalls, setSelect } = await setup({ search: 'product=all' })
+    assert.equal(listCalls.at(-1)?.customerModel, 'b2b')
+    assert.equal(listCalls.at(-1)?.includeUnclassified, true, 'untouched default: Unclassified stays')
+    assert.equal(listCalls.at(-1)?.includeUnscoped, true, 'untouched default places: signals with no region stay')
+    await setSelect(k.one('#icp-type-select') as HTMLSelectElement, 'b2b')
+    assert.equal(listCalls.at(-1)?.customerModel, 'b2b')
+    assert.equal(listCalls.at(-1)?.includeUnclassified, undefined, 'choosing B2B on purpose is strict')
+  })
+
+  it('the Connectors tab is asked of the server, and what the server sends is shown whole (no client post-filter)', async () => {
+    const { k, listCalls } = await setup({ search: 'product=all' })
+    await k.click(k.all('[role="tab"]').find((t) => t.textContent === 'Connectors')!)
+    await k.tick(20)
+    assert.equal(listCalls.at(-1)?.source, 'connectors')
   })
 })
