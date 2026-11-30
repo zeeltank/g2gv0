@@ -2,14 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-import { atlasByN, tourOf } from '@/lib/client-presentation/atlas'
 import { slideByN } from '@/lib/client-presentation/deck'
 import { orderOf, type Mode } from '@/lib/client-presentation/navigation'
 import { PRESENTER_DECKS, PRESENTER_TOUR_NOTES } from '@/lib/client-presentation/presenter-deck'
 import { TOUR_TAB_LABELS, tabOfBeat } from '@/lib/client-presentation/tour'
 
 import './styles/base.css'
-import { SCENES } from './scenes'
+import { RUNTIMES } from './decks'
 
 const CHANNEL = 'g2g-client-presentation'
 
@@ -19,6 +18,8 @@ const CHANNEL = 'g2g-client-presentation'
  */
 export function PresenterView({ productKey }: { productKey: string }) {
   const deck = PRESENTER_DECKS[productKey]
+  const rt = RUNTIMES[productKey]
+  const { atlasByN, tourOf } = rt.info.atlas
   const [st, setSt] = useState<{ key: string; beat: number; mode: Mode } | null>(null)
   const ch = useRef<BroadcastChannel | null>(null)
 
@@ -43,11 +44,11 @@ export function PresenterView({ productKey }: { productKey: string }) {
       </div>
     )
   }
-  const scene = SCENES[st.key]
+  const scene = rt.scenes[st.key]
   const slide = slideByN(deck, scene.slides[0])
-  const order = orderOf(st.mode)
+  const order = orderOf(st.mode, rt.info.orders)
   const nextKey = order[order.indexOf(st.key) + 1]
-  const nextSlide = nextKey ? slideByN(deck, SCENES[nextKey].slides[0]) : null
+  const nextSlide = nextKey ? slideByN(deck, rt.scenes[nextKey].slides[0]) : null
   // A product tour is one slide with seven tabs: say what belongs to the tab that is showing.
   const tour = tourOf(st.key)
   const tab = tour ? tabOfBeat(tour, st.beat) : null

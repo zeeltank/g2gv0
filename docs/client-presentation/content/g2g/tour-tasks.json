@@ -1,0 +1,208 @@
+{
+  "family": "tasks",
+  "style": "sketchbook",
+  "motion": "rich",
+  "labels": {
+    "draft": "Task draft"
+  },
+  "art": {
+    "summary.photo": [
+      "tasks-photo-summary"
+    ],
+    "summary.cut1": [
+      "tasks-cartoon-presenter-chart"
+    ],
+    "problem.photo": [
+      "tasks-photo-problem"
+    ],
+    "problem.cutout": [
+      "tasks-cartoon-hr-files"
+    ],
+    "roles.0": [
+      "tasks-cartoon-leader-chart"
+    ],
+    "roles.1": [
+      "tasks-cartoon-staff-desk"
+    ]
+  },
+  "summary": {
+    "lines": [
+      "Assign work, follow it to done, and keep each person's own list.",
+      "Plan projects with workstreams, deliverables and a map of what waits on what.",
+      "See tasks, events and milestones on one calendar, and build your own reports."
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-tasks.json",
+      "g2gv0/components/domain/task/projects-list-view.tsx"
+    ]
+  },
+  "problem": {
+    "label": "An illustration, not your company",
+    "illustrative": true,
+    "beats": [
+      "A manager asks what is blocking the launch.",
+      "Tasks live in chat, projects in a sheet, dates in calendars.",
+      "Nobody can see which task waits on which."
+    ],
+    "turn": "Task Management keeps tasks, projects and dates together.",
+    "scattered": [
+      "Chat messages",
+      "Project sheets",
+      "Calendar entries"
+    ],
+    "record": "One work record",
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-tasks.json"
+    ]
+  },
+  "intelligence": {
+    "lead": "Fixed rules count blocked and late work, refuse circular links, and give each workstream a health state.",
+    "modules": [
+      {
+        "id": "tasks-dashboard",
+        "basis": "Rule-based insights",
+        "asks": "What is open, late or waiting for approval?"
+      },
+      {
+        "id": "tasks-projects",
+        "basis": "Rule-based insights",
+        "asks": "Is each workstream on track, and why?"
+      },
+      {
+        "id": "tasks-dependencies",
+        "basis": "Rule-based insights",
+        "asks": "What blocks what, and what is the longest chain?"
+      }
+    ],
+    "close": "The rules count and explain. People decide what to move.",
+    "evidence": [
+      "g2gv0/components/domain/task/task-workspace.tsx",
+      "g2gv0/components/domain/task/projects-list-view.tsx",
+      "g2gv0/components/domain/task/dependencies-view.tsx"
+    ]
+  },
+  "ai": {
+    "lead": "AI drafts task details and how-to procedures. A person edits, saves and publishes.",
+    "uses": [
+      {
+        "name": "Task autofill",
+        "line": "Fills task details from a title; the assigner edits and saves."
+      },
+      {
+        "name": "How-to procedure",
+        "line": "Drafts a written procedure; it shows a draft warning until a person publishes."
+      }
+    ],
+    "guard": "Nothing is assigned or published until a person saves or publishes.",
+    "control": "A draft procedure shows a warning until it is published.",
+    "sample": {
+      "label": "Sample task draft. Illustrative.",
+      "text": "Task: Prepare the weekly status note. Details: collect updates from each owner, check the dates, and send the note to the manager by Friday."
+    },
+    "evidence": [
+      "g2gv0/components/domain/task/task-workspace.tsx",
+      "g2gv0/components/domain/task/my-tasks-view.tsx"
+    ]
+  },
+  "research": {
+    "items": []
+  },
+  "features": {
+    "groups": [
+      {
+        "title": "Do the work",
+        "subs": [
+          {
+            "id": "tasks-my-tasks",
+            "tagline": "Your own work: today, due today, upcoming, subordinates."
+          },
+          {
+            "id": "tasks-dashboard",
+            "tagline": "Counts, list or board, approvals and extension requests.",
+            "illustration": "task-dashboard"
+          },
+          {
+            "id": "tasks-calendar",
+            "tagline": "Tasks, events and milestones on one shareable calendar."
+          }
+        ]
+      },
+      {
+        "title": "Plan and connect",
+        "subs": [
+          {
+            "id": "tasks-projects",
+            "tagline": "Projects with workstreams, deliverables, risks and a health state."
+          },
+          {
+            "id": "tasks-dependencies",
+            "tagline": "Link waiting tasks and see them on a map."
+          },
+          {
+            "id": "tasks-reports",
+            "tagline": "Build task and project reports; export to CSV."
+          },
+          {
+            "id": "tasks-administration",
+            "tagline": "Your own statuses and priorities, plus an audit trail."
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-tasks.json"
+    ]
+  },
+  "roles": [
+    {
+      "role": "Managers and leaders",
+      "who": "Managers, HR and executives",
+      "benefits": [
+        "Create projects, workstreams and dependencies, and manage teams.",
+        "Approve or send back finished work, with a reason recorded.",
+        "See every task, event and calendar entry of the organisation."
+      ],
+      "use": "Create a project, link dependent tasks, approve finished work, and review the calendar.",
+      "modules": [
+        "tasks-projects",
+        "tasks-dependencies",
+        "tasks-dashboard",
+        "tasks-calendar"
+      ]
+    },
+    {
+      "role": "Every employee",
+      "who": "All profiles",
+      "benefits": [
+        "See your own tasks: today, due today and upcoming.",
+        "Change a task's status with a remark; add subtasks and comments.",
+        "Keep your own calendar and share it with a colleague."
+      ],
+      "use": "Open My Tasks, update a status with a remark, add an event, and share your calendar.",
+      "modules": [
+        "tasks-my-tasks",
+        "tasks-calendar"
+      ]
+    }
+  ],
+  "notes": {
+    "summary": "Three lines, one at a time. This is where work gets assigned and followed. Ask: where do tasks live today, and who can see what waits on what? Do not quote task counts.",
+    "problem": "Tell it as a manager asking what blocks the launch. It is an illustration, not a description of this customer: say so. Then ask: how long does it take you to answer that question today?",
+    "intelligence": "Three screens do the counting by fixed rules: the dashboard (open, late, waiting for approval), projects (a health state for each workstream, with its reason) and dependencies (blocking counts, longest chain; a link that would form a loop is refused). No AI here. People decide what to move.",
+    "ai": "Two AI helps. Task autofill fills details from a title and the assigner edits and saves. A how-to procedure is drafted by AI and shows a draft warning until a person publishes it. Say who decides each time.",
+    "research": "This tab is hidden: no outside framework is cited by this module. Say nothing about research.",
+    "features": "Two groups. Start with Projects and Workstreams and the Dependencies map: they are the visual ones. Do NOT open the Task dashboard, a task list, the board or the workload panel in front of a customer: they list real work and people. Do not promise reminders, e-mails or texts to assignees: none are sent. Do not mention templates or time tracking: they have no screen.",
+    "roles": "Managers and leaders plan and approve; every employee works their own list and calendar. Ask: who owns the project plan in your company?"
+  },
+  "owner_to_confirm": [
+    "G2G-07 (Task Execution with ESO) is NOT a Task Management feature: no human / AI-agent / hybrid classification, task catalogue, task-level capability matching or work-redesign finder screen exists here. The only related item is the How to do it tab (AI-drafted procedure with a draft warning; 2 procedures on dev, 0 tasks reach them). The acronym is never expanded on any slide.",
+    "THE OVERDUE NUMBER ON THE DEV DASHBOARD IS REAL: every open task is past its due date (the team's own never-closed work), inflated by 112 imported rows with blank status and 188 one-day duplicate pairs; Pending Review shows 937 though 908 were never sent for review; the Completed card counts the last-updated month. 135 of the 666 overdue titles start with a customer or school name and the workload panel lists 16 real people. The dashboard, list, board and workload panel are NEVER captured or shown.",
+    "The dashboard and Reports on Tasks show every task of the organisation to any signed-in user, and the private flag is ignored there; the Permissions screen is read-only and overstates (shows Auditor and Recruiter as allowed where the server refuses them).",
+    "Templates and time tracking have backend routes but NO screen (the older draft said LIVE). Capacity warning and global search: routes, no screen.",
+    "No assignee notification, e-mail, text or calendar-invitation e-mail is sent: the browser posts to /api/send-notification, which does not exist; invitations only save a row. Nothing in the tour is automatic or scheduled (the dev run ledger holds 2 runs ever, 24 Sep).",
+    "The Integration screen is a status page only. SLA hours are saved but unused. Approval chains sit behind a hidden Platform Services row (0 workflows on tenant 6). KPIs, checkpoints and milestones are empty on dev; the workstream content came from a migration of the owner's operating-model document, so Projects & Workstreams is flagged mixed.",
+    "Assign Task repeat writes one row per date, not a repeating series. The calendar merges tasks, events, milestones and checkpoints for display: four tables, not one.",
+    "Security observations (read in source): Autofill uses POST /gemini_chat, a public Laravel route with no sign-in check; every Assign Task posts its details from the browser to a hard-coded test-style webhook address on a Triz domain.",
+    "Research tab hidden: no outside framework is cited by this module."
+  ]
+}

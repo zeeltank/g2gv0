@@ -2,14 +2,16 @@
 
 import { useRef } from 'react'
 
-import { productOf, type AtlasProduct, type AtlasSlide } from '@/lib/client-presentation/atlas'
+import type { AtlasProduct, AtlasSlide } from '@/lib/client-presentation/atlas'
 import { STOP_FPS, jitter, jitterTrack, tornPolygon } from '@/lib/client-presentation/sketch-motion'
 import { TOUR_TAB_LABELS, firstBeatOfTab, stepsOfTab, tourSteps, tourTabs, type AtlasTour, type TourArtImage, type TourTab } from '@/lib/client-presentation/tour'
 
 import { gsap } from '../motion/gsap'
 import { useBeatTimeline } from '../motion/use-beat-timeline'
 
+import { useAtlas } from '../atlas-context'
 import { Rail, pad2, stopKeys } from './atlas-shared'
+import { DashArt, buildDashArt } from './dash-art'
 import './sketch-tour.css'
 import type { SceneProps } from './types'
 
@@ -44,6 +46,7 @@ const tail = (line: string, n = 3): [string, string] => {
 
 function buildTour(tl: gsap.core.Timeline, q: gsap.utils.SelectorFunc, tour: AtlasTour, modules: number): void {
   const steps = tourSteps(tour)
+  const rich = tour.motion === 'rich'   // camera and transition motion (see AtlasTour.motion); the original tours play exactly as before
   const panel = (tab: TourTab) => q(`.sk-panel[data-tab="${tab}"]`)
   const tabIn = (tab: TourTab) => q(`.sk-tab[data-tab="${tab}"] .sk-tabin`)
   const tabMk = (tab: TourTab) => q(`.sk-tab[data-tab="${tab}"] .sk-mk`)
@@ -74,7 +77,10 @@ function buildTour(tl: gsap.core.Timeline, q: gsap.utils.SelectorFunc, tour: Atl
     tl.fromTo(q(`${group(g)} .sk-gtitle`), wipe(), { ...wiped, duration: 0.8, ease: SLOW }, at)
     tl.fromTo(q(`${group(g)} .sk-col`), { autoAlpha: 0, y: 50, rotation: -2 }, { autoAlpha: 1, y: 0, rotation: 0, duration: 0.5, stagger: 0.2, ease: FAST }, at + 0.3)
     tl.to(q(`.sk-gchip[data-i="${g}"] .sk-gin`), { opacity: 1, backgroundColor: '#ffd84d', duration: 0.3, ease: FAST }, at)
-    return at + 1.5 + (tour.features.groups[g]?.subs.length ?? 4) * 0.12
+    // a group with a drawn dashboard in place of a screenshot: its bars, lines and cards animate after the cards are taped down, and the step waits for them
+    const drawn = (tour.features.groups[g]?.subs ?? []).some((s) => s.illustration)
+    const end = drawn ? buildDashArt(tl, q, group(g), at + 0.8) : 0
+    return Math.max(at + 1.5 + (tour.features.groups[g]?.subs.length ?? 4) * 0.12, end)
   }
   const groupOut = (g: number, at: number) => {
     tl.to(q(`${group(g)} .sk-col`), { autoAlpha: 0, y: -30, duration: 0.35, stagger: 0.04, ease: FAST }, at)
@@ -111,6 +117,8 @@ function buildTour(tl: gsap.core.Timeline, q: gsap.utils.SelectorFunc, tour: Atl
       tl.fromTo(q('.sk-s3'), wipe(), { ...wiped, duration: 0.8, ease: STEP }, a + 1.5)
       mark('.sk-sum-mark', a + 2.3)
       tl.fromTo(q('.sk-sum-photo'), wipe('inset(0 100% 0 0)'), { ...wiped, duration: 0.9, ease: 'steps(8)' }, a + 0.2)
+      // the camera: a slow push-in on the photograph for as long as the tab is up (the cut-outs below drift the other way: counter-motion gives depth)
+      if (rich) tl.fromTo(q('.sk-sum-photo img'), { scale: 1, transformOrigin: '35% 45%' }, { scale: 1.1, duration: 4.2, ease: 'sine.inOut' }, a + 0.2)
       tl.fromTo(q('.sk-sum-tape'), pop, { ...popped, duration: 0.3, stagger: 0.1, ease: FAST }, a + 1.0)
       tl.fromTo(q('.sk-sum-cut'), { autoAlpha: 0, x: 70 }, { autoAlpha: 1, x: 0, duration: 0.5, stagger: 0.2, ease: FAST }, a + 1.2)
       tl.fromTo(q('.sk-count'), pop, { ...popped, duration: 0.4, ease: FAST }, a + 0.6)
@@ -137,6 +145,7 @@ function buildTour(tl: gsap.core.Timeline, q: gsap.utils.SelectorFunc, tour: Atl
       const land = a + 0.6
       SCRAPS.forEach((s, i) => tl.fromTo(q(`.sk-reg[data-i="${i}"]`), { autoAlpha: 0, y: -60, rotation: s.r - 10 }, { autoAlpha: 1, y: 0, rotation: s.r, duration: 0.4, ease: FAST }, land + i * 0.25))
       const turn = a + 0.4 + lines * 0.7 + 0.9
+      if (rich) tl.fromTo(q('.sk-photo img'), { scale: 1, transformOrigin: '60% 50%' }, { scale: 1.08, duration: turn - a, ease: 'sine.inOut' }, a + 0.1)
       const jitterFrom = land + 0.7
       SCRAPS.forEach((s, i) => {
         jitterTrack(i + 3, Math.max(0, turn - jitterFrom), 1).forEach((f) => tl.set(q(`.sk-reg[data-i="${i}"]`), { x: f.x, y: f.y, rotation: s.r + f.r }, jitterFrom + f.at))
@@ -209,8 +218,9 @@ function buildTour(tl: gsap.core.Timeline, q: gsap.utils.SelectorFunc, tour: Atl
     },
   }
   const leave = (tab: TourTab, at: number): number => {
-    tl.to(panel(tab), { autoAlpha: 0, duration: 0.4, ease: FAST }, at)
-    return at + 0.4
+    // rich: the page slides away to the left as it fades (decelerating in, accelerating out: entrances are longer than exits)
+    tl.to(panel(tab), rich ? { autoAlpha: 0, x: -56, duration: 0.45, ease: 'power2.in' } : { autoAlpha: 0, duration: 0.4, ease: FAST }, at)
+    return at + (rich ? 0.45 : 0.4)
   }
   const within = (tab: TourTab, step: number, at: number): number => {
     progress(tab, step, at)
@@ -233,6 +243,7 @@ function buildTour(tl: gsap.core.Timeline, q: gsap.utils.SelectorFunc, tour: Atl
       const out = leave(prev.tab, t)
       emphasise(cur.tab, out - 0.2, prev.tab)
       t = enter[cur.tab](out - 0.1)
+      if (rich) tl.fromTo(panel(cur.tab), { x: 56 }, { x: 0, duration: 0.8, ease: 'power3.out' }, out - 0.1)
     } else {
       t = within(cur.tab, cur.step, t)
     }
@@ -270,6 +281,7 @@ const Img = ({ im, className }: { im?: TourArtImage; className?: string }) => (i
 
 export function SketchTourScene({ plan, beat, beats, entry, reduced, nav }: P) {
   const ref = useRef<HTMLDivElement>(null)
+  const { productOf } = useAtlas()
   const p = productOf(plan.family ?? '') as AtlasProduct
   const tour = p.tour as AtlasTour
   const tabs = tourTabs(tour)
@@ -281,7 +293,7 @@ export function SketchTourScene({ plan, beat, beats, entry, reduced, nav }: P) {
   const labels = tour.labels ?? { draft: 'Draft' }
   const hasButtons = !!(labels.apply && labels.discard)   // a read-only sample card (no approve step in the product) shows no buttons and no stamp
 
-  useBeatTimeline(ref, (tl, { q }) => buildTour(tl, q, tour, p.subs.length), { beat, beats, entry, reduced, maxTween: 4.5 })
+  useBeatTimeline(ref, (tl, { q }) => buildTour(tl, q, tour, p.subs.length), { beat, beats, entry, reduced, maxTween: tour.motion === 'rich' ? 7 : 4.5 })
 
   return (
     <div ref={ref} className="cp-scene at sk" data-theme="paper" data-style="sketchbook">
@@ -306,7 +318,7 @@ export function SketchTourScene({ plan, beat, beats, entry, reduced, nav }: P) {
         <p className="sk-s3">{tail(tour.summary.lines[2], 4)[0]}<span className="sk-mark sk-sum-mark">{tail(tour.summary.lines[2], 4)[1]}</span></p>
         <div className="sk-count"><b className="sk-count-n">0</b><span>modules</span></div>
         {art('summary.photo') && (
-          <div className="sk-frame sk-sum-photo" style={{ left: 980, top: 290, width: 800, height: 520, transform: 'rotate(1.2deg)' }}><Img im={art('summary.photo')} /></div>
+          <div className="sk-frame sk-sum-photo" style={{ left: 980, top: 290, width: 800, height: 520, transform: 'rotate(1.2deg)' }}><div className="sk-clip"><Img im={art('summary.photo')} /></div></div>
         )}
         <span className="sk-tape sk-sum-tape" style={{ left: 1040, top: 270, transform: 'rotate(-6deg)' }} />
         <span className="sk-tape sk-sum-tape" style={{ left: 1660, top: 780, transform: 'rotate(5deg)' }} />
@@ -328,7 +340,7 @@ export function SketchTourScene({ plan, beat, beats, entry, reduced, nav }: P) {
         ))}
         <p className="sk-turn">{tail(tour.problem.turn, 4)[0]}<span className="sk-mark">{tail(tour.problem.turn, 4)[1]}</span></p>
         {art('problem.photo') && (
-          <div className="sk-frame sk-photo" style={{ left: PHOTO.x, top: PHOTO.y, width: PHOTO.w, height: PHOTO.h, transform: `rotate(${PHOTO.r}deg)` }}><Img im={art('problem.photo')} /></div>
+          <div className="sk-frame sk-photo" style={{ left: PHOTO.x, top: PHOTO.y, width: PHOTO.w, height: PHOTO.h, transform: `rotate(${PHOTO.r}deg)` }}><div className="sk-clip"><Img im={art('problem.photo')} /></div></div>
         )}
         <span className="sk-tape sk-ptape" style={{ left: PHOTO.x + 60, top: PHOTO.y - 14, transform: 'rotate(-5deg)' }} />
         <span className="sk-tape sk-ptape" style={{ left: PHOTO.x + PHOTO.w - 180, top: PHOTO.y + PHOTO.h - 20, transform: 'rotate(4deg)' }} />
@@ -350,7 +362,7 @@ export function SketchTourScene({ plan, beat, beats, entry, reduced, nav }: P) {
         <svg className="sk-mapsvg" viewBox="0 0 1920 1080" aria-hidden="true">
           {mods.map((_, i) => <line className="sk-ilink" data-i={i} key={i} x1={MAP_HUB.x} y1={MAP_HUB.y} x2={MAP_NODES[i].x} y2={MAP_NODES[i].y} />)}
         </svg>
-        <div className="sk-hub" style={{ left: MAP_HUB.x - 115, top: MAP_HUB.y - 55 }}>The school&apos;s records</div>
+        <div className="sk-hub" style={{ left: MAP_HUB.x - 115, top: MAP_HUB.y - 55 }}>{tour.labels?.hub ?? 'The school’s records'}</div>
         {mods.map((m, i) => <div className="sk-inode" data-i={i} key={m.id} style={{ left: MAP_NODES[i].x - 130, top: MAP_NODES[i].y - 38 }}>{m.name}</div>)}
         <p className="sk-close">{tour.intelligence.close}</p>
       </section>
@@ -392,11 +404,11 @@ export function SketchTourScene({ plan, beat, beats, entry, reduced, nav }: P) {
         {groups.map((g, gi) => (
           <div className="sk-group" data-i={gi} key={g.title}>
             <h3 className="sk-gtitle">{g.title}</h3>
-            <div className="sk-cols" style={{ ['--n' as string]: g.subs.length, ['--ar' as string]: g.subs.length <= 3 ? '3 / 2' : '4 / 3' }}>
+            <div className="sk-cols" data-n={g.subs.length} style={{ ['--n' as string]: g.subs.length, ['--ar' as string]: g.subs.length <= 3 ? '3 / 2' : '4 / 3' }}>
               {g.subs.map((s, si) => (
                 <div className="sk-col" key={s.id} style={{ transform: `rotate(${((gi + si) % 3 - 1) * 0.8}deg)` }}>
-                  {/* the Features step shows the working product's screen of each module (the owner asked for screenshots here and nowhere else) */}
-                  <div className="sk-shot">{s.shot && <img src={s.shot} alt="" />}</div>
+                  {/* the Features step shows the working product's screen of each module (the owner asked for screenshots here and nowhere else); where the live screen cannot be shown, a drawn animated dashboard stands in (dash-art.tsx) */}
+                  <div className="sk-shot" data-empty={s.shot || s.illustration ? undefined : 'true'} data-illus={s.illustration ? 'true' : undefined}>{s.illustration ? <DashArt kind={s.illustration} /> : s.shot && <img src={s.shot} alt="" />}</div>
                   <b>{s.name}</b>
                   <span>{s.tagline}</span>
                 </div>

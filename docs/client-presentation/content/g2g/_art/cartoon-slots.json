@@ -1,0 +1,53 @@
+{
+  "note": "Scenes for the G2G-OWN cartoons (owner, 28 Nov 2026: do not reuse the ScholarClone figures, the two products are in different industries). ScholarClone is schools; G2G sells a workforce skills platform to companies, hospitals, universities and government offices, so the figures wear office clothes, scrubs, hard hats and lanyards and stand in offices, wards, plants and training rooms. Every slot keeps the id and slot name that scripts and place-tours.py already use, so generating them replaces the reused picture in place. Prompts follow generate-tour-art.mjs: fixed STYLE phrase + scene + fixed NEGATIVE phrase; no lettering, logos, numbers or real people are asked for. Run once per family (needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the environment, never in a file): node scripts/client-presentation/generate-tour-art.mjs --family g2g-<family> --slots <this file filtered to the family> --out D:/client-presentation-assets/tour-masters/g2g-<family>/gen ; then register-tour-art.mjs; then look at every picture (faces plain, no text, no logo) and OCR it with ocr-tour-art.mjs.",
+  "families": {
+    "capability": [
+      { "id": "capability-cartoon-hr-team", "slot": "hr-team", "kind": "cartoon", "scene": "four colleagues in business clothes standing around a large wall board covered with blank coloured skill cards pinned in a neat grid", "alt": "Cartoon team of four around a wall board of skill cards." },
+      { "id": "capability-cartoon-paper-desk", "slot": "paper-desk", "kind": "cartoon", "scene": "a tired office clerk at a desk buried under tall stacks of blank paper forms, a rubber stamp on the desk and a leaning pile of folders beside it", "alt": "Cartoon clerk at a desk buried under paper forms." },
+      { "id": "capability-cartoon-hr-admin", "slot": "hr-admin", "kind": "cartoon", "scene": "a friendly HR administrator at a desk comparing two blank paper charts side by side, a laptop and a mug on the desk", "alt": "Cartoon administrator comparing two charts at a desk." }
+    ],
+    "sales": [
+      { "id": "sales-cartoon-manager-table", "slot": "manager-table", "kind": "cartoon", "scene": "a sales manager at a meeting table with a notebook, a laptop and a coffee cup, looking thoughtfully at a blank sheet", "alt": "Cartoon sales manager at a meeting table." },
+      { "id": "sales-cartoon-report-stacks", "slot": "report-stacks", "kind": "cartoon", "scene": "a puzzled business development manager looking at three tall stacks of blank reports on a desk", "alt": "Cartoon manager puzzled by three stacks of reports." },
+      { "id": "sales-cartoon-analyst", "slot": "analyst", "kind": "cartoon", "scene": "a market analyst at a laptop looking at simple colourful bar charts with no numbers, a small globe on the desk", "alt": "Cartoon analyst looking at charts on a laptop." },
+      { "id": "sales-cartoon-leader-chart", "slot": "leader-chart", "kind": "cartoon", "scene": "a business leader in a blazer pointing at a large flip chart showing a simple rising bar chart with no numbers", "alt": "Cartoon leader pointing at a bar chart." },
+      { "id": "sales-cartoon-staff-desk", "slot": "staff-desk", "kind": "cartoon", "scene": "a sales colleague at a desk with a laptop and a headset, smiling, a plain notice board behind", "alt": "Cartoon sales colleague at a desk with a headset." }
+    ],
+    "talent": [
+      { "id": "talent-cartoon-hr-admin", "slot": "hr-admin", "kind": "cartoon", "scene": "an HR administrator at a desk with a stack of blank paper forms and a laptop, a lanyard around the neck", "alt": "Cartoon HR administrator at a desk with forms." },
+      { "id": "talent-cartoon-hr-files", "slot": "hr-files", "kind": "cartoon", "scene": "an HR officer walking and carrying a tall stack of folders, a lanyard around the neck", "alt": "Cartoon HR officer carrying a stack of folders." },
+      { "id": "talent-cartoon-hr-team", "slot": "hr-team", "kind": "cartoon", "scene": "three HR colleagues around a table reviewing blank profile cards laid out in a row", "alt": "Cartoon HR team reviewing profile cards." },
+      { "id": "talent-cartoon-manager-table", "slot": "manager-table", "kind": "cartoon", "scene": "a hospital ward manager in plain scrubs at a meeting table with a notebook and a laptop, one blank profile card in hand", "alt": "Cartoon ward manager at a meeting table." },
+      { "id": "talent-cartoon-leader-chart", "slot": "leader-chart", "kind": "cartoon", "scene": "a university dean in a smart jacket pointing at a simple three-by-three grid drawn on a whiteboard with dots in some of the boxes", "alt": "Cartoon leader pointing at a grid on a whiteboard." },
+      { "id": "talent-cartoon-staff-desk", "slot": "staff-desk", "kind": "cartoon", "scene": "a technician in a plain hard hat and work vest at a small desk with a laptop, reading a blank career-path sheet with a simple stair-step ladder drawn on it", "alt": "Cartoon technician reading a career-path sheet." }
+    ],
+    "people": [
+      { "id": "people-cartoon-staff-desk", "slot": "staff-desk", "kind": "cartoon", "scene": "an employee at a desk with a laptop and a coffee, a small desk calendar beside the laptop", "alt": "Cartoon employee at a desk with a laptop." },
+      { "id": "people-cartoon-office-folders", "slot": "office-folders", "kind": "cartoon", "scene": "an office worker carrying a stack of folders with a clipboard under the arm", "alt": "Cartoon office worker carrying folders." },
+      { "id": "people-cartoon-hr-admin", "slot": "hr-admin", "kind": "cartoon", "scene": "an HR administrator at a reception desk with a laptop and a rack of blank file folders", "alt": "Cartoon HR administrator at a desk with file folders." },
+      { "id": "people-cartoon-hr-team", "slot": "hr-team", "kind": "cartoon", "scene": "a small HR team around a table with laptops and a large blank wall calendar behind them", "alt": "Cartoon HR team around a table with laptops." },
+      { "id": "people-cartoon-manager-table", "slot": "manager-table", "kind": "cartoon", "scene": "a factory supervisor in a plain hard hat at a table with a notebook, a laptop and a blank leave calendar", "alt": "Cartoon supervisor at a table with a calendar." },
+      { "id": "people-cartoon-staff-learning", "slot": "staff-learning", "kind": "cartoon", "scene": "an employee sitting on a sofa in a break area with a laptop and headphones, learning", "alt": "Cartoon employee learning on a laptop in a break area." }
+    ],
+    "learning": [
+      { "id": "learning-cartoon-staff-learning", "slot": "staff-learning", "kind": "cartoon", "scene": "a smiling employee at a laptop with headphones, a blank certificate in a frame on the desk beside", "alt": "Cartoon employee learning on a laptop with a certificate." },
+      { "id": "learning-cartoon-papers", "slot": "papers", "kind": "cartoon", "scene": "a trainer carrying a stack of papers and folders towards a training room door", "alt": "Cartoon trainer carrying papers to a training room." },
+      { "id": "learning-cartoon-staff-desk", "slot": "staff-desk", "kind": "cartoon", "scene": "a nurse in plain scrubs at a desk working on a laptop, a small plant on the desk", "alt": "Cartoon nurse at a desk with a laptop." },
+      { "id": "learning-cartoon-hr-admin", "slot": "hr-admin", "kind": "cartoon", "scene": "a learning and development officer at a desk placing blank course cards into a simple tray", "alt": "Cartoon officer sorting course cards into a tray." }
+    ],
+    "tasks": [
+      { "id": "tasks-cartoon-presenter-chart", "slot": "presenter-chart", "kind": "cartoon", "scene": "a project manager standing at a wall with a simple board of three columns of blank sticky notes", "alt": "Cartoon project manager at a board of sticky notes." },
+      { "id": "tasks-cartoon-hr-files", "slot": "hr-files", "kind": "cartoon", "scene": "a government office officer carrying a stack of folders and a clipboard", "alt": "Cartoon officer carrying folders and a clipboard." },
+      { "id": "tasks-cartoon-leader-chart", "slot": "leader-chart", "kind": "cartoon", "scene": "a team leader pointing at a wall chart with simple coloured bars and a timeline arrow", "alt": "Cartoon team leader pointing at a timeline chart." },
+      { "id": "tasks-cartoon-staff-desk", "slot": "staff-desk", "kind": "cartoon", "scene": "a team member at a desk with a laptop and a few blank sticky notes on the edge of the monitor", "alt": "Cartoon team member at a desk with sticky notes." }
+    ],
+    "reports": [
+      { "id": "reports-cartoon-analyst", "slot": "analyst", "kind": "cartoon", "scene": "an analyst looking at three simple charts on a laptop and a large screen, no numbers", "alt": "Cartoon analyst looking at charts." },
+      { "id": "reports-cartoon-report-stacks", "slot": "report-stacks", "kind": "cartoon", "scene": "a manager puzzled by three tall stacks of blank reports", "alt": "Cartoon manager puzzled by stacks of reports." },
+      { "id": "reports-cartoon-leader-chart", "slot": "leader-chart", "kind": "cartoon", "scene": "a leader pointing at a simple dashboard board with a few bars and one line, no numbers", "alt": "Cartoon leader pointing at a dashboard board." },
+      { "id": "reports-cartoon-manager-table", "slot": "manager-table", "kind": "cartoon", "scene": "a manager at a meeting table with a notebook and a laptop", "alt": "Cartoon manager at a meeting table." },
+      { "id": "reports-cartoon-staff-desk", "slot": "staff-desk", "kind": "cartoon", "scene": "a colleague at a desk with a laptop", "alt": "Cartoon colleague at a desk." },
+      { "id": "reports-cartoon-agent-builder", "slot": "agent-builder", "kind": "cartoon", "scene": "a colleague at a laptop with a small friendly box-shaped helper robot standing on the desk, plain rounded shapes", "alt": "Cartoon colleague at a laptop with a small helper robot." }
+    ]
+  }
+}

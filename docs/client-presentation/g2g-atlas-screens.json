@@ -1,0 +1,759 @@
+{
+ "note": "Captures made by scripts/client-presentation/capture-g2g.mjs (read-only, default-deny masker, every write request aborted), reviewed by eye and by the list of still-readable text before approval. Only approved captures are processed.",
+ "screens": [
+  {
+   "id": "capability-intelligence--dashboard--dashboard",
+   "file": "client-presentation/g2g-atlas/capability-intelligence--dashboard--dashboard.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "capability-intelligence--capability-library--capability-library",
+   "file": "client-presentation/g2g-atlas/capability-intelligence--capability-library--capability-library.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "capability-intelligence--competency-library--competency-library",
+   "file": "client-presentation/g2g-atlas/capability-intelligence--competency-library--competency-library.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "capability-intelligence--competency-framework--competency-framework",
+   "file": "client-presentation/g2g-atlas/capability-intelligence--competency-framework--competency-framework.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "capability-intelligence--audit-and-activity-center--audit-and-activity-center",
+   "file": "client-presentation/g2g-atlas/capability-intelligence--audit-and-activity-center--audit-and-activity-center.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--command-center--command-center",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--command-center--command-center.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--gtm--market-signals",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--market-signals.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": [
+    {
+     "x": 120,
+     "y": 770,
+     "w": 1760,
+     "h": 310
+    }
+   ],
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--marketing--leads",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--leads.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--opportunities-and-deals",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--opportunities-and-deals.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--gtm--product-portfolio",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--product-portfolio.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "organizational-management--guided-setup--guided-setup",
+   "file": "client-presentation/g2g-atlas/organizational-management--guided-setup--guided-setup.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "organizational-management--readiness-gates--readiness-gates",
+   "file": "client-presentation/g2g-atlas/organizational-management--readiness-gates--readiness-gates.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "organizational-management--organization-setup--organization-profile",
+   "file": "client-presentation/g2g-atlas/organizational-management--organization-setup--organization-profile.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "organizational-management--user-management--employee-directory",
+   "file": "client-presentation/g2g-atlas/organizational-management--user-management--employee-directory.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "talent-management--employee-profiles--employee-profiles",
+   "file": "client-presentation/g2g-atlas/talent-management--employee-profiles--employee-profiles.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "talent-management--development-and-career-paths--development-and-career-paths",
+   "file": "client-presentation/g2g-atlas/talent-management--development-and-career-paths--development-and-career-paths.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "lms--learning--learning-dashboard",
+   "file": "client-presentation/g2g-atlas/lms--learning--learning-dashboard.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "lms--simulation-learning--simulation-learning",
+   "file": "client-presentation/g2g-atlas/lms--simulation-learning--simulation-learning.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "task-management--projects-and-workstreams--projects-and-workstreams",
+   "file": "client-presentation/g2g-atlas/task-management--projects-and-workstreams--projects-and-workstreams.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "task-management--dependencies-and-workstreams--dependencies-and-workstreams",
+   "file": "client-presentation/g2g-atlas/task-management--dependencies-and-workstreams--dependencies-and-workstreams.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "task-management--reports-and-analysis--reports-and-analysis",
+   "file": "client-presentation/g2g-atlas/task-management--reports-and-analysis--reports-and-analysis.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "agentic-ai--agentic-library--agentic-library",
+   "file": "client-presentation/g2g-atlas/agentic-ai--agentic-library--agentic-library.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "organizational-management--organization-setup--department-management",
+   "file": "client-presentation/g2g-atlas/organizational-management--organization-setup--department-management.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "organizational-management--organization-setup--shift-master",
+   "file": "client-presentation/g2g-atlas/organizational-management--organization-setup--shift-master.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "organizational-management--organization-setup--my-department-documents",
+   "file": "client-presentation/g2g-atlas/organizational-management--organization-setup--my-department-documents.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "organizational-management--user-management--role-and-permissions",
+   "file": "client-presentation/g2g-atlas/organizational-management--user-management--role-and-permissions.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "organizational-management--compliance-and-discipline--compliance-library",
+   "file": "client-presentation/g2g-atlas/organizational-management--compliance-and-discipline--compliance-library.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "main-dashboard--main-dashboard",
+   "file": "client-presentation/g2g-atlas/main-dashboard--main-dashboard.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": [
+    {
+     "x": 1000,
+     "y": 166,
+     "w": 298,
+     "h": 150
+    }
+   ],
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--gtm--ingestion-engine",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--ingestion-engine.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--gtm--sales-kit",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--sales-kit.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--gtm--playbooks",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--playbooks.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--marketing--campaigns",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--campaigns.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--marketing--outreach",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--outreach.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--marketing--agent-run-history",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--agent-run-history.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--quotes",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--quotes.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--organizations",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--organizations.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--sales-orders",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--sales-orders.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--invoices",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--invoices.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--customer-success",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--customer-success.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "sales-and-marketing-intelligence--sales--reports",
+   "file": "client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--reports.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "lms--learning--learning-catalog",
+   "file": "client-presentation/g2g-atlas/lms--learning--learning-catalog.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "lms--training-and-records--assignments",
+   "file": "client-presentation/g2g-atlas/lms--training-and-records--assignments.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "lms--training-and-records--sessions-and-calendar",
+   "file": "client-presentation/g2g-atlas/lms--training-and-records--sessions-and-calendar.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "lms--training-and-records--certifications-and-records",
+   "file": "client-presentation/g2g-atlas/lms--training-and-records--certifications-and-records.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "lms--training-and-records--capability-gap-inbox",
+   "file": "client-presentation/g2g-atlas/lms--training-and-records--capability-gap-inbox.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "lms--administration--course-builder",
+   "file": "client-presentation/g2g-atlas/lms--administration--course-builder.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "lms--administration--administration-and-governance",
+   "file": "client-presentation/g2g-atlas/lms--administration--administration-and-governance.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "lms--assessments--assessments",
+   "file": "client-presentation/g2g-atlas/lms--assessments--assessments.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "task-management--my-tasks--my-tasks",
+   "file": "client-presentation/g2g-atlas/task-management--my-tasks--my-tasks.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "task-management--task-calendar--task-calendar",
+   "file": "client-presentation/g2g-atlas/task-management--task-calendar--task-calendar.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "task-management--administration--status-management",
+   "file": "client-presentation/g2g-atlas/task-management--administration--status-management.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "talent-management--onboarding--onboarding",
+   "file": "client-presentation/g2g-atlas/talent-management--onboarding--onboarding.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "talent-management--certifications--certifications",
+   "file": "client-presentation/g2g-atlas/talent-management--certifications--certifications.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "talent-management--my-certifications--my-certifications",
+   "file": "client-presentation/g2g-atlas/talent-management--my-certifications--my-certifications.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "talent-management--capability-progress--capability-progress",
+   "file": "client-presentation/g2g-atlas/talent-management--capability-progress--capability-progress.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "talent-management--mobility-and-succession--mobility-and-succession",
+   "file": "client-presentation/g2g-atlas/talent-management--mobility-and-succession--mobility-and-succession.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "talent-management--offboarding--offboarding",
+   "file": "client-presentation/g2g-atlas/talent-management--offboarding--offboarding.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "talent-management--administration--administration",
+   "file": "client-presentation/g2g-atlas/talent-management--administration--administration.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "hrit-management--attendance-management--attendance-tracking",
+   "file": "client-presentation/g2g-atlas/hrit-management--attendance-management--attendance-tracking.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "hrit-management--leave-management--leave-dashboard",
+   "file": "client-presentation/g2g-atlas/hrit-management--leave-management--leave-dashboard.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "hrit-management--payroll-management--payroll-type",
+   "file": "client-presentation/g2g-atlas/hrit-management--payroll-management--payroll-type.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "hrit-management--my-hr--my-hr",
+   "file": "client-presentation/g2g-atlas/hrit-management--my-hr--my-hr.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "hrit-management--expense-management--expense-dashboard",
+   "file": "client-presentation/g2g-atlas/hrit-management--expense-management--expense-dashboard.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "hrit-management--travel-visit--travel-visit",
+   "file": "client-presentation/g2g-atlas/hrit-management--travel-visit--travel-visit.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": null,
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "agentic-ai--create-agent--create-agent",
+   "file": "client-presentation/g2g-atlas/agentic-ai--create-agent--create-agent.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": [
+    {
+     "x": 1712,
+     "y": 6,
+     "w": 150,
+     "h": 40
+    }
+   ],
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  },
+  {
+   "id": "agentic-ai--run-log--run-log",
+   "file": "client-presentation/g2g-atlas/agentic-ai--run-log--run-log.webp",
+   "source": "G2G product (https://g2gv0.vercel.app, tenant 6 Admin login named by the owner)",
+   "captured_on": "2026-11-28",
+   "crop": null,
+   "redact": [
+    {
+     "x": 1712,
+     "y": 6,
+     "w": 150,
+     "h": 40
+    }
+   ],
+   "personal_data_masked": true,
+   "masked_by": "scripts/client-presentation/capture-g2g.mjs (default-deny masker) and a review of the still-readable text",
+   "authorised_by": "the owner, 28 Nov 2026: screenshots from https://g2gv0.vercel.app with the Admin login of tenant 6 that he named"
+  }
+ ]
+}

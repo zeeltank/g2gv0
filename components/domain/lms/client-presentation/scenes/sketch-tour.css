@@ -132,3 +132,14 @@
 /* long questions (more than about 40 words in all) wrap to two lines: the rows start a little higher and the closing sentence moves under the map, so nothing collides */
 .sk-panel[data-tab="intelligence"][data-tall="true"] .sk-irows { top: 428px; }
 .sk-panel[data-tab="intelligence"][data-tall="true"] .sk-close { left: 1000px; top: 860px; width: 780px; }
+/* a module with no screenshot (a tab or a bar the menu does not list): no empty taped frame, the caption keeps its place */
+.sk-shot[data-empty='true'] { visibility: hidden; }
+
+/* a drawn dashboard in place of a screenshot (dash-art.tsx): the same taped frame, the picture fills it */
+.sk-shot .da { display: block; width: 100%; height: 100%; }
+.sk-shot .da text { font-family: var(--cp-sans), sans-serif; }
+.sk-shot[data-illus='true'] { padding: 6px; }
+/* the corner label stays readable when a group holds four or more cards (the frames are smaller) */
+.sk-cols[data-n='4'] .da .da-pill { transform-box: view-box; transform-origin: 586px 9px; transform: scale(1.25); }
+.sk-cols[data-n='5'] .da .da-pill, .sk-cols[data-n='6'] .da .da-pill, .sk-cols[data-n='7'] .da .da-pill { transform-box: view-box; transform-origin: 586px 9px; transform: scale(1.4); }
+.sk-clip { width: 100%; height: 100%; overflow: hidden; }   /* keeps a camera push-in inside the polaroid frame */

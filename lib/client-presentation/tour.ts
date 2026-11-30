@@ -20,12 +20,23 @@ export const TOUR_TAB_LABELS: Record<TourTab, string> = {
   roles: 'Role-wise benefits',
 }
 
+/** A drawn, animated picture used in place of a screenshot where the live screen shows real people, work or failed runs (the dashboards). Always labelled as an illustrative sample. */
+export type TourIllustration =
+  | 'task-dashboard' | 'intelligence-findings' | 'agent-dashboard' | 'agent-analytics' | 'agent-reflection'
+  | 'talent-dashboard' | 'recruitment-board' | 'my-capability' | 'my-learning' | 'my-assessment' | 'workflows'
+export const TOUR_ILLUSTRATIONS: readonly TourIllustration[] = [
+  'task-dashboard', 'intelligence-findings', 'agent-dashboard', 'agent-analytics', 'agent-reflection',
+  'talent-dashboard', 'recruitment-board', 'my-capability', 'my-learning', 'my-assessment', 'workflows',
+]
+
 export interface TourSub {
   id: string
   name: string
   tagline: string
   /** The edited screenshot of this module, or null when it has none. */
   shot: string | null
+  /** A drawn, animated picture shown instead of the screenshot (the Features step only). */
+  illustration?: TourIllustration
 }
 
 /** Which scene plays a tour: 'ink' is the Core scene (the default), 'sketchbook' the illustrated scene (paper, cut-outs, stop-motion). */
@@ -47,9 +58,13 @@ export interface TourLabels {
   /** The buttons exist only where the product has them: a read-only note (Compass's AI counsellor) has neither, and the card then shows none. Both or neither. */
   apply?: string
   discard?: string
+  /** The label in the middle of the Intelligence map. Absent: "The school's records" (ScholarClone's tours). */
+  hub?: string
 }
 
 export interface AtlasTour {
+  /** 'rich' switches on the camera and transition motion of the illustrated scene (a slow push-in on photographs, tabs that slide past each other); absent = the original motion. */
+  motion?: 'rich'
   /** Absent means 'ink'. */
   style?: TourStyle
   labels?: TourLabels

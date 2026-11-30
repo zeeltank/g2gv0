@@ -1,0 +1,894 @@
+{
+  "family": "sales",
+  "family_sheet": {
+    "summary": "Finds buying signals from public sources, keeps the evidence, and takes each one through leads, deals, quotes, orders and invoices to customer care.",
+    "problem": "Sales and marketing teams chase leads from scattered sources, lose the evidence behind them, and keep deals, quotes and invoices in separate places.",
+    "benefit": "Sales teams could find it easier to spot who may need their product, see why, and follow the trail from first signal to invoice.",
+    "technology": [
+      "Rule-based insights",
+      "AI-assisted research and analysis for staff",
+      "Evidence quote check on researched signals",
+      "Role-based access, reports and exports"
+    ],
+    "workflow": [
+      "Find signals",
+      "Check evidence",
+      "Person reviews",
+      "Lead to deal",
+      "Quote and invoice"
+    ],
+    "ai": [
+      "AI reads sources and drafts signal cards; a person decides each one.",
+      "A plain-rule check confirms the evidence quote is in the cited page.",
+      "By default agent notes and tasks save at once, marked Agent; joins need approval.",
+      "Deal scores and call-note summaries are AI estimates; they change no deal.",
+      "Ask answers from CRM records and cannot change anything."
+    ],
+    "evidence": [
+      "g2gv0/lib/signals-nav.ts",
+      "g2gv0/components/domain/gtm/command-center-view.tsx",
+      "g2gv0/components/domain/signals/company-opportunities.tsx",
+      "g2gv0/components/domain/crm/opportunity-list-view.tsx",
+      "g2gv0/components/domain/agentic/ag-run-log-page.tsx",
+      "hp_erp/routes/api.php",
+      "hp_erp/config/agent_actions.php",
+      "hp_erp/app/Support/ModuleGate.php"
+    ]
+  },
+  "items": [
+    {
+      "id": "sales-command-center",
+      "name": "Command Center",
+      "menu": "Sales & Marketing Intelligence > Command Center",
+      "screens": [],
+      "summary": "One page of counts from your own records: accounts, deals, buying signals and recent activity, plus whether AI and web search are set up.",
+      "problem": "Leaders open several screens to learn how many accounts, deals and signals need attention.",
+      "features": [
+        "Counts accounts, contacts and accounts with no contact",
+        "Open deals and value per currency; won, last 30 days",
+        "Buying signals counted by priority and how many are unreviewed",
+        "Logged calls, notes, meetings and emails, last 30 days",
+        "Rule-based insight strip on deals needing attention"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Counts read directly from your records"
+      ],
+      "benefit": "Leaders could find it easier to see where deals and signals need attention, without opening several screens.",
+      "workflow": [
+        "Read your records",
+        "Count and group",
+        "Apply rules",
+        "Show insights"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/gtm/command-center-view.tsx",
+        "g2gv0/app/gtm/command-center/page.tsx",
+        "hp_erp/app/Http/Controllers/Api/Gtm/OverviewController.php",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Domain/Intelligence/Detectors/Commercial/DealHealthDetector.php",
+        "hp_erp/app/Domain/Intelligence/Detectors/Commercial/PipelineAttentionDetector.php"
+      ],
+      "owner_to_confirm": [
+        "Opens only for the administrator and executive profiles while GTM_USE_MENU_RIGHTS is false.",
+        "The Average ICP fit tile is left out: no screen or route writes that score any more.",
+        "Deal figures read the GTM deal copy kept in step with CRM opportunities; on dev only 2 of 20 opportunities are linked to a copy.",
+        "The insight strip shows only when the Intelligence switch is on (unset means on) and the person may see insights; its thresholds are provisional.",
+        "Dev rows come from a seeder, for example 82 of 99 leads have the source Conference; do not present them as customers.",
+        "The AI and web search readiness lines depend on the server settings of the host being shown; the live settings were not checked."
+      ]
+    },
+    {
+      "id": "sales-market-signals",
+      "name": "Market Signals",
+      "menu": "Sales & Marketing Intelligence > GTM > Market Signals",
+      "screens": [
+        "Market Signals"
+      ],
+      "summary": "Finds organisations showing a reason to buy and keeps each one's source quote, date and product fit, ready for a person to review.",
+      "problem": "Sales teams hear about buying events late, from scattered sources, and cannot see the proof behind a lead.",
+      "features": [
+        "Choose product, sub-product, ICP type and region, then Generate",
+        "Evidence section shows source quote, link and date",
+        "Strength and evidence level set by fixed rules",
+        "Decide Contacted, Reviewed or Not relevant; history is kept",
+        "Convert to a lead or opportunity, add by hand, export"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "AI reads sources; a person decides",
+        "Evidence quote checked against the cited page",
+        "Role-based access"
+      ],
+      "benefit": "Sales teams could find it easier to see who may be ready to buy, why, and what proof stands behind it.",
+      "workflow": [
+        "Pick product",
+        "Generate signals",
+        "Check evidence",
+        "Person decides",
+        "Convert to lead"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/signals/company-opportunities.tsx",
+        "g2gv0/components/domain/signals/scholar-signals-view.tsx",
+        "g2gv0/components/domain/signals/signal-card-actions.tsx",
+        "g2gv0/components/domain/signals/signal-list.tsx",
+        "g2gv0/lib/signals-nav.ts",
+        "hp_erp/routes/api.php",
+        "hp_erp/app/Http/Controllers/Api/Signals/OpportunityController.php",
+        "hp_erp/app/Domain/Signals/Opportunities/OpportunityResearcher.php",
+        "hp_erp/app/Domain/Signals/Market/SignalStrength.php",
+        "hp_erp/app/Domain/Signals/Market/EvidenceGrader.php",
+        "hp_erp/app/Domain/Signals/Market/OpportunityFit.php"
+      ],
+      "owner_to_confirm": [
+        "AI writes the card text, which is saved at once with the status Needs decision; nothing is held for approval. The quote check is code, not AI.",
+        "Research starts only from Generate Signals; the timed run is off unless SIGNALS_SCHEDULED_RESEARCH is true (default false). Nothing ran on a clock on the live server when last read (3 Nov), and the dev clock ledger last ran on 24 Sep.",
+        "View and decide need the administrator, HR or manager profile; generate and add by hand need administrator or HR, while SIGNALS_USE_MENU_RIGHTS is false.",
+        "A run needs a web search provider and an AI service set up; otherwise it is recorded as skipped and nothing is generated.",
+        "Each signal also stores a plain-rule grade (ready, verify, lead, reject) but no screen shows it, so the sheet names only strength, buying intent, evidence level and fit.",
+        "Cards show a match score next to a matched offer; the sheet leaves numbers out.",
+        "Convert to opportunity needs a database change; the 26 Nov log says live still lacked it, so confirm it has run there.",
+        "Backend routes for AI signal sources (scheduled AI task deliveries) exist but no screen uses them; not claimed."
+      ]
+    },
+    {
+      "id": "sales-ingestion-engine",
+      "name": "Ingestion Engine",
+      "menu": "Sales & Marketing Intelligence > GTM > Ingestion Engine",
+      "screens": [
+        "Ingestion Engine"
+      ],
+      "summary": "Reads one web page, article, tender link or uploaded file, or a connected channel, and lists the signals found with their quoted evidence.",
+      "problem": "Tenders, articles and reports hold buying clues, but nobody has time to read each one and mark where the clue is.",
+      "features": [
+        "Paste a link or attach a document",
+        "AI reads it and keeps only findings with verbatim quotes",
+        "Each finding shows quote, business need and next action",
+        "Match Offers lists fitting sub-products; record a decision",
+        "Connectors read public web pages and authorised channels"
+      ],
+      "technology": [
+        "AI reads documents; quotes checked in code",
+        "Rule-based offer matching",
+        "Role-based access"
+      ],
+      "benefit": "Teams could find it easier to turn a tender, article or report into reviewed signals, with the proof marked.",
+      "workflow": [
+        "Add link or file",
+        "AI reads source",
+        "Quotes checked",
+        "Read findings",
+        "Match offers"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/signals/ingestion-engine-view.tsx",
+        "g2gv0/components/domain/signals/data-connectors-panel.tsx",
+        "g2gv0/app/ingestion/page.tsx",
+        "hp_erp/app/Http/Controllers/Api/Signals/IngestionController.php",
+        "hp_erp/app/Domain/Signals/Ingestion/IngestionAnalyzer.php",
+        "hp_erp/app/Http/Controllers/Api/Signals/DataConnectorController.php",
+        "hp_erp/app/Domain/Portfolio/MatchingEngine.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Analysis starts by itself when a file or link is added and uses AI quota; the findings are saved and shown without an approval step.",
+        "The screen says findings stay in the engine and qualified company signals go to Market Signals; how a finding becomes a Market Signals card was not traced end to end.",
+        "Social channel connections need provider app credentials and provider-side approval and were not tested here; web pages need no sign-in.",
+        "Timed connector syncs and their recovery need the server clock and a queue worker on the signals queue; the live server clock was not checked.",
+        "Provider credentials for connectors are administrator-only; the rest of the screen is administrator or HR.",
+        "Backend routes for AI signal sources exist but no screen uses them; not claimed."
+      ]
+    },
+    {
+      "id": "sales-product-portfolio",
+      "name": "Product Portfolio",
+      "menu": "Sales & Marketing Intelligence > GTM > Product Portfolio",
+      "screens": [
+        "Product Portfolio"
+      ],
+      "summary": "Keeps each product and its sub-products in one list, with the ideal customer for each, so signals, quotes and orders point to one record.",
+      "problem": "Product details, prices and target customers live in different files, so each team describes the product differently.",
+      "features": [
+        "List or grid of products with sub-products under each",
+        "Search and filter by product, type, readiness and status",
+        "Product page: Overview, Sub-products, Signals & ICP, History",
+        "Ideal customer profile per sub-product: business, government, partner",
+        "Price and tax kept per sub-product, shown by rights"
+      ],
+      "technology": [
+        "Role-based access by section",
+        "Import and export of the list"
+      ],
+      "benefit": "Teams could find it easier to describe, price and target each product the same way everywhere.",
+      "workflow": [
+        "Add product",
+        "Add sub-products",
+        "Set ideal customer",
+        "Feed signals"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/app/portfolio/page.tsx",
+        "g2gv0/components/domain/portfolio/portfolio-list.tsx",
+        "g2gv0/components/domain/portfolio/product-detail-view.tsx",
+        "g2gv0/lib/portfolio/page-model.ts",
+        "hp_erp/routes/product_master.php",
+        "hp_erp/app/Http/Controllers/Api/ProductMaster/ProductMasterController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "The G2G product on dev tenant 6 is Product id 3 with ten sub-products G2G-01 to G2G-10, all active and all listed in the Portfolio; none has a saved ideal customer profile. It is not an item of this family.",
+        "The Readiness column shows the text stored on each sub-product; on dev five of the ten G2G sub-products carry texts that say the work is unfinished, a pilot is still to come, or it is only a concept, and the other five say built with no production client, so the sheet makes no readiness claim.",
+        "Prices and tax show only to people with the Sell right on the product or service row; people without it see names and lines.",
+        "The list and names open to any signed-in user; writes are judged by section (About, Sell, Ideal customer).",
+        "Pair review of duplicate products and the Sync from file action are administrator tools and are not described.",
+        "The sidebar draws no Products, Services or Price Books rows; they redirect here and stay in the menu data."
+      ]
+    },
+    {
+      "id": "sales-sales-kit",
+      "name": "Sales Kit",
+      "menu": "Sales & Marketing Intelligence > GTM > Sales Kit",
+      "screens": [
+        "Sales Kit"
+      ],
+      "summary": "A tab on each product page holding demo presentations, documents, videos and images for sales, with a public link you can share.",
+      "problem": "Sales people hunt through chats and folders for the right deck before a call, and send out-of-date files.",
+      "features": [
+        "Upload files or add web links to a product's kit",
+        "Open, play or download each item",
+        "Uploads are also filed in the Document Library by product",
+        "Public share link opens without sign-in",
+        "Stop or renew a link any time; expiry optional"
+      ],
+      "technology": [
+        "Role-based access: view, add, edit, delete",
+        "Secret random token in each public link"
+      ],
+      "benefit": "Sales people could find it easier to open the right material before a call and share it with a customer.",
+      "workflow": [
+        "Upload or link",
+        "Filed by product",
+        "Open before call",
+        "Share public link"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/portfolio/product-sales-kit.tsx",
+        "g2gv0/components/domain/portfolio/product-sales-kit-share.tsx",
+        "g2gv0/app/share/kit/[token]/page.tsx",
+        "g2gv0/app/share/kit/[token]/shared-kit-view.tsx",
+        "hp_erp/app/Http/Controllers/Api/ProductMaster/ProductKitController.php",
+        "hp_erp/app/Http/Controllers/Api/ProductMaster/ProductKitPublicController.php",
+        "hp_erp/routes/product_master.php"
+      ],
+      "owner_to_confirm": [
+        "No expiry is the default for a share link, and a link that never expires cannot promise zero risk; the dev probe ran 47 attacks and leaked nothing, and some production checks in that note are still open.",
+        "Every Sales Kit route asks for a right on the Sales Kit menu row with no administrator bypass; on dev the Admin, HR and HR Executive profiles hold all four rights and Reporting Manager and Employee view only.",
+        "On dev tenant 6 the kit is empty; the real presentation file was not uploaded and the live host upload limit was not checked.",
+        "There is no upload progress bar and no thumbnail for presentations, PDFs or videos.",
+        "The tab is drawn only for a person whose Sales Kit row says view; the sidebar does not draw the row itself."
+      ]
+    },
+    {
+      "id": "sales-outreach",
+      "name": "Outreach",
+      "menu": "Sales & Marketing Intelligence > Marketing > Outreach",
+      "screens": [
+        "Outreach"
+      ],
+      "summary": "A tab of Market Signals to find people at signal companies, write draft messages, check them and queue them for a person's approval.",
+      "problem": "Teams reach out from spreadsheets with no record of consent, wording checks or who approved what.",
+      "features": [
+        "Companies and people lists with product, ICP, region filters",
+        "Find published contacts, each with its source page",
+        "Write a draft per person; checks run before approval",
+        "Messages queue, approval step and do-not-contact list",
+        "Record consent and convert a person to a lead"
+      ],
+      "technology": [
+        "Rule-based message checks before approval",
+        "Web search finds published contacts",
+        "Role-based access"
+      ],
+      "benefit": "Teams could find it easier to reach the right people with checked, approved messages and a clear record.",
+      "workflow": [
+        "Find companies",
+        "Find people",
+        "Write draft",
+        "Checks run",
+        "Person approves"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/signals/outreach/outreach-page.tsx",
+        "g2gv0/components/domain/signals/outreach/messages-panel.tsx",
+        "g2gv0/components/domain/signals/outreach/write-message-dialog.tsx",
+        "g2gv0/app/signals/outreach/page.tsx",
+        "hp_erp/app/Http/Controllers/Api/Signals/SignalOutreachController.php",
+        "hp_erp/routes/api.php",
+        "hp_erp/config/outreach_gate.php",
+        "hp_erp/app/Domain/Gtm/OutreachMailer.php",
+        "hp_erp/app/Domain/Signals/Opportunities/ContactResearcher.php"
+      ],
+      "owner_to_confirm": [
+        "An approved message shows a Send now button. It works only when the outreach sending switch is on server-side; a separate scheduler switch must also be on for timed sends. The sheet says draft, check, approve and never claims nothing sends.",
+        "The 27 Nov log says sending is enabled on dev for tenant 6 and that nothing was sent; the live setting is not known from here.",
+        "Writing and submitting drafts also needs the GTM outreach add right, which is administrator-only while GTM_USE_MENU_RIGHTS is false.",
+        "Contacts are found only by a web search that needs a search driver and a queue worker; on dev almost every company reads Needs details until that runs.",
+        "SMS is shown but off in this tab; the SMS log is read-only. The old SMS Notifier, Outreach Approvals and Outreach rows are folded into this tab.",
+        "Saved views and CSV export were not rebuilt for the new lists."
+      ]
+    },
+    {
+      "id": "sales-playbooks",
+      "name": "Playbooks",
+      "menu": "Sales & Marketing Intelligence > GTM > Playbooks",
+      "screens": [
+        "Playbooks"
+      ],
+      "summary": "Role playbooks, qualification methods and industry packs you can copy, edit and restore, so every team works from the same written method.",
+      "problem": "Each seller qualifies and follows up in their own way, so deals are judged inconsistently.",
+      "features": [
+        "Filter playbooks by type and role",
+        "Platform defaults are read-only; Customise makes your copy",
+        "Every edit saves a version you can restore",
+        "Qualification methods BANT and MEDDICC score deals",
+        "Archive a playbook and bring it back"
+      ],
+      "research": {
+        "text": "Qualification playbooks are written around the public BANT and MEDDICC methods; the wording is the platform's own.",
+        "evidence": [
+          "hp_erp/app/Domain/Gtm/SystemPlaybooks.php"
+        ]
+      },
+      "technology": [
+        "Versioned playbooks, restore any version",
+        "Role-based access"
+      ],
+      "benefit": "Sales leads could find it easier to keep every seller on the same method and update it in one place.",
+      "workflow": [
+        "Choose playbook",
+        "Customise copy",
+        "Edit and save",
+        "Restore if needed"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/gtm/playbooks-view.tsx",
+        "g2gv0/app/gtm/playbooks/page.tsx",
+        "hp_erp/app/Http/Controllers/Api/Gtm/PlaybookController.php",
+        "hp_erp/app/Domain/Gtm/SystemPlaybooks.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Dev holds seventeen platform playbooks (role, industry pack, methodology and workflow kinds) and none that belongs to the organisation yet.",
+        "Playbook text is what the AI is told to follow, so an edit changes later AI output; there is no approval step on an edit, only versions to restore.",
+        "The GTM agents hub that follows playbooks is not in the sidebar menu; the Deal Coach on an opportunity and the Customer Success tab do use them.",
+        "Open for administrator and executive profiles; create, customise, edit and archive need administrator while GTM_USE_MENU_RIGHTS is false.",
+        "The Campaigns list has a Playbooks button that opens this page."
+      ]
+    },
+    {
+      "id": "sales-workflows",
+      "name": "Workflows",
+      "menu": "Sales & Marketing Intelligence > Platform Services > Workflows",
+      "screens": [
+        "Automations",
+        "Approvals",
+        "Runs"
+      ],
+      "summary": "Build automations from fixed triggers, conditions and steps, try them on a real record, and read a run history; consequential steps need approval.",
+      "problem": "Routine follow-ups depend on people remembering them, so leads and quotes wait without a next step.",
+      "features": [
+        "Recommended automations added as drafts, never switched on for you",
+        "Triggers, conditions and steps chosen from fixed lists",
+        "Consequential steps wait for an administrator's approval",
+        "Try an automation on one real record; nothing changes",
+        "Page shows whether the scheduler clock is running"
+      ],
+      "technology": [
+        "Rules and automation",
+        "Approval step before consequential actions"
+      ],
+      "benefit": "Teams could find it easier to make routine follow-ups happen the same way every time, with a record of each run.",
+      "workflow": [
+        "Choose recipe",
+        "Save as draft",
+        "Try on a record",
+        "Switch on",
+        "Read run log"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/app/platform-services/workflow/page.tsx",
+        "g2gv0/lib/platform/workflow-tabs.ts",
+        "g2gv0/app/platform-services/workflow/_components/automations/recipe-gallery.tsx",
+        "hp_erp/app/Http/Controllers/Api/Gtm/WorkflowController.php",
+        "hp_erp/app/Domain/Gtm/Workflows/WorkflowEngine.php",
+        "hp_erp/app/Domain/Gtm/Workflows/WorkflowCatalog.php",
+        "hp_erp/app/Domain/Gtm/Workflows/WorkflowHealth.php",
+        "hp_erp/routes/gtm.php"
+      ],
+      "owner_to_confirm": [
+        "Automations start when the event runner (every 10 minutes) delivers an event, and retries come from a five-minute tick; the page says whether that clock is running. The dev clock ledger last ran on 24 Sep, so nothing fires there.",
+        "The live clock is unproven, so the sheet does not promise that automations run by themselves.",
+        "An administrator writes and an executive reads; the 26 Nov log lists granting the page to Sales & Marketing profiles in Role and Permissions as still open.",
+        "The page opens from the Platform Services bar and from links on the Command Center, not from a sidebar row of this module.",
+        "Some steps create quotes, orders and invoices or email a quote; each is a consequential step that waits for approval, and the email goes through the CRM email path, which delivers only when its sending switch is on.",
+        "Dev tenant 6 holds 15 draft, 7 active and 1 archived automations and 31 runs; dev rows are not proof of customer results."
+      ]
+    },
+    {
+      "id": "sales-leads",
+      "name": "Leads",
+      "menu": "Sales & Marketing Intelligence > Marketing > Leads",
+      "screens": [
+        "Leads"
+      ],
+      "summary": "Capture, score and assign leads, see the evidence a signal lead came from, and convert one into a person and an opportunity.",
+      "problem": "Leads arrive from many places with no ranking, no clear owner and no trace of where they came from.",
+      "features": [
+        "Score from your own rules, showing which rules fired",
+        "Evidence tab shows the signal a lead came from",
+        "Convert to a person and an opportunity in one step",
+        "Import, export, find duplicates and bulk reassign",
+        "Comments, documents, emails and history on each lead"
+      ],
+      "technology": [
+        "Rule-based lead scoring, rules shown",
+        "Round-robin assignment when switched on",
+        "Role-based access"
+      ],
+      "benefit": "Sales teams could find it easier to rank leads, see where each came from, and hand them to the right owner.",
+      "workflow": [
+        "Capture lead",
+        "Score by rules",
+        "Assign owner",
+        "Convert to deal"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/crm/lead-list-view.tsx",
+        "g2gv0/components/domain/crm/lead-detail-page.tsx",
+        "g2gv0/components/domain/crm/lead-evidence-tab.tsx",
+        "g2gv0/components/domain/crm/convert-lead-dialog.tsx",
+        "hp_erp/app/Http/Controllers/Api/Crm/CrmLeadController.php",
+        "hp_erp/app/Domain/Crm/Leads/LeadScorer.php",
+        "hp_erp/app/Domain/Crm/Leads/LeadAssigner.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Scoring rules and the rotation are set in Field settings, not on this screen, and both are opt-in per organisation.",
+        "The list also has bulk email and SMS dialogs; email delivers only when the CRM sending switch is on (default off) and SMS needs the gateway, so the sheet does not claim sending from Leads.",
+        "A lead made from a signal starts with the company name as its last name until a real contact name is added.",
+        "A reply classifier and suggested replies exist as workflow steps fed by a signed inbound mail hook; the mail wiring was not checked, so they are not claimed here.",
+        "Dev leads are mostly seeded: 82 of 99 have the source Conference."
+      ]
+    },
+    {
+      "id": "sales-campaigns",
+      "name": "Campaigns",
+      "menu": "Sales & Marketing Intelligence > Marketing > Campaigns",
+      "screens": [
+        "Campaigns"
+      ],
+      "summary": "Plan campaigns, choose target leads, contacts and organisations by search or saved view, and keep the history of each campaign.",
+      "problem": "Campaign lists are rebuilt by hand for every push, and nobody can say who was already reached.",
+      "features": [
+        "Create, import and export campaigns",
+        "Add targets in bulk: leads, contacts or organizations",
+        "Use a saved view as the target list",
+        "Details, Targets and History tabs per campaign",
+        "Email send honours opt-outs and the organisation sending switch"
+      ],
+      "technology": [
+        "Saved views as target filters",
+        "Opt-out check before any email",
+        "Role-based access"
+      ],
+      "benefit": "Marketing teams could find it easier to build target lists once and see what each campaign reached.",
+      "workflow": [
+        "Create campaign",
+        "Add targets",
+        "Review list",
+        "Send if enabled",
+        "Read history"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/crm/campaign-list-view.tsx",
+        "g2gv0/components/domain/crm/campaign-detail-page.tsx",
+        "g2gv0/components/domain/crm/campaign-target-manager.tsx",
+        "g2gv0/components/domain/crm/send-campaign-dialog.tsx",
+        "hp_erp/app/Http/Controllers/Api/Crm/CrmCampaignController.php",
+        "hp_erp/routes/api.php",
+        "hp_erp/config/crm.php"
+      ],
+      "owner_to_confirm": [
+        "Email sending is switched by CRM_EMAIL_SENDING_ENABLED (default off): with it off a send queues every message and delivers none, and the dialog says so.",
+        "The GTM campaigns and segments page (/gtm/campaigns) opens from links but is not a menu row; not claimed.",
+        "Dev holds 3 campaigns; dev rows are not proof of customers."
+      ]
+    },
+    {
+      "id": "sales-opportunities",
+      "name": "Opportunities & Deals",
+      "menu": "Sales & Marketing Intelligence > Sales > Opportunities & Deals",
+      "screens": [
+        "Opportunities & Deals"
+      ],
+      "summary": "Track deals on a board or table, move them through stages, score them against a qualification method, and keep contacts, quotes and notes together.",
+      "problem": "Deals sit in personal notes, so managers cannot see the stage, next step or what is missing.",
+      "features": [
+        "Board and table views; drag a card to change stage",
+        "Each deal holds contacts, quotes, schedule, documents and emails",
+        "Suggested value adds up priced sub-products; you set the amount",
+        "AI Deal Coach scores a deal and reads meeting notes",
+        "Import, export, saved views and bulk reassign"
+      ],
+      "research": {
+        "text": "Deal scoring uses the public BANT and MEDDICC qualification methods, written in the platform's own words.",
+        "evidence": [
+          "hp_erp/app/Domain/Gtm/SystemPlaybooks.php"
+        ]
+      },
+      "technology": [
+        "AI scores deals; the total is computed by rules",
+        "Rule-based deal health flags",
+        "Role-based access"
+      ],
+      "benefit": "Sales teams could find it easier to see every deal's stage, next step and gaps, and keep its paperwork in one place.",
+      "workflow": [
+        "Create opportunity",
+        "Move through stages",
+        "Score and note",
+        "Quote the deal",
+        "Close won or lost"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/crm/opportunity-list-view.tsx",
+        "g2gv0/components/domain/crm/opportunity-kanban-view.tsx",
+        "g2gv0/components/domain/crm/opportunity-detail-page.tsx",
+        "g2gv0/components/domain/crm/opportunity-ai-coach-tab.tsx",
+        "g2gv0/components/domain/crm/opportunity-suggested-value.tsx",
+        "hp_erp/app/Http/Controllers/Api/Crm/CrmOpportunityController.php",
+        "hp_erp/app/Domain/Gtm/DealAnalyzer.php",
+        "hp_erp/app/Domain/Crm/Sales/OpportunityWon.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "AI scores and discovery summaries are saved and shown at once as estimates with no approval step, and they do not change the deal.",
+        "The tab and its default label say MEDDPICC but the playbooks are BANT and MEDDICC, and with no choice the first methodology is used, which is BANT; the sheet says BANT and MEDDICC.",
+        "The score and discovery calls are administrator-only while GTM_USE_MENU_RIGHTS is false.",
+        "The coach needs the linked GTM deal copy; until it exists the tab says it is connecting.",
+        "Moving a deal to Closed Won makes the Organization if none exists and files its people under it; nothing is backfilled for old wins.",
+        "Dev opportunities are seeded: 18 of 20 have no linked GTM deal."
+      ]
+    },
+    {
+      "id": "sales-quotes",
+      "name": "Quotes",
+      "menu": "Sales & Marketing Intelligence > Sales > Quotes",
+      "screens": [
+        "Quotes"
+      ],
+      "summary": "Build quotes with sub-product lines, discounts and tax, track their stage, and download a PDF for the customer.",
+      "problem": "Quotes built by hand in documents drift from the price list and are hard to track.",
+      "features": [
+        "Pick lines from the Product Portfolio with price and tax",
+        "Per-line discount and tax; totals worked out for you",
+        "Stage history kept for every quote",
+        "Download a quote as a PDF",
+        "Import, export and saved views"
+      ],
+      "technology": [
+        "Totals computed from lines, discounts and tax",
+        "Role-based access"
+      ],
+      "benefit": "Sales teams could find it easier to send consistent quotes built from the same product records.",
+      "workflow": [
+        "Choose opportunity",
+        "Pick sub-products",
+        "Set discount and tax",
+        "Download PDF"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/crm/quote-list-view.tsx",
+        "g2gv0/components/domain/crm/quote-detail-page.tsx",
+        "g2gv0/components/domain/crm/quote-line-item-table.tsx",
+        "hp_erp/app/Http/Controllers/Api/Crm/CrmQuoteController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "A quote no longer needs an organization (27 Nov), because a deal can exist before the organization does.",
+        "The PDF layout and tax wording were not opened here; the route and the download button exist.",
+        "A workflow step can email a quote; it is consequential and goes through the CRM email path, which delivers only when its sending switch is on."
+      ]
+    },
+    {
+      "id": "sales-organizations",
+      "name": "Organizations",
+      "menu": "Sales & Marketing Intelligence > Sales > Organizations",
+      "screens": [
+        "Organizations"
+      ],
+      "summary": "One list of companies with their people, deals, quotes and history, plus companies found by Signals that are not in the CRM yet.",
+      "problem": "Company and contact records are duplicated across tools, so nobody sees one account's full history.",
+      "features": [
+        "Scopes: Companies, Discovered, Possible duplicates, All people",
+        "Company page: People, Hierarchy, Opportunities, Quotes, History",
+        "Account 360 links the company across signals and CRM",
+        "Find duplicates, confirm or reject a match, merge",
+        "Run agent adds a brief, notes and follow-up tasks"
+      ],
+      "technology": [
+        "Rule-based company matching",
+        "AI agent writes a brief and proposes next steps",
+        "Role-based access"
+      ],
+      "benefit": "Account owners could find it easier to see one company's people, deals and history in one place.",
+      "workflow": [
+        "Find company",
+        "Open account",
+        "Review people and deals",
+        "Run agent",
+        "Merge duplicates"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/crm/organization-list-view.tsx",
+        "g2gv0/components/domain/crm/org-scopes.tsx",
+        "g2gv0/components/domain/crm/account-360.tsx",
+        "g2gv0/components/domain/crm/org-agent-panel.tsx",
+        "g2gv0/lib/org-accounts/detail-tabs.ts",
+        "hp_erp/routes/org_accounts.php",
+        "hp_erp/app/Http/Controllers/Api/Crm/CrmOrganizationController.php",
+        "hp_erp/app/Domain/OrgAccounts/OrgResolver.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "By default the agent adds notes and tasks at once, marked Agent, while joining two records waits for a person; an administrator can change each level or stop the agent for the organisation.",
+        "People and All people show only to a person who holds the contacts view right; the two Contacts rows are folded into this screen and redirect.",
+        "Possible duplicates are offered when two names overlap strongly and a person confirms or rejects each one; only exact name or website matches are linked by rule.",
+        "An organization is made automatically when its first opportunity is won; Customer Success reads a different flag (see that item).",
+        "Dev holds 23 organizations; dev rows are not proof of customers."
+      ]
+    },
+    {
+      "id": "sales-sales-orders",
+      "name": "Sales Orders",
+      "menu": "Sales & Marketing Intelligence > Sales > Sales Orders",
+      "screens": [
+        "Sales Orders"
+      ],
+      "summary": "Create a sales order from a quote, copy its lines and terms, and track the order stage until it is invoiced.",
+      "problem": "Orders are retyped from quotes, so lines, terms and addresses go wrong between sales and billing.",
+      "features": [
+        "Create from a quote: organization, addresses, terms and lines copied",
+        "Or create an order directly with line items",
+        "Stage history on every order",
+        "Create Invoice from the order",
+        "Import, export, saved views and bulk actions"
+      ],
+      "technology": [
+        "Totals computed from lines, discounts and tax",
+        "Role-based access"
+      ],
+      "benefit": "Teams could find it easier to turn an agreed quote into an order without retyping it.",
+      "workflow": [
+        "Pick quote",
+        "Copy lines",
+        "Track stage",
+        "Create invoice"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/crm/sales-order-list-view.tsx",
+        "g2gv0/components/domain/crm/sales-order-detail-page.tsx",
+        "g2gv0/components/domain/crm/sales-order-line-item-table.tsx",
+        "hp_erp/app/Http/Controllers/Api/Crm/CrmSalesOrderController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "The list offers any quote for conversion; the screen does not check that the quote was accepted, so the sheet does not say accepted.",
+        "A workflow step can also create an order from an accepted quote; it is consequential and waits for approval.",
+        "Dev holds 8 sales orders; dev rows are not proof of customers."
+      ]
+    },
+    {
+      "id": "sales-invoices",
+      "name": "Invoices",
+      "menu": "Sales & Marketing Intelligence > Sales > Invoices",
+      "screens": [
+        "Invoices"
+      ],
+      "summary": "Create invoices from sales orders, record part or full payments, see what is overdue, and download a PDF.",
+      "problem": "Payments are tracked in separate sheets, so it is hard to see what is paid, part paid or overdue.",
+      "features": [
+        "Create an invoice from a sales order",
+        "Record payments; status shows unpaid, part paid or paid",
+        "Overdue invoices are flagged",
+        "Download a PDF and see the invoice's emails",
+        "Import, export, saved views and bulk actions"
+      ],
+      "technology": [
+        "Payment status worked out from recorded payments",
+        "Role-based access"
+      ],
+      "benefit": "Finance and sales could find it easier to see which invoices are paid, part paid or overdue.",
+      "workflow": [
+        "Create invoice",
+        "Record payment",
+        "Check status",
+        "Download PDF"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/crm/invoice-list-view.tsx",
+        "g2gv0/components/domain/crm/invoice-detail-page.tsx",
+        "hp_erp/app/Http/Controllers/Api/Crm/CrmInvoiceController.php",
+        "hp_erp/routes/api.php"
+      ],
+      "owner_to_confirm": [
+        "Payments are recorded by a person; no payment gateway is connected.",
+        "An insight for overdue invoices exists in the Intelligence service but no invoice screen shows it, so the sheet makes no insight claim.",
+        "The PDF layout, tax wording and any statutory invoice format were not opened here.",
+        "Dev holds 8 invoices; dev rows are not proof of customers."
+      ]
+    },
+    {
+      "id": "sales-customer-success",
+      "name": "Customer Success",
+      "menu": "Sales & Marketing Intelligence > Sales > Customer Success",
+      "screens": [
+        "Customers",
+        "Renewals",
+        "Alerts",
+        "Customer Success agent"
+      ],
+      "summary": "Shows each customer's health from your own records, with the working shown, records renewals, and raises alerts on overdue renewals and customers needing attention.",
+      "problem": "Teams notice a customer is slipping, or a renewal is due, only when it is too late.",
+      "features": [
+        "Health band per customer, with the reasons and missing data",
+        "Record renewals and update their status",
+        "Alerts list overdue renewals and customers needing attention",
+        "Customer Success agent gives advice; it writes no record",
+        "Rule-based insight strip on renewals"
+      ],
+      "technology": [
+        "Rule-based insights",
+        "Health computed by fixed rules",
+        "AI advice; no records written"
+      ],
+      "benefit": "Customer teams could find it easier to see which customers and renewals need attention, and why.",
+      "workflow": [
+        "Read activity",
+        "Compute health",
+        "Show reasons",
+        "Alert on renewals"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/gtm/customers-view.tsx",
+        "g2gv0/components/domain/gtm/customers-renewals.tsx",
+        "g2gv0/components/domain/gtm/customers-agent.tsx",
+        "hp_erp/app/Http/Controllers/Api/Gtm/CustomerController.php",
+        "hp_erp/app/Domain/Gtm/Customers/CustomerHealth.php",
+        "hp_erp/app/Domain/Gtm/Agents/CustomerSuccessAgent.php",
+        "hp_erp/app/Domain/Intelligence/Detectors/Commercial/CustomerRenewalDetector.php",
+        "hp_erp/routes/gtm.php"
+      ],
+      "owner_to_confirm": [
+        "The list holds only accounts whose GTM stage is customer. A won CRM deal sets that stage only when the GTM account is created at that moment, so an existing account stays at target and some wins may not appear here; the 27 Nov log lists this as the owner's decision.",
+        "Dev holds no customer accounts and no renewals, so the screen is empty there.",
+        "The band names on screen include At risk; the sheet says needs attention instead.",
+        "Open for administrator and executive profiles while GTM_USE_MENU_RIGHTS is false.",
+        "The agent advice is shown at once with an AI estimate tag; nothing is saved to a customer record and nobody approves it.",
+        "The weights and bands are rules of this module, not measured outcomes, so the sheet shows no figures."
+      ]
+    },
+    {
+      "id": "sales-reports",
+      "name": "Reports",
+      "menu": "Sales & Marketing Intelligence > Sales > Reports",
+      "screens": [
+        "Revenue & Pipeline Intelligence (Pre-built)",
+        "Custom CRM Query & BI Builder"
+      ],
+      "summary": "Pre-built revenue and pipeline reports, and a builder to make your own reports from leads, organizations, opportunities, quotes, orders and invoices.",
+      "problem": "Managers ask for the same pipeline and customer figures every week and wait for someone to build them.",
+      "features": [
+        "Pre-built reports on deals, signals, outreach, campaigns, renewals",
+        "Pre-built exports are administrator-only and logged",
+        "Custom builder: tabular, summary, pivot and chart views",
+        "Save reports in folders and share with a teammate",
+        "Customize, duplicate and export a saved report as CSV"
+      ],
+      "technology": [
+        "Plain query reports with CSV export",
+        "Role-based access"
+      ],
+      "benefit": "Managers could find it easier to get the pipeline and customer figures they need without waiting for a build.",
+      "workflow": [
+        "Pick a report",
+        "Set filters",
+        "Read results",
+        "Export or share"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/crm/crm-reports-shell.tsx",
+        "g2gv0/components/domain/gtm/reports-view.tsx",
+        "g2gv0/components/domain/reports/reports-shell.tsx",
+        "g2gv0/components/domain/reports/report-view-page.tsx",
+        "hp_erp/app/Http/Controllers/Api/Gtm/ReportController.php",
+        "hp_erp/app/Domain/Gtm/Reports/ReportService.php",
+        "hp_erp/app/Domain/Reports/Crm/CrmReportModules.php",
+        "hp_erp/routes/gtm.php"
+      ],
+      "owner_to_confirm": [
+        "Scheduled emailed report runs exist in the builder but depend on the server clock (every 15 minutes), so they are not claimed.",
+        "Email this report sends a CSV to chosen addresses and the app share option uses the browser share sheet; neither is described.",
+        "A pre-built Prospecting and ICP fit report and a shell comment about forecast projections remain; both belong to modules removed on 26 Nov, so they are not claimed.",
+        "Pre-built reports follow the GTM rights (administrator and executive); the custom builder follows CRM rights.",
+        "Some pre-built columns are labelled AI estimate; those columns are not described."
+      ]
+    },
+    {
+      "id": "sales-agent-run-history",
+      "name": "Agent Run History",
+      "menu": "Sales & Marketing Intelligence > Marketing > Agent Run History",
+      "screens": [
+        "Agent Run History"
+      ],
+      "summary": "Every sales and marketing agent run is recorded: what it proposed, what was applied, and what waits for a person.",
+      "problem": "Teams cannot tell what an AI helper did to their records, or who allowed it.",
+      "features": [
+        "Runs list with status and date filters",
+        "Waiting for you: accept or dismiss each proposal",
+        "Autonomy: administrators set what an agent may do alone",
+        "Kill switch stops the agents for the organisation",
+        "Run agent button on an organisation's Account 360 tab"
+      ],
+      "technology": [
+        "AI agent with three fixed actions",
+        "Autonomy levels set by an administrator",
+        "Every run recorded with its brief and proposals"
+      ],
+      "benefit": "Managers could find it easier to see what the agents did, approve what they propose, and stop them.",
+      "workflow": [
+        "Run agent",
+        "Read records",
+        "Propose actions",
+        "Person decides"
+      ],
+      "data": "live",
+      "evidence": [
+        "g2gv0/components/domain/crm/agent-runs-view.tsx",
+        "g2gv0/components/domain/crm/agent-runs-panel.tsx",
+        "g2gv0/components/domain/crm/agent-waiting-queue.tsx",
+        "g2gv0/components/domain/crm/agent-autonomy.tsx",
+        "g2gv0/components/domain/agentic/ag-run-log-page.tsx",
+        "g2gv0/lib/agent/run-log-tabs.ts",
+        "g2gv0/components/domain/crm/org-agent-panel.tsx",
+        "hp_erp/routes/agent_gateway.php",
+        "hp_erp/config/agent_actions.php",
+        "hp_erp/app/Http/Controllers/Api/Agent/AgentGatewayController.php"
+      ],
+      "owner_to_confirm": [
+        "The agent has only three actions: add a note, add a task and confirm two records are one organisation. By default notes and tasks apply at once, marked Agent, and joins wait; an administrator can change every level.",
+        "The Sales & Marketing agents section of the Run Log shows only to a person who holds the Agent Run History row; the sidebar no longer draws that row and its old address redirects to the Run Log.",
+        "Ask, the chat button, appears on CRM pages only and is read-only: it plans up to three fixed lookups, answers only from rows it was shown and keeps the conversation private to the person.",
+        "The agent builder, triggers and budgets do not exist yet; agents start only from a button.",
+        "Dev holds 4 completed organisation agent runs and 5 completed Ask runs for tenant 6."
+      ]
+    }
+  ]
+}

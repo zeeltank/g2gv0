@@ -1,0 +1,1905 @@
+{
+ "products": [
+  {
+   "key": "capability",
+   "family_evidence": [
+    "g2gv0/hooks/content-map-m2.ts",
+    "hp_erp/routes/api.php",
+    "hp_erp/app/Http/Controllers/Api/Competency/CompetencyGapController.php",
+    "hp_erp/app/Http/Controllers/Api/Competency/AiAssessmentController.php",
+    "hp_erp/app/Http/Controllers/Api/Competency/TaskExecutionController.php",
+    "hp_erp/app/Http/Controllers/Api/Competency/EsoController.php",
+    "hp_erp/app/Services/Competency/ProficiencyService.php"
+   ],
+   "subs": [
+    {
+     "id": "capability-dashboard",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-command-center.tsx",
+      "hp_erp/app/Http/Controllers/Api/Competency/CommandCenterController.php",
+      "hp_erp/app/Services/Competency/CommandCenterService.php",
+      "g2gv0/hooks/content-map-m2.ts"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Data on dev tenant 6 (host 202.47.117.220): 22 competencies, 10 frameworks, 270 roles, 98 ratings, created by a seed script (Tenant6DemoSeeder) and test sessions on the owner's own test organisation; assessments, certifications and cycles are 0, development plans 1. The screen reads real tables, but tenant 6 content is test content.",
+      "Tile 'Job Roles Mapped' and ring 'Role Mapping Completion' count roles that have role-skill rows (149 of 270 on tenant 6), not roles that have competency requirements (9 of 270). Do not describe the ring as competency coverage.",
+      "The 'View all', 'View details' and 'View all activity' buttons navigate to /module/competency-management/<id>, a module that is not in the live menu file (read in source, cm-command-center.tsx:386-391; not clicked in a browser). Do not click through in a demo. Only the 'Capability Gaps Needing a Course' queue links to a live page (LMS Capability Gap Inbox).",
+      "The Create New dialog and Quick Actions write skills, frameworks, assessments, certifications and development plans through generic endpoints; they are deliberately not described in the sheet.",
+      "Assessment, certification and development-plan tiles count records created in LMS and Talent screens that belong to other families."
+     ]
+    },
+    {
+     "id": "capability-capability-library",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-libraries-taxonomy.tsx",
+      "g2gv0/components/domain/competency/libraries/library-config.ts",
+      "g2gv0/components/domain/competency/libraries/library-tab.tsx",
+      "g2gv0/components/domain/competency/libraries/catalogue-adopt-dialog.tsx",
+      "g2gv0/components/domain/competency/libraries/eso-panel.tsx",
+      "hp_erp/app/Http/Controllers/Api/Competency/CatalogueAdoptController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/LibraryController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/EsoController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "WHICH NUMBER A CUSTOMER SEES. Dev database 202.47.117.220, read 28 Nov 2026. Shared catalogue (reference tables, not per tenant): s_jobrole 3,347 roles, master_skills 5,640 skills, s_jobrole_task 55,961 tasks, s_jobrole_skills 62,208 role-skill links. Tenant 6's own library (what the tabs list): 270 roles, 129 skills (122 active), 3,573 tasks, 17 knowledge, 16 ability, 13 attitude, 13 behaviour items. The portfolio's 268 roles / 128 skills / 3,572 tasks matches tenant 6's own library at an earlier count, NOT the catalogue; the older draft's 3,347 roles is the catalogue. The production database could not be read, so catalogue size on production is unconfirmed.",
+      "A new customer starts with an EMPTY library: signup no longer copies the catalogue (SchoolSetupController.php:193). They see the catalogue only through 'From catalogue' / 'Browse the catalogue' on the Job Role and Skill tabs, and that action is administrator and HR only.",
+      "CONTRADICTS THE OLDER DRAFT. Adoption copies ONLY the role or skill row (with its catalogue id). It never copies tasks, role-skill links, competencies or departments (CatalogueAdoptController.php:29-33 and 283-285; the dialog itself says so, catalogue-adopt-dialog.tsx:241-243). Do not say a customer 'gets tasks and competencies copied in'. Tasks have to be added in the Job Role Task tab.",
+      "Tenant 6 roles and tasks mostly came from the old signup copy: 237 of 270 roles and 3,421 of 3,573 tasks carry a catalogue id; 0 of 129 skills do. The KASA tabs hold 13 to 17 rows each; the portfolio note already says these are thin.",
+      "AI features here need an AI service key on the server. On tenant 6, 3,551 of 3,572 task classifications are 'AI-proposed' and only 21 are 'Approved'; the work-composition headline counts approved ones only, so on tenant 6 it rests on 21 tasks. Of 3 execution procedures, 2 were AI-generated (1 draft, 1 published) and 1 was written by a person.",
+      "The Invisible tab lists 46 shared entries (frameworks, mental models) that are not per tenant. It is not described in the sheet.",
+      "The Skill tab approval column is set by an approval workflow, not edited here (library-config.ts).",
+      "SECURITY OBSERVATION (read in source, not tested with a request): creating a skill, role or knowledge item checks the 'add' right, but the update and delete routes for skills, job roles, job role tasks, KASA items and Invisible rows (routes/api.php lines 564-565, 574-575, 606-607, 618-619, 625-626) carry no role check, only the token and the tenant. The same holds for framework create and delete (api.php:799-800). The sheet therefore does not promise role-based access for edits here."
+     ]
+    },
+    {
+     "id": "capability-competency-library",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-competency-library.tsx",
+      "g2gv0/components/domain/competency/competency-form.tsx",
+      "hp_erp/app/Http/Controllers/Api/Competency/CompetencyLibraryCrudController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/CompetencyDefinitionController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/ApprovalController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "CONTRADICTS THE OLDER DRAFT AND THE MARKETING SLOTS: KASBA is knowledge, attitude, skill, behaviour and ABILITY, not 'attribute'. The database enum is skill, knowledge, ability, attitude, behaviour (competency_kasba_item.kasba_type); the Seeder, the form and the library tabs all say ability.",
+      "Dev tenant 6 holds 22 competencies with 60 KASBA items (21 skill, 16 knowledge, 9 ability, 7 attitude, 7 behaviour). They were created on 18 to 25 Aug 2026 by one user account (created_by 28); database/seeders/Tenant6DemoSeeder.php writes exactly this shape, so treat them as demo content. Their approval status is empty (never submitted) although 2 requests for competencies 446 and 447 sit in the approval queue.",
+      "Approvers are administrator, HR manager and HR executive (SubjectAuthority::RECORD_OWNERS). Not checked: whether an unapproved competency is blocked from being mapped to a role or rated. Do not say approval gates use.",
+      "AI ASSESSMENT (lives in LMS 'Assessments' and 'My Assessment', not on this screen). Built from the role's own KASBA items: HR or an administrator asks the AI to draft questions, the test is saved as a draft, a person must publish it, employees take it, multiple-choice is marked by rule, written and coding answers are marked by the AI and SAVED AT ONCE (scored_by 'ai'; HR can override a mark), and the result becomes a PROPOSED rating that HR approves or rejects before any rating changes (AiAssessmentController.php:224 and 438; AssessmentScoringService.php:245 and 568). On tenant 6 there are 0 attempts. Needs the AI service key.",
+      "A proficiency rating or required level accepts 1 to 5 only (KasbaRatingController.php:50-51, RoleCompetencyMapController.php:108), while the Proficiency Scale tab on Competency Framework shows 6 levels on tenant 6. The portfolio's '6-level scale' is not what ratings use."
+     ]
+    },
+    {
+     "id": "capability-competency-framework",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-framework-mapping.tsx",
+      "g2gv0/components/domain/competency/role-requirements-panel.tsx",
+      "hp_erp/app/Http/Controllers/Api/Competency/StudioController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/RoleCompetencyMapController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/JobroleTaskCompetencyMapController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/FrameworkController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "The page title is 'Competency Framework Studio' with eight tabs: Framework Structure, Role Mapping Matrix (view), Role Requirements, Task Competencies, Reconciliation, Weighting & Configuration, Proficiency Scale, Workflow & Review.",
+      "Dev tenant 6 (host 202.47.117.220): 10 active frameworks, 22 competencies, 22 role requirements across only 9 of 270 roles, 42 task-to-competency links, 6 proficiency levels, 15 people rated (98 ratings: 78 entered by staff, 20 self-ratings by one person). Frameworks, competencies and requirements were created by Tenant6DemoSeeder and test sessions (all 22 requirements share one timestamp, 25 Aug 2026), so treat the content as demo content on the owner's own test organisation.",
+      "SECURITY OBSERVATION (read in source): framework create and delete (routes/api.php:799-800, FrameworkController) check only the token and tenant, not a role. Role requirements, task links and mapping saves are limited to administrator and HR.",
+      "NOT CLAIMED: 'Category Weighting' saves numbers but nothing in the scoring code reads them (only FrameworkController and StudioController touch s_competency_framework_weights). Gaps use item weights through ProficiencyService. The screen text says 'in scoring'; do not repeat it.",
+      "NOT CLAIMED: the 'Workflow & Review' tab (role-mapping reviews). The only caller that created a review is no longer wired (cm-framework-mapping.tsx:201-203), so the queue is empty (0 rows on tenant 6). Framework publishing goes through the Approvals tab of the Audit & Activity Center instead.",
+      "The Role Mapping Matrix tab and the 'Mapping Summary' ring on the Weighting tab read the older role-skill matrix keyed by names, compared with a master baseline; the matrix is view-only. Role requirements (what gaps use) are only in the Role Requirements tab.",
+      "The portfolio line 'FRAC-aligned for government capacity building' has no FRAC feature in the code; FRAC appears only as a CRM need label (config/g2g_taxonomy.php:16). Not claimed.",
+      "The 'Proficiency Scale' tab shows 6 levels but requirements and ratings take 1 to 5; not claimed."
+     ]
+    },
+    {
+     "id": "capability-audit",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-audit.tsx",
+      "g2gv0/components/domain/competency/audit/approval-queue.tsx",
+      "hp_erp/app/Http/Controllers/Api/Competency/AuditController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/ApprovalController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Dev tenant 6 holds 42 real log rows (library adds and removals, framework items, 3 ESO exports, 2 submissions for approval, 2 plan updates, 1 framework) written by two accounts of the tenant between 25 Aug and 6 Oct 2026, plus 2 competency approvals waiting in the queue. So the timeline and the Approvals tab show data.",
+      "On tenant 6 the Version History tab is empty (0 of 42 rows carry a field-level change) and the Comments tab is empty. Both are built; the sheet does not promise them.",
+      "The log covers the competency module only (competencies, frameworks, role mappings, assessments, certifications, development plans, employee competency records). It is not an ERP-wide audit trail.",
+      "The API allows administrator and HR only (routes/api.php:968-975) while the menu visibility rule also shows the row to executive and auditor, who would reach a refused page. Confirm the intended audience.",
+      "The 'User actions log' drill-in lists a person's screen visits from the page-visit log. Confirm the customer is comfortable with that before showing it.",
+      "The 'Record Link' inside an entry opens an old /module/competency-management path (read in source, AuditController.php SUBJECTS map); not tried in a browser.",
+      "Export is capped at 5,000 rows (AuditController.php EXPORT_LIMIT)."
+     ]
+    }
+   ],
+   "tour": {
+    "evidence": {
+     "summary": [
+      "g2gv0/docs/client-presentation/content/g2g/part-capability.json",
+      "hp_erp/app/Http/Controllers/Api/Competency/RoleCompetencyMapController.php"
+     ],
+     "problem": [
+      "g2gv0/docs/client-presentation/content/g2g/part-capability.json"
+     ],
+     "intelligence": [
+      "hp_erp/app/Http/Controllers/Api/Competency/CommandCenterController.php",
+      "hp_erp/app/Services/Competency/CommandCenterService.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/StudioController.php"
+     ],
+     "ai": [
+      "hp_erp/app/Http/Controllers/Api/Competency/TaskExecutionController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/AiAssessmentController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/CompetencyGapController.php"
+     ],
+     "research": null,
+     "features": [
+      "g2gv0/docs/client-presentation/content/g2g/part-capability.json"
+     ],
+     "roles": null
+    },
+    "owner_to_confirm": [
+     "CONFIRM THE COUNTS BEFORE ANY IS QUOTED. Dev holds a shared catalogue of 3,347 roles and 5,640 skills; tenant 6's own library holds 270 roles and 129 skills. A new customer starts empty. No count is on any slide.",
+     "Adoption copies only the role or skill row, never tasks, competencies or links (CatalogueAdoptController.php rule 1). The older draft said it copies tasks and competencies: wrong.",
+     "KASBA is knowledge, attitude, skill, behaviour and ABILITY. The older draft and the marketing slots say attribute: wrong.",
+     "Tenant 6's competencies, frameworks and requirements were made by Tenant6DemoSeeder and test sessions: screens built on them are demo content, flagged mixed. Pick screens without odd numbers for the deck.",
+     "Held out: Capability Explorer (graph data not provable on tenant 6), role fit and the skill heatmap (API only, no screen), mentor matching (not built), Category Weighting (read by no scoring code), the Workflow & Review tab (empty, no way to submit).",
+     "The Proficiency Scale tab shows 6 levels but ratings and requirements accept 1 to 5 only; the portfolio's '6-level scale' is not what ratings use.",
+     "Dashboard View all buttons point at an old module path that is not in the live menu; the Audit row is shown to executive and auditor but its API allows administrator and HR only.",
+     "Security observations from the sheet (read in source, not tested): update and delete routes of the library and framework create/delete carry no role check.",
+     "Research tab hidden: no outside framework is cited by this family's code."
+    ]
+   }
+  },
+  {
+   "key": "sales",
+   "family_evidence": [
+    "g2gv0/lib/signals-nav.ts",
+    "g2gv0/components/domain/gtm/command-center-view.tsx",
+    "g2gv0/components/domain/signals/company-opportunities.tsx",
+    "g2gv0/components/domain/crm/opportunity-list-view.tsx",
+    "g2gv0/components/domain/agentic/ag-run-log-page.tsx",
+    "hp_erp/routes/api.php",
+    "hp_erp/config/agent_actions.php",
+    "hp_erp/app/Support/ModuleGate.php"
+   ],
+   "subs": [
+    {
+     "id": "sales-command-center",
+     "evidence": [
+      "g2gv0/components/domain/gtm/command-center-view.tsx",
+      "g2gv0/app/gtm/command-center/page.tsx",
+      "hp_erp/app/Http/Controllers/Api/Gtm/OverviewController.php",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Domain/Intelligence/Detectors/Commercial/DealHealthDetector.php",
+      "hp_erp/app/Domain/Intelligence/Detectors/Commercial/PipelineAttentionDetector.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Opens only for the administrator and executive profiles while GTM_USE_MENU_RIGHTS is false.",
+      "The Average ICP fit tile is left out: no screen or route writes that score any more.",
+      "Deal figures read the GTM deal copy kept in step with CRM opportunities; on dev only 2 of 20 opportunities are linked to a copy.",
+      "The insight strip shows only when the Intelligence switch is on (unset means on) and the person may see insights; its thresholds are provisional.",
+      "Dev rows come from a seeder, for example 82 of 99 leads have the source Conference; do not present them as customers.",
+      "The AI and web search readiness lines depend on the server settings of the host being shown; the live settings were not checked."
+     ]
+    },
+    {
+     "id": "sales-market-signals",
+     "evidence": [
+      "g2gv0/components/domain/signals/company-opportunities.tsx",
+      "g2gv0/components/domain/signals/scholar-signals-view.tsx",
+      "g2gv0/components/domain/signals/signal-card-actions.tsx",
+      "g2gv0/components/domain/signals/signal-list.tsx",
+      "g2gv0/lib/signals-nav.ts",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Signals/OpportunityController.php",
+      "hp_erp/app/Domain/Signals/Opportunities/OpportunityResearcher.php",
+      "hp_erp/app/Domain/Signals/Market/SignalStrength.php",
+      "hp_erp/app/Domain/Signals/Market/EvidenceGrader.php",
+      "hp_erp/app/Domain/Signals/Market/OpportunityFit.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "AI writes the card text, which is saved at once with the status Needs decision; nothing is held for approval. The quote check is code, not AI.",
+      "Research starts only from Generate Signals; the timed run is off unless SIGNALS_SCHEDULED_RESEARCH is true (default false). Nothing ran on a clock on the live server when last read (3 Nov), and the dev clock ledger last ran on 24 Sep.",
+      "View and decide need the administrator, HR or manager profile; generate and add by hand need administrator or HR, while SIGNALS_USE_MENU_RIGHTS is false.",
+      "A run needs a web search provider and an AI service set up; otherwise it is recorded as skipped and nothing is generated.",
+      "Each signal also stores a plain-rule grade (ready, verify, lead, reject) but no screen shows it, so the sheet names only strength, buying intent, evidence level and fit.",
+      "Cards show a match score next to a matched offer; the sheet leaves numbers out.",
+      "Convert to opportunity needs a database change; the 26 Nov log says live still lacked it, so confirm it has run there.",
+      "Backend routes for AI signal sources (scheduled AI task deliveries) exist but no screen uses them; not claimed."
+     ]
+    },
+    {
+     "id": "sales-ingestion-engine",
+     "evidence": [
+      "g2gv0/components/domain/signals/ingestion-engine-view.tsx",
+      "g2gv0/components/domain/signals/data-connectors-panel.tsx",
+      "g2gv0/app/ingestion/page.tsx",
+      "hp_erp/app/Http/Controllers/Api/Signals/IngestionController.php",
+      "hp_erp/app/Domain/Signals/Ingestion/IngestionAnalyzer.php",
+      "hp_erp/app/Http/Controllers/Api/Signals/DataConnectorController.php",
+      "hp_erp/app/Domain/Portfolio/MatchingEngine.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Analysis starts by itself when a file or link is added and uses AI quota; the findings are saved and shown without an approval step.",
+      "The screen says findings stay in the engine and qualified company signals go to Market Signals; how a finding becomes a Market Signals card was not traced end to end.",
+      "Social channel connections need provider app credentials and provider-side approval and were not tested here; web pages need no sign-in.",
+      "Timed connector syncs and their recovery need the server clock and a queue worker on the signals queue; the live server clock was not checked.",
+      "Provider credentials for connectors are administrator-only; the rest of the screen is administrator or HR.",
+      "Backend routes for AI signal sources exist but no screen uses them; not claimed."
+     ]
+    },
+    {
+     "id": "sales-product-portfolio",
+     "evidence": [
+      "g2gv0/app/portfolio/page.tsx",
+      "g2gv0/components/domain/portfolio/portfolio-list.tsx",
+      "g2gv0/components/domain/portfolio/product-detail-view.tsx",
+      "g2gv0/lib/portfolio/page-model.ts",
+      "hp_erp/routes/product_master.php",
+      "hp_erp/app/Http/Controllers/Api/ProductMaster/ProductMasterController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "The G2G product on dev tenant 6 is Product id 3 with ten sub-products G2G-01 to G2G-10, all active and all listed in the Portfolio; none has a saved ideal customer profile. It is not an item of this family.",
+      "The Readiness column shows the text stored on each sub-product; on dev five of the ten G2G sub-products carry texts that say the work is unfinished, a pilot is still to come, or it is only a concept, and the other five say built with no production client, so the sheet makes no readiness claim.",
+      "Prices and tax show only to people with the Sell right on the product or service row; people without it see names and lines.",
+      "The list and names open to any signed-in user; writes are judged by section (About, Sell, Ideal customer).",
+      "Pair review of duplicate products and the Sync from file action are administrator tools and are not described.",
+      "The sidebar draws no Products, Services or Price Books rows; they redirect here and stay in the menu data."
+     ]
+    },
+    {
+     "id": "sales-sales-kit",
+     "evidence": [
+      "g2gv0/components/domain/portfolio/product-sales-kit.tsx",
+      "g2gv0/components/domain/portfolio/product-sales-kit-share.tsx",
+      "g2gv0/app/share/kit/[token]/page.tsx",
+      "g2gv0/app/share/kit/[token]/shared-kit-view.tsx",
+      "hp_erp/app/Http/Controllers/Api/ProductMaster/ProductKitController.php",
+      "hp_erp/app/Http/Controllers/Api/ProductMaster/ProductKitPublicController.php",
+      "hp_erp/routes/product_master.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "No expiry is the default for a share link, and a link that never expires cannot promise zero risk; the dev probe ran 47 attacks and leaked nothing, and some production checks in that note are still open.",
+      "Every Sales Kit route asks for a right on the Sales Kit menu row with no administrator bypass; on dev the Admin, HR and HR Executive profiles hold all four rights and Reporting Manager and Employee view only.",
+      "On dev tenant 6 the kit is empty; the real presentation file was not uploaded and the live host upload limit was not checked.",
+      "There is no upload progress bar and no thumbnail for presentations, PDFs or videos.",
+      "The tab is drawn only for a person whose Sales Kit row says view; the sidebar does not draw the row itself."
+     ]
+    },
+    {
+     "id": "sales-outreach",
+     "evidence": [
+      "g2gv0/components/domain/signals/outreach/outreach-page.tsx",
+      "g2gv0/components/domain/signals/outreach/messages-panel.tsx",
+      "g2gv0/components/domain/signals/outreach/write-message-dialog.tsx",
+      "g2gv0/app/signals/outreach/page.tsx",
+      "hp_erp/app/Http/Controllers/Api/Signals/SignalOutreachController.php",
+      "hp_erp/routes/api.php",
+      "hp_erp/config/outreach_gate.php",
+      "hp_erp/app/Domain/Gtm/OutreachMailer.php",
+      "hp_erp/app/Domain/Signals/Opportunities/ContactResearcher.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "An approved message shows a Send now button. It works only when the outreach sending switch is on server-side; a separate scheduler switch must also be on for timed sends. The sheet says draft, check, approve and never claims nothing sends.",
+      "The 27 Nov log says sending is enabled on dev for tenant 6 and that nothing was sent; the live setting is not known from here.",
+      "Writing and submitting drafts also needs the GTM outreach add right, which is administrator-only while GTM_USE_MENU_RIGHTS is false.",
+      "Contacts are found only by a web search that needs a search driver and a queue worker; on dev almost every company reads Needs details until that runs.",
+      "SMS is shown but off in this tab; the SMS log is read-only. The old SMS Notifier, Outreach Approvals and Outreach rows are folded into this tab.",
+      "Saved views and CSV export were not rebuilt for the new lists."
+     ]
+    },
+    {
+     "id": "sales-playbooks",
+     "evidence": [
+      "g2gv0/components/domain/gtm/playbooks-view.tsx",
+      "g2gv0/app/gtm/playbooks/page.tsx",
+      "hp_erp/app/Http/Controllers/Api/Gtm/PlaybookController.php",
+      "hp_erp/app/Domain/Gtm/SystemPlaybooks.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [
+      "hp_erp/app/Domain/Gtm/SystemPlaybooks.php"
+     ],
+     "owner_to_confirm": [
+      "Dev holds seventeen platform playbooks (role, industry pack, methodology and workflow kinds) and none that belongs to the organisation yet.",
+      "Playbook text is what the AI is told to follow, so an edit changes later AI output; there is no approval step on an edit, only versions to restore.",
+      "The GTM agents hub that follows playbooks is not in the sidebar menu; the Deal Coach on an opportunity and the Customer Success tab do use them.",
+      "Open for administrator and executive profiles; create, customise, edit and archive need administrator while GTM_USE_MENU_RIGHTS is false.",
+      "The Campaigns list has a Playbooks button that opens this page."
+     ]
+    },
+    {
+     "id": "sales-workflows",
+     "evidence": [
+      "g2gv0/app/platform-services/workflow/page.tsx",
+      "g2gv0/lib/platform/workflow-tabs.ts",
+      "g2gv0/app/platform-services/workflow/_components/automations/recipe-gallery.tsx",
+      "hp_erp/app/Http/Controllers/Api/Gtm/WorkflowController.php",
+      "hp_erp/app/Domain/Gtm/Workflows/WorkflowEngine.php",
+      "hp_erp/app/Domain/Gtm/Workflows/WorkflowCatalog.php",
+      "hp_erp/app/Domain/Gtm/Workflows/WorkflowHealth.php",
+      "hp_erp/routes/gtm.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Automations start when the event runner (every 10 minutes) delivers an event, and retries come from a five-minute tick; the page says whether that clock is running. The dev clock ledger last ran on 24 Sep, so nothing fires there.",
+      "The live clock is unproven, so the sheet does not promise that automations run by themselves.",
+      "An administrator writes and an executive reads; the 26 Nov log lists granting the page to Sales & Marketing profiles in Role and Permissions as still open.",
+      "The page opens from the Platform Services bar and from links on the Command Center, not from a sidebar row of this module.",
+      "Some steps create quotes, orders and invoices or email a quote; each is a consequential step that waits for approval, and the email goes through the CRM email path, which delivers only when its sending switch is on.",
+      "Dev tenant 6 holds 15 draft, 7 active and 1 archived automations and 31 runs; dev rows are not proof of customer results."
+     ]
+    },
+    {
+     "id": "sales-leads",
+     "evidence": [
+      "g2gv0/components/domain/crm/lead-list-view.tsx",
+      "g2gv0/components/domain/crm/lead-detail-page.tsx",
+      "g2gv0/components/domain/crm/lead-evidence-tab.tsx",
+      "g2gv0/components/domain/crm/convert-lead-dialog.tsx",
+      "hp_erp/app/Http/Controllers/Api/Crm/CrmLeadController.php",
+      "hp_erp/app/Domain/Crm/Leads/LeadScorer.php",
+      "hp_erp/app/Domain/Crm/Leads/LeadAssigner.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Scoring rules and the rotation are set in Field settings, not on this screen, and both are opt-in per organisation.",
+      "The list also has bulk email and SMS dialogs; email delivers only when the CRM sending switch is on (default off) and SMS needs the gateway, so the sheet does not claim sending from Leads.",
+      "A lead made from a signal starts with the company name as its last name until a real contact name is added.",
+      "A reply classifier and suggested replies exist as workflow steps fed by a signed inbound mail hook; the mail wiring was not checked, so they are not claimed here.",
+      "Dev leads are mostly seeded: 82 of 99 have the source Conference."
+     ]
+    },
+    {
+     "id": "sales-campaigns",
+     "evidence": [
+      "g2gv0/components/domain/crm/campaign-list-view.tsx",
+      "g2gv0/components/domain/crm/campaign-detail-page.tsx",
+      "g2gv0/components/domain/crm/campaign-target-manager.tsx",
+      "g2gv0/components/domain/crm/send-campaign-dialog.tsx",
+      "hp_erp/app/Http/Controllers/Api/Crm/CrmCampaignController.php",
+      "hp_erp/routes/api.php",
+      "hp_erp/config/crm.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Email sending is switched by CRM_EMAIL_SENDING_ENABLED (default off): with it off a send queues every message and delivers none, and the dialog says so.",
+      "The GTM campaigns and segments page (/gtm/campaigns) opens from links but is not a menu row; not claimed.",
+      "Dev holds 3 campaigns; dev rows are not proof of customers."
+     ]
+    },
+    {
+     "id": "sales-opportunities",
+     "evidence": [
+      "g2gv0/components/domain/crm/opportunity-list-view.tsx",
+      "g2gv0/components/domain/crm/opportunity-kanban-view.tsx",
+      "g2gv0/components/domain/crm/opportunity-detail-page.tsx",
+      "g2gv0/components/domain/crm/opportunity-ai-coach-tab.tsx",
+      "g2gv0/components/domain/crm/opportunity-suggested-value.tsx",
+      "hp_erp/app/Http/Controllers/Api/Crm/CrmOpportunityController.php",
+      "hp_erp/app/Domain/Gtm/DealAnalyzer.php",
+      "hp_erp/app/Domain/Crm/Sales/OpportunityWon.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [
+      "hp_erp/app/Domain/Gtm/SystemPlaybooks.php"
+     ],
+     "owner_to_confirm": [
+      "AI scores and discovery summaries are saved and shown at once as estimates with no approval step, and they do not change the deal.",
+      "The tab and its default label say MEDDPICC but the playbooks are BANT and MEDDICC, and with no choice the first methodology is used, which is BANT; the sheet says BANT and MEDDICC.",
+      "The score and discovery calls are administrator-only while GTM_USE_MENU_RIGHTS is false.",
+      "The coach needs the linked GTM deal copy; until it exists the tab says it is connecting.",
+      "Moving a deal to Closed Won makes the Organization if none exists and files its people under it; nothing is backfilled for old wins.",
+      "Dev opportunities are seeded: 18 of 20 have no linked GTM deal."
+     ]
+    },
+    {
+     "id": "sales-quotes",
+     "evidence": [
+      "g2gv0/components/domain/crm/quote-list-view.tsx",
+      "g2gv0/components/domain/crm/quote-detail-page.tsx",
+      "g2gv0/components/domain/crm/quote-line-item-table.tsx",
+      "hp_erp/app/Http/Controllers/Api/Crm/CrmQuoteController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "A quote no longer needs an organization (27 Nov), because a deal can exist before the organization does.",
+      "The PDF layout and tax wording were not opened here; the route and the download button exist.",
+      "A workflow step can email a quote; it is consequential and goes through the CRM email path, which delivers only when its sending switch is on."
+     ]
+    },
+    {
+     "id": "sales-organizations",
+     "evidence": [
+      "g2gv0/components/domain/crm/organization-list-view.tsx",
+      "g2gv0/components/domain/crm/org-scopes.tsx",
+      "g2gv0/components/domain/crm/account-360.tsx",
+      "g2gv0/components/domain/crm/org-agent-panel.tsx",
+      "g2gv0/lib/org-accounts/detail-tabs.ts",
+      "hp_erp/routes/org_accounts.php",
+      "hp_erp/app/Http/Controllers/Api/Crm/CrmOrganizationController.php",
+      "hp_erp/app/Domain/OrgAccounts/OrgResolver.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "By default the agent adds notes and tasks at once, marked Agent, while joining two records waits for a person; an administrator can change each level or stop the agent for the organisation.",
+      "People and All people show only to a person who holds the contacts view right; the two Contacts rows are folded into this screen and redirect.",
+      "Possible duplicates are offered when two names overlap strongly and a person confirms or rejects each one; only exact name or website matches are linked by rule.",
+      "An organization is made automatically when its first opportunity is won; Customer Success reads a different flag (see that item).",
+      "Dev holds 23 organizations; dev rows are not proof of customers."
+     ]
+    },
+    {
+     "id": "sales-sales-orders",
+     "evidence": [
+      "g2gv0/components/domain/crm/sales-order-list-view.tsx",
+      "g2gv0/components/domain/crm/sales-order-detail-page.tsx",
+      "g2gv0/components/domain/crm/sales-order-line-item-table.tsx",
+      "hp_erp/app/Http/Controllers/Api/Crm/CrmSalesOrderController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "The list offers any quote for conversion; the screen does not check that the quote was accepted, so the sheet does not say accepted.",
+      "A workflow step can also create an order from an accepted quote; it is consequential and waits for approval.",
+      "Dev holds 8 sales orders; dev rows are not proof of customers."
+     ]
+    },
+    {
+     "id": "sales-invoices",
+     "evidence": [
+      "g2gv0/components/domain/crm/invoice-list-view.tsx",
+      "g2gv0/components/domain/crm/invoice-detail-page.tsx",
+      "hp_erp/app/Http/Controllers/Api/Crm/CrmInvoiceController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Payments are recorded by a person; no payment gateway is connected.",
+      "An insight for overdue invoices exists in the Intelligence service but no invoice screen shows it, so the sheet makes no insight claim.",
+      "The PDF layout, tax wording and any statutory invoice format were not opened here.",
+      "Dev holds 8 invoices; dev rows are not proof of customers."
+     ]
+    },
+    {
+     "id": "sales-customer-success",
+     "evidence": [
+      "g2gv0/components/domain/gtm/customers-view.tsx",
+      "g2gv0/components/domain/gtm/customers-renewals.tsx",
+      "g2gv0/components/domain/gtm/customers-agent.tsx",
+      "hp_erp/app/Http/Controllers/Api/Gtm/CustomerController.php",
+      "hp_erp/app/Domain/Gtm/Customers/CustomerHealth.php",
+      "hp_erp/app/Domain/Gtm/Agents/CustomerSuccessAgent.php",
+      "hp_erp/app/Domain/Intelligence/Detectors/Commercial/CustomerRenewalDetector.php",
+      "hp_erp/routes/gtm.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "The list holds only accounts whose GTM stage is customer. A won CRM deal sets that stage only when the GTM account is created at that moment, so an existing account stays at target and some wins may not appear here; the 27 Nov log lists this as the owner's decision.",
+      "Dev holds no customer accounts and no renewals, so the screen is empty there.",
+      "The band names on screen include At risk; the sheet says needs attention instead.",
+      "Open for administrator and executive profiles while GTM_USE_MENU_RIGHTS is false.",
+      "The agent advice is shown at once with an AI estimate tag; nothing is saved to a customer record and nobody approves it.",
+      "The weights and bands are rules of this module, not measured outcomes, so the sheet shows no figures."
+     ]
+    },
+    {
+     "id": "sales-reports",
+     "evidence": [
+      "g2gv0/components/domain/crm/crm-reports-shell.tsx",
+      "g2gv0/components/domain/gtm/reports-view.tsx",
+      "g2gv0/components/domain/reports/reports-shell.tsx",
+      "g2gv0/components/domain/reports/report-view-page.tsx",
+      "hp_erp/app/Http/Controllers/Api/Gtm/ReportController.php",
+      "hp_erp/app/Domain/Gtm/Reports/ReportService.php",
+      "hp_erp/app/Domain/Reports/Crm/CrmReportModules.php",
+      "hp_erp/routes/gtm.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Scheduled emailed report runs exist in the builder but depend on the server clock (every 15 minutes), so they are not claimed.",
+      "Email this report sends a CSV to chosen addresses and the app share option uses the browser share sheet; neither is described.",
+      "A pre-built Prospecting and ICP fit report and a shell comment about forecast projections remain; both belong to modules removed on 26 Nov, so they are not claimed.",
+      "Pre-built reports follow the GTM rights (administrator and executive); the custom builder follows CRM rights.",
+      "Some pre-built columns are labelled AI estimate; those columns are not described."
+     ]
+    },
+    {
+     "id": "sales-agent-run-history",
+     "evidence": [
+      "g2gv0/components/domain/crm/agent-runs-view.tsx",
+      "g2gv0/components/domain/crm/agent-runs-panel.tsx",
+      "g2gv0/components/domain/crm/agent-waiting-queue.tsx",
+      "g2gv0/components/domain/crm/agent-autonomy.tsx",
+      "g2gv0/components/domain/agentic/ag-run-log-page.tsx",
+      "g2gv0/lib/agent/run-log-tabs.ts",
+      "g2gv0/components/domain/crm/org-agent-panel.tsx",
+      "hp_erp/routes/agent_gateway.php",
+      "hp_erp/config/agent_actions.php",
+      "hp_erp/app/Http/Controllers/Api/Agent/AgentGatewayController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "The agent has only three actions: add a note, add a task and confirm two records are one organisation. By default notes and tasks apply at once, marked Agent, and joins wait; an administrator can change every level.",
+      "The Sales & Marketing agents section of the Run Log shows only to a person who holds the Agent Run History row; the sidebar no longer draws that row and its old address redirects to the Run Log.",
+      "Ask, the chat button, appears on CRM pages only and is read-only: it plans up to three fixed lookups, answers only from rows it was shown and keeps the conversation private to the person.",
+      "The agent builder, triggers and budgets do not exist yet; agents start only from a button.",
+      "Dev holds 4 completed organisation agent runs and 5 completed Ask runs for tenant 6."
+     ]
+    }
+   ],
+   "tour": {
+    "evidence": {
+     "summary": [
+      "g2gv0/docs/client-presentation/content/g2g/part-sales.json",
+      "g2gv0/components/domain/signals/company-opportunities.tsx"
+     ],
+     "problem": [
+      "g2gv0/docs/client-presentation/content/g2g/part-sales.json"
+     ],
+     "intelligence": [
+      "g2gv0/components/domain/signals/company-opportunities.tsx",
+      "g2gv0/components/domain/crm/lead-list-view.tsx",
+      "g2gv0/components/domain/gtm/customers-view.tsx",
+      "g2gv0/components/domain/gtm/command-center-view.tsx"
+     ],
+     "ai": [
+      "g2gv0/components/domain/signals/company-opportunities.tsx",
+      "g2gv0/components/domain/signals/ingestion-engine-view.tsx",
+      "g2gv0/components/domain/crm/opportunity-list-view.tsx"
+     ],
+     "research": null,
+     "features": [
+      "g2gv0/docs/client-presentation/content/g2g/part-sales.json"
+     ],
+     "roles": null
+    },
+    "owner_to_confirm": [
+     "Outreach has a Send now button: it works only when GTM_OUTREACH_SENDING_ENABLED is on (default off in config/gtm.php) and timed sends need a second switch. The tour says draft, check, approve and never says nothing sends. Confirm the setting on the live server.",
+     "No clock is proven on live (dev ledger last ran 24 Sep): nothing in the tour is automatic or scheduled.",
+     "AI output is not held: signal cards save at once as Needs decision; agent notes and tasks apply at once, marked Agent; deal-coach scores are saved estimates.",
+     "Both menu-rights flags are false, so fixed role tiers apply: signals admin, HR, manager; GTM admin, executive; writing outreach drafts administrator-only. The Workflows page is not yet granted to Sales profiles. The role views list only the tiers the code proves.",
+     "Customer Success lists only accounts whose GTM stage is customer; a CRM win does not set that for an existing account.",
+     "Not shown: Command Center Average ICP fit (nothing writes it), signal grades (stored, no screen shows them), AI signal sources (routes, no screen), the agent builder, Signal Review, Contacts, Products, Services, Price Books, SMS Notifier.",
+     "Dev rows are seeded (82 of 99 leads are Conference, 18 of 20 opportunities have no linked GTM deal): never use a count as proof.",
+     "The Opportunity coach says MEDDPICC; the playbooks are BANT and MEDDICC (default BANT).",
+     "The checker bans the words at risk: the tour says needs attention.",
+     "Research tab hidden: no outside framework is cited by this module."
+    ]
+   }
+  },
+  {
+   "key": "talent",
+   "family_evidence": [
+    "g2gv0/hooks/content-map-m3.ts",
+    "g2gv0/docs/client-presentation/content/g2g/g2g-menu-2026-11-28.json",
+    "hp_erp/routes/api.php",
+    "hp_erp/config/portfolio_seed_data.json"
+   ],
+   "subs": [
+    {
+     "id": "talent-dashboard",
+     "evidence": [
+      "g2gv0/components/domain/talent/dashboard/talent-dashboard.tsx",
+      "hp_erp/app/Http/Controllers/Api/TalentDashboardController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the dashboard endpoint has no role check beyond sign-in (hp_erp/routes/api.php:2873), so the sidebar right decides who opens it. Names in Recent Activities show only for administrator, hr_manager, hr_executive, executive and auditor (TalentDashboardController.php:739).",
+      "Left out on purpose: the Performance headline card, the Performance Cycle Progress card, the Performance Reviews row in My Action Items and the Launch Review Cycle quick link all lead to the Performance screens, which are hidden from the menu (menu rows 49 and 50 have status 0). See the not-built file.",
+      "The Business Unit filter is disabled with the label Not configured because no business unit master exists (talent-dashboard.tsx:394). It is not described.",
+      "Dev database 202.47.117.220 (hp_erp), tenant 6: the screen reads live rows (20 job postings, 23 applications, 14 offers). Onboarding and exit counts are zero there."
+     ]
+    },
+    {
+     "id": "talent-recruitment",
+     "evidence": [
+      "g2gv0/components/domain/talent/recruitment/recruitment-center.tsx",
+      "g2gv0/components/domain/talent/recruitment/candidate-detail-panel.tsx",
+      "g2gv0/components/domain/talent/recruitment/candidate-application-form.tsx",
+      "g2gv0/app/api/screenCandidate/route.ts",
+      "g2gv0/app/careers/[slug]/page.tsx",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/talent/talent_screening_results_controller.php",
+      "hp_erp/app/Http/Controllers/talent/ResumeScreeningController.php",
+      "hp_erp/app/Services/Talent/CandidateAssessmentService.php",
+      "hp_erp/app/Http/Controllers/talent/TalentOfferController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): candidates, applications, interviews, offers, assessments and feedback review are open to administrator, hr_manager, hr_executive and recruiter only (routes/api.php:329-337, 405-457). Job posting create, edit and delete pass for administrator or HR roles, or for any profile that holds the view right on the Recruitment page (routes/api.php:344-357). The hiring team roster is edited by administrator and HR only (routes/api.php:394-398). Candidates need no login: careers page, application tracking, offer answer and assessment are public links, one token each (routes/api.php:214-296).",
+      "SCREENING, WHO DECIDES AND WHAT IS STORED: when staff enter an application through Candidate Apply, the browser sends the typed fields (experience, education, skills, certifications) plus the job's skills to an AI service, which returns a match score, fit labels, skill gaps, strengths, a short summary and a recommendation. It is saved straight into talent_screening_results with no person approving it and is shown on the Screening tab. Nothing in the code moves or rejects a candidate because of it; recruiters move stages. The uploaded CV file is not read by the AI. If the AI call fails the application is still saved with no verdict. The sheet says 'AI-assisted screening of applications entered in the app' for that reason.",
+      "Applications that candidates send through the public careers page get no AI verdict (CareersController.php has no screening call), so their Screening tab has no AI analysis. The recruiter's own resume review works for both.",
+      "Data is marked mixed because the Cultural Fit bar on the Screening tab shows a fixed 78 for every candidate (talent_screening_results_controller.php:346) and Matched competencies is fixed at 4 of 4 (line 347). Neither is described. The Ranking Score is 0.95 times the match score by formula (candidate-application-form.tsx:143). The label Predicted Success is on the screen; it is not used in the sheet.",
+      "Assessments: HR sets the paper's rules (job role, test types, question count, total marks, pass mark) in LMS > Assessments, not on this screen. Inviting a candidate from the Screening tab generates a paper with AI from the job role's skills and tasks and gives a seven-day link (emailed only where outbound email is enabled for the organisation). AI marks written answers. At or above the pass mark the application moves to the interview stage by itself; below it the application stays and waits for a person; a low score never rejects (CandidateAssessmentService.php:32-33). Dev tenant 6 has no assessment blueprints.",
+      "Creating a job posting also sends the form fields and an AI read of the job description to an automation address on a Triz domain, hard-coded in g2gv0/services/talent/recruitment.ts:93, from the browser. The AI read is not stored on the posting. Confirm what that automation does before the deck mentions posting automation.",
+      "Security: /api/screenCandidate (a Next route) calls the AI providers with no sign-in check and is not in the protected-route list in g2gv0/proxy.ts, so anyone who can reach the site can spend AI credit.",
+      "Disabled or placeholder controls, not described: Assign Recruiter, Send Email and Add Tag in the Table view bulk bar (recruitment-center.tsx:642-660), and the Calendar view of candidates, which shows an empty explanatory card (recruitment-center.tsx:837-845).",
+      "Offers: the offer letter file is made when an offer is created and the email goes out only where outbound email is enabled for the organisation; otherwise the offer is saved and the screen says email was not sent (TalentOfferController.php:342). The offer template picker is empty (talent_offer_templates has no rows). Accepting an offer creates the employee record (OfferAcceptanceService.php:37). Internal approval of requisitions and offers applies only where a chain is configured in Platform Services; none is configured on dev tenant 6.",
+      "The careers page needs the organisation's careers address, set in Organization Profile; it is set for tenant 6 on dev.",
+      "Interview panel members who are ordinary employees can submit feedback by API (routes/api.php:2014) but this page loads its data only for the four roles above, so an interviewer without one of those roles cannot use the page."
+     ]
+    },
+    {
+     "id": "talent-onboarding",
+     "evidence": [
+      "g2gv0/components/domain/talent/onboarding/onboarding-center.tsx",
+      "g2gv0/components/domain/talent/onboarding/onboarding-tabs.tsx",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Onboarding/OnboardingProbationController.php",
+      "hp_erp/app/Http/Controllers/Api/Onboarding/OnboardingWorkstreamController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the whole onboarding API is behind profile:admin,hr, which means administrator, hr_manager and hr_executive only (routes/api.php:2942-3015). Every other role is refused.",
+      "Send reminders for open tasks only writes a line in the activity feed; nothing is delivered (OnboardingTaskController.php:332-345). It is not described.",
+      "A journey also starts by itself when an offer is accepted, through a background reactor (OnboardingLauncher) fed by the events:react command. The command is scheduled in routes/console.php:133 but a running scheduler on the live server is not proven, so the sheet says 'started by hand or from an offer' and the manual Start from accepted offer is what is shown.",
+      "Payroll setup stores bank, PAN, Aadhaar, UAN, PF and ESIC numbers on the employee record (OnboardingWorkstreamController.php:76). This is personal data; statutory payroll depth is not confirmed and nothing in the sheet claims payroll compliance.",
+      "The Learning and Training workstream only reads courses already assigned; it does not assign any (OnboardingWorkstreamController.php:551).",
+      "Terminating a probation also opens an involuntary exit case in the same save (OnboardingProbationController.php:300).",
+      "Dev database 202.47.117.220 (hp_erp), tenant 6: no journeys, tasks or documents yet. The screen is built end to end but has not been exercised with data there."
+     ]
+    },
+    {
+     "id": "talent-employee-profiles",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-employee-profiles.tsx",
+      "g2gv0/hooks/content-map-m3.ts",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/EmployeeCompetencyProfileController.php",
+      "hp_erp/app/Support/SubjectAuthority.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the employee picker list is administrator, hr_manager and hr_executive (routes/api.php:649); every other role sees only its own profile. Reading someone else's profile is allowed for administrator, hr_manager, hr_executive, executive and auditor (SubjectAuthority.php:71). Rating, evidence and notes writes are administrator, hr_manager, hr_executive and reporting_manager (routes/api.php:652-665).",
+      "The Competency History tab and the per-skill History popup list the current rating with its date and assessor; they do not show how a rating changed (EmployeeCompetencyProfileController.php:659). The change history is on Capability Progress. Not described as history.",
+      "The Career Path tab lists the roles named as related on the person's job role, or else other roles in the same department when none are named (EmployeeCompetencyProfileController.php:1043-1060). It is guidance from role records, not a computed recommendation.",
+      "Request Assessment creates an open assessment record, Assign Development Plan and Add Certification create records on the same person (g2gv0/services/competency/employee-profiles.ts:203-230).",
+      "The panel for rating a person on each skill item is administrator and HR only (kasba-rating-panel.tsx header)."
+     ]
+    },
+    {
+     "id": "talent-development-career",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-development-career.tsx",
+      "g2gv0/hooks/content-map-m3.ts",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/DevelopmentPlanController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/CareerPathController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/LearningAssignmentController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the list and detail reads for plans, career paths and learning assignments have no role check and are organisation-wide for any signed-in user (routes/api.php:810-832, 839-845, 848-849). Plan, action and learning writes need administrator, hr_manager, hr_executive, reporting_manager or department_head (routes/api.php:811-836, 850-852). Creating, editing and deleting career paths has no role check at all (routes/api.php:842-845).",
+      "Security: on the dev database the Employee profile holds the view right on this page, so an employee can read every plan in the organisation through the API. Confirm whether that is intended before the deck says plans are private.",
+      "The match score on the career path explorer compares assessed skills with the target role's requirements and states how many were assessed (cm-development-career.tsx:1079-1126). Where nothing is assessed it says so.",
+      "Mentoring exists only as an action type label inside a plan (cm-development-career.tsx:139). There is no mentor matching and none is claimed.",
+      "A plan progress summary written by an AI exists in the backend (DevelopmentPlanController.php:915) but no screen calls it. Not described.",
+      "Dev database 202.47.117.220, tenant 6: one plan, one career path, four learning assignments."
+     ]
+    },
+    {
+     "id": "talent-certifications",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-certifications.tsx",
+      "g2gv0/hooks/content-map-m3.ts",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/CertificationController.php",
+      "hp_erp/app/Support/Competency/CertificationCompliance.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): reading the list and a credential has no role check beyond sign-in (routes/api.php:806, 918). Add, edit, verify, revoke, bulk actions, document upload and delete need administrator, hr_manager or hr_executive (routes/api.php:807-808, 916-926). Reporting manager, department head, executive and auditor can read but not change. The requirement-policy endpoints have no role check (routes/api.php:929-932).",
+      "Security: the document list of a credential is organisation-scoped only (see the comment at routes/api.php:745-752), so any signed-in user of the organisation can read colleagues' certificate documents one id at a time. Confirm before the deck says certificate documents are private.",
+      "A daily command, certifications:scan-expiry, raises an expiring event 07:00 (routes/console.php:152). A running scheduler on the live server is not proven, so the sheet makes no promise of reminders.",
+      "The My Certifications tab inside this screen filters by a user id sent from the browser; employees use the separate My Certifications screen instead.",
+      "Dev database 202.47.117.220, tenant 6: no certifications and no requirement policies yet."
+     ]
+    },
+    {
+     "id": "talent-my-certifications",
+     "evidence": [
+      "g2gv0/components/domain/competency/my-certifications.tsx",
+      "g2gv0/hooks/content-map-m3.ts",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/MyCertificationsController.php",
+      "hp_erp/app/Support/Competency/CertificationCompliance.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): every role. One endpoint with no subject parameter returns only the caller's own credentials (routes/api.php:754), so it cannot be pointed at a colleague. On dev tenant 6 all nine profiles hold the view right.",
+      "The compliance status uses the same rule as the HR Certifications screen, so the two always agree (CertificationCompliance.php header).",
+      "Dev database 202.47.117.220, tenant 6: no certification rows yet, so the page shows its empty state there."
+     ]
+    },
+    {
+     "id": "talent-my-capability",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-my-capability-screen.tsx",
+      "g2gv0/hooks/content-map-m3.ts",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/MyRatingController.php",
+      "hp_erp/app/Services/Competency/AssessmentScoringService.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/AiAssessmentController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): every role, own record only; the server refuses a colleague's record with 403 (cm-my-capability-screen.tsx header, routes/api.php:725, 756).",
+      "AI role: after the employee submits an assessment the AI marks the written answers; if the AI cannot be reached the answers stay unscored for a person (AiAssessmentController.php:1040-1046). Each result becomes a proposed rating that administrator, hr_manager or hr_executive approve or reject before any rating changes (AssessmentScoringService.php:17, routes/api.php:3432). The score itself is shown to the employee without waiting for that approval. Assessments are generated and published by administrator or HR elsewhere, not on this screen.",
+      "The page stays closed until about half of the team has been checked (a readiness gate); until then it shows 'Not enough people have been checked yet' while self-rating and the assessment still work (cm-my-capability-screen.tsx:238-245).",
+      "Courses shown against gaps are put there by an automatic assignment reactor or by hand from Development & Career Paths; a running scheduler on the live server is not proven, so no promise of automatic assignment is made.",
+      "Dev database 202.47.117.220, tenant 6: 98 rating rows, but the rating history table has no rows, so How your capability has changed is empty there."
+     ]
+    },
+    {
+     "id": "talent-capability-progress",
+     "evidence": [
+      "g2gv0/components/domain/talent/development/capability-progress-record.tsx",
+      "g2gv0/components/domain/competency/cm-capability-progress.tsx",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/CapabilityProgressController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the roster of people is administrator, hr_manager, hr_executive, executive and auditor (CapabilityProgressController.php:201); any other role gets a refusal and the screen shows that person's own record (capability-progress-record.tsx:71). A colleague in another organisation answers not found.",
+      "Improvements counts genuine rises only; a first measurement or a drop is listed but not counted as progress (capability-progress-record.tsx header).",
+      "Dev database 202.47.117.220, tenant 6: the rating history table has no rows yet, so the roster shows nobody with movement there. The screen is built end to end and reads that table."
+     ]
+    },
+    {
+     "id": "talent-mobility-succession",
+     "evidence": [
+      "g2gv0/components/domain/talent/mobility-succession/mobility-center.tsx",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Mobility/MobilitySuccessionController.php",
+      "hp_erp/app/Http/Controllers/Api/Mobility/MobilityTransferController.php",
+      "hp_erp/app/Http/Controllers/Api/Mobility/MobilityPromotionController.php",
+      "hp_erp/app/Http/Controllers/Api/Mobility/MobilityTalentPoolController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): internal jobs are readable by any signed-in user; applications, transfers and promotions are scoped to the caller's own rows unless the caller is elevated; succession plans and talent pools are readable only by administrator, hr_manager, hr_executive, executive and auditor; every write is administrator, hr_manager or hr_executive (routes/api.php:3042-3108).",
+      "Succession readiness (Ready Now, Ready in 1-2 Years, Ready in 2+ Years) is chosen by a person when nominating (MobilitySuccessionController.php:68). No capability or role-fit figure is shown on the Succession tab. The older draft and marketing line 'plan promotions, transfers and succession from real role fit' is therefore not supported here; the sheet does not say it.",
+      "The Applications tab lists internal applications and moves them through Screening, Interviewing, Offered or Rejected, but nothing on the screen can create one: the Apply Internally dialog has no opener (mobility-center.tsx:163, 516, 2653) and the create endpoint is administrator and HR only. Applications is not described.",
+      "Completing a transfer or promotion writes the employee's job role, grade, designation or department on the employee record (MobilityTransferController.php:107, MobilityPromotionController.php:209). Confirm HR wants that on Complete. A transfer completion can need approval only where a chain is configured (MobilityTransferApprovalWorkflow.php).",
+      "Save View is disabled and Export opens the browser print dialog (mobility-center.tsx:1216, 932). Neither is described.",
+      "Dev database 202.47.117.220, tenant 6: nine transfers; no internal jobs, applications, promotions, succession nominations or talent pools yet."
+     ]
+    },
+    {
+     "id": "talent-offboarding",
+     "evidence": [
+      "g2gv0/components/domain/talent/offboarding/offboarding-center.tsx",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Offboarding/OffboardingController.php",
+      "hp_erp/app/Services/Talent/OffboardingCaseFactory.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): reading exit cases is open to administrator, hr_manager, hr_executive, executive and auditor; every write is administrator, hr_manager or hr_executive (routes/api.php:3142-3175). There is no employee self-service resignation route (comment at routes/api.php:3118-3140).",
+      "Awaiting F&F is a stage label only. No final settlement is calculated; Final Dues Calculation is a checklist line (OffboardingController.php:27). Nothing in the sheet claims settlement or payroll depth.",
+      "The default clearance list (eight items) and four exit documents are seeded on every new case (OffboardingController.php:20-47). Whether an organisation can change that list was not confirmed.",
+      "Closing a case needs a sign-off only where a closure approval chain is configured; none is configured on dev tenant 6 (OffboardingController.php:616).",
+      "A saved-views control is disabled (offboarding-center.tsx:845). Not described.",
+      "Dev database 202.47.117.220, tenant 6: no exit cases yet."
+     ]
+    },
+    {
+     "id": "talent-administration",
+     "evidence": [
+      "g2gv0/components/domain/talent/administration/admin-center.tsx",
+      "g2gv0/components/domain/talent/administration/hiring-team-panel.tsx",
+      "hp_erp/routes/api.php",
+      "hp_erp/app/Http/Controllers/Api/Talent/AdminWorkflowController.php",
+      "hp_erp/app/Http/Controllers/talent/HiringTeamController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Data is marked mixed: the Templates, Integrations and Configuration tabs on this screen are placeholders that say Not built (admin-center.tsx:690-705). They are not described, and Create New is disabled (admin-center.tsx:277-281).",
+      "ROLES (read in source): the workflows list and the audit trail have no role check beyond sign-in (routes/api.php:2896-2897). The hiring team roster can be read by administrator, hr_manager, hr_executive and recruiter and changed by administrator, hr_manager and hr_executive (routes/api.php:392-398).",
+      "Security: the audit trail endpoint returns every event type of the organisation, with its payload, to any signed-in user (AdminWorkflowController.php:185-232), not only Talent events. Confirm before the deck calls the audit trail restricted.",
+      "The tab named Permissions is only the hiring team roster. It does not grant or remove anyone's access; that is set in Role and Permissions under Organizational Management.",
+      "The workflows list is read-only. The four approval points (requisition, offer, transfer, exit closure) are real, but the chains are set in the platform workflow settings; none is configured on dev tenant 6, so all four read as Draft there (AdminWorkflowController.php:54, 118-160).",
+      "The audit trail reads the append-only event record; entries cannot be edited or deleted (admin-center.tsx:655)."
+     ]
+    }
+   ],
+   "tour": {
+    "evidence": {
+     "summary": [
+      "g2gv0/docs/client-presentation/content/g2g/part-talent.json",
+      "g2gv0/components/domain/competency/cm-employee-profiles.tsx"
+     ],
+     "problem": [
+      "g2gv0/docs/client-presentation/content/g2g/part-talent.json"
+     ],
+     "intelligence": [
+      "g2gv0/components/domain/talent/dashboard/talent-dashboard.tsx",
+      "g2gv0/components/domain/competency/cm-certifications.tsx",
+      "g2gv0/components/domain/competency/cm-development-career.tsx",
+      "g2gv0/components/domain/talent/development/capability-progress-record.tsx"
+     ],
+     "ai": [
+      "g2gv0/components/domain/talent/recruitment/recruitment-center.tsx",
+      "g2gv0/components/domain/competency/cm-my-capability-screen.tsx"
+     ],
+     "research": null,
+     "features": [
+      "g2gv0/docs/client-presentation/content/g2g/part-talent.json"
+     ],
+     "roles": null
+    },
+    "owner_to_confirm": [
+     "APPRAISALS, GOALS, REVIEWS, CALIBRATION, BONUS, COMPENSATION AND THE NINE-BOX are built in code (Performance and Rewards Center) but their menu rows 49 and 50 have status 0 and are absent from the live menu: the tour does not claim them. Turning the rows on needs a db3 rights change on the owner's word.",
+     "Resume screening: an AI service scores the typed application fields (not the CV file); the verdict is saved straight away with nobody approving it; nothing moves or rejects a candidate on it; careers-page applications get no AI verdict.",
+     "The Screening tab shows a fixed Cultural Fit of 78 for every candidate (talent_screening_results_controller.php:346): never shown, never described.",
+     "Candidate assessments: AI writes the paper on invite and marks written answers; passing the HR pass mark moves the candidate to interview automatically; failing never rejects.",
+     "Succession shows nominations and readiness but no capability or role-fit figure; only career pathing (match score, required against current level) uses capability data. G2G-05 \"driven by capability data\" is not supported for succession.",
+     "The Competency History tab shows only the current rating, not a change history.",
+     "Dev tenant 6 has zero onboarding, exit, certification and succession rows: those screens are built but unexercised there; no count is quoted.",
+     "Held out: Administration tabs Templates, Integrations, Configuration (say Not built), Create New (disabled), the Permissions tab (only the hiring roster), onboarding Send reminders (writes only an activity-log line), offboarding final settlement (not calculated), the Recruitment Calendar view (placeholder), mentor matching (not built).",
+     "Nothing runs automatically (events:react, the certification expiry scan): no claim.",
+     "Security observations (read in source): development plans, certification lists and the audit trail are readable by any signed-in user; career-path writes have no role check; /api/screenCandidate has no sign-in check; job posting creation calls a hard-coded automation address from the browser.",
+     "Research tab hidden: no outside framework is cited by this module."
+    ]
+   }
+  },
+  {
+   "key": "people",
+   "family_evidence": [
+    "g2gv0/hooks/content-map-m1.ts",
+    "g2gv0/hooks/content-map-m5.ts",
+    "g2gv0/docs/client-presentation/content/g2g/g2g-menu-2026-11-28.json",
+    "hp_erp/routes/api.php",
+    "hp_erp/routes/hrms.php",
+    "hp_erp/app/Support/RoleKey.php"
+   ],
+   "subs": [
+    {
+     "id": "people-guided-setup",
+     "evidence": [
+      "g2gv0/app/organization/setup/page.tsx",
+      "g2gv0/services/organization/setup-status.ts",
+      "hp_erp/app/Http/Controllers/Api/Organization/OrganizationSetupController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Dev tenant 6 (host 202.47.117.220, read 28 Nov 2026): all six steps count as done. Profile filled in, 9 of 9 standard roles, 10 of 10 modules switched on for Admin, 7 departments, 21 people, 22 competencies with 60 items.",
+      "The sixth step, 'Capability framework', links to /module/competency-management/competency-library, an older path that is not in the live menu (OrganizationSetupController.php:303). The page asks resolveAccessLink to find a visible row first (page.tsx:333-345); not clicked in a browser.",
+      "Finishing stores nothing on purpose (page.tsx:51-61): do not call it 'go live' or 'setup complete'.",
+      "On tenant 6 only the Admin profile holds the sidebar right. The status endpoint itself is open to any signed-in member (routes/api.php:1407); creating the nine roles and choosing modules are administrator only (api.php:1408, 1481-1482).",
+      "Creating the nine roles assigns nobody and grants no rights (OrganizationSetupController.php:84-96)."
+     ]
+    },
+    {
+     "id": "people-organization-profile",
+     "evidence": [
+      "g2gv0/components/domain/organization/organization-information.tsx",
+      "g2gv0/components/domain/organization/organization-information-edit-panel.tsx",
+      "g2gv0/services/organization/index.ts",
+      "hp_erp/app/Http/Controllers/Api/Organization/OrganizationProfileController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Dev tenant 6: the profile row is filled (legal name, registration number, industry, address, logo present; GSTIN empty), 1 sister company, and the structure preview lists the tenant's 7 real departments.",
+      "Who can edit: the screen offers Edit Information to the administrator only (types/role.ts:98-104, organization-information.tsx:610); hr_manager, hr_executive, executive and auditor get a read-only view. The save endpoint, though, accepts administrator, hr_manager and hr_executive (routes/api.php:1499). On tenant 6 only the Admin profile holds the sidebar right, so HR does not see this row there.",
+      "The 'Total employees' tile counts people records in the organisation, not a typed number (OrganizationProfileController.php:172).",
+      "Organisation type is a stored field; a blank value is shown as blank, not as a default (organization-information.tsx:76-85).",
+      "The profile is also used when organisation details are quoted on other screens (OrganizationSetupController.php:136-139); only the employer PAN and TAN on the Form 16 screen were seen in this review."
+     ]
+    },
+    {
+     "id": "people-department-management",
+     "evidence": [
+      "g2gv0/components/domain/organization/department-management/department-list.tsx",
+      "g2gv0/components/domain/organization/department-management/department-detail-page.tsx",
+      "g2gv0/components/domain/organization/department-management/process-tab.tsx",
+      "hp_erp/app/Http/Controllers/HRMS/DepartmentManagementController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Dev tenant 6: 7 departments (6 top level, 1 sub-department), every one with a head named; 2 process maps, both still drafts; 4 department rules; 0 SOPs, 0 policies, 0 process runs. So the Process tab shows two draft maps and the rules, and the SOPs and Policies sections are empty.",
+      "NOT DESCRIBED: the 'Org Signals' tab. It lists AI-written signals per department (11 rows on tenant 6, all from manual runs, the latest on 1 Oct 2026) and needs an AI provider; the code says generated daily but no scheduled run is visible on dev. Left out until the owner confirms a running schedule.",
+      "NOT DESCRIBED: process runs (start a run of a published map; claim, complete or skip a step) and 'Assign and Publish' of tasks from a map. The routes exist (routes/api.php:1932-1939) but 0 runs exist on tenant 6 and nothing here was tried.",
+      "SECURITY OBSERVATION (read in source, not tested with a request): the structure writes accept administrator or HR, OR any profile holding the View right on the page (api.php:1637-1694). On tenant 6 the Employee profile holds that right although the screen shows Access Restricted to an employee. SOP, policy, rule and process endpoints check only the token and organisation, no role (api.php:1876-1936). The sheet therefore says role-based access only for the structure screen.",
+      "Screen rules by role (types/role.ts:105-120): administrator, hr_manager, hr_executive full; department_head and reporting_manager see only their own departments; auditor view. On tenant 6 only Admin, Employee and HR hold the sidebar right.",
+      "Deleting a department cascades to its sub-departments and the impact check counts what is attached first; merging moves everything to the target. LMS content tied to a department blocks a plain delete (DepartmentManagementController.php:72-88, 440-475)."
+     ]
+    },
+    {
+     "id": "people-shift-master",
+     "evidence": [
+      "g2gv0/components/domain/organization/shift-master.tsx",
+      "g2gv0/services/organization/shifts.ts",
+      "hp_erp/app/Http/Controllers/HRMS/ShiftController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "STARTER DATA, NOT THE CUSTOMER'S: dev tenant 6 holds 8 shifts (General, Morning, Afternoon, Night, Early, Late, Half Day, Flexible) that match the demo seeder's list exactly (app/Console/Commands/SeedHritDemoData.php:70-79). 11 employees carry a shift (9 General, 2 Early), 10 have none.",
+      "IMPORTANT: a shift is a label on the employee profile. Attendance and payroll do not read it. A search of hp_erp/app finds shift_id only in ShiftController, EmployeeDirectoryController, the seeder and an unrelated LMS query. Lateness and day status come from each person's own weekday in and out times (AttendanceTrackingApiController.php:395-416), which payroll also reads. Do not say shifts drive attendance, lateness or pay.",
+      "Assigning writes shift_id only (ShiftController.php:201-232). A shift with people on it cannot be deleted; the answer says how many to move first (ShiftController.php:19-22).",
+      "Reads need only a sign-in; writes are administrator, hr_manager, hr_executive (routes/api.php:1713-1722). On tenant 6 the sidebar right is held by Admin, HR and HR Executive."
+     ]
+    },
+    {
+     "id": "people-my-department-documents",
+     "evidence": [
+      "g2gv0/components/domain/documents/my-department-documents.tsx",
+      "hp_erp/app/Http/Controllers/Documents/MyDepartmentDocumentsController.php",
+      "hp_erp/app/Services/Documents/Search/DocumentSearchService.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "EMPTY ON DEV TENANT 6: 0 of 32 live documents carry a department, and the only department-tagged folder points at id 319, which is not one of the tenant's 7 departments. The screen therefore shows nothing for any employee until a file is uploaded through it. Upload one before a demo.",
+      "On upload, text is read from the file, then an AI step suggests a document type (only if the uploader left it blank), a title (only if not typed), subject, keywords and a summary, and saves them with no approval step. It needs an AI service key; without one a keyword rule guesses the type (ProcessDocumentPipelineJob.php:216-243, DocumentClassificationService.php:5-50). Scanned files use an AI vision reading when the text layer is empty.",
+      "What a colleague can see inside the department space is decided by DocumentAccess (own plus organisation-visible documents); HR and administrators see more. Not tested with a second login.",
+      "The department is always taken from the caller's own record; the request cannot name another (MyDepartmentDocumentsController.php:12-35). An employee with no department sees an empty page by design.",
+      "All nine profiles hold the sidebar right on tenant 6."
+     ]
+    },
+    {
+     "id": "people-employee-directory",
+     "evidence": [
+      "g2gv0/components/domain/organization/employee-directory.tsx",
+      "g2gv0/components/domain/organization/employee-directory-sheets.tsx",
+      "g2gv0/components/domain/organization/employee-directory-parts/bulk-actions-bar.tsx",
+      "hp_erp/app/Http/Controllers/HRMS/EmployeeDirectoryController.php",
+      "hp_erp/app/Services/Account/ProfileVisibility.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Dev tenant 6: 21 people not deleted, 11 with active status, 9 with a reporting manager, all with a job role, 10 have ever signed in. The network view draws lines only for the 9 who have a manager.",
+      "THE 'UNDER CONSTRUCTION' TAB IS DEAD CODE, NOT A TAB. The message at employee-directory-sheets.tsx:1025 sits behind a condition that excludes all nine tab ids (line 1020). TOP_TABS (lines 115-152) lists nine tabs, Personal Information, Attendance, Upload Document, Jobrole Skill, Jobrole Tasks, Level of Responsibility, Competency, Capability Progress, Certificates, and each has its own panel (lines 819-1018). Read in source, not clicked in a browser.",
+      "NOT DESCRIBED, ON PURPOSE: the Import button. UserImportController accepts a CSV only (not Excel), the headings must equal the database column names, there is no template, mapping or duplicate check, and a file with wrong headings inserts rows that hold only the organisation id. The endpoint has no role check (routes/api.php:2649; UserImportController.php:21-110), and imported people get no profile, so they cannot sign in until HR sets one. The dialog also reads a created count the endpoint does not return. Do not demo it.",
+      "Invite: adding an employee issues a sign-in invite at once. When the organisation has outgoing email set up, the invite is emailed to the new person with no draft or approval step; when it has none, a link is shown to the HR user to copy (add-employee-sheet.tsx:186-203; EmployeeFactory.php:209-220). A re-issued invite is refused for an account that has already signed in (EmployeeDirectoryController.php:815-880).",
+      "The competency summary on the Competency tab is written by an AI model each time the tab opens, labelled 'Summary for your manager', and is not stored; it needs an AI model configured and is simply absent otherwise (employee-directory-sheets.tsx:455-480, 964-972; CompetencyGapController.php:270-312). The competency, job-role and certificate tabs are shared with the Capability and Talent families.",
+      "Mobile, birth date and address are hidden from colleagues according to each person's own visibility choice; HR, administrators and the person themselves see them (ProfileVisibility.php:8-44, EmployeeDirectoryController.php:284). The list returns at most 2,000 people (line 94). Export CSV is built in the browser from the loaded list (employee-directory.tsx:303).",
+      "Reads need only a sign-in; add, edit, suspend, invite and documents are administrator, hr_manager, hr_executive (routes/api.php:1804-1870). On tenant 6 Admin, Employee and HR hold the sidebar right."
+     ]
+    },
+    {
+     "id": "people-role-permissions",
+     "evidence": [
+      "g2gv0/components/domain/organization/role-permissions.tsx",
+      "g2gv0/components/domain/organization/role-permissions-matrix.tsx",
+      "g2gv0/services/organization/role-permissions.ts",
+      "hp_erp/routes/user-api.php",
+      "hp_erp/app/Http/Controllers/user/tblmenumasterG2gController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Dev tenant 6: 9 roles (profile ids 16, 17, 18 and 46 to 51) holding the standard role keys administrator, employee, hr_manager, reporting_manager, department_head, hr_executive, executive, auditor, recruiter; 538 rights rows.",
+      "A role with no rights rows at all is not denied: it is unfiltered and sees every menu row (services/organization/role-permissions.ts:17-24). Save each new role once.",
+      "A role added on this screen gets no role key (tblmenumasterG2gController.php:464-500). Screens that gate by role key (payroll, HR desk, leave configuration) do not treat it as any of the nine standard roles, so ticking a menu row for it does not by itself open those endpoints.",
+      "Many endpoints check the role key and not the matrix (for example every payroll endpoint is administrator, hr_manager, hr_executive whatever is ticked: routes/hrms.php:68), so the matrix decides what appears in the sidebar and in some gates, not everything.",
+      "Saving and creating a role are administrator only; reading any role's matrix needs only a sign-in (routes/user-api.php:43-65). Saving replaces the role's rows with exactly what is sent."
+     ]
+    },
+    {
+     "id": "people-compliance-discipline",
+     "evidence": [
+      "g2gv0/components/domain/hrms/compliance-discipline/compliance-library-management.tsx",
+      "g2gv0/components/domain/hrms/compliance-discipline/disciplinary-management.tsx",
+      "hp_erp/app/Http/Controllers/settings/instituteDetailController.php",
+      "hp_erp/app/Http/Controllers/settings/discliplinaryManagementController.php",
+      "hp_erp/routes/settings.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "EMPTY ON DEV TENANT 6: master_compliance 0 rows and discliplinary_management 0 rows. Both screens are built end to end but show nothing until a record is added.",
+      "SECURITY OBSERVATION (read in source, not tested with a request): neither register checks a role. Both routes sit in the settings group that accepts any valid token (routes/settings.php:7-9, 59). The disciplinary list returns every incident of the organisation (discliplinaryManagementController.php:51-135), and create, update and delete have no role check either. On tenant 6 the Employee profile holds the sidebar right on both rows (menu 206 and 207), so an employee login can open them, read other people's incidents and change records. The sheet therefore does not promise role-based access. Confirm the intended audience before any demo with an employee login.",
+      "Disciplinary records are sensitive personal data (witness, misconduct type, action such as suspension or termination).",
+      "Due dates and frequency are stored fields. No reminder, alert or notification job reads master_compliance (searched app, routes, config); the sheet claims none.",
+      "Compliance attachments are uploaded as files with the record (instituteDetailController.php:362-413)."
+     ]
+    },
+    {
+     "id": "people-readiness-gates",
+     "evidence": [
+      "g2gv0/components/domain/organization/organization-readiness.tsx",
+      "hp_erp/app/Http/Controllers/Api/Readiness/ReadinessGateController.php",
+      "hp_erp/app/Services/Readiness/ReadinessGateRecomputer.php",
+      "hp_erp/app/Services/Readiness/ReadinessGateEnforcer.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Dev tenant 6 (tenant_readiness_gate): reporting_coverage blocked at 0 (no reporting lines on most people at the time), task_hygiene ready at 51, capability_coverage ready at 76, jobrole_definition ready at 274 roles, course_mapping ready at 52. Every row was last computed on 28 Sep 2026.",
+      "SCHEDULER NOT PROVEN: routes/console.php:39-43 schedules readiness:recompute daily at 02:00, but the newest computation on dev is two months old, so do not say the readings refresh daily. The command can be run by hand.",
+      "A first computation reads 'blocked' even when the value passes; a gate must pass three readings in a row to open (ReadinessGateRecomputer.php:51-53,183-185). The screen labels this 'not measured' or 'passing, settling'.",
+      "Today only one feature asks a gate before it answers: the capability gap reading (CompetencyGapController.php:92-102). The other readings are measurements with no feature switched by them.",
+      "Acknowledging is the only action that can turn a working feature off, and the confirm dialog states what would be lost and the days left (organization-readiness.tsx:18-32,267). Administrator, hr_manager, hr_executive only (routes/api.php:3366, 3386); sidebar right on tenant 6 is Admin and HR.",
+      "The on-screen state label for a falling reading uses an at-risk wording; the sheet avoids it."
+     ]
+    },
+    {
+     "id": "people-attendance",
+     "evidence": [
+      "g2gv0/components/domain/hrms/hrit/attendance-management/attendance-tracking/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/attendance-management/attendance-reports/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/attendance-management/monthly-attendance-report/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/attendance-management/manage-employee-attendance/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/attendance-management/my-office-hours/page.tsx",
+      "hp_erp/app/Http/Controllers/Api/Attendance/AttendanceTrackingApiController.php",
+      "hp_erp/app/Http/Controllers/Api/Attendance/AttendanceAdminController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Dev tenant 6: 1,324 punch rows for 17 people between 11 Nov 2025 and 18 Nov 2026, all with work mode 'office'; 42 recorded corrections; 5 correction requests (4 approved, 1 awaiting a decision); 0 department office-hour schedules; 0 office-hour requests. So the HR grid and change history have content, the Office hours tab and My Office Hours are empty. Whether the punches are real, imported or test is not recorded in the table.",
+      "Day status depends on each person's own weekday in and out times. A person with none set reads differently on the Monthly report and on Tracking, which the HR grid shows as 'No roster set' (manage-employee-attendance/page.tsx header comment).",
+      "An attendance correction can change pay: payroll reads the punch difference and the second-Saturday times, and the correction dialog says so. Approving an office-hours request needs administrator or HR and the approve-leave permission (routes/api.php:1198-1204).",
+      "The two organisation-wide reports (department-wise, early-going) call older web-stack routes (services/hrms/index.ts:796-806) gated to administrator, HR, executive, auditor (routes/hrms.php:158). Not clicked in a browser in this review.",
+      "Correction requests are approved through the leave permission table (routes/api.php:1112-1119); on tenant 6 that is reporting_manager (team), department_head, hr_executive, hr_manager, administrator, executive.",
+      "Role gates: Attendance Reports endpoints are administrator, hr_manager, hr_executive, executive, auditor; anyone's monthly report is the same five roles, everyone else sees only their own month; the HR desk is administrator, hr_manager, hr_executive (routes/api.php:994-998, 1141-1190). On tenant 6 the sidebar rights differ by screen; see the roles matrix."
+     ]
+    },
+    {
+     "id": "people-leave",
+     "evidence": [
+      "g2gv0/components/domain/hrms/hrit/leave-management/leave-dashboard/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/leave-management/leave-requests/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/leave-management/leave-reports/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/leave-management/leave-configuration/page.tsx",
+      "hp_erp/app/Http/Controllers/Api/Leave/LeaveRequestApiController.php",
+      "hp_erp/app/Http/Controllers/Api/Leave/LeaveTypeApiController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Dev tenant 6: 3 leave requests (2 with a blank status, 1 awaiting a decision), 2 leave types, 9 holidays, 12 entitlement rows, 1 approval step, 9 role-permission rows. The dashboard charts and the reports will look thin. The blank status on 2 of 3 requests is a data oddity to check before a demo.",
+      "Who sees and does what is decided by the leave permission table (scope Self, Team, Department or Organization; approve, view reports, configure, bulk), set per role in Leave Configuration > Roles & Access, not by the menu alone (ResolvesLeaveAuthority.php:8-45). Tenant 6 values are in the roles matrix. A role with no row in that table gets self only and no approval.",
+      "The report 'Saved' list is kept in the browser only (leave-reports/page.tsx:31), and the catalogue has exactly three reports (LeaveReportApiController.php:44-66); the sheet does not describe saved reports.",
+      "Approvers and employees are notified through the platform's in-app event store; email only behind a switch that is off by default (LeaveNotifier.php:36-40). Delivery was not tested, so the sheet makes no notification claim.",
+      "Cancelling approved leave that has not started is built (routes/api.php:1028-1033).",
+      "On tenant 6 the sidebar right for Dashboard and Requests is Admin, Employee, HR; Reports and Configuration are Admin and HR."
+     ]
+    },
+    {
+     "id": "people-payroll",
+     "evidence": [
+      "g2gv0/components/domain/hrms/hrit/payroll-management/payroll-type/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/payroll-management/salary-structure/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/payroll-management/monthly-payroll/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/payroll-management/payroll-register/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/payroll-management/employee-ledger/page.tsx",
+      "hp_erp/app/Http/Controllers/Payroll/PayrollController.php",
+      "hp_erp/app/Services/Payroll/PayrollMonthLock.php",
+      "hp_erp/routes/hrms.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "EMPTY SHELLS ON DEV TENANT 6: payroll_types 1 row ('Basic', an earning), employee_salary_structures 0, employee_monthly_salary_data (payslips) 0, hrms_emp_payroll_deduction 0, payroll_month_locks 0, hrms_salary_certificate 0, hrms_salary_payments 0. Every payroll screen opens but shows an empty grid until structures are entered and a month is generated. Nothing described here was seen working with data on dev.",
+      "STATUTORY AND TAX DEPTH UNCONFIRMED. The save step re-derives provident fund and professional tax heads from the head's configuration and each employee's flags (salary-structure/page.tsx:46-52; PayrollController.php:589-596) and the monthly run applies slab and pro-rating rules in the controller (monthly-payroll/page.tsx:46-50). None of it was checked against any statutory rule. No income-tax or TDS computation was found in PayrollController.php (the only match is a commented line at 553). Do not claim statutory compliance, correct deductions or tax accuracy.",
+      "FORM 16 IS NOT A TAX FORM HERE. The screen builds a yearly statement from the saved salary structure (chosen allowance heads, deductions, 'net taxable income' equal to the net of those heads) and prints employer PAN and TAN and employee PAN; there is no tax, TDS, challan or Part A / Part B computation (form-16/page.tsx:70-110; PayrollController.php:780-930). The sheet calls it a yearly pay statement. On My HR the Form 16 button only says figures are ready on the Form 16 screen, which an employee cannot open (MyDocuments.tsx:80-95).",
+      "Bank-wise Payment Advice lists the month's paid employees with their account details and flags rows with no account number or IFSC; it exports a CSV, not a bank-format file (payroll-bank-report/page.tsx:1-70). It does not move money.",
+      "Roll-over copies the year's amounts into the next year and overwrites any structure already there (salary-structure/page.tsx:440-448). Payroll deductions saved under a month spelled wrongly are listed so HR resolves them one by one (PayrollController.php:1608-1760).",
+      "Lock and reopen: a locked month refuses a re-save and reopening needs a reason of up to 255 characters (PayrollController.php:3200-3256, PayrollMonthLock.php:1-50). Saving also files the payslip PDF under the employee's staff documents (monthly-payroll/page.tsx:46-50).",
+      "All payroll endpoints are administrator, hr_manager, hr_executive (routes/hrms.php:68-123). On tenant 6 the sidebar rows for Payroll Type, Salary Structure, Payroll Deduction, Form 16, Salary Certificate and Monthly Payroll are held by Admin and HR only; HR Executive holds Bank-wise Advice, History, Register and Structure Report but not Monthly Payroll. Employee Ledger: every role sees its own account, HR and administrators see all and record or reverse salary payments (routes/api.php:1776-1790).",
+      "Payroll uses web-stack routes reached with the same token as the rest of the app (routes/hrms.php:40-60); not clicked in a browser in this review."
+     ]
+    },
+    {
+     "id": "people-my-hr",
+     "evidence": [
+      "g2gv0/components/domain/hrms/hrit/my-hr/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/my-hr/components/MyPayBreakdown.tsx",
+      "g2gv0/services/hrms/my-hr.ts",
+      "hp_erp/app/Http/Controllers/Api/MyHrController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "Dev tenant 6 has 0 payslips and 0 salary structures, so the pay section and the salary certificate show their empty states; the leave balance table shows the 2 configured leave types.",
+      "Every endpoint takes the person from the sign-in and accepts no employee id (MyHrController.php:22-34; routes/api.php:3618-3640), so one employee cannot open another's payslip through this screen.",
+      "The 'My documents' card also has a Form 16 button; it only tells the employee the figures are ready on the Form 16 screen, which they cannot open. Not described in the sheet (MyDocuments.tsx:80-95).",
+      "The salary certificate needs a saved salary structure for the chosen year; the year list offers only years that have one (MyDocuments.tsx:36-40).",
+      "All nine profiles hold the sidebar right on tenant 6."
+     ]
+    },
+    {
+     "id": "people-expense",
+     "evidence": [
+      "g2gv0/components/domain/hrms/hrit/expense-management/my-expenses/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/expense-management/expense-approvals/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/expense-management/expense-dashboard/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/expense-management/employee-advances/page.tsx",
+      "hp_erp/app/Http/Controllers/HRMS/ExpenseClaimController.php",
+      "hp_erp/app/Http/Controllers/HRMS/ExpenseAdvanceController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "SEEDED-LOOKING DATA ON DEV TENANT 6: 12 categories that match the demo seeder's list exactly (SeedHritDemoData.php:81-95), 18 claims from 10 employees (9 paid, 3 approved, 3 submitted, 1 draft, 1 rejected, 1 cancelled), 7 advances, 26 claim lines. 17 of the 18 claims were created at exactly 09:00:00 and none carries the seeder's '[Demo data]' marker, so whether they are demo or hand-made is not recorded. Treat as demo content.",
+      "The status 'paid' is a record that HR marked the claim paid with a payment reference; the screen does not move money (ExpenseClaimController.php:343-414). HR cannot settle their own claim.",
+      "A claim is routed at submit time to the employee's reporting manager; with none it goes to HR's queue (ExpenseClaimController.php:484-496). The owner can never approve their own claim; reject sends it back for editing (ExpenseClaimController.php:12-30).",
+      "A line may not exceed its category's limit, and a category can require a bill reference before submit (ExpenseClaimController.php:469-480, 534-565). Bill 'references' are text, not uploaded files.",
+      "The dashboard is scoped to the viewer: whole organisation for administrator, HR, executive and auditor, otherwise own claims and those routed to the person (expense-dashboard/page.tsx header comment).",
+      "Notifications: no email, notification or event call was found in the expense, travel, ledger or shift controllers (searched for mail, notification and event-recorder calls). Do not claim email or alerts.",
+      "Role gates are in the roles matrix. Expense routes are under /api/expenses with a token gate and the controller deciding per claim (routes/api.php:1725-1775)."
+     ]
+    },
+    {
+     "id": "people-travel-visit",
+     "evidence": [
+      "g2gv0/components/domain/hrms/hrit/travel-visit/page.tsx",
+      "g2gv0/components/domain/hrms/hrit/travel-visit/route-map.tsx",
+      "g2gv0/services/hrms/travel-visits.ts",
+      "hp_erp/app/Http/Controllers/HRMS/TravelVisitController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "DEMO DATA ONLY ON DEV TENANT 6: all 7 trips (6 completed, 1 ongoing) carry the remark '[Demo data] CCTV project work' and hold 237 position points between them, dated 17 to 19 Nov 2026. Do not present them as a customer's trips.",
+      "The web screen only READS trips. Trips are started, tracked (about one position a minute) and ended by a mobile app (TravelVisitController.php:12-18; routes start, points, end at routes/api.php:1793-1802). No mobile app code was found in the two repositories searched, so whether such an app ships is unconfirmed. The sheet describes the web screen only.",
+      "Location and selfie photos are personal data; confirm consent wording before showing a real organisation's trips. Photos are fetched with the sign-in header, not by public link (travel-visit/page.tsx:237-290).",
+      "Distance is worked out on the server from the position points, ignoring poor-accuracy fixes, jitter and impossible jumps (TravelVisitController.php:25-33); the app's own figure is shown separately as 'App distance'.",
+      "Who sees what: own trips always; a reporting manager with reports also sees the team; administrator, hr_manager, hr_executive, executive and auditor see everyone (TravelVisitController.php:458-473). All nine profiles hold the sidebar right on tenant 6."
+     ]
+    }
+   ],
+   "tour": {
+    "evidence": {
+     "summary": [
+      "g2gv0/docs/client-presentation/content/g2g/part-people.json",
+      "g2gv0/components/domain/organization/department-management/department-list.tsx"
+     ],
+     "problem": [
+      "g2gv0/docs/client-presentation/content/g2g/part-people.json"
+     ],
+     "intelligence": [
+      "g2gv0/app/organization/setup/page.tsx",
+      "g2gv0/components/domain/organization/organization-readiness.tsx",
+      "g2gv0/components/domain/hrms/hrit/attendance-management/attendance-tracking/page.tsx"
+     ],
+     "ai": [
+      "g2gv0/components/domain/organization/employee-directory.tsx",
+      "g2gv0/components/domain/organization/department-management/department-list.tsx",
+      "g2gv0/components/domain/documents/my-department-documents.tsx"
+     ],
+     "research": null,
+     "features": [
+      "g2gv0/docs/client-presentation/content/g2g/part-people.json"
+     ],
+     "roles": null
+    },
+    "owner_to_confirm": [
+     "PAYROLL: all 11 screens are empty shells on dev tenant 6 (1 pay head, 0 structures, 0 payslips). Statutory and tax depth is unconfirmed: the tour never claims compliance, TDS or tax filing. Form 16 is only a salary-structure statement with no tax code, and the Form 16 button on My HR points to a screen employees cannot open.",
+     "Shift Master is only a label: attendance and payroll never read it, and the 8 shifts are the demo seed list. It is flagged mixed and shown with a plain tagline.",
+     "Empty or demo on tenant 6: My Department Documents (0 of 32 files tagged to a department), Compliance (0), Disciplinary (0), Travel Visit (all 7 trips marked [Demo data]), Expense (seed-looking). Readiness Gates were last computed 28 Sep, so a running scheduler is not proven.",
+     "Not shown: employee import (CSV only, database column names, wrong headings insert blank rows, no role check), statutory payroll, TDS, bank transfer file, the Department Org Signals tab (AI, manual runs only), any HR or payroll system connector (none exists), the Travel Visit mobile app (unconfirmed).",
+     "The under construction tab in the Employee Directory is dead code: all nine tabs render (read, not clicked).",
+     "Adding an employee emails the invite at once when e-mail is set up. A role added on Role and Permissions gets no role key, so role-gated screens ignore it.",
+     "Security observations (read in source, not tested): the Compliance and Disciplinary registers have no role check and the Employee profile holds the menu right on tenant 6; department SOP, policy and process endpoints have no role check; department writes accept any profile holding the page View right.",
+     "Research tab hidden: no outside framework is cited by this module."
+    ]
+   }
+  },
+  {
+   "key": "learning",
+   "family_evidence": [
+    "g2gv0/hooks/content-map-m4.ts",
+    "g2gv0/docs/client-presentation/content/g2g/g2g-menu-2026-11-28.json",
+    "hp_erp/routes/api.php",
+    "hp_erp/config/portfolio_seed_data.json",
+    "hp_erp/app/Services/Lms/QuizScoringService.php",
+    "hp_erp/app/Services/Events/CapabilityGapResponder.php"
+   ],
+   "subs": [
+    {
+     "id": "learning-dashboard",
+     "evidence": [
+      "g2gv0/components/domain/lms/dashboard/lms-dashboard.tsx",
+      "g2gv0/hooks/use-lms-dashboard.ts",
+      "hp_erp/app/Http/Controllers/lms_course_enroll/LmsCourseEnrollController.php",
+      "hp_erp/app/Http/Controllers/Api/SkillDevelopmentController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the screen is for every role. Its calls need only a sign-in. The course list call takes a user id from the request (LmsCourseEnrollController.php:55), so any signed-in user can ask for another person's course list in the same organisation, and the enrol, status and unenrol calls work on the same terms (routes/api.php:1226-1228, 1609-1611). Security observation for the owner. On dev tenant 6 the sidebar row is held by Admin, Employee and HR.",
+      "Dev database 202.47.117.220 (hp_erp), tenant 6: the screen reads live rows (6 enrolments, 3 achievement definitions of its own plus 1 platform one, 0 earned-badge rows saved). The Skill Progress widget reads s_skill_matrix (0 rows) and the Calendar widget reads calendar_events (0 rows), so both show their empty message. Not tried in a browser.",
+      "Left out on purpose: Skill Progress, the calendar widget, the streak, and the Peer Comparison tile (it ranks the person against colleagues; confirm the owner wants that shown to customers).",
+      "Completed on this screen is partly self-declared: the learner can set a course completed from the dashboard card (PUT /enroll). The certificate gate in My Learning is stricter (all lessons, attended sessions, quiz passed). The deck should not call a dashboard completion a verified completion.",
+      "A course enrolled from the dashboard's own Enrol panel gets a default 60-day window set in the browser (hooks/use-lms-dashboard.ts:34-41); an enrolment from the Catalog sends no end date.",
+      "The employee side of capability gaps ('Your required learning') sits on Talent Management > My Capability, not on this screen."
+     ]
+    },
+    {
+     "id": "learning-catalog",
+     "evidence": [
+      "g2gv0/components/domain/lms/catalog/learning-catalog.tsx",
+      "g2gv0/components/domain/lms/catalog/ai-course-sheet.tsx",
+      "hp_erp/app/Http/Controllers/Api/LmsCourseController.php",
+      "hp_erp/app/Http/Controllers/lms_course_enroll/LmsCourseEnrollController.php",
+      "hp_erp/app/Http/Controllers/Api/AiCourseController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): reading the catalogue needs only a sign-in (routes/api.php:1383-1384, 1517, 1525). Create or edit a course: authoring roles (administrator, hr_manager, hr_executive) or any profile holding the view right on the Course Builder row (api.php:1523-1527). Bulk actions and delete: authoring roles only (api.php:1388, 1528). Build with AI: authoring roles (AiCourseController.php:33, 54-59). Enrol: any signed-in user, and the enrol call takes the user id from the request (LmsCourseEnrollController.php:391-420), so a signed-in user can enrol a colleague in the same organisation, or record a completed status for them; the enrolment rules are applied only when the status is enrolled (line 434). Security observation for the owner.",
+      "AI, WHO DECIDES (read in source): an AI service writes a slide-by-slide outline from the scope the author picks (departments, job roles, capabilities, tasks). The author reviews and edits the outline in the sheet (ai-course-sheet.tsx:808), an AI presentation service then renders slides, and the author presses Publish to catalog. Publishing builds the course (a module per section, a lesson per slide) as an active course and maps the chosen capabilities at target level 3 (AiCourseController.php:618-722, ai-course-sheet.tsx:434-468). There is no second approval. The AI step is disabled with a reason when the AI or presentation service is not set up for the organisation (AiCourseController.php:264-278).",
+      "Dev tenant 6 holds 8 saved outlines: 7 old drafts and 1 that was published as a course (5 Sep 2026); that course no longer exists. So the flow ran end to end once; it was not run again for this sheet.",
+      "The Avg Completion tile shows a rate on screen. No figure is quoted in the sheet.",
+      "A learner may also ask for a course instead of joining it; the request lands in the Approval Queue of Assignments (learning-catalog.tsx:251-275, assignmentController.php:437).",
+      "LEFT OUT ON PURPOSE: course prerequisites. The enrolment code checks them (LmsCourseEnrollController.php:235-262) but no screen sets them: the Course Builder carries the list and cannot edit it (create-course-page.tsx:135, use-course-builder.ts:399) and dev tenant 6 holds 0 prerequisite rows. The dates, department and role restrictions and the approval rule are set in the Course Builder and are checked."
+     ]
+    },
+    {
+     "id": "learning-my-learning",
+     "evidence": [
+      "g2gv0/components/domain/lms/delivery/learning-delivery-workspace.tsx",
+      "g2gv0/components/domain/lms/delivery/course-quiz-panel.tsx",
+      "hp_erp/app/Http/Controllers/Api/LmsLearningController.php",
+      "hp_erp/app/Http/Controllers/Api/LmsQuizController.php",
+      "hp_erp/app/Services/Lms/QuizScoringService.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): every role sees only its own courses, notes, attempts and certificates; identity comes from the token (LmsLearningController.php:54-57, LmsQuizController.php:62-70). Authoring roles (administrator, hr_manager, hr_executive) also get add, edit and delete on modules and lessons inside the player (routes/api.php:1559-1567, LmsLearningController.php:40-45). Discussion posts can be removed by their author or an instructor.",
+      "Data is marked mixed because the screen also shows a Sales row and built-in sales-training and presentation cards that are fixed front-end content, not course records (learning-delivery-workspace.tsx:46-63, 282-290). They are not described, as the lead asked. The course cards come from live rows: tenant 6 has 6 courses, 18 modules, 45 lessons, 9 quiz attempts and 2 certificates on dev.",
+      "AI, WHO DECIDES (read in source): the course quiz is marked by the server; multiple-choice answers are scored against the saved answer key, written answers are marked by an AI service (QuizScoringService.php:352-420). An answer the AI cannot mark stays unscored, not zero, and an attempt with unmarked answers cannot earn a certificate (LmsLearningController.php:143-185). No screen in LMS lets a person mark such an answer, so the 'held for a person' wording in the Course Builder has no matching screen. The marking console under Assessments works on skills tests, a different table.",
+      "COMPLETION AND RATINGS (read in source): marking a course complete changes the enrolment and assignment status only (LmsLearningController.php:1746-1795). It does not touch any capability rating. A rating moves only when a quiz is passed on a course that is mapped to a capability AND the author switched on 'Update capability records when a learner passes' (QuizScoringService.php:479-665). The switch is off for all 6 tenant-6 courses on dev, and no rating with source lms_quiz exists on dev, so this chain has not been exercised there. The sheet does not say completion raises proficiency.",
+      "Mark as complete on a lesson, and Complete on a course, are the learner's own declaration; the certificate and the 'course completed' event need every lesson, every registered session attended and the quiz passed (LmsLearningController.php:1797-1830).",
+      "Certificates are claimed by the learner with a button and made at once (LmsLearningController.php:2353-2420). A background step that could also issue them when a course-completed event is read depends on the scheduled command events:react, which is not confirmed to run (see not-built)."
+     ]
+    },
+    {
+     "id": "learning-my-assessment",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-my-assessment.tsx",
+      "g2gv0/components/domain/competency/assessment-paper.tsx",
+      "hp_erp/app/Http/Controllers/Api/Competency/AiAssessmentController.php",
+      "hp_erp/app/Services/Competency/AssessmentScoringService.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): every role sits its own test. The endpoints take no user id and read the caller from the token (AiAssessmentController.php:518-535; routes/api.php:3394-3395, 3411-3414). Candidates use their own public links and never this page.",
+      "AI, WHO DECIDES (read in source): the employee presses submit, then an AI service marks the written and coding answers (AiAssessmentController.php:1046-1080, AssessmentScoringService.php:129). The mark is saved as given. A score never changes a rating by itself: it becomes a proposal and HR approves or rejects it under LMS > Assessments (AssessmentScoringService.php:14-19, 568-660). An answer the AI cannot mark stays unmarked and HR can mark it by hand there.",
+      "The screen offers the one published test aimed at the person's job role. Tests assigned to someone outside that role can be started by API (AiAssessmentController.php:1129-1148) but this list is built from the job role only (line 518-560); not tried in a browser.",
+      "Dev tenant 6: 1 published test and 0 attempts, so no one has sat it there; the result screen was not seen with data. The same test engine is described in the Capability Intelligence sheets; the sidebar names it My Assessment here."
+     ]
+    },
+    {
+     "id": "learning-assignments",
+     "evidence": [
+      "g2gv0/components/domain/lms/assignments/learning-assignments.tsx",
+      "hp_erp/app/Http/Controllers/lms/assignment/assignmentController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): assigning people needs the add right on the Assignments row or an authoring role (administrator, hr_manager, hr_executive), routes/api.php:1249-1250. Approving or rejecting requests needs an authoring role (assignmentController.php:557, 651). The list, counts, enrolments, learner picker, single and bulk status change and the CSV import need only a sign-in and read or change the whole organisation (assignmentController.php:65-70, 160-165, 327-345, 373-380, 702-710, 770-775, 818-823). The page hides only the review buttons for non-authoring roles (learning-assignments.tsx:535). On dev the Employee profile holds the sidebar row, so an Employee can open the queue and read every assignment name, course and due date. Security observation for the owner.",
+      "Dev tenant 6: 4 assignments, all completed, none waiting for approval, so the Approval Queue is empty there. Not tried in a browser.",
+      "Rows written by the capability-gap step carry the source capability_gap and the competency; none exist on dev (assignmentController.php:111-138).",
+      "Due-soon reminders for assignments are a daily scheduled command (ScanLearningAssignmentsDue); that scheduler is not confirmed to run, so reminders are not described.",
+      "The screen's own label for a started course is the stored status text; the sheet says started."
+     ]
+    },
+    {
+     "id": "learning-sessions-calendar",
+     "evidence": [
+      "g2gv0/components/domain/lms/sessions/sessions-calendar.tsx",
+      "g2gv0/components/domain/lms/sessions/session-form-sheet.tsx",
+      "hp_erp/app/Http/Controllers/Api/LmsSessionController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): any signed-in user can read sessions, seats and deadlines and register or cancel their own seat; scheduling, editing, deleting, marking attendance and registering someone else need an authoring role (administrator, hr_manager, hr_executive), LmsSessionController.php:30-46, 369-380, 421-432, 486-497, 526-545, 686-697. The page shows New Session and the attendee marks only to those roles (sessions-calendar.tsx:175).",
+      "Nothing in the session code sends an invitation, reminder or email, so none is described. Joining notes are shown to registered learners on the screen.",
+      "A session counts toward a course only for a learner who is registered on it: registered and attended raise progress, a no-show holds the course back until the registration is cancelled (LmsLearningController.php:60-130).",
+      "Dev tenant 6 holds 1 session, dated 27 Aug 2026, for a course that no longer exists, with 2 registrations (1 registered, 1 attended). The calendar for the current week is therefore empty there. Not tried in a browser.",
+      "The trainer list comes from the Trainers register under Administration & Governance (session-form-sheet.tsx:382); it is empty on dev, so a trainer is typed by name."
+     ]
+    },
+    {
+     "id": "learning-certifications-records",
+     "evidence": [
+      "g2gv0/components/domain/lms/records/certifications-records.tsx",
+      "g2gv0/hooks/use-certifications.ts",
+      "hp_erp/app/Http/Controllers/Api/LmsLearningController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): every role sees its own certificates, transcript, history and renewals; the organisation-wide list and the reissue button need an authoring role (administrator, hr_manager, hr_executive), LmsLearningController.php:1583, 1689, 1960-1966. The verify-by-code endpoint is public by design and returns the learner's name, course and dates for anyone holding the code (routes/api.php:1573-1577, LmsLearningController.php:1899-1951).",
+      "Dev tenant 6 holds 2 active certificates. Certificates come from the claim button in My Learning; this screen lists them.",
+      "The Renewals Due tab lists certificates near expiry from their dates. No alert is sent: the Course Builder switch 'Enable Re-certification Alerts' is stored but nothing in the code reads it (see not-built), and the expiry scan command reads Talent certifications, not these.",
+      "These certificates are course certificates. Talent Management > Certifications and My Certifications are a different register and are described in the Talent sheets; do not mix them.",
+      "Reissue marks the old certificate superseded and keeps the learner's progress (LmsLearningController.php:1953-1960); not tried in a browser."
+     ]
+    },
+    {
+     "id": "learning-capability-gap-inbox",
+     "evidence": [
+      "g2gv0/components/domain/lms/gap-inbox/capability-gap-inbox.tsx",
+      "g2gv0/components/domain/lms/gap-inbox/gap-detail-drawer.tsx",
+      "g2gv0/components/domain/lms/gap-inbox/map-existing-course-dialog.tsx",
+      "hp_erp/app/Http/Controllers/Api/Competency/CapabilityCourseRequestController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/CourseCompetencyMapController.php",
+      "hp_erp/app/Services/Events/CapabilityGapResponder.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): every call behind this screen needs an authoring role (administrator, hr_manager, hr_executive): routes/api.php:710-715 and 700-701. The sidebar row is also held by the Employee profile on dev (tblgroupwise_rights_g2g, menu 475), so an Employee would open a page whose calls are refused.",
+      "HOW A ROW ARRIVES, AND WHAT IS NOT CONFIRMED (read in source): rows are written only by a background step, CapabilityGapResponder, run by the command events:react. It starts when a competency rating is written (an HR rating, a self-rating, an approved assessment result or an auto-applied quiz pass), re-checks the person against their job role's requirement, assigns the mapped course if one exists, and otherwise raises or updates one row for that competency (CapabilityGapResponder.php:115-205, 363-484; RatingWriter.php:526-555). The schedule says every ten minutes (routes/console.php:132-139), but the scheduler ledger on dev (g2g_platform_task_runs) holds 2 rows, both from 24 Sep 2026, and g2g_event_delivery has no row for this step on dev. A running clock is not confirmed on dev or production, so the sheet does not say that gaps arrive or courses are assigned on their own.",
+      "MAPPING A COURSE (read in source): the dialog says everyone waiting is assigned automatically (map-existing-course-dialog.tsx:140-141). In code the mapping is saved at once and the request is marked Course mapped (CourseCompetencyMapController.php:129-250), but the people waiting are assigned by the same background step when it next runs (CapabilityGapResponder.php:214-263). It is not described as instant.",
+      "ASSIGNMENT RULES (read in source): the assignment is recorded as approved, by 'system', Mandatory or Recommended according to the requirement, with a due date from the course or the default days set under Administration & Governance (CapabilityGapResponder.php:300-321). No person approves each assignment; HR approves by choosing the course. Assignments are not withdrawn when a rating rises. A dismissed row comes back by itself after a cooling-off period (default 30 days) if the gap persists (CapabilityGapResponder.php:382, 415-419).",
+      "STATUS TEXT MISMATCH (read in source, never run): the background step stores a new assignment with the status text assigned (CapabilityGapResponder.php:306) while the Assignments screen counts and filters its own status texts (assignmentController.php:169-178, 280). A gap-assigned row would be listed there but would miss the Not Started count and filter until it moves on. The same step skips a person only when an existing row holds one of three lowercase texts (CapabilityGapResponder.php:286-292) that the Assignments screen does not write, so a person already assigned the course there could be given a second row. Confirm before promising automatic assignment.",
+      "AI: none. The older draft's 'Suggested courses for a gap' as an AI feature is not supported by the code (see not-built).",
+      "EMPTY ON DEV: tenant 6 has 0 requests, 0 competency.rating_changed events, and its 13 course-to-capability rows belong to course ids that no longer exist, so the screen shows its empty state. Not tried in a browser; the filters and drawer were read in code only.",
+      "HR is notified through the notification channel when a new row is raised (RecipientResolver.php:88); email leaves only where outbound email is enabled for the organisation.",
+      "The portfolio screen gives G2G-04 a readiness label of its own (hp_erp/config/portfolio_seed_data.json:113-136). This item is the part that exists. The 'completion raises proficiency' half is described under Course Builder and My Learning with its limits."
+     ]
+    },
+    {
+     "id": "learning-course-builder",
+     "evidence": [
+      "g2gv0/components/domain/lms/course-builder/create-course-page.tsx",
+      "g2gv0/components/domain/lms/course-builder/course-audience-panel.tsx",
+      "g2gv0/components/domain/competency/course-competency-inline-panel.tsx",
+      "hp_erp/app/Http/Controllers/Api/LmsCourseController.php",
+      "hp_erp/app/Http/Controllers/Api/LmsAssessmentController.php",
+      "hp_erp/app/Services/Lms/CourseQuizGenerator.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/CourseCompetencyMapController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): saving the course needs an authoring role (administrator, hr_manager, hr_executive) or the view right on the Course Builder row (routes/api.php:1523-1527). Quiz papers and questions, and AI question writing: authoring roles (LmsAssessmentController.php:35, 51-56, 811-818). Capability mapping: authoring roles (routes/api.php:700-701). Who has the gap and assigning an audience: authoring roles (LmsCourseController.php:1257-1285, 1367-1390). On dev tenant 6 the sidebar row is held by Admin and HR only.",
+      "AI, QUIZ (read in source): 'Write 5 with AI' reads the course's modules and lessons and the mapped capabilities and saves five multiple-choice questions straight into the quiz (LmsAssessmentController.php:811-923, CourseQuizGenerator.php:81-120). There is no separate approval step: the author sees the questions listed in step 3 and can edit or delete them. A question can name the capability it tests.",
+      "AI, COURSE: the Generate with AI option in the lesson step opens the same Build with AI sheet as the Catalog (create-course-page.tsx:669, 1777); see the Catalog item for who decides.",
+      "A PASS CAN UPDATE RATINGS WITHOUT A PERSON APPROVING (read in source): the checkbox 'Update capability records when a learner passes' (create-course-page.tsx:1290-1307) is off by default. When on, a passing quiz with at least two scored questions raises the learner's rating on every mapped capability. A self-rating can be superseded, an assessor's rating never is, and a result that would lower a rating stays as a proposal (QuizScoringService.php:479-665, RatingWriter.php:60-92). Every change is written to the rating history with the attempt that caused it. The author's choice of the switch is the only approval. Nothing in this chain has run on dev: all 6 tenant-6 courses have the switch off and no mapped capability, and no rating with source lms_quiz exists. A proposal that stays waiting can be decided under Assessments > Rating proposals, but that path was not exercised for a quiz-sourced proposal.",
+      "Left out on purpose: 'Enable Re-certification Alerts' (stored, nothing reads it) and the Global Assessment Rules pass mark, which the screen shows as a rate. Written quiz answers the AI cannot mark have no screen for a person to mark (see My Learning).",
+      "'Assign to people with the gap' uses a rule: people below the level their role requires on the capabilities the course is mapped to; people nobody has rated are listed apart and are not assigned unless chosen (LmsCourseController.php:1181-1214, 1257-1323). Assignment is immediate and by an authoring role, not by the background step. Not tried in a browser.",
+      "Dev tenant 6 data: 6 courses, 18 modules, 45 lessons, 12 quiz papers with 105 questions. 4 courses are capability courses built by the team; 2 are product-learning courses that sit beside the built-in sales cards in My Learning.",
+      "NO SCREEN SETS A TARGET LEVEL (read in source): the builder panel sends only the capability, not a target level or primary flag, and saving rewrites the course's whole list without them (course-competency-inline-panel.tsx:105-118, CourseCompetencyMapController.php:187-213). Only a course published by Build with AI carries target level 3 (AiCourseController.php:705-722). The target level does not affect which ratings a quiz pass moves. The sheet therefore says mapping, not target level."
+     ]
+    },
+    {
+     "id": "learning-governance",
+     "evidence": [
+      "g2gv0/components/domain/lms/governance/lms-governance.tsx",
+      "g2gv0/components/domain/lms/governance/governance-panels.tsx",
+      "hp_erp/app/Http/Controllers/Api/LmsGovernanceController.php",
+      "hp_erp/app/Http/Controllers/Api/LmsPartnerController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): every call needs an authoring role (administrator, hr_manager, hr_executive): LmsGovernanceController.php:31, 86-89 and LmsPartnerController.php:29; the words 'super' and 'principal' in those lists match no current role. On dev tenant 6 the sidebar row is held by Admin and HR only.",
+      "LEFT OUT ON PURPOSE, Roles & Permissions tab: its permission matrix reads tblmenumaster and writes tblgroupwise_rights (LmsGovernanceController.php:992, 1090-1102), the older tables, while the G2G sidebar and the route gates read tblmenumaster_g2g and tblgroupwise_rights_g2g (MenuRight.php:9-45). Saving the matrix here therefore does not change what the G2G sidebar shows. The working screen is Organizational Management > User Management > Role & Permissions. Confirm with the owner before the deck mentions rights on this screen.",
+      "LEFT OUT ON PURPOSE, Integrations tab and the health tiles: the tab is a register of provider, status and settings; nothing in the code uses a row to connect to or sync with a provider except a status label on the health tile (LmsGovernanceController.php:1286-1300). The only connect flow, the calendar sign-in controller, is a deliberate stub that answers not configured (NangoController.php:7-24), so a row can only be typed by hand.",
+      "The audit log reads g2g_audit_log, which holds the whole organisation's audit rows, not only learning ones (LmsGovernanceController.php:1134-1200). It is filled by the scheduled command events:project; on dev tenant 6 it holds 2,972 rows and the newest is 21 Oct 2026, so a running clock is not confirmed.",
+      "The default-days setting (Settings tab) is read when a course is assigned for a gap by the background step (RemediationDueDate.php); because that step is not confirmed to run, the setting is real but its effect is unconfirmed.",
+      "Users: creating a user stores a hashed password; CSV import gives each user a random password the screen does not show (LmsGovernanceController.php:373-440, 589-710). How imported users learn their login is not shown in code. Trainers 0, vendors 0 on dev tenant 6."
+     ]
+    },
+    {
+     "id": "learning-assessments",
+     "evidence": [
+      "g2gv0/components/domain/competency/cm-assessment-workspace.tsx",
+      "g2gv0/components/domain/competency/cm-assessment-generator.tsx",
+      "g2gv0/components/domain/competency/cm-assessment-console.tsx",
+      "hp_erp/app/Http/Controllers/Api/Competency/AiAssessmentController.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/AssessmentReviewController.php",
+      "hp_erp/app/Services/Competency/AssessmentScoringService.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): generating, reading drafts, publishing, assigning, results, marking written answers and deciding rating proposals need an authoring role (administrator, hr_manager, hr_executive): routes/api.php:3393-3432. The sidebar row is held by Employee on dev, so an Employee can open this page; the generator and console calls are refused for them, while the review-cycle lists load for any sign-in (see below).",
+      "AI, WHO DECIDES (read in source): an AI service writes the questions as a DRAFT only for capability items that exist for the chosen job role (AiAssessmentController.php:65-260, 224). HR reads each question and its answer key, then publishes; publishing a new test for the same role retires the earlier one (AiAssessmentController.php:438-500). AI marks written and coding answers when the employee submits, and the mark is saved as given. A score never changes a rating by itself: it becomes a proposal and an authoring role approves or rejects it (AssessmentReviewController.php:390-465, AssessmentScoringService.php:568-660). Bands from score to rating 1-5 are fixed in code (AssessmentScoringService.php:44-59) and need at least 2 scored questions per item.",
+      "LEFT OUT ON PURPOSE (same page): the Review Cycles list, Participant Ratings, Calibration, Approvals and Closed Cycles tabs. A cycle can be created but this screen has no way to add people to it, approve, calibrate and reject only change a review flag and do not move a rating, 'View Configuration' is disabled, and tenant 6 holds 0 cycles and 0 cycle assessments (cm-assessment-workspace.tsx:231-241, 336-346; AssessmentCycleController.php:134-190, 397-440). The cycle lists and the create call carry no role check (routes/api.php:628-645): any signed-in user can list or create a cycle. Security observation for the owner.",
+      "The Candidate Assessments tab sets hiring-test rules per job role (pass mark, question counts) for Recruitment; it is covered in the Talent sheets and allowed for administrator, hr_manager, hr_executive and recruiter (routes/api.php:432-440).",
+      "Dev tenant 6: 1 published test, 0 attempts, 0 proposals. Nobody has sat or marked a test there, so the results and proposals tabs were read in code only; not tried in a browser."
+     ]
+    },
+    {
+     "id": "learning-simulation-learning",
+     "evidence": [
+      "g2gv0/components/domain/lms/simulations/simulation-learning.tsx",
+      "g2gv0/components/domain/lms/simulations/simulation-player.tsx",
+      "g2gv0/components/domain/lms/simulations/add-simulation-dialog.tsx",
+      "hp_erp/app/Http/Controllers/Api/LmsSimulationController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): play and browse need an authoring role (administrator, hr_manager, hr_executive) or the view right on the Simulation Learning row; add, edit and delete follow the add, edit and delete rights on the same row (LmsSimulationController.php:411-440, routes/api.php:1348-1381). On dev tenant 6 Admin has all four, Employee and HR have view.",
+      "WHAT EXISTS AND RUNS (dev, tenant 6): 1 published simulation, Traffic Control Room, a back-end design exercise on a 2D control-room board (4 missions, about 15 minutes, no 3D model needed). It was imported by a team member on 26 Oct 2026, so it is sample content, hence mixed. It needs no extra setup. Nobody has played it on dev (0 progress rows).",
+      "3D: the player can show 3D models loaded from private object storage (LmsSimulationController.php:93-110). The 3D and physics simulations that exist on dev (How the Eye Sees, Projectile Lab, Pendulum Lab, Ramp Lab) belong to a different organisation (tenant 7), so tenant 6 does not see them. The platform library holds 0 ready-to-switch-on simulations, so Add > G2G library is empty on dev. Do not promise 3D to a tenant until its own simulation is imported with its models.",
+      "Progress is what the player reports; the server records it and does not check it, and it does not touch any competency record (LmsSimulationController.php:28-31). It is not a score.",
+      "No AI in this screen: simulations are imported as specification packages, not generated.",
+      "Reading orientation only from the docs of the simulation project; the sheet rests on the code above."
+     ]
+    }
+   ],
+   "tour": {
+    "evidence": {
+     "summary": [
+      "g2gv0/docs/client-presentation/content/g2g/part-learning.json",
+      "g2gv0/components/domain/lms/course-builder/create-course-page.tsx"
+     ],
+     "problem": [
+      "g2gv0/docs/client-presentation/content/g2g/part-learning.json"
+     ],
+     "intelligence": [
+      "g2gv0/components/domain/lms/dashboard/lms-dashboard.tsx",
+      "g2gv0/components/domain/lms/assignments/learning-assignments.tsx",
+      "g2gv0/components/domain/lms/records/certifications-records.tsx"
+     ],
+     "ai": [
+      "g2gv0/components/domain/lms/course-builder/create-course-page.tsx",
+      "g2gv0/components/domain/competency/cm-assessment-workspace.tsx",
+      "g2gv0/components/domain/competency/cm-my-assessment.tsx"
+     ],
+     "research": null,
+     "features": [
+      "g2gv0/docs/client-presentation/content/g2g/part-learning.json"
+     ],
+     "roles": null
+    },
+    "owner_to_confirm": [
+     "Gap Inbox rows, and the assignment of people waiting once HR maps a course, come only from the background command events:react. The dev scheduler ledger has 2 rows (both 24 Sep 2026) and none for this step; tenant 6 has 0 requests. The tour promises NO automatic assignment, though the dialog text says assigned automatically.",
+     "A quiz pass updates ratings with no person approving only where the author ticks a per-course switch: off by default, off on all 6 tenant-6 courses, no rating from a quiz exists on dev. No screen sets a mapped capability's target level. Tenant 6's 13 course-to-capability rows point at courses and competencies that no longer exist. The older draft's \"completion raises proficiency\" is true only for that quiz-pass path.",
+     "AI honesty: course outline and slides (author edits, then publishes); quiz questions saved straight into the quiz with no approval step; written quiz answers marked by AI (an answer it cannot mark has no screen for a person and blocks the certificate); skills tests (HR publishes and approves rating changes).",
+     "Held out: Suggested courses for a gap (plain save, no AI, no screen), the Assessments tabs Review Cycles, Calibration and Approvals (nothing adds people to a cycle; approve only flips a flag), Governance Roles & Permissions (writes the old rights tables) and the Integrations tab (hand-typed register, connect flow is a stub), Re-certification Alerts switch (stored, nothing reads it), course prerequisites (no screen), peer rank, skill progress, 3D simulations (tenant 7 only; tenant 6 has only the 2D Traffic Control Room).",
+     "Empty or sample on dev tenant 6: Gap Inbox, My Assessment, Assessments and Simulation Learning (its one session is in the past). My Learning is flagged mixed because of built-in sales and presentation cards, not described.",
+     "Security observations (read in source): /enroll and /enrolled_courses take the user id from the request; the Assignments list, status change and CSV import need only a sign-in, so an Employee with the sidebar row sees everything; review-cycle routes have no role check; the sidebar shows Gap Inbox, Assessments and Assignments to Employee on dev while the backend refuses or over-shares.",
+     "The background step writes assignment status assigned, a text the Assignments screen does not use; never run.",
+     "Research tab hidden: no outside framework is cited by this module."
+    ]
+   }
+  },
+  {
+   "key": "tasks",
+   "family_evidence": [
+    "g2gv0/hooks/content-map-m6.ts",
+    "g2gv0/docs/client-presentation/content/g2g/g2g-menu-2026-11-28.json",
+    "hp_erp/routes/api.php",
+    "hp_erp/app/Http/Controllers/Api/TaskManagement/WorkspaceController.php",
+    "hp_erp/app/Support/SubjectAuthority.php"
+   ],
+   "subs": [
+    {
+     "id": "tasks-dashboard",
+     "evidence": [
+      "g2gv0/components/domain/task/task-workspace.tsx",
+      "g2gv0/components/domain/task/create-task-modal.tsx",
+      "g2gv0/components/domain/task/extensions/extension-requests-view.tsx",
+      "g2gv0/components/domain/task/backlog-board.tsx",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/WorkspaceController.php",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/DeadlineExtensionController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the dashboard endpoints have no role check beyond sign-in (hp_erp/routes/api.php:2117-2118, 2125). With scope All Tasks, WorkspaceController::baseQuery (WorkspaceController.php:820-854) filters only by organisation and year, so every signed-in user sees every task of the organisation, and the private flag is NOT applied here (it is applied on the calendar). On dev tenant 6 the Employee profile holds the view right on this row, so an ordinary employee sees all tasks. Approve, send back, archive and bulk delete need one of the six elevated roles (administrator, hr_manager, hr_executive, executive, reporting_manager, department_head). Assign Task has no role gate on its route.",
+      "THE LARGE OVERDUE NUMBER IS REAL, NOT A BUG AND NOT HARD-CODED (verified, dev database 202.47.117.220, tenant 6, year 2025, deleted_at null, read 28 Nov 2026). Blocked / Overdue = tasks that are on hold OR have a due date before today and are not completed (WorkspaceController.php:919-920, 996-997). On dev that is 666, and it equals Active (666) because every open task is past its due date: the latest open due date is 21 Nov 2026 and none is due today or later. Age: 1 task up to 7 days, 62 from 8 to 30 days, 200 from 31 to 90 days, 403 over 90 days. Who: 169 sit with one person, 91 with another, then 64, 61, 55, 53, 45, 45, 43 and smaller shares. They are the organisation's own work items typed by its team, not generated test rows, but the number is inflated by the data: 112 are rows from 21 to 27 Jan 2026 with no creator, no created time and a blank status (111 of them), which the screen counts as Pending; 188 are one day's entry on 18 and 19 May 2026 by one shared account, two rows per item. The count moves every day because it is measured against today.",
+      "PENDING REVIEW SHOWS 937 ON DEV AND OVERSTATES (verified). The card counts every completed task whose approval status is not 'approved' (WorkspaceController.php:917-918). 908 of those have a blank approval status, meaning nobody ever sent them for review; only 33 are marked pending, 33 approved and 1 sent back. The subtitle says Awaiting owner approval. Do not put the card in a screenshot without that caveat. Completed (136 this month) counts tasks completed whose last-updated time falls in the current month, not a completion date (WorkspaceController.php:921-922), so an edit to an old completed task counts.",
+      "DO NOT SCREENSHOT THE TASK LIST AS IT STANDS. The titles of many tenant-6 tasks start with customer and school names (135 of the 666 overdue rows carry such a prefix; the most common prefixes cover dozens of rows each), assignee names are real people, and the team workload panel lists 16 people. The deck's no-customer-names rule would be broken by the list, the board and the Analytics tab. The four headline cards alone carry no names.",
+      "AI AUTOFILL: the Autofill details button in Assign Task sends the typed title and the job role's name to an AI service through a public Laravel route, POST /gemini_chat (hp_erp/routes/web.php:297, outside the auth group that closes at line 245; AJAXController.php:1171). The AI answer fills description, repeat interval, due date, monitoring points, KRA, KPI and priority in the form; nothing is saved until the assigner presses Assign Task. SECURITY OBSERVATION (read in source, not tested with a request): the route carries no sign-in check, so anyone who can reach the server can spend the AI keys. Dev holds 4 active keys in gemini_api (count only).",
+      "AFTER EVERY ASSIGN TASK the browser also posts the task's title, description, assignees, department, job role, repeat settings, KRA and KPI to a hard-coded automation address on a Triz domain, a test-style webhook URL (create-task-modal.tsx:1110-1124). Confirm what that automation does and whether a customer's data should go there before the deck mentions assignment automation. The server also posts a smaller payload when an automation address is configured in the server environment (it is set on dev): LegacyTaskController.php:249-260, services.php.",
+      "ASSIGNEE NOTIFICATION IS NOT CLAIMED: the browser saves a notification into its own local storage under the assignee's id and posts to /api/send-notification, a route that does not exist in hp_erp/routes. The assigner's push to the assignee's phone (Firebase) runs only if the assignee has a phone token and a key file sits on the server (front_desk/taskController.php:156-215). See the not-built file.",
+      "The Assign Task form creates one row per repeat date: Repeat once in every N days until a date writes N-day-spaced rows, it is not a stored repeating series (create-task-modal.tsx:1435-1447, services/task/index.ts:1131-1170).",
+      "Bulk reassign and bulk delete work on the selected rows of the page; bulk delete is the privileged call. Tasks are archived (hidden), not erased.",
+      "Dev tenant 6 has 0 time entries, 0 subtasks, 0 task comments, 0 recurrences and 0 reminders, so the panel's Subtasks, Activity comments, repeat and reminder controls have not been exercised with data there. The extension queue holds 2 requests (1 pending, 1 withdrawn). Backlog: 47 items, 28 open.",
+      "DIFFERENCE FROM THE OLDER DRAFT: it lists Tasks and Projects as one LIVE module with templates and time tracking. Neither has a screen (see not-built-tasks.md)."
+     ]
+    },
+    {
+     "id": "tasks-my-tasks",
+     "evidence": [
+      "g2gv0/components/domain/task/my-tasks-view.tsx",
+      "g2gv0/components/domain/task/task-detail/task-detail-panel.tsx",
+      "g2gv0/components/domain/task/task-instructions-panel.tsx",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/MyTasksController.php",
+      "hp_erp/app/Services/TaskManagement/TaskStatusTransitionService.php",
+      "hp_erp/app/Http/Controllers/Api/Competency/TaskInstructionController.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the list is the viewer's own tasks (MyTasksController.php:526-565); Subordinate Tasks are tasks of people whose supervisor field (tbluser.employee_id) names the viewer (lines 591-599). Dev tenant 6 has only 5 users with a supervisor and 3 supervisors, so the Subordinate Tasks group is empty for most people there. Only the assignee may change a status (line 365). Opening a task by id is allowed for own, assigned-by-me, a subordinate's, or any task on a project of the organisation, and for every task if the viewer holds one of the six elevated roles (lines 149-189).",
+      "STATUS RULES (read in source): a task moves Pending to In Progress, On Hold or Completed; a completed task can only be reopened to In Progress (TaskStatusTransitionService.php:17-22). A remark is required on every status change (MyTasksController.php:348). Moving ahead of an unfinished predecessor is allowed and returns a warning naming it (lines 412-426).",
+      "HOW-TO TAB: it shows the written procedure of the job-role duty a task was assigned from (TaskInstructionController.php), or says there is no duty or no procedure. A procedure that is not published carries a visible warning, and says 'drafted by AI' when an AI service wrote it (task-instructions-panel.tsx:148-153). On dev tenant 6 only 16 of 1,635 tasks are linked to a duty, 2 procedures exist (1 published, 1 draft, both AI-generated) and NO task reaches either, so on dev the tab shows the 'no procedure' message. The human, AI agent or hybrid wording appears only inside this tab, for a duty that has been classified; it is not described here. Procedures are authored in the Capability Library (see the capability sheet).",
+      "Reminders: a person can set one reminder per task; a toast with Snooze 5m, 30m and 1h appears while a Task Management screen is open and is checked every 60 seconds (use-task-reminders.ts:8-9, task-reminder-toast.tsx:8-12). It works from the due reminders directly, not from the scheduler (CalendarReminderService.php:91-101). Dev tenant 6 has 0 reminders, so it has not been exercised there.",
+      "Follow-up copies a task into a new pending task due in the person's own follow-up days setting (WorkspaceController.php:476-523); the link between the two is the title prefix only.",
+      "Extension requests: the assignee asks the task's owner for more time; the owner or an elevated role decides (DeadlineExtensionService.php:17-52). Nothing e-mails the owner (the inbox row it writes is not shown in the new screens; see not-built).",
+      "Unexercised on dev tenant 6: 0 subtasks, 0 task comments, 0 time entries."
+     ]
+    },
+    {
+     "id": "tasks-projects",
+     "evidence": [
+      "g2gv0/components/domain/task/projects-list-view.tsx",
+      "g2gv0/components/domain/task/project-detail-view.tsx",
+      "g2gv0/components/domain/task/workstream-detail-view.tsx",
+      "g2gv0/components/domain/task/workstream-flow-map.tsx",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/ProjectController.php",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/WorkstreamController.php",
+      "hp_erp/app/Services/TaskManagement/WorkstreamHealth.php",
+      "hp_erp/app/Services/TaskManagement/ProjectProgress.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): reading projects, workstreams, linked tasks and backlog is open to any signed-in user of the organisation (routes/api.php:2252-2255, 2312-2314); creating, editing and archiving projects, teams, workstreams and their records need one of the six elevated roles (routes/api.php:2254-2270, 2316-2354). Backlog items can be added by any signed-in user (routes/api.php:2305-2310).",
+      "DATA IS MIXED, WHY: dev tenant 6 holds 5 projects (3 with linked tasks: 61 links), 9 workstreams and 22 project members, all typed by the team. But the deliverables (25), risks (7), purpose and responsibility statements (85) and members of the four G2G workstreams (and the governance workstream of one other project) were written onto existing rows by a migration from the owner's own operating-model document (database/migrations/2026_09_01_120000_seed_tenant6_workstream_lifecycle.php, recorded as run on dev), not entered on screen. KPIs 0, checkpoints 0, external dependencies 0, milestones 0 on dev, so every workstream there reads as unmeasured.",
+      "HEALTH IS COMPUTED, NEVER STORED (WorkstreamHealth.php:20-80): five states (not started, unmeasured, on track, drifting, off track), each with a stated reason; a share of overdue linked tasks of a quarter or more moves a workstream to drifting. Progress is item-weighted across deliverables and linked tasks (ProjectProgress.php). The labels on screen use the word risk; the sheet does not.",
+      "The project form also has Budget Estimate, a client field and compliance flags. None is described; money is not stated. A project can be linked to a CRM organisation or opportunity in the data model (task_management_projects.crm_*), not offered in the project form.",
+      "Project names on dev are internal product names (K-12, G2G, Enterprise Brain and others). The G2G project's four workstream names are the owner's own operating model; fine for a demo, but they are real working content, not a sample.",
+      "The workstream flow map and the lifecycle linking are drawn from stored links (task_management_workstream_links), not guessed."
+     ]
+    },
+    {
+     "id": "tasks-dependencies",
+     "evidence": [
+      "g2gv0/components/domain/task/dependencies-view.tsx",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/DependencyController.php",
+      "hp_erp/app/Services/TaskManagement/TaskDependencyResolutionService.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the graph, tasks and milestones are readable by any signed-in user of the organisation (routes/api.php:2171, 2178); adding, editing or removing a dependency or a milestone needs one of the six elevated roles (routes/api.php:2172-2174, 2179-2181).",
+      "RULES (read in source, DependencyController.php): a dependency is blocking while neither task is completed (line 350); a task counts as overdue when its due date has passed and it is not completed (line 477); the longest chain is computed by walking the links, and a link that would create a loop is refused when it is added (lines 107, 138, 514-550). The screen's label for the overdue count is 'At Risk'; the sheet says overdue.",
+      "Dev tenant 6: 19 live dependencies, all finish-to-start, 18 of them blocking, all added by hand on 24 Aug 2026 between real product tasks; 0 milestones, so the Milestone view is empty there. The screen would show internal task titles (AI agent, K-12, G2G), not customer names, in the rows read.",
+      "When a task is completed, dependants are re-evaluated (TaskDependencyResolutionService, called from MyTasksController.php:410). It does not notify anyone.",
+      "The sub-module is called Dependencies & Workstreams in the menu; the workstream editing itself is on Projects & Workstreams."
+     ]
+    },
+    {
+     "id": "tasks-calendar",
+     "evidence": [
+      "g2gv0/components/domain/task/task-calendar-view.tsx",
+      "g2gv0/components/domain/task/calendar-sidebar.tsx",
+      "g2gv0/components/domain/task/create-event-modal.tsx",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/CalendarController.php",
+      "hp_erp/app/Services/TaskManagement/CalendarFeedService.php",
+      "hp_erp/app/Services/TaskManagement/CalendarVisibilityService.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ONE CALENDAR, FOUR SOURCES (read in source): tasks, events, milestones and checkpoints are merged for display and each keeps its own table and permissions (CalendarFeedService.php:14-45). A task appears on its due date (or start date if it has no due date); events carry times. Events and tasks are not one table.",
+      "ROLES (read in source): a person sees their own entries, their subordinates', and calendars shared with them; the six elevated roles see every entry; a private entry is invisible to everyone but its owner and the six elevated roles (CalendarVisibilityService.php:33-60, CalendarFeedService.php:68-72, 118-120). Delete of an event needs an elevated role even for your own (routes/api.php:2209).",
+      "RECURRENCE (read in source): daily, weekly, monthly with an interval and an end date (recurrence-rule-picker.tsx:58-60). Occurrences are written 90 days ahead at creation (CalendarRecurrenceService.php:28); an open-ended series only continues past 90 days if the daily command calendar:materialize-recurrences runs (routes/console.php:55-60). The run ledger on the dev database (g2g_platform_task_runs) shows only 2 runs ever (events:project and events:react, both on 24 Sept 2026) and none for the calendar commands, so a running scheduler is NOT proven on dev and the sheet does not promise it. Dev tenant 6 has 0 repeat rules.",
+      "REMINDERS: the toast works without the scheduler, from due reminders the browser polls every 60 seconds while a Task Management screen is open (use-task-reminders.ts). A second path, the command calendar:fire-reminders every 5 minutes, writes an in-app inbox row (CalendarReminderDispatcher.php, routes/console.php:68-74); that inbox is not shown by the new screens (the bell reads a different table), and nothing e-mails or texts. 0 reminders on dev tenant 6.",
+      "ATTENDEES: inviting a person or an outside e-mail address saves an attendee row with an accept link token; no e-mail is sent by the code (CalendarIcsService.php:104-123). Do not say invitations are sent.",
+      "Dev tenant 6 holds 2 events, both created by the CRM schedule path and linked to organisations (one title names a school); 0 shares. Tasks fill October and early November; there are no tasks dated after 27 Nov, so a December view is empty.",
+      "The colour swatch for other people's calendars is administrator-only (calendar-sidebar.tsx header comment)."
+     ]
+    },
+    {
+     "id": "tasks-reports",
+     "evidence": [
+      "g2gv0/components/domain/task/tm-reports-shell.tsx",
+      "g2gv0/components/domain/reports/reports-shell.tsx",
+      "hp_erp/app/Http/Controllers/Api/Reports/ReportController.php",
+      "hp_erp/app/Domain/Reports/TaskManagement/TaskManagementReportModules.php",
+      "hp_erp/app/Domain/Reports/ReportCsvExporter.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the report engine has no role gate; it identifies the person and the organisation (routes/api.php:4478-4540). A report built on the Tasks module covers every task of the organisation, because the query layer filters by organisation and soft-delete only (TaskManagementReportModules.php:40-60). On dev tenant 6 the Employee profile holds the view right on this row, so an employee can build a report over every colleague's tasks. A report is listed if it is public, owned by the viewer, or shared with the viewer (Api/Reports/ReportController.php:36-86); only the owner deletes (line 200).",
+      "SHARED ENGINE: the same screen is used by CRM and other modules and belongs to the Insight and Reports family. The engine also has Send by e-mail, Send by SMS or WhatsApp and Schedule dialogs (routes/api.php:4522-4540). Those are not described here; scheduled sending depends on a running scheduler, which is not proven on dev, and a send button works only where outbound e-mail or messaging is enabled. Say draft, check, approve if the reports sheet claims them.",
+      "Dev tenant 6 holds 10 saved task-module reports (5 tables, 3 summaries, 1 pivot, 1 chart; 9 public, 1 private) and 8 CRM ones. 6 of the 10 task reports have a last-run time between 30 Oct and 17 Nov 2026, so the screen has been used. Titles such as All Open Tasks, Workload by Assignee and Tasks by Status match the starter reports in SystemReportSeeds.php:76-170.",
+      "The report fields offered for Tasks include hours and delay category. Hours are not entered anywhere in the new screens (see not-built), so those columns are mostly empty.",
+      "The old flat Productivity, Delays and Learning screen was replaced by this engine (content-map-m6.ts line 38 comment); the endpoints /reports/productivity and /reports/delays still exist but no screen calls them."
+     ]
+    },
+    {
+     "id": "tasks-administration",
+     "evidence": [
+      "g2gv0/components/domain/task/tm-status-management.tsx",
+      "g2gv0/components/domain/task/tm-priority-management.tsx",
+      "g2gv0/components/domain/task/tm-permissions.tsx",
+      "g2gv0/components/domain/task/tm-integrations.tsx",
+      "g2gv0/components/domain/task/tm-audit-logs.tsx",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/TaskOptionController.php",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/SessionController.php",
+      "hp_erp/app/Http/Controllers/Api/TaskManagement/AuditLogController.php",
+      "hp_erp/app/Services/TaskManagement/TaskOptionSetService.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): reading the status and priority lists is open to any signed-in user; creating, renaming or deactivating one, opening the permission matrix, the integration status, the audit log and its CSV all require one of the six elevated roles (routes/api.php:2077-2089, 2115-2116). On dev tenant 6 only the Admin profile holds the five sidebar rows.",
+      "STATUSES: the four system statuses (Pending, In Progress, On Hold, Completed) are fixed; a custom status is a label that behaves as one of the four, stored in task_management_statuses, accepted by every task write at once, and deactivated rather than deleted (TaskOptionSetService.php:19-26, TaskOptionController.php). Dev tenant 6 has 0 custom statuses and 0 custom priorities, so both screens show only the system rows there.",
+      "PRIORITIES: system levels High, Medium, Low are fixed. SLA hours are saved on a custom priority but nothing uses them; the screen itself says they are informational (tm-priority-management.tsx:127-128). They are not described.",
+      "PERMISSION MATRIX IS READ-ONLY AND OVERSTATES: it marks a privileged action as allowed for every profile except one whose NAME is Employee (SessionController.php:93), but the server's real rule is the six elevated role keys (TaskPermissionMiddleware.php, SubjectAuthority.php:137-140). So the screen shows Auditor and Recruiter as able to archive, approve and manage projects when the server refuses them. Fix the screen or leave it out of the demo. Per-organisation editing of this matrix does not exist.",
+      "INTEGRATION SCREEN is a status page only; nothing is connected or edited from it (tm-integrations.tsx header). It lists three server-side connections: a task webhook (set on dev), AI task drafting and mobile push (both read as Not configured on dev). The AI card tests a server key setting that is empty on dev, although Autofill works through keys stored in the database, so the card says Not configured while the feature works. The mobile push card tests a setting no task code uses (the push in the assign path uses a different key file). The cards name outside companies and products; check wording before a screenshot.",
+      "AUDIT LOG IS THIN: dev tenant 6 holds 19 task rows (7 created, 3 workspace edits, 3 edits, 2 legacy edits, 2 deletions, 1 status change, 1 rejection) between 19 Aug and 9 Oct 2026 for 1,635 tasks, 1,066 of them created since 19 Aug. The cause is not established: the Assign Task path does call the recorder (front_desk/taskController.php:150) but the quick-add and newer create endpoints do not (MyTasksController.php:263-336, LegacyTaskController.php:44-76), and most dev tasks may have arrived by import or those paths. Changes to custom statuses and priorities are written under a different entity type and are not listed on the screen (AuditLogController.php:129-135 reads only entity type task; TaskAuditService.php:138-170). The trail is filled by the scheduled command events:project; the ledger shows no run on dev since 24 Sept 2026.",
+      "The sidebar label is spelled Permision and the status/priority/permission/integration/audit rows appear under a menu group called Administration with no page of its own (menu row 222, access link empty). The live menu names are used as they are.",
+      "Hidden on purpose: menu row 337 Platform Services (status 0), where an approval chain for task completion is configured; none is configured for tenant 6 (g2g_platform_workflows has 0 rows). Not described."
+     ]
+    }
+   ],
+   "tour": {
+    "evidence": {
+     "summary": [
+      "g2gv0/docs/client-presentation/content/g2g/part-tasks.json",
+      "g2gv0/components/domain/task/projects-list-view.tsx"
+     ],
+     "problem": [
+      "g2gv0/docs/client-presentation/content/g2g/part-tasks.json"
+     ],
+     "intelligence": [
+      "g2gv0/components/domain/task/task-workspace.tsx",
+      "g2gv0/components/domain/task/projects-list-view.tsx",
+      "g2gv0/components/domain/task/dependencies-view.tsx"
+     ],
+     "ai": [
+      "g2gv0/components/domain/task/task-workspace.tsx",
+      "g2gv0/components/domain/task/my-tasks-view.tsx"
+     ],
+     "research": null,
+     "features": [
+      "g2gv0/docs/client-presentation/content/g2g/part-tasks.json"
+     ],
+     "roles": null
+    },
+    "owner_to_confirm": [
+     "G2G-07 (Task Execution with ESO) is NOT a Task Management feature: no human / AI-agent / hybrid classification, task catalogue, task-level capability matching or work-redesign finder screen exists here. The only related item is the How to do it tab (AI-drafted procedure with a draft warning; 2 procedures on dev, 0 tasks reach them). The acronym is never expanded on any slide.",
+     "THE OVERDUE NUMBER ON THE DEV DASHBOARD IS REAL: every open task is past its due date (the team's own never-closed work), inflated by 112 imported rows with blank status and 188 one-day duplicate pairs; Pending Review shows 937 though 908 were never sent for review; the Completed card counts the last-updated month. 135 of the 666 overdue titles start with a customer or school name and the workload panel lists 16 real people. The dashboard, list, board and workload panel are NEVER captured or shown.",
+     "The dashboard and Reports on Tasks show every task of the organisation to any signed-in user, and the private flag is ignored there; the Permissions screen is read-only and overstates (shows Auditor and Recruiter as allowed where the server refuses them).",
+     "Templates and time tracking have backend routes but NO screen (the older draft said LIVE). Capacity warning and global search: routes, no screen.",
+     "No assignee notification, e-mail, text or calendar-invitation e-mail is sent: the browser posts to /api/send-notification, which does not exist; invitations only save a row. Nothing in the tour is automatic or scheduled (the dev run ledger holds 2 runs ever, 24 Sep).",
+     "The Integration screen is a status page only. SLA hours are saved but unused. Approval chains sit behind a hidden Platform Services row (0 workflows on tenant 6). KPIs, checkpoints and milestones are empty on dev; the workstream content came from a migration of the owner's operating-model document, so Projects & Workstreams is flagged mixed.",
+     "Assign Task repeat writes one row per date, not a repeating series. The calendar merges tasks, events, milestones and checkpoints for display: four tables, not one.",
+     "Security observations (read in source): Autofill uses POST /gemini_chat, a public Laravel route with no sign-in check; every Assign Task posts its details from the browser to a hard-coded test-style webhook address on a Triz domain.",
+     "Research tab hidden: no outside framework is cited by this module."
+    ]
+   }
+  },
+  {
+   "key": "reports",
+   "family_evidence": [
+    "g2gv0/components/domain/main-dashboard/hr/hr-dashboard.tsx",
+    "g2gv0/lib/intelligence-center/coverage-registry.ts",
+    "g2gv0/components/domain/reports/reports-shell.tsx",
+    "g2gv0/components/domain/agentic/ag-agent-library.tsx",
+    "g2gv0/docs/client-presentation/content/g2g/g2g-menu-2026-11-28.json",
+    "hp_erp/routes/api.php",
+    "hp_erp/routes/intelligence.php",
+    "hp_erp/app/Http/Controllers/Api/Dashboard/HrDashboardController.php",
+    "hp_erp/app/Domain/Intelligence/InsightService.php",
+    "hp_erp/app/Http/Controllers/Api/Agentic/RunController.php"
+   ],
+   "subs": [
+    {
+     "id": "reports-main-dashboard",
+     "evidence": [
+      "g2gv0/app/dashboard/page.tsx",
+      "g2gv0/components/domain/main-dashboard/main-dashboard.tsx",
+      "g2gv0/components/domain/main-dashboard/hr/hr-dashboard.tsx",
+      "g2gv0/services/dashboard/hr-dashboard.ts",
+      "hp_erp/app/Http/Controllers/Api/Dashboard/HrDashboardController.php",
+      "hp_erp/app/Services/Dashboard/HrDashboardService.php",
+      "hp_erp/app/Services/Dashboard/WorkforceTrendService.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): administrator, hr_manager and hr_executive get the organisation-wide HR dashboard; the four /api/dashboard/hr routes are guarded by profile:admin,hr (hp_erp/routes/api.php:3574-3579). The other six role keys (employee, reporting_manager, department_head, executive, auditor, recruiter) get a personal dashboard of their own tasks, capability, courses, attendance, leave and certifications; those routes take no subject at all, only the token (api.php:3595-3599). The front end chooses which one to draw from the profile NAME (main-dashboard.tsx:11-27, types/role.ts:57-77); the server guard decides what may be fetched, so a profile named unexpectedly sees a refusal message, not another person's data. On dev tenant 6 the Admin, Employee and HR profiles hold the Main Dashboard menu row (menu row 300).",
+      "DATA ON DEV TENANT 6 IS REAL, SMALL AND PARTLY EMPTY (verified, dev database 202.47.117.220, tenant 6, deleted_at null, read 28 Nov 2026): 11 active employees in 7 departments; the approvals tile 3 (1 leave request and 2 competency approvals; the Performance Reviews row also exists and reads 0, not described here); Overdue Tasks 666 and Blocked Tasks 4 for task year 2025, the same 666 that the Task Management dashboard shows (see the tasks sheet for why that number is inflated by the data); Attendance Today and Compliance Rate show a dash because there is no attendance row for today (latest row 18 Nov 2026) and no certification requirement is defined; Upcoming Events is empty (no holiday, interview, calendar event or announcement ahead); the six-month chart has attendance rows in all six months shown, June to November 2026 (238 rows in total, 4 to 117 a month, so some bars are tiny); 7 active job postings, 23 applications; 6 courses and 6 course enrolments. Do not screenshot the dash tiles without saying why.",
+      "A DASH IS NOT ZERO (read in source): a tile that cannot be measured returns null and a reason, and the screen shows a dash (HrDashboardService.php:22-24, 559-580; hr-dashboard.tsx:366-372). Trend arrows are never drawn: the trend value is always null in the code read (HrDashboardService.php:401-418). Do not say 'trend'.",
+      "TWO OVERDUE NUMBERS: the dashboard counts overdue tasks of one academic year, for every assignee (WorkforceMetricsService.php:224-241: 666 on dev); the Intelligence panel counts open tasks past due across all years for active people in the viewer's scope (TaskWorkflowDetector.php:30-36: 580 on dev). Each is correct by its own definition; say which one a slide shows.",
+      "NOT DESCRIBED ON PURPOSE: the Performance Reviews row of the Action Center, the Recent Activity feed (it merges competency, performance, onboarding and leave logs), the Quick Actions grid (it includes Run Payroll and a disabled Request Approval), and the Top Departments pie. Only the Department filter works; Business Unit and Location are disabled on the screen with a reason (HrDashboardService.php:44-85). The links View All Actions, View All Activity and View Organization Chart are disabled because they have no destination (hr-dashboard.tsx:414, 587, 659).",
+      "HOW IT LOADS (read in source): four requests (filters, summary, workforce, signals) so that a slow section does not blank the page; every figure is computed from the tables at load time, nothing is cached or stored (HrDashboardController.php:12-40). The headline tiles open their module screens through links resolved from the live menu, so a tile whose screen the viewer cannot open stays unclickable.",
+      "The Intelligence panel is the same rule-based Intelligence described in the Intelligence sheet (contextual-insights.tsx, surface hr_dashboard). On dev it shows findings for the Admin and says plainly when a check lacks data. No AI is used anywhere on this screen.",
+      "The Attendance, Leave, Recruitment, Learning and Task screens that the tiles link to belong to other families; the personal dashboard also carries My performance and 'How my role's work is done' widgets that are not described here."
+     ]
+    },
+    {
+     "id": "reports-intelligence",
+     "evidence": [
+      "g2gv0/app/intelligence/page.tsx",
+      "g2gv0/components/domain/intelligence/home-view.tsx",
+      "g2gv0/components/domain/intelligence/insight-detail-view.tsx",
+      "g2gv0/lib/intelligence-center/coverage-registry.ts",
+      "g2gv0/lib/intelligence-center/domains.ts",
+      "hp_erp/routes/intelligence.php",
+      "hp_erp/app/Http/Controllers/Api/Intelligence/IntelligenceController.php",
+      "hp_erp/app/Domain/Intelligence/InsightService.php",
+      "hp_erp/app/Domain/Intelligence/DetectorRegistry.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): the scope follows the role key (IntelligenceCaller.php:26-39): employee sees own data, reporting_manager the team, department_head and hr_executive the department, hr_manager, administrator, executive, auditor and recruiter the organisation, with executive and auditor as aggregates only. Each check has its own gate (Detectors/Hr/*): for example attendance health excludes employee and recruiter, recruitment excludes everyone except hr_manager, administrator, recruiter, executive and auditor; sales and platform checks follow the viewer's own menu right on the matching screen (canAny of the screen links), not a person scope. Small groups are withheld and counted (SmallGroupGuard). Verified by running the checks read-only on dev for the Admin (organisation scope) and an Employee (self scope: 2 findings).",
+      "NO AI, AND THE SHEET MUST NOT SAY OTHERWISE (verified): detection is rules over records, read-only, with no model call (InsightDetector.php:17, config/intelligence.php:11-13, IntelligenceController.php:21). Every finding on dev carried the confidence label rule_based or measured; the label ai_estimate exists in the vocabulary but no check emits it (Taxonomy.php:11, grep of app/Domain/Intelligence). The front end makes no model call either; its narrative is composed from the findings' own sentences (derive.ts:458-480). Nothing is stored, cached or scheduled: the checks run on every request and the status of a finding is always open, so nothing can be dismissed or snoozed (Taxonomy.php:35-37; routes/intelligence.php:8).",
+      "WHAT IS CHECKED (read in source): 23 checks: 9 on people and work (attendance record health, leave approvals waiting, certification expiry, recruitment pipeline, onboarding and probation, organisation structure, task workflow, learning assignments, capability development), 6 on sales and signals, 6 on the platform and agent runs, 2 across modules that state a possible relationship and never a cause (DetectorRegistry.php:48-76). The coverage list holds 132 functions of the product: 36 marked partial (a check looks at one slice), 84 not assessed, 12 excluded by an owner decision (payroll, salary, compensation, performance reviews, disciplinary and offboarding are kept out entirely); counted with grep over coverage-registry.ts. 7 of the 36 rest only on the newer platform and agent checks and show as not yet assessed until the server reports them (coverage-registry.ts:199-213, 230, 262-267). Never say the product 'covers' a module: the coverage list itself says partial at best.",
+      "THRESHOLDS ARE NOT TUNED (read in source): every threshold is provisional and has not been calibrated against real data; the API says so in meta (InsightService.php:34, config/intelligence.php:14-17) and each finding shows a provisional note. The sheet says rule-based, never accurate.",
+      "WHAT TENANT 6 SHOWS ON DEV FOR THE ADMIN (verified by running all 23 checks read-only against the dev database on 28 Nov 2026, nothing written): 11 findings from 8 checks, and 9 of the 23 checks had enough data to run (one of them found nothing) (5 high: 16 sales opportunities stale or past their closing date, attendance records with no punch-out, attendance recorded for only part of the group, 580 open tasks past due, and no scheduled task has started recently; 3 attention; 3 info); 14 checks answered not enough data (for example leave: 1 record, at least 5 are needed; certifications: 0 of at least 10); 0 errors. The finding 'No scheduled task has started recently' is itself evidence that no clock runs on dev (2 runs ever, last 24 Sep 2026). On production the data differs and was not reachable.",
+      "DO NOT SCREENSHOT the findings without checking them: some findings list task or record ids, and the task and sales findings sit on real working data (see the tasks and sales sheets). The Employee login also sees a sales finding on dev because the Employee profile holds that screen's view right.",
+      "SECURITY OBSERVATION (read in source): the Intelligence API is registered outside the usual api middleware group on purpose, so the organisation's two-step verification policy and the sliding token expiry are not applied to it; it authenticates with its own strict token lookup and is limited to 30 requests a minute per address (routes/intelligence.php:8-26). Recorded in that file as a decision for the owner.",
+      "WHERE IT OPENS: the Intelligence link sits in the platform services bar under the header, not in the sidebar. On the Main Dashboard it opens the global centre; inside a module it offers that module's own Intelligence page (platform-services-subheader.tsx:123-131, 193-221; nav.ts:1-7)."
+     ]
+    },
+    {
+     "id": "reports-builder",
+     "evidence": [
+      "g2gv0/components/domain/reports/reports-shell.tsx",
+      "g2gv0/components/domain/reports/builder/report-builder-wizard.tsx",
+      "g2gv0/components/domain/reports/report-view-page.tsx",
+      "g2gv0/components/domain/task/tm-reports-shell.tsx",
+      "hp_erp/app/Http/Controllers/Api/Reports/ReportController.php",
+      "hp_erp/app/Http/Controllers/Api/Reports/ReportEmailController.php",
+      "hp_erp/app/Domain/Reports/ReportQueryExecutionService.php",
+      "hp_erp/app/Domain/Reports/SystemReportSeeds.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): any signed-in person of the organisation can build, list and run reports; a report is listed if it is public, owned by the viewer or shared with the viewer (ReportController.php:35-86). Edit: the owner or a person given edit (line 157); delete, share management and schedules: the owner only (lines 200, ReportShareController.php, ReportScheduleController.php:195-203); export and the two send options: anyone who can view the report (ReportEmailController.php:127-141). The sidebar right decides who reaches the screen.",
+      "SECURITY OBSERVATION (read in source, not tested with a request): the engine checks no menu right per module. /api/report-builder/modules lists the modules of whatever scope word the caller sends (the screens send task_management or crm; the registry also holds deal, renewal and signal modules), and a report runs for any signed-in person of the organisation (ReportModuleController.php:24-38, ReportModuleRegistry.php:35-60, ReportQueryExecutionService.php). A person without the Sales > Reports sidebar right could still build a sales report by calling the API, and a report on Tasks covers every task of the organisation.",
+      "WHERE IT OPENS: the same engine opens under Task Management > Reports & Analysis (task, event and project reports) and under Sales > Reports in the Custom CRM Query and BI Builder tab (sales records) (tm-reports-shell.tsx, crm-reports-shell.tsx). There is no Platform Services > Reports row in the live menu, and the old Reports module (menu row 6) is hidden. The task, sales, leave and attendance report screens belong to other families; this sheet is the engine only.",
+      "SCHEDULED SENDING IS NOT CLAIMED (verified): the Schedule dialog saves a daily, weekly or monthly row, and the command reports:send-scheduled (every 15 minutes, routes/console.php:350-366) would email it, but only while the server runs the Laravel scheduler every minute. On dev the run ledger g2g_platform_task_runs holds 2 rows ever (events:project and events:react, 24 Sep 2026, from a developer laptop), none for reports.send_scheduled, and report_schedules has 0 rows. The production database was not reachable; hp_erp/Docs/agentic-crm/OPS-SCHEDULER.md (3 Nov 2026) records that nothing runs on a clock on the live server. Do not say reports can be scheduled or sent automatically.",
+      "EMAIL (read in source, nothing was sent): Send by email attaches a CSV to up to 10 addresses typed by the sender, only if the organisation's outbound email switch is on (MailGate::allowedForTenant reads school_setup.outbound_email_enabled; 1 for tenant 6 and 0 for tenant 3 on dev) and the mail driver really delivers (dev is set to an SMTP driver). It sends at once with no draft or approval step (ReportAdHocMailer.php:24-60). The sheet says 'where email is enabled'.",
+      "TEXT MESSAGE AND CHAT SEND exist (ReportMobileSender.php) but are NOT in the sheet: they send one short message (sender, report title, a note, optionally a link that needs sign-in; not the report data) to up to 20 colleagues' mobile numbers through the organisation's own SMS gateway and chat account. 'Sent' means the gateway accepted it; with no chat account connected the chat option only prepares a click-to-chat link and sends nothing. Dev tenant 6 has an SMS gateway row; no chat credential row was found. Not tested because nothing may be sent.",
+      "DATA ON DEV TENANT 6 (verified, dev database, deleted_at null): 32 reports (22 sales, 10 task), all owned by one account and all created as starter reports in the 14 system folders, 8 of them run at least once (latest 17 Nov 2026), 0 shares and 0 schedules, so sharing and scheduling have never been exercised on dev.",
+      "LIMITS (read in source): a table report returns at most 2,000 rows, a grouped result at most 500 groups, summary, pivot and chart results are cached for 180 seconds, and export is CSV only (ReportQueryExecutionService.php:28-52, ReportController.php:395-423)."
+     ]
+    },
+    {
+     "id": "reports-agentic-library",
+     "evidence": [
+      "g2gv0/components/domain/agentic/ag-agent-library.tsx",
+      "g2gv0/components/domain/agentic/agent-detail.tsx",
+      "g2gv0/hooks/content-map-m7.ts",
+      "hp_erp/app/Http/Controllers/Api/Agentic/AgentController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): any signed-in person of the organisation can list, create, edit, duplicate, deploy, pause, archive and delete the organisation's OWN agents and launch any deployed agent: the /api/agentic routes check the token and the organisation only, no role and no menu right (hp_erp/routes/api.php:3199-3256, ResolvesAgenticContext.php:27-39). The sidebar and launcher rows are the only restriction: on dev tenant 6 the Admin holds add, edit and delete and the Employee and HR profiles are view-only, yet an Employee token could call create or deploy directly. Shared (platform) agents are read-only for everyone; duplicate to edit (AgentController.php:94-123).",
+      "WHERE IT OPENS: the Agentic AI module is NOT drawn in the sidebar (SIDEBAR_HIDDEN_ACCESS_LINKS, use-sidebar-navigation.ts:99-109, 230); it opens from the AI & Intelligence panel in the header, which lists Agent Dashboard, Agentic Library, Create Agent, Run Log, Analytics, Multi-Agent and Reflection (gtg-platform-services-launcher.tsx:62-74). The live menu capture lists the module because the menu API returns it. Agent Workspace is reached only from six catalogue cards.",
+      "WHAT THE CATALOGUE IS, AND WHAT IT IS NOT (verified, dev, tenant 6 sees 18 shared agents and 0 of its own): 13 general agents (task assignment, skill drafting, job role drafting, self-rating check, course drafting, adaptive learning, marketing strategy, recruitment matching, content automation, newsletter, SEO, social media, website analysis) plus the 5 Sales and Marketing agents. None of the 13 has a service address (execution_mode none) and a tenant cannot edit a shared agent, so pressing Launch only records a run that stays running and produces no output (RunController.php:289-305; agent-launch-panel.tsx:136-139 says 'Records a run for an external process to pick up'). The cards describe intent; their Open buttons go to the module screen where the real feature, if any, lives. Do not say these agents run, and do not show a run.",
+      "The 5 Sales and Marketing agents also appear here (module GTM & Revenue, no description text). They are run from Sales and Marketing; launching one from this library only records a run. They are described in the sales sheet, not here.",
+      "The earlier read of the live site (21 agents: 18 platform and 3 of the tenant's own) cannot be reproduced on dev, where tenant 6 has 0 own agents; the live database is not reachable from here. Ask the owner what the 3 own agents are and whether they have a service address.",
+      "TOOLS: an agent can name up to seven tools (knowledge base, web search, email, SQL query, data visualization, file operations, an automation webhook; AgentController.php:36-44). Naming a tool grants nothing by itself: the Tools tab on an agent only RECORDS a tool call, it does not send the email or run the query (ToolController.php:11-22, 224-312). The wizard also stores a model name as plain text; the platform never calls that model.",
+      "The two catalogue agents that import spreadsheets for social media and content (agents 22 and 25) need the organisation's own sheet connection first; dev has 0 saved set-ups, so that path was not exercised. Not described."
+     ]
+    },
+    {
+     "id": "reports-create-agent",
+     "evidence": [
+      "g2gv0/components/domain/agentic/ag-create-agent.tsx",
+      "hp_erp/app/Http/Controllers/Api/Agentic/AgentController.php",
+      "hp_erp/app/Http/Controllers/Api/Agentic/RunController.php",
+      "hp_erp/app/Support/OutboundUrlGuard.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): any signed-in person of the organisation can save an agent and deploy it; the API checks the token and the organisation only (routes/api.php:3199-3256). Deploying needs instructions on the agent (AgentController.php:462-496) and nothing else: no approval step exists in Agentic AI.",
+      "WHAT CREATING DOES: it saves one row (name, description, module, role, model name, temperature, token limit, instructions, tools, optional service address). The agent does not run by itself. A run opens only when a person presses Launch; with a service address the platform posts the instructions, model settings, the typed inputs and the organisation's saved set-up values (which can include secrets) to that address and saves whatever comes back as the run result; with no address it only records the run (RunController.php:289-305, 316-468). The AI work, if any, happens in that outside service, and nobody approves its answer before it is saved.",
+      "SECURITY OBSERVATION: the saved set-up values travel to whatever address was saved. The address must be an absolute http or https URL and is checked when saved and again before each call (OutboundUrlGuard.php:13-18, RunController.php:379-391); header values are stored but never returned to the browser (AgentController.php:159-160). Confirm customers are told that an agent with an address sends their data there.",
+      "WHAT PROVES THE ADDRESS PATH (verified): dev tenant 3 holds 4 agents in http mode (probe agents named ZZ, deleted 1 Aug 2026), each with one run that ended in success with output; nothing equivalent exists on tenant 6, and no run to a real customer service was made for this check.",
+      "Dev tenant 6 has 0 agents of its own, so the form has never been used there. The model names the form offers are plain labels; the platform does not call them."
+     ]
+    },
+    {
+     "id": "reports-run-log",
+     "evidence": [
+      "g2gv0/components/domain/agentic/ag-run-log.tsx",
+      "g2gv0/components/domain/agentic/ag-run-log-page.tsx",
+      "hp_erp/app/Http/Controllers/Api/Agentic/RunController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): any signed-in person of the organisation sees every run of the organisation, including runs of shared catalogue agents, and can cancel or delete one (RunController.php:88-129, 697-744). The second section of the page, for the Sales and Marketing agents, is offered only to a person whose profile holds a right on the Agent Run History row (ag-run-log-page.tsx:27-36, 45-62). That section belongs to the sales sheet.",
+      "WHAT TENANT 6 SHOWS ON DEV (verified, dev database, deleted_at null, read 28 Nov 2026): 11 runs, all of Sales and Marketing agents (Prospecting 8, RevOps 1, Deal Coach 2), 5 success and 6 error, between 10 and 12 Oct 2026, all started by one account (the owner's own company tenant). They are real clicks, not test fixtures, but few. The 6 errors are the agents' own refusals: no research signals to brief from (2), no account chosen (2) and the AI provider's quota or rate limit (2). None of the 11 has a step trace (0 rows in agentic_run_tasks for tenant 6), so the trace panel is empty for them. Any other agent in the library has 0 runs on tenant 6.",
+      "A run opened by pressing Launch on an agent with no service address stays running until someone cancels it or an outside process reports back through the API (PUT /api/agentic/runs/{id}); nothing on the platform completes it (RunController.php:289-305, 589-647). Dev tenant 3 has 2 such runs from 1 Aug 2026 still running. Cancel only marks the run cancelled; it cannot stop an outside service that is already working. Delete is a soft delete.",
+      "Step traces are written only by the service-address path and by tool-call records (RunController.php:279-287, 316-334; ToolController.php:287-309). Sales and Marketing runs write none.",
+      "DATA IN TENANT 3 IS TEST DATA: 215 runs from July to September 2026, including probe agents named ZZ; none of it belongs to tenant 6."
+     ]
+    },
+    {
+     "id": "reports-agent-dashboard",
+     "evidence": [
+      "g2gv0/components/domain/agentic/ag-agent-dashboard.tsx",
+      "hp_erp/app/Http/Controllers/Api/Agentic/AnalyticsController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): any signed-in person of the organisation reads it; nothing can be changed here (AnalyticsController.php:84-164).",
+      "WHAT EACH NUMBER COUNTS (read in source, AnalyticsController.php:93-164, checked against dev): Agents is the organisation's OWN agents split by status; the shared catalogue is not counted, so tenant 6 shows 0 while the library lists 18. Total Runs, Success Rate and the Token Use total are ALL-TIME figures for the organisation, not for the chosen window; the success rate is runs with status success divided by all runs and shows a dash when there are none (running runs stay in the divisor). The daily bars and sparklines use the chosen window. Tokens are the number the executor reported on the run.",
+      "DEV TENANT 6 (verified): 0 own agents; 11 runs, 5 success and 6 error, 11,627 tokens, none running; the last run was 12 Oct 2026, so the seven, fourteen and thirty day bars are empty and the screen says no runs in this window. All 11 runs are Sales and Marketing agent runs. The earlier read of 13 runs, a success rate of 53.8 and 8,611 tokens cannot be reproduced on dev (the dev run figures do not add up to 8,611); it must have come from another database, probably the live one, which is not reachable from here. Ask the owner which login produced it.",
+      "The fourth tile is labelled Spend and prints a dollar amount from the cost the executor reported (formatCost in shared.tsx:141-145); cost is empty for Sales and Marketing runs. Not described: do not screenshot that tile.",
+      "Do not describe this screen as the output of agents that the platform runs: apart from the Sales and Marketing agents, a run is only recorded here (see the Agentic Library note)."
+     ]
+    },
+    {
+     "id": "reports-analytics",
+     "evidence": [
+      "g2gv0/components/domain/agentic/ag-analytics.tsx",
+      "hp_erp/app/Http/Controllers/Api/Agentic/AnalyticsController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): any signed-in person of the organisation reads it; nothing can be changed here.",
+      "WHAT IT COUNTS (read in source, AnalyticsController.php:166-240): runs inside the chosen window for THIS organisation only, from the run records; the per-agent table lists up to 25 agents; Tool Usage counts recorded tool-call rows, which are records and not proof that a tool did anything (ToolController.php:11-22). On dev tenant 6 the seven, fourteen and thirty day windows are empty; the ninety day window holds the 11 October runs (47 days old), all from Sales and Marketing agents, and there are 0 tool-call rows for tenant 6 (24 for tenant 3, test data).",
+      "A cost column and a total cost are shown from the cost the executor reported; empty on tenant 6. Not described.",
+      "The per-agent table includes the Sales and Marketing agents because their runs are in the same table; they are described in the sales sheet."
+     ]
+    },
+    {
+     "id": "reports-reflection",
+     "evidence": [
+      "g2gv0/components/domain/agentic/ag-reflection.tsx",
+      "hp_erp/app/Http/Controllers/Api/Agentic/ReflectionController.php",
+      "hp_erp/routes/api.php"
+     ],
+     "research_evidence": [],
+     "owner_to_confirm": [
+      "ROLES (read in source): any signed-in person of the organisation can read it, run an analysis and mark a suggestion; there is no role or menu-right check on the API (ReflectionController.php:199-368).",
+      "NO AI (read in source): failures are grouped by looking for fixed words in the error text (rate limit, timeout, token, unauthorized, tool, json, network) and the recommendation under each group is a fixed sentence (ReflectionController.php:30-38, 54-117). An unmatched error goes to Uncategorised failures. Because matching is by simple words a group can be wrong.",
+      "MARKING A SUGGESTION APPLIED CHANGES NOTHING (read in source, ReflectionController.php:336-368): it only sets a status with the time and the person; the agent's instructions, tools and settings are not touched. Nobody approves anything here; the person who clicks decides. The sheet says 'mark', never 'apply the fix'.",
+      "Run New Analysis writes one open suggestion per error type (skipping a title that is already open) and one record of the analysis; it needs failed runs in the window (ReflectionController.php:256-334).",
+      "DEV TENANT 6 SHOWS NOTHING HERE (verified): the screen offers windows of 7, 14 and 30 days, and the 11 runs of tenant 6 are 47 days old, so every window reads no runs. Tenant 3 holds 1 analysis and 5 open suggestions from August (test data)."
+     ]
+    }
+   ],
+   "tour": {
+    "evidence": {
+     "summary": [
+      "g2gv0/docs/client-presentation/content/g2g/part-reports.json",
+      "g2gv0/app/intelligence/page.tsx",
+      "g2gv0/components/domain/agentic/ag-run-log.tsx"
+     ],
+     "problem": [
+      "g2gv0/docs/client-presentation/content/g2g/part-reports.json"
+     ],
+     "intelligence": [
+      "g2gv0/app/dashboard/page.tsx",
+      "g2gv0/app/intelligence/page.tsx",
+      "g2gv0/components/domain/agentic/ag-reflection.tsx"
+     ],
+     "ai": [
+      "g2gv0/app/intelligence/page.tsx",
+      "g2gv0/components/domain/agentic/ag-create-agent.tsx"
+     ],
+     "research": null,
+     "features": [
+      "g2gv0/docs/client-presentation/content/g2g/part-reports.json"
+     ],
+     "roles": null
+    },
+    "owner_to_confirm": [
+     "AGENTIC AI IS IN THE DECK (owner, 28 Nov): six screens shown as modules in groups two and three (the sheet items carry every limit). Agent Dashboard, Analytics and Reflection are drawn animated samples labelled Illustrative sample, because the live screens show real run counts, failures and an empty window. Not claimed anywhere: that a catalogue agent runs, that a model is called (a model name is a plain label), that a tool call does anything (it records a row), that Multi-Agent runs agents (a manual checklist), any approval step (none exists; any signed-in person of the organisation can create, deploy and delete agents through the API), any schedule. The agent numbers seen on the live site (21 agents, 53.8 percent success) are not used.",
+     "Intelligence runs no AI: all 23 checks are rules, read-only, with no model call. On dev the tenant-6 Admin gets 11 findings from 8 checks and 14 checks say not enough data. Every threshold is untuned and each finding says provisional. 12 functions are excluded by owner decision (payroll, performance, disciplinary and similar) and are never claimed; the coverage list is 36 partial, 84 not assessed, 12 excluded.",
+     "The dashboard and Intelligence show different overdue counts (666 versus 580: different year and scope). A dash on a tile means it could not be measured. No trend arrows are drawn (the trend value is always null).",
+     "The Report Builder checks no menu right per module; email works only where the organisation email switch is on (on for tenant 6 on dev, nothing was sent); scheduled reports are not claimed (0 schedules on dev, the scheduler ran twice ever from a laptop on 24 Sep); text-message and chat send of reports is left out because it cannot be tested.",
+     "Do not capture the Intelligence findings or the Task and sales findings without checking: some list task or record ids on real working data. The Employee login also sees a sales finding on dev.",
+     "Research tab hidden: no outside framework is cited by this module."
+    ]
+   }
+  }
+ ]
+}

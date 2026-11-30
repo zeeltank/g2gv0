@@ -2,13 +2,14 @@
 
 import { useRef } from 'react'
 
-import { productOf, type AtlasProduct, type AtlasSlide } from '@/lib/client-presentation/atlas'
+import type { AtlasProduct, AtlasSlide } from '@/lib/client-presentation/atlas'
 import { themeVars } from '@/lib/client-presentation/palette'
 import { TOUR_TAB_LABELS, firstBeatOfTab, stepsOfTab, tourSteps, tourTabs, type AtlasTour, type TourTab } from '@/lib/client-presentation/tour'
 
 import { gsap } from '../motion/gsap'
 import { useBeatTimeline } from '../motion/use-beat-timeline'
 
+import { useAtlas } from '../atlas-context'
 import { Rail, Words, pad2, stopKeys } from './atlas-shared'
 import './tour.css'
 import type { SceneProps } from './types'
@@ -205,6 +206,7 @@ function buildTour(tl: gsap.core.Timeline, q: gsap.utils.SelectorFunc, tour: Atl
 
 export function TourScene({ plan, beat, beats, entry, reduced, nav }: P) {
   const ref = useRef<HTMLDivElement>(null)
+  const { productOf } = useAtlas()
   const p = productOf(plan.family ?? '') as AtlasProduct
   const tour = p.tour as AtlasTour
   const tabs = tourTabs(tour)

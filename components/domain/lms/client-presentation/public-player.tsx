@@ -3,6 +3,7 @@
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 
+import { deckLimits } from '@/lib/client-presentation/decks'
 import { deckStart } from '@/lib/client-presentation/start'
 
 import { ClientPresentation } from './client-presentation'
@@ -14,7 +15,7 @@ import { ClientPresentation } from './client-presentation'
  */
 function Player({ productKey }: { productKey: string }) {
   const search = useSearchParams()
-  return <ClientPresentation productKey={productKey} {...deckStart(search)} embedded={false} presenter={false} />
+  return <ClientPresentation productKey={productKey} {...deckStart(search, deckLimits(productKey))} embedded={false} presenter={false} />
 }
 
 export function PublicPlayer({ productKey }: { productKey: string }) {

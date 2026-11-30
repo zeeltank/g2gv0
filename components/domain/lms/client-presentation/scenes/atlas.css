@@ -173,3 +173,18 @@
 .at-hubcol .at-num { font-size: 96px; bottom: 50px; }
 .at-hubcol .at-numl { bottom: 18px; }
 .at[data-theme='paper'] .at-top { color: var(--cp-blue-d); }
+
+/* the hub with more than five products (G2G's seven): two rows of cards instead of one row of columns. ScholarClone's five keep the columns above. */
+.at-cnt { display: none; }
+.at-hubgrid[data-many='true'] { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 280px; row-gap: 22px; height: 590px; }
+.at-hubgrid[data-many='true'] .at-hubcol { padding: 0 26px 0 32px; }
+.at-hubgrid[data-many='true'] .at-hubcol:nth-child(4n + 1) { padding-left: 0; }
+.at-hubgrid[data-many='true'] .at-hubcol:nth-child(4n + 1) .at-vrule { display: none; }
+.at-hubgrid[data-many='true'] .at-hubcol:first-child .at-vrule { display: none; }
+.at-hubgrid[data-many='true'] .at-prod { height: 78px; font-size: 38px; line-height: 1.06; margin-top: 10px; }
+.at-hubgrid[data-many='true'] .at-mod, .at-hubgrid[data-many='true'] .at-num, .at-hubgrid[data-many='true'] .at-numl { display: none; }
+.at-hubgrid[data-many='true'] .at-sum { -webkit-line-clamp: 3; max-height: 88px; font-size: 21px; margin-top: 4px; }
+.at-hubgrid[data-many='true'] .at-cnt { display: block; position: absolute; left: 32px; bottom: 36px; font: 800 20px/1 var(--cp-sans), sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cp-on-ink-soft); }
+.at-hubgrid[data-many='true'] .at-hubcol:nth-child(4n + 1) .at-cnt { left: 0; }
+.at-hubgrid[data-many='true'] .at-open { left: 32px; bottom: 0; }
+.at-hubgrid[data-many='true'] .at-hubcol:nth-child(4n + 1) .at-open { left: 0; }

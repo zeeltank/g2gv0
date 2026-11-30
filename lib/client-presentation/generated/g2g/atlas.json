@@ -1,0 +1,4929 @@
+{
+ "captured": "2026-11-28",
+ "products": [
+  {
+   "key": "capability",
+   "product": "Capability Intelligence",
+   "k12_module": "Capability Intelligence",
+   "family": {
+    "summary": "Define the skills and behaviours each job role needs, keep them in one library, rate people against them, and keep a record of changes.",
+    "problem": "Roles are described vaguely, skills sit in spreadsheets, and nobody can say which skills people actually have or where the gaps are.",
+    "benefit": "Skill gaps by role and person could become easier to see, and training and hiring choices could start from one shared record of what each role needs.",
+    "technology": [
+     "Rule-based gap and coverage checks",
+     "AI-assisted drafting for staff",
+     "Role-based access and activity log",
+     "CSV import and export"
+    ],
+    "research": null,
+    "workflow": [
+     "Adopt roles and skills",
+     "Define competencies",
+     "Set role requirements",
+     "Rate people",
+     "See gaps",
+     "Review changes"
+    ],
+    "ai": [
+     "AI drafts task procedures in the Capability Library; a person must review before publishing.",
+     "AI proposes how each task is performed; a person approves before it counts.",
+     "AI drafts and marks assessments; people publish tests and approve rating changes.",
+     "AI writes a short gap summary for a manager; it is shown, not saved."
+    ]
+   },
+   "subs": [
+    {
+     "id": "capability-dashboard",
+     "name": "Dashboard",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "One page of counts, progress and work queues for competencies, frameworks, role mapping, assessments, certifications and development plans.",
+     "problem": "Capability work is spread over many screens, so nobody sees at a glance what is set up and what needs attention.",
+     "features": [
+      "Six count tiles from the organisation's own records",
+      "Four progress rings: role mapping, assessments, certifications, plans",
+      "Work queues for approvals, reviews, expiring certificates, overdue plans",
+      "Filter by business unit, department, location, job family, role",
+      "Recent activity feed and a 60-day assessment calendar"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based work queues and completion rings"
+     ],
+     "benefit": "Leaders could spot what is unmapped, overdue or waiting for approval faster, without opening each competency screen in turn.",
+     "workflow": [
+      "Open dashboard",
+      "Apply filters",
+      "Read counts",
+      "Check work queues"
+     ],
+     "data": "mixed",
+     "shots": [
+      "/client-presentation/g2g-atlas/capability-intelligence--dashboard--dashboard.webp"
+     ]
+    },
+    {
+     "id": "capability-capability-library",
+     "name": "Capability Library",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "The organisation's own library of skills, job roles, job role tasks and the knowledge, ability, attitude and behaviour items behind them.",
+     "problem": "Roles and skills are written differently in every department, so there is no shared base to build competencies from.",
+     "features": [
+      "Tabs for skills, roles, tasks, knowledge, ability, attitude, behaviour",
+      "Preview, then adopt roles and skills from a shared catalogue",
+      "Add, edit and export entries; merge duplicate job roles",
+      "Role detail shows tasks, skills and KASA attributes",
+      "AI drafts a task procedure; a person reviews it first"
+     ],
+     "research": null,
+     "technology": [
+      "Shared catalogue with adoption preview",
+      "AI-drafted task procedures, reviewed by staff"
+     ],
+     "benefit": "Teams could start from a ready catalogue instead of writing every role and skill from scratch, and keep one shared set of terms.",
+     "workflow": [
+      "Browse the catalogue",
+      "Preview adoption",
+      "Adopt roles, skills",
+      "Edit entries",
+      "Review tasks"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/capability-intelligence--capability-library--capability-library.webp"
+     ]
+    },
+    {
+     "id": "capability-competency-library",
+     "name": "Competency Library",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Create and manage named competencies, each bundled from knowledge, skill, ability, attitude and behaviour items with proficiency level descriptions.",
+     "problem": "Without agreed competency definitions, people are judged on different yardsticks and ratings cannot be compared across teams.",
+     "features": [
+      "Bundle weighted knowledge, skill, ability, attitude and behaviour items",
+      "Describe what each proficiency level means per competency",
+      "Import from CSV, export, clone and archive competencies",
+      "Search and filter by status, framework and type",
+      "Submit for approval; an administrator or HR decides"
+     ],
+     "research": null,
+     "technology": [
+      "Approval workflow with decision notes",
+      "CSV import and export"
+     ],
+     "benefit": "Competencies could be defined once, approved by administrators or HR and reused across roles, so ratings could mean the same everywhere.",
+     "workflow": [
+      "Create competency",
+      "Add KASBA items",
+      "Describe levels",
+      "Submit for approval",
+      "Reuse in roles"
+     ],
+     "data": "mixed",
+     "shots": [
+      "/client-presentation/g2g-atlas/capability-intelligence--competency-library--competency-library.webp"
+     ]
+    },
+    {
+     "id": "capability-competency-framework",
+     "name": "Competency Framework",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Group competencies into frameworks, set the level each job role needs, and keep the proficiency scale in one place.",
+     "problem": "Required skill levels live in people's heads or scattered files, so nobody can compare what a role needs with what a person has.",
+     "features": [
+      "Frameworks with competencies, KASBA items and target levels",
+      "Set each job role's required level, mandatory or not",
+      "Link tasks to the competencies they need",
+      "Reconciliation lists mismatches between frameworks and role requirements",
+      "Create, clone and submit frameworks for publishing"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based reconciliation of mismatches",
+      "Approval workflow before publishing"
+     ],
+     "benefit": "Role requirements could be set once in one place, and gaps could be calculated against them instead of against each manager's opinion.",
+     "workflow": [
+      "Create framework",
+      "Add competencies",
+      "Set role requirements",
+      "Link tasks",
+      "Check reconciliation",
+      "Submit for publishing"
+     ],
+     "data": "mixed",
+     "shots": [
+      "/client-presentation/g2g-atlas/capability-intelligence--competency-framework--competency-framework.webp"
+     ]
+    },
+    {
+     "id": "capability-audit",
+     "name": "Audit & Activity Center",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "A single log of changes, approvals and imports across competencies, frameworks and role mappings, with an approval inbox for new competencies and frameworks.",
+     "problem": "When definitions and ratings change, nobody can show who changed what, or when, and approvals get lost in messages.",
+     "features": [
+      "Activity timeline: who did what to which record, and when",
+      "Filter by date range, record type, module, user or keyword",
+      "Export the filtered log as a file",
+      "Approvals tab: approve or reject with a reason",
+      "User actions log with each person's activity and screen visits"
+     ],
+     "research": null,
+     "technology": [
+      "Activity log written by competency screens",
+      "Approval workflow with decision notes",
+      "Role-based access (administrator and HR)",
+      "Reports and exports"
+     ],
+     "benefit": "Reviewers could answer who changed a definition, and when, in one place, and approvals could be decided from a single inbox.",
+     "workflow": [
+      "Open timeline",
+      "Filter by record",
+      "Open details",
+      "Decide approvals",
+      "Export log"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/capability-intelligence--audit-and-activity-center--audit-and-activity-center.webp"
+     ]
+    }
+   ],
+   "tour": {
+    "style": "sketchbook",
+    "motion": "rich",
+    "labels": {
+     "draft": "Procedure draft",
+     "hub": "Your records"
+    },
+    "art": {
+     "summary.photo": [
+      {
+       "id": "capability-photo-summary",
+       "kind": "photo",
+       "src": "/client-presentation/tour/capability/capability-photo-summary.webp",
+       "w": 1800,
+       "h": 1201,
+       "alt": "Four colleagues stand behind a glass wall, placing blank yellow sticky notes while planning together."
+      }
+     ],
+     "summary.cut1": [
+      {
+       "id": "capability-cartoon-hr-team",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/capability/capability-cartoon-hr-team.webp",
+       "w": 900,
+       "h": 602,
+       "alt": "Cartoon team of four around a wall board of skill cards."
+      }
+     ],
+     "problem.photo": [
+      {
+       "id": "capability-photo-problem",
+       "kind": "photo",
+       "src": "/client-presentation/tour/capability/capability-photo-problem.webp",
+       "w": 1800,
+       "h": 1248,
+       "alt": "A wooden desk scattered with brown folders, a ring binder, notebooks and white mugs, with nobody present."
+      }
+     ],
+     "problem.cutout": [
+      {
+       "id": "capability-cartoon-paper-desk",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/capability/capability-cartoon-paper-desk.webp",
+       "w": 900,
+       "h": 853,
+       "alt": "Cartoon clerk at a desk buried under paper forms."
+      }
+     ],
+     "roles.0": [
+      {
+       "id": "capability-cartoon-hr-admin",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/capability/capability-cartoon-hr-admin.webp",
+       "w": 900,
+       "h": 877,
+       "alt": "Cartoon administrator comparing two charts at a desk."
+      }
+     ]
+    },
+    "summary": {
+     "lines": [
+      "One library of roles, skills and competencies, described one way.",
+      "Each role lists the competencies it needs and the level it needs, set by administrators and HR.",
+      "Every change and approval is logged, so you can show who changed a definition and when."
+     ]
+    },
+    "problem": {
+     "label": "An illustration, not your company",
+     "beats": [
+      "A business head asks which of our people could run the new line next quarter.",
+      "Role descriptions sit in one document, skill lists in a spreadsheet, ratings in emails.",
+      "Each manager names skills differently, so no one can compare one team with another."
+     ],
+     "turn": "Capability Intelligence puts roles, skills and required levels in one place.",
+     "scattered": [
+      "Role documents",
+      "Skill sheets",
+      "Rating emails"
+     ],
+     "record": "One skills record"
+    },
+    "intelligence": {
+     "lead": "Fixed rules count what is mapped, what waits for approval, and where frameworks and role requirements disagree.",
+     "modules": [
+      {
+       "id": "capability-dashboard",
+       "name": "Dashboard",
+       "asks": "What is set up, what waits for approval, and what needs attention?"
+      },
+      {
+       "id": "capability-competency-framework",
+       "name": "Competency Framework",
+       "asks": "Where do frameworks and role requirements disagree?"
+      }
+     ],
+     "close": "The rules count and compare. People decide what to fix."
+    },
+    "ai": {
+     "lead": "AI helps with drafts and marking. A person publishes every test and approves every rating change.",
+     "uses": [
+      {
+       "name": "Task procedures",
+       "line": "Drafts how a task is performed; a person reviews it before publishing."
+      },
+      {
+       "name": "Test questions",
+       "line": "Drafts questions from a role's own skills; a person publishes the test."
+      },
+      {
+       "name": "Written answers",
+       "line": "Marks written answers at once; a rating changes only after HR approves."
+      },
+      {
+       "name": "Gap summary",
+       "line": "Writes a short gap summary for a manager; shown, never saved."
+      }
+     ],
+     "guard": "A person publishes every test and approves every rating change.",
+     "control": "Procedures wait for review. Marks and summaries show at once.",
+     "sample": {
+      "label": "Sample draft. Illustrative.",
+      "text": "Task: Prepare the monthly attendance summary. 1. Collect the records. 2. Check missing days with the manager. 3. Send the summary for review."
+     }
+    },
+    "research": {
+     "items": []
+    },
+    "features": {
+     "groups": [
+      {
+       "title": "Define, rate, review",
+       "subs": [
+        {
+         "id": "capability-dashboard",
+         "name": "Dashboard",
+         "tagline": "Counts, rings and work queues across the capability set-up.",
+         "shot": "/client-presentation/g2g-atlas/capability-intelligence--dashboard--dashboard.webp"
+        },
+        {
+         "id": "capability-capability-library",
+         "name": "Capability Library",
+         "tagline": "Roles, skills and tasks, adopted from a shared catalogue.",
+         "shot": "/client-presentation/g2g-atlas/capability-intelligence--capability-library--capability-library.webp"
+        },
+        {
+         "id": "capability-competency-library",
+         "name": "Competency Library",
+         "tagline": "Named competencies with levels, approved by administrators or HR.",
+         "shot": "/client-presentation/g2g-atlas/capability-intelligence--competency-library--competency-library.webp"
+        },
+        {
+         "id": "capability-competency-framework",
+         "name": "Competency Framework",
+         "tagline": "Frameworks, and the level each job role needs.",
+         "shot": "/client-presentation/g2g-atlas/capability-intelligence--competency-framework--competency-framework.webp"
+        },
+        {
+         "id": "capability-audit",
+         "name": "Audit & Activity Center",
+         "tagline": "Who changed what and when, with one approvals inbox.",
+         "shot": "/client-presentation/g2g-atlas/capability-intelligence--audit-and-activity-center--audit-and-activity-center.webp"
+        }
+       ]
+      }
+     ]
+    },
+    "roles": [
+     {
+      "role": "HR and administrators",
+      "who": "Administrator and HR profiles",
+      "benefits": [
+       "Adopt roles and skills from a shared catalogue, then edit them.",
+       "Set the level each job role needs, in one place.",
+       "Decide approvals from one inbox, with a reason recorded."
+      ],
+      "use": "Adopt roles from the catalogue, define a competency, set a role's required level, and decide approvals.",
+      "modules": [
+       {
+        "id": "capability-capability-library",
+        "name": "Capability Library"
+       },
+       {
+        "id": "capability-competency-library",
+        "name": "Competency Library"
+       },
+       {
+        "id": "capability-competency-framework",
+        "name": "Competency Framework"
+       },
+       {
+        "id": "capability-audit",
+        "name": "Audit & Activity Center"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "sales",
+   "product": "Sales and Marketing Intelligence",
+   "k12_module": "Sales & Marketing Intelligence",
+   "family": {
+    "summary": "Finds buying signals from public sources, keeps the evidence, and takes each one through leads, deals, quotes, orders and invoices to customer care.",
+    "problem": "Sales and marketing teams chase leads from scattered sources, lose the evidence behind them, and keep deals, quotes and invoices in separate places.",
+    "benefit": "Sales teams could find it easier to spot who may need their product, see why, and follow the trail from first signal to invoice.",
+    "technology": [
+     "Rule-based insights",
+     "AI-assisted research and analysis for staff",
+     "Evidence quote check on researched signals",
+     "Role-based access, reports and exports"
+    ],
+    "research": null,
+    "workflow": [
+     "Find signals",
+     "Check evidence",
+     "Person reviews",
+     "Lead to deal",
+     "Quote and invoice"
+    ],
+    "ai": [
+     "AI reads sources and drafts signal cards; a person decides each one.",
+     "A plain-rule check confirms the evidence quote is in the cited page.",
+     "By default agent notes and tasks save at once, marked Agent; joins need approval.",
+     "Deal scores and call-note summaries are AI estimates; they change no deal.",
+     "Ask answers from CRM records and cannot change anything."
+    ]
+   },
+   "subs": [
+    {
+     "id": "sales-command-center",
+     "name": "Command Center",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "One page of counts from your own records: accounts, deals, buying signals and recent activity, plus whether AI and web search are set up.",
+     "problem": "Leaders open several screens to learn how many accounts, deals and signals need attention.",
+     "features": [
+      "Counts accounts, contacts and accounts with no contact",
+      "Open deals and value per currency; won, last 30 days",
+      "Buying signals counted by priority and how many are unreviewed",
+      "Logged calls, notes, meetings and emails, last 30 days",
+      "Rule-based insight strip on deals needing attention"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Counts read directly from your records"
+     ],
+     "benefit": "Leaders could find it easier to see where deals and signals need attention, without opening several screens.",
+     "workflow": [
+      "Read your records",
+      "Count and group",
+      "Apply rules",
+      "Show insights"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--command-center--command-center.webp"
+     ]
+    },
+    {
+     "id": "sales-market-signals",
+     "name": "Market Signals",
+     "screens": [
+      "Market Signals"
+     ],
+     "screen_count": 1,
+     "summary": "Finds organisations showing a reason to buy and keeps each one's source quote, date and product fit, ready for a person to review.",
+     "problem": "Sales teams hear about buying events late, from scattered sources, and cannot see the proof behind a lead.",
+     "features": [
+      "Choose product, sub-product, ICP type and region, then Generate",
+      "Evidence section shows source quote, link and date",
+      "Strength and evidence level set by fixed rules",
+      "Decide Contacted, Reviewed or Not relevant; history is kept",
+      "Convert to a lead or opportunity, add by hand, export"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "AI reads sources; a person decides",
+      "Evidence quote checked against the cited page",
+      "Role-based access"
+     ],
+     "benefit": "Sales teams could find it easier to see who may be ready to buy, why, and what proof stands behind it.",
+     "workflow": [
+      "Pick product",
+      "Generate signals",
+      "Check evidence",
+      "Person decides",
+      "Convert to lead"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--market-signals.webp"
+     ]
+    },
+    {
+     "id": "sales-ingestion-engine",
+     "name": "Ingestion Engine",
+     "screens": [
+      "Ingestion Engine"
+     ],
+     "screen_count": 1,
+     "summary": "Reads one web page, article, tender link or uploaded file, or a connected channel, and lists the signals found with their quoted evidence.",
+     "problem": "Tenders, articles and reports hold buying clues, but nobody has time to read each one and mark where the clue is.",
+     "features": [
+      "Paste a link or attach a document",
+      "AI reads it and keeps only findings with verbatim quotes",
+      "Each finding shows quote, business need and next action",
+      "Match Offers lists fitting sub-products; record a decision",
+      "Connectors read public web pages and authorised channels"
+     ],
+     "research": null,
+     "technology": [
+      "AI reads documents; quotes checked in code",
+      "Rule-based offer matching",
+      "Role-based access"
+     ],
+     "benefit": "Teams could find it easier to turn a tender, article or report into reviewed signals, with the proof marked.",
+     "workflow": [
+      "Add link or file",
+      "AI reads source",
+      "Quotes checked",
+      "Read findings",
+      "Match offers"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--ingestion-engine.webp"
+     ]
+    },
+    {
+     "id": "sales-product-portfolio",
+     "name": "Product Portfolio",
+     "screens": [
+      "Product Portfolio"
+     ],
+     "screen_count": 1,
+     "summary": "Keeps each product and its sub-products in one list, with the ideal customer for each, so signals, quotes and orders point to one record.",
+     "problem": "Product details, prices and target customers live in different files, so each team describes the product differently.",
+     "features": [
+      "List or grid of products with sub-products under each",
+      "Search and filter by product, type, readiness and status",
+      "Product page: Overview, Sub-products, Signals & ICP, History",
+      "Ideal customer profile per sub-product: business, government, partner",
+      "Price and tax kept per sub-product, shown by rights"
+     ],
+     "research": null,
+     "technology": [
+      "Role-based access by section",
+      "Import and export of the list"
+     ],
+     "benefit": "Teams could find it easier to describe, price and target each product the same way everywhere.",
+     "workflow": [
+      "Add product",
+      "Add sub-products",
+      "Set ideal customer",
+      "Feed signals"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--product-portfolio.webp"
+     ]
+    },
+    {
+     "id": "sales-sales-kit",
+     "name": "Sales Kit",
+     "screens": [
+      "Sales Kit"
+     ],
+     "screen_count": 1,
+     "summary": "A tab on each product page holding demo presentations, documents, videos and images for sales, with a public link you can share.",
+     "problem": "Sales people hunt through chats and folders for the right deck before a call, and send out-of-date files.",
+     "features": [
+      "Upload files or add web links to a product's kit",
+      "Open, play or download each item",
+      "Uploads are also filed in the Document Library by product",
+      "Public share link opens without sign-in",
+      "Stop or renew a link any time; expiry optional"
+     ],
+     "research": null,
+     "technology": [
+      "Role-based access: view, add, edit, delete",
+      "Secret random token in each public link"
+     ],
+     "benefit": "Sales people could find it easier to open the right material before a call and share it with a customer.",
+     "workflow": [
+      "Upload or link",
+      "Filed by product",
+      "Open before call",
+      "Share public link"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--sales-kit.webp"
+     ]
+    },
+    {
+     "id": "sales-outreach",
+     "name": "Outreach",
+     "screens": [
+      "Outreach"
+     ],
+     "screen_count": 1,
+     "summary": "A tab of Market Signals to find people at signal companies, write draft messages, check them and queue them for a person's approval.",
+     "problem": "Teams reach out from spreadsheets with no record of consent, wording checks or who approved what.",
+     "features": [
+      "Companies and people lists with product, ICP, region filters",
+      "Find published contacts, each with its source page",
+      "Write a draft per person; checks run before approval",
+      "Messages queue, approval step and do-not-contact list",
+      "Record consent and convert a person to a lead"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based message checks before approval",
+      "Web search finds published contacts",
+      "Role-based access"
+     ],
+     "benefit": "Teams could find it easier to reach the right people with checked, approved messages and a clear record.",
+     "workflow": [
+      "Find companies",
+      "Find people",
+      "Write draft",
+      "Checks run",
+      "Person approves"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--outreach.webp"
+     ]
+    },
+    {
+     "id": "sales-playbooks",
+     "name": "Playbooks",
+     "screens": [
+      "Playbooks"
+     ],
+     "screen_count": 1,
+     "summary": "Role playbooks, qualification methods and industry packs you can copy, edit and restore, so every team works from the same written method.",
+     "problem": "Each seller qualifies and follows up in their own way, so deals are judged inconsistently.",
+     "features": [
+      "Filter playbooks by type and role",
+      "Platform defaults are read-only; Customise makes your copy",
+      "Every edit saves a version you can restore",
+      "Qualification methods BANT and MEDDICC score deals",
+      "Archive a playbook and bring it back"
+     ],
+     "research": "Qualification playbooks are written around the public BANT and MEDDICC methods; the wording is the platform's own.",
+     "technology": [
+      "Versioned playbooks, restore any version",
+      "Role-based access"
+     ],
+     "benefit": "Sales leads could find it easier to keep every seller on the same method and update it in one place.",
+     "workflow": [
+      "Choose playbook",
+      "Customise copy",
+      "Edit and save",
+      "Restore if needed"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--playbooks.webp"
+     ]
+    },
+    {
+     "id": "sales-workflows",
+     "name": "Workflows",
+     "screens": [
+      "Automations",
+      "Approvals",
+      "Runs"
+     ],
+     "screen_count": 3,
+     "summary": "Build automations from fixed triggers, conditions and steps, try them on a real record, and read a run history; consequential steps need approval.",
+     "problem": "Routine follow-ups depend on people remembering them, so leads and quotes wait without a next step.",
+     "features": [
+      "Recommended automations added as drafts, never switched on for you",
+      "Triggers, conditions and steps chosen from fixed lists",
+      "Consequential steps wait for an administrator's approval",
+      "Try an automation on one real record; nothing changes",
+      "Page shows whether the scheduler clock is running"
+     ],
+     "research": null,
+     "technology": [
+      "Rules and automation",
+      "Approval step before consequential actions"
+     ],
+     "benefit": "Teams could find it easier to make routine follow-ups happen the same way every time, with a record of each run.",
+     "workflow": [
+      "Choose recipe",
+      "Save as draft",
+      "Try on a record",
+      "Switch on",
+      "Read run log"
+     ],
+     "data": "live",
+     "shots": []
+    },
+    {
+     "id": "sales-leads",
+     "name": "Leads",
+     "screens": [
+      "Leads"
+     ],
+     "screen_count": 1,
+     "summary": "Capture, score and assign leads, see the evidence a signal lead came from, and convert one into a person and an opportunity.",
+     "problem": "Leads arrive from many places with no ranking, no clear owner and no trace of where they came from.",
+     "features": [
+      "Score from your own rules, showing which rules fired",
+      "Evidence tab shows the signal a lead came from",
+      "Convert to a person and an opportunity in one step",
+      "Import, export, find duplicates and bulk reassign",
+      "Comments, documents, emails and history on each lead"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based lead scoring, rules shown",
+      "Round-robin assignment when switched on",
+      "Role-based access"
+     ],
+     "benefit": "Sales teams could find it easier to rank leads, see where each came from, and hand them to the right owner.",
+     "workflow": [
+      "Capture lead",
+      "Score by rules",
+      "Assign owner",
+      "Convert to deal"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--leads.webp"
+     ]
+    },
+    {
+     "id": "sales-campaigns",
+     "name": "Campaigns",
+     "screens": [
+      "Campaigns"
+     ],
+     "screen_count": 1,
+     "summary": "Plan campaigns, choose target leads, contacts and organisations by search or saved view, and keep the history of each campaign.",
+     "problem": "Campaign lists are rebuilt by hand for every push, and nobody can say who was already reached.",
+     "features": [
+      "Create, import and export campaigns",
+      "Add targets in bulk: leads, contacts or organizations",
+      "Use a saved view as the target list",
+      "Details, Targets and History tabs per campaign",
+      "Email send honours opt-outs and the organisation sending switch"
+     ],
+     "research": null,
+     "technology": [
+      "Saved views as target filters",
+      "Opt-out check before any email",
+      "Role-based access"
+     ],
+     "benefit": "Marketing teams could find it easier to build target lists once and see what each campaign reached.",
+     "workflow": [
+      "Create campaign",
+      "Add targets",
+      "Review list",
+      "Send if enabled",
+      "Read history"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--campaigns.webp"
+     ]
+    },
+    {
+     "id": "sales-opportunities",
+     "name": "Opportunities & Deals",
+     "screens": [
+      "Opportunities & Deals"
+     ],
+     "screen_count": 1,
+     "summary": "Track deals on a board or table, move them through stages, score them against a qualification method, and keep contacts, quotes and notes together.",
+     "problem": "Deals sit in personal notes, so managers cannot see the stage, next step or what is missing.",
+     "features": [
+      "Board and table views; drag a card to change stage",
+      "Each deal holds contacts, quotes, schedule, documents and emails",
+      "Suggested value adds up priced sub-products; you set the amount",
+      "AI Deal Coach scores a deal and reads meeting notes",
+      "Import, export, saved views and bulk reassign"
+     ],
+     "research": "Deal scoring uses the public BANT and MEDDICC qualification methods, written in the platform's own words.",
+     "technology": [
+      "AI scores deals; the total is computed by rules",
+      "Rule-based deal health flags",
+      "Role-based access"
+     ],
+     "benefit": "Sales teams could find it easier to see every deal's stage, next step and gaps, and keep its paperwork in one place.",
+     "workflow": [
+      "Create opportunity",
+      "Move through stages",
+      "Score and note",
+      "Quote the deal",
+      "Close won or lost"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--opportunities-and-deals.webp"
+     ]
+    },
+    {
+     "id": "sales-quotes",
+     "name": "Quotes",
+     "screens": [
+      "Quotes"
+     ],
+     "screen_count": 1,
+     "summary": "Build quotes with sub-product lines, discounts and tax, track their stage, and download a PDF for the customer.",
+     "problem": "Quotes built by hand in documents drift from the price list and are hard to track.",
+     "features": [
+      "Pick lines from the Product Portfolio with price and tax",
+      "Per-line discount and tax; totals worked out for you",
+      "Stage history kept for every quote",
+      "Download a quote as a PDF",
+      "Import, export and saved views"
+     ],
+     "research": null,
+     "technology": [
+      "Totals computed from lines, discounts and tax",
+      "Role-based access"
+     ],
+     "benefit": "Sales teams could find it easier to send consistent quotes built from the same product records.",
+     "workflow": [
+      "Choose opportunity",
+      "Pick sub-products",
+      "Set discount and tax",
+      "Download PDF"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--quotes.webp"
+     ]
+    },
+    {
+     "id": "sales-organizations",
+     "name": "Organizations",
+     "screens": [
+      "Organizations"
+     ],
+     "screen_count": 1,
+     "summary": "One list of companies with their people, deals, quotes and history, plus companies found by Signals that are not in the CRM yet.",
+     "problem": "Company and contact records are duplicated across tools, so nobody sees one account's full history.",
+     "features": [
+      "Scopes: Companies, Discovered, Possible duplicates, All people",
+      "Company page: People, Hierarchy, Opportunities, Quotes, History",
+      "Account 360 links the company across signals and CRM",
+      "Find duplicates, confirm or reject a match, merge",
+      "Run agent adds a brief, notes and follow-up tasks"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based company matching",
+      "AI agent writes a brief and proposes next steps",
+      "Role-based access"
+     ],
+     "benefit": "Account owners could find it easier to see one company's people, deals and history in one place.",
+     "workflow": [
+      "Find company",
+      "Open account",
+      "Review people and deals",
+      "Run agent",
+      "Merge duplicates"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--organizations.webp"
+     ]
+    },
+    {
+     "id": "sales-sales-orders",
+     "name": "Sales Orders",
+     "screens": [
+      "Sales Orders"
+     ],
+     "screen_count": 1,
+     "summary": "Create a sales order from a quote, copy its lines and terms, and track the order stage until it is invoiced.",
+     "problem": "Orders are retyped from quotes, so lines, terms and addresses go wrong between sales and billing.",
+     "features": [
+      "Create from a quote: organization, addresses, terms and lines copied",
+      "Or create an order directly with line items",
+      "Stage history on every order",
+      "Create Invoice from the order",
+      "Import, export, saved views and bulk actions"
+     ],
+     "research": null,
+     "technology": [
+      "Totals computed from lines, discounts and tax",
+      "Role-based access"
+     ],
+     "benefit": "Teams could find it easier to turn an agreed quote into an order without retyping it.",
+     "workflow": [
+      "Pick quote",
+      "Copy lines",
+      "Track stage",
+      "Create invoice"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--sales-orders.webp"
+     ]
+    },
+    {
+     "id": "sales-invoices",
+     "name": "Invoices",
+     "screens": [
+      "Invoices"
+     ],
+     "screen_count": 1,
+     "summary": "Create invoices from sales orders, record part or full payments, see what is overdue, and download a PDF.",
+     "problem": "Payments are tracked in separate sheets, so it is hard to see what is paid, part paid or overdue.",
+     "features": [
+      "Create an invoice from a sales order",
+      "Record payments; status shows unpaid, part paid or paid",
+      "Overdue invoices are flagged",
+      "Download a PDF and see the invoice's emails",
+      "Import, export, saved views and bulk actions"
+     ],
+     "research": null,
+     "technology": [
+      "Payment status worked out from recorded payments",
+      "Role-based access"
+     ],
+     "benefit": "Finance and sales could find it easier to see which invoices are paid, part paid or overdue.",
+     "workflow": [
+      "Create invoice",
+      "Record payment",
+      "Check status",
+      "Download PDF"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--invoices.webp"
+     ]
+    },
+    {
+     "id": "sales-customer-success",
+     "name": "Customer Success",
+     "screens": [
+      "Customers",
+      "Renewals",
+      "Alerts",
+      "Customer Success agent"
+     ],
+     "screen_count": 4,
+     "summary": "Shows each customer's health from your own records, with the working shown, records renewals, and raises alerts on overdue renewals and customers needing attention.",
+     "problem": "Teams notice a customer is slipping, or a renewal is due, only when it is too late.",
+     "features": [
+      "Health band per customer, with the reasons and missing data",
+      "Record renewals and update their status",
+      "Alerts list overdue renewals and customers needing attention",
+      "Customer Success agent gives advice; it writes no record",
+      "Rule-based insight strip on renewals"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Health computed by fixed rules",
+      "AI advice; no records written"
+     ],
+     "benefit": "Customer teams could find it easier to see which customers and renewals need attention, and why.",
+     "workflow": [
+      "Read activity",
+      "Compute health",
+      "Show reasons",
+      "Alert on renewals"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--customer-success.webp"
+     ]
+    },
+    {
+     "id": "sales-reports",
+     "name": "Reports",
+     "screens": [
+      "Revenue & Pipeline Intelligence (Pre-built)",
+      "Custom CRM Query & BI Builder"
+     ],
+     "screen_count": 2,
+     "summary": "Pre-built revenue and pipeline reports, and a builder to make your own reports from leads, organizations, opportunities, quotes, orders and invoices.",
+     "problem": "Managers ask for the same pipeline and customer figures every week and wait for someone to build them.",
+     "features": [
+      "Pre-built reports on deals, signals, outreach, campaigns, renewals",
+      "Pre-built exports are administrator-only and logged",
+      "Custom builder: tabular, summary, pivot and chart views",
+      "Save reports in folders and share with a teammate",
+      "Customize, duplicate and export a saved report as CSV"
+     ],
+     "research": null,
+     "technology": [
+      "Plain query reports with CSV export",
+      "Role-based access"
+     ],
+     "benefit": "Managers could find it easier to get the pipeline and customer figures they need without waiting for a build.",
+     "workflow": [
+      "Pick a report",
+      "Set filters",
+      "Read results",
+      "Export or share"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--reports.webp"
+     ]
+    },
+    {
+     "id": "sales-agent-run-history",
+     "name": "Agent Run History",
+     "screens": [
+      "Agent Run History"
+     ],
+     "screen_count": 1,
+     "summary": "Every sales and marketing agent run is recorded: what it proposed, what was applied, and what waits for a person.",
+     "problem": "Teams cannot tell what an AI helper did to their records, or who allowed it.",
+     "features": [
+      "Runs list with status and date filters",
+      "Waiting for you: accept or dismiss each proposal",
+      "Autonomy: administrators set what an agent may do alone",
+      "Kill switch stops the agents for the organisation",
+      "Run agent button on an organisation's Account 360 tab"
+     ],
+     "research": null,
+     "technology": [
+      "AI agent with three fixed actions",
+      "Autonomy levels set by an administrator",
+      "Every run recorded with its brief and proposals"
+     ],
+     "benefit": "Managers could find it easier to see what the agents did, approve what they propose, and stop them.",
+     "workflow": [
+      "Run agent",
+      "Read records",
+      "Propose actions",
+      "Person decides"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--agent-run-history.webp"
+     ]
+    }
+   ],
+   "tour": {
+    "style": "sketchbook",
+    "motion": "rich",
+    "labels": {
+     "draft": "Signal card",
+     "apply": "Reviewed",
+     "discard": "Not relevant"
+    },
+    "art": {
+     "summary.photo": [
+      {
+       "id": "sales-photo-summary",
+       "kind": "photo",
+       "src": "/client-presentation/tour/sales/sales-photo-summary.webp",
+       "w": 1800,
+       "h": 1200,
+       "alt": "Overhead view of colleagues around a dark wooden table with blank notebooks, tea and one open laptop."
+      }
+     ],
+     "summary.cut1": [
+      {
+       "id": "sales-cartoon-manager-table",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/sales/sales-cartoon-manager-table.webp",
+       "w": 900,
+       "h": 766,
+       "alt": "Cartoon sales manager at a meeting table."
+      }
+     ],
+     "problem.photo": [
+      {
+       "id": "sales-photo-problem",
+       "kind": "photo",
+       "src": "/client-presentation/tour/sales/sales-photo-problem.webp",
+       "w": 1800,
+       "h": 1200,
+       "alt": "Overhead view of an open laptop with a black screen on a white desk, surrounded by crumpled yellow paper."
+      }
+     ],
+     "problem.cutout": [
+      {
+       "id": "sales-cartoon-report-stacks",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/sales/sales-cartoon-report-stacks.webp",
+       "w": 900,
+       "h": 693,
+       "alt": "Cartoon manager puzzled by three stacks of reports."
+      }
+     ],
+     "roles.0": [
+      {
+       "id": "sales-cartoon-analyst",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/sales/sales-cartoon-analyst.webp",
+       "w": 873,
+       "h": 702,
+       "alt": "Cartoon analyst looking at charts on a laptop."
+      }
+     ],
+     "roles.1": [
+      {
+       "id": "sales-cartoon-leader-chart",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/sales/sales-cartoon-leader-chart.webp",
+       "w": 761,
+       "h": 538,
+       "alt": "Cartoon leader pointing at a bar chart."
+      }
+     ],
+     "roles.2": [
+      {
+       "id": "sales-cartoon-staff-desk",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/sales/sales-cartoon-staff-desk.webp",
+       "w": 900,
+       "h": 698,
+       "alt": "Cartoon sales colleague at a desk with a headset."
+      }
+     ]
+    },
+    "summary": {
+     "lines": [
+      "Finds buying signals and keeps the evidence behind each one.",
+      "Takes each one through leads, deals, quotes, orders and invoices in one place.",
+      "Keeps the product list, sales kit and customer view next to the pipeline."
+     ]
+    },
+    "problem": {
+     "label": "An illustration, not your company",
+     "beats": [
+      "A sales head asks which companies are showing a reason to buy this month.",
+      "Leads sit in one sheet, quotes in another, invoices in a third.",
+      "Nobody can say where the proof for a lead came from."
+     ],
+     "turn": "Signal, evidence and deal stay together in one record.",
+     "scattered": [
+      "Lead sheets",
+      "Quote files",
+      "Invoice folders"
+     ],
+     "record": "One sales record"
+    },
+    "intelligence": {
+     "lead": "Fixed rules score each signal, lead and customer, and show which rule fired.",
+     "modules": [
+      {
+       "id": "sales-market-signals",
+       "name": "Market Signals",
+       "asks": "Which companies show a reason to buy, and how strong is the evidence?"
+      },
+      {
+       "id": "sales-leads",
+       "name": "Leads",
+       "asks": "Which leads match our rules, and which rule fired?"
+      },
+      {
+       "id": "sales-customer-success",
+       "name": "Customer Success",
+       "asks": "Which customers need attention, and why?"
+      },
+      {
+       "id": "sales-command-center",
+       "name": "Command Center",
+       "asks": "What is open, what is won, and what is unreviewed?"
+      }
+     ],
+     "close": "The rules show their working. People decide the next step."
+    },
+    "ai": {
+     "lead": "AI reads sources and drafts signal cards. A person decides each one.",
+     "uses": [
+      {
+       "name": "Signal cards",
+       "line": "Reads public pages and drafts cards, each with a quoted source."
+      },
+      {
+       "name": "Link or file",
+       "line": "Reads a pasted link or file and lists findings with quotes."
+      },
+      {
+       "name": "Deal coach",
+       "line": "Scores a deal and summarises call notes; it changes no deal."
+      },
+      {
+       "name": "Organisation brief",
+       "line": "Writes a brief and adds notes and tasks, marked Agent."
+      },
+      {
+       "name": "Ask",
+       "line": "Answers questions from CRM records and cannot change any."
+      }
+     ],
+     "guard": "A person decides every signal, and a plain-rule check confirms each quote.",
+     "control": "Joining two records waits for approval; notes and tasks do not.",
+     "sample": {
+      "label": "Sample signal card. Illustrative.",
+      "text": "Signal: Company A is opening a second campus. Quote: 'new campus opens next term'. Source: its own news page. Status: Needs decision."
+     }
+    },
+    "research": {
+     "items": []
+    },
+    "features": {
+     "groups": [
+      {
+       "title": "Find buying signals",
+       "subs": [
+        {
+         "id": "sales-command-center",
+         "name": "Command Center",
+         "tagline": "Counts of accounts, deals and unreviewed signals in one view.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--command-center--command-center.webp"
+        },
+        {
+         "id": "sales-market-signals",
+         "name": "Market Signals",
+         "tagline": "Companies with a reason to buy, with quoted evidence.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--market-signals.webp"
+        },
+        {
+         "id": "sales-ingestion-engine",
+         "name": "Ingestion Engine",
+         "tagline": "Read one link or file and list the findings.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--ingestion-engine.webp"
+        },
+        {
+         "id": "sales-product-portfolio",
+         "name": "Product Portfolio",
+         "tagline": "Products, sub-products and their ideal customers in one list.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--product-portfolio.webp"
+        },
+        {
+         "id": "sales-sales-kit",
+         "name": "Sales Kit",
+         "tagline": "Decks and documents per product, with a public link.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--sales-kit.webp"
+        }
+       ]
+      },
+      {
+       "title": "Reach and capture",
+       "subs": [
+        {
+         "id": "sales-outreach",
+         "name": "Outreach",
+         "tagline": "Find published contacts, write drafts, check, then approve.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--outreach.webp"
+        },
+        {
+         "id": "sales-playbooks",
+         "name": "Playbooks",
+         "tagline": "Written sales methods you copy, edit and restore.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--gtm--playbooks.webp"
+        },
+        {
+         "id": "sales-leads",
+         "name": "Leads",
+         "tagline": "Capture, score and assign leads; convert to a deal.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--leads.webp"
+        },
+        {
+         "id": "sales-campaigns",
+         "name": "Campaigns",
+         "tagline": "Plan campaigns and choose targets by search or saved view.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--campaigns.webp"
+        }
+       ]
+      },
+      {
+       "title": "Close and bill",
+       "subs": [
+        {
+         "id": "sales-opportunities",
+         "name": "Opportunities & Deals",
+         "tagline": "Deals on a board, with contacts, quotes and notes.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--opportunities-and-deals.webp"
+        },
+        {
+         "id": "sales-quotes",
+         "name": "Quotes",
+         "tagline": "Quotes with lines, discounts, tax and a PDF.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--quotes.webp"
+        },
+        {
+         "id": "sales-organizations",
+         "name": "Organizations",
+         "tagline": "Companies with their people, deals, quotes and history.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--organizations.webp"
+        },
+        {
+         "id": "sales-sales-orders",
+         "name": "Sales Orders",
+         "tagline": "Turn a quote into an order and track its stage.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--sales-orders.webp"
+        },
+        {
+         "id": "sales-invoices",
+         "name": "Invoices",
+         "tagline": "Invoices from orders, payments recorded, overdue flagged.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--invoices.webp"
+        }
+       ]
+      },
+      {
+       "title": "Keep and learn",
+       "subs": [
+        {
+         "id": "sales-customer-success",
+         "name": "Customer Success",
+         "tagline": "Customer health with reasons, renewals and alerts.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--customer-success.webp"
+        },
+        {
+         "id": "sales-reports",
+         "name": "Reports",
+         "tagline": "Ready-made reports and a builder for your own.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--sales--reports.webp"
+        },
+        {
+         "id": "sales-workflows",
+         "name": "Workflows",
+         "tagline": "Build workflows, try them on one record, read runs.",
+         "shot": null,
+         "illustration": "workflows"
+        },
+        {
+         "id": "sales-agent-run-history",
+         "name": "Agent Run History",
+         "tagline": "Every agent run recorded, with proposals for a person.",
+         "shot": "/client-presentation/g2g-atlas/sales-and-marketing-intelligence--marketing--agent-run-history.webp"
+        }
+       ]
+      }
+     ]
+    },
+    "roles": [
+     {
+      "role": "Administrators",
+      "who": "Administrator profile",
+      "benefits": [
+       "Set up products, ideal customers and playbooks in one place.",
+       "Approve outreach drafts and set what each agent may do alone.",
+       "Work signals, leads, deals and invoices in one system."
+      ],
+      "use": "Add a product, review a signal, approve an outreach draft, and set agent autonomy.",
+      "modules": [
+       {
+        "id": "sales-product-portfolio",
+        "name": "Product Portfolio"
+       },
+       {
+        "id": "sales-market-signals",
+        "name": "Market Signals"
+       },
+       {
+        "id": "sales-outreach",
+        "name": "Outreach"
+       },
+       {
+        "id": "sales-agent-run-history",
+        "name": "Agent Run History"
+       }
+      ]
+     },
+     {
+      "role": "Executives",
+      "who": "Executive profile",
+      "benefits": [
+       "Open the command center for counts of deals, accounts and signals.",
+       "Read customer health, with the reasons and the missing data.",
+       "Read ready-made revenue and pipeline reports."
+      ],
+      "use": "Open the command center, check customer health, and read the pipeline reports.",
+      "modules": [
+       {
+        "id": "sales-command-center",
+        "name": "Command Center"
+       },
+       {
+        "id": "sales-customer-success",
+        "name": "Customer Success"
+       },
+       {
+        "id": "sales-reports",
+        "name": "Reports"
+       }
+      ]
+     },
+     {
+      "role": "HR and managers",
+      "who": "HR and manager profiles",
+      "benefits": [
+       "Read each signal's quote, source and product fit.",
+       "Mark a signal contacted, reviewed or not relevant; history is kept.",
+       "Search signals by product, region and source."
+      ],
+      "use": "Open Market Signals, read the evidence, and decide each signal.",
+      "modules": [
+       {
+        "id": "sales-market-signals",
+        "name": "Market Signals"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "talent",
+   "product": "Talent Management",
+   "k12_module": "Talent Management",
+   "family": {
+    "summary": "One place to hire, onboard, develop and move people: recruitment, onboarding, development plans, certifications, internal moves, succession and exits.",
+    "problem": "Hiring, joining, growth and exit records sit in separate files, so nobody sees one person's journey or who could fill the next role.",
+    "benefit": "Hiring, joining, development and exits could become easier to follow when every step is recorded against the same person.",
+    "technology": [
+     "AI-assisted application screening for recruiters",
+     "Rules and approval chains",
+     "Rule-based insights",
+     "Role-based access"
+    ],
+    "research": null,
+    "workflow": [
+     "Recruit",
+     "Onboard",
+     "Develop",
+     "Move or succeed",
+     "Offboard"
+    ],
+    "ai": [
+     "AI scores typed application details against the job; the score moves no candidate.",
+     "AI writes candidate assessments and marks written answers; passing advances, failing rejects no one.",
+     "AI marks written answers in employee skills assessments; a person approves any rating change."
+    ]
+   },
+   "subs": [
+    {
+     "id": "talent-dashboard",
+     "name": "Talent Dashboard",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "One overview of open roles, candidates, onboarding, internal moves and exits, filtered by department, location and dates.",
+     "problem": "Leaders open several screens to learn how many roles are open, who is joining and which exits are awaiting action.",
+     "features": [
+      "Headline counts for open positions, candidates, onboarding, moves and exits",
+      "Hiring pipeline and onboarding progress charts",
+      "My Action Items: closing jobs, feedback due, offer approvals, clearances",
+      "Recent activity feed across talent records",
+      "Filter by department, location and date range"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Names in activity feed limited by role"
+     ],
+     "benefit": "Leaders could see open roles, joiners and exits together, which could make weekly reviews easier.",
+     "workflow": [
+      "Set filters",
+      "Read the counts",
+      "Open action item",
+      "Act on it"
+     ],
+     "data": "live",
+     "shots": []
+    },
+    {
+     "id": "talent-recruitment",
+     "name": "Recruitment",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Run hiring from requisition to offer: job openings, a public careers page, candidate board, interviews and offers.",
+     "problem": "Applications, interview notes and offers are scattered across mail and spreadsheets, so nobody sees where each candidate stands.",
+     "features": [
+      "Job openings with a careers page and hiring posters",
+      "Candidate board by stage, with table view and filters",
+      "AI-assisted screening of applications entered in the app",
+      "Recruiter resume review and candidate skills assessments",
+      "Interview scoring, offer letters, candidate accept-or-decline link"
+     ],
+     "research": null,
+     "technology": [
+      "AI-assisted application screening",
+      "AI-written candidate assessments, HR pass mark",
+      "Rules and approval chains",
+      "Role-based access"
+     ],
+     "benefit": "Hiring steps could become easier to follow when applications, interviews and offers sit in one place.",
+     "workflow": [
+      "Open requisition",
+      "Post job",
+      "Screen candidates",
+      "Interview",
+      "Make offer"
+     ],
+     "data": "mixed",
+     "shots": []
+    },
+    {
+     "id": "talent-onboarding",
+     "name": "Onboarding",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Follow each new joiner from accepted offer to confirmation: journey stages, tasks, documents, notes and probation decisions.",
+     "problem": "Joining paperwork, laptops, payroll details and probation dates are chased across emails and spreadsheets.",
+     "features": [
+      "Journey per hire, started by hand or from an offer",
+      "Tasks across IT, learning, payroll, benefits and compliance",
+      "Document requests with upload and verification status",
+      "Records of assets issued, benefits enrolled and policies acknowledged",
+      "Probation decisions: confirm, extend or terminate, with notes"
+     ],
+     "research": null,
+     "technology": [
+      "Rules and automation",
+      "Role-based access",
+      "Reports and exports"
+     ],
+     "benefit": "Joining could become easier to track when tasks, documents, assets and probation dates sit in one record.",
+     "workflow": [
+      "Start journey",
+      "Assign tasks",
+      "Collect documents",
+      "Decide probation"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/talent-management--onboarding--onboarding.webp"
+     ]
+    },
+    {
+     "id": "talent-employee-profiles",
+     "name": "Employee Profiles",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Open one employee's skills record: ratings against the role, certifications, evidence, development plans and career path.",
+     "problem": "Skill ratings, certificates, evidence and development plans for one person are kept in different files.",
+     "features": [
+      "Competency ratings by category, required against current level",
+      "Rate skills, add evidence and private notes",
+      "Certifications and development plans on the same profile",
+      "Career path: current role and roles it can progress to",
+      "Employee picker for HR; export one profile as CSV"
+     ],
+     "research": null,
+     "technology": [
+      "Role-based access",
+      "Reports and exports"
+     ],
+     "benefit": "Reviews of one person's skills could become easier when ratings, certificates and plans sit on one page.",
+     "workflow": [
+      "Pick employee",
+      "Review ratings",
+      "Rate or add evidence",
+      "Assign plan"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/talent-management--employee-profiles--employee-profiles.webp"
+     ]
+    },
+    {
+     "id": "talent-development-career",
+     "name": "Development & Career Paths",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Create development plans with actions and gap views, build career paths, and assign learning to employees.",
+     "problem": "Growth plans, career steps and assigned courses live in separate trackers, so progress against skill gaps is hard to follow.",
+     "features": [
+      "Development plans with owner, due date and action items",
+      "Competency gaps tab: target level against current level",
+      "Named career paths built from ordered role steps",
+      "Career path explorer shows next roles with match score",
+      "Assign courses to employees and track due dates"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Role-based access"
+     ],
+     "benefit": "Development could become easier to steer when plans, career steps and assigned courses sit beside each person's skill gaps.",
+     "workflow": [
+      "Create plan",
+      "Review gaps",
+      "Add actions",
+      "Assign learning"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/talent-management--development-and-career-paths--development-and-career-paths.webp"
+     ]
+    },
+    {
+     "id": "talent-certifications",
+     "name": "Certifications",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Track employee certifications, expiry and compliance, with requirements, documents, verification and export.",
+     "problem": "Certificates expire unnoticed when records sit in folders and sheets, and nobody can show who is compliant.",
+     "features": [
+      "All, Expiring Soon and Expired tabs with filters",
+      "Compliance status worked out from expiry dates",
+      "Requirements by job role, with documents and history per credential",
+      "Mark verified, rejected or revoked, singly or in bulk",
+      "Export the list as a CSV file"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Role-based access",
+      "Reports and exports"
+     ],
+     "benefit": "Certification renewals could become easier to manage when expiry and compliance show on one screen.",
+     "workflow": [
+      "Add certification",
+      "Attach documents",
+      "Verify",
+      "Watch expiry"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/talent-management--certifications--certifications.webp"
+     ]
+    },
+    {
+     "id": "talent-my-certifications",
+     "name": "My Certifications",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "An employee sees their own certifications, expiry and compliance status, and downloads each certificate.",
+     "problem": "Employees cannot easily check which of their certificates are close to expiry or where the document is.",
+     "features": [
+      "Card list of the employee's own credentials only",
+      "Summary tiles that filter the list",
+      "Compliance status shown on every credential",
+      "Download the certificate document from each row"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Role-based access"
+     ],
+     "benefit": "Employees could keep certificates current more easily when expiry dates and documents sit on one page.",
+     "workflow": [
+      "Open page",
+      "Check expiry",
+      "Download certificate"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/talent-management--my-certifications--my-certifications.webp"
+     ]
+    },
+    {
+     "id": "talent-my-capability",
+     "name": "My Capability",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "An employee sees the skills their job role needs, where they stand, courses assigned, self-ratings and a skills assessment.",
+     "problem": "Employees do not know which skills their role needs or where they fall short.",
+     "features": [
+      "Skills the job role needs, with the employee's own levels",
+      "Gaps shown with the course assigned to close them",
+      "Self-rating that never overwrites a manager's rating",
+      "Take a published skills assessment",
+      "How your capability has changed over time"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "AI marks written assessment answers",
+      "Role-based access"
+     ],
+     "benefit": "Employees could see where to focus next when their role's skills, gaps and assigned courses sit together.",
+     "workflow": [
+      "Open page",
+      "Review gaps",
+      "Self-rate skills",
+      "Take assessment"
+     ],
+     "data": "live",
+     "shots": []
+    },
+    {
+     "id": "talent-capability-progress",
+     "name": "Capability Progress",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "See how each person's skill levels changed, what caused each change and which course was involved.",
+     "problem": "A skill rating shows today's level only, so nobody can tell whether it rose, when, or why.",
+     "features": [
+      "Roster of people with changes and improvements counted",
+      "Search a person and open their capability record",
+      "Starting level against current level per capability",
+      "Each change labelled: course quiz, assessment, assessor, self, import",
+      "Employees see only their own record"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Role-based access"
+     ],
+     "benefit": "Progress could become easier to show when every rating change keeps its cause and date.",
+     "workflow": [
+      "Open roster",
+      "Pick person",
+      "Read changes"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/talent-management--capability-progress--capability-progress.webp"
+     ]
+    },
+    {
+     "id": "talent-mobility-succession",
+     "name": "Mobility & Succession",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Manage internal jobs, lateral transfers, promotions, succession nominations and talent pools for the organisation.",
+     "problem": "Internal moves and successor lists are tracked in spreadsheets, so leaders cannot see who is lined up for critical roles.",
+     "features": [
+      "Internal job vacancies: create, edit and close",
+      "Record lateral transfers and promotions with status",
+      "Nominate successors for critical roles, with readiness level",
+      "Talent pools with member lists",
+      "Overview of movement, succession coverage and top departments"
+     ],
+     "research": null,
+     "technology": [
+      "Rules and approval chains",
+      "Completed moves update the employee record",
+      "Role-based access"
+     ],
+     "benefit": "Succession and internal moves could become easier to review when nominations, pools and transfers share one screen.",
+     "workflow": [
+      "Post internal job",
+      "Record move",
+      "Nominate successor",
+      "Review coverage"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/talent-management--mobility-and-succession--mobility-and-succession.webp"
+     ]
+    },
+    {
+     "id": "talent-offboarding",
+     "name": "Offboarding",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Manage each exit from resignation to closure: clearance checklist, documents, exit interview, comments and activity.",
+     "problem": "Exit steps such as returning assets, paperwork and exit interviews are tracked by hand, so cases get stuck or missed.",
+     "features": [
+      "Exit cases for voluntary and involuntary exits",
+      "Six exit stages from resignation to closed",
+      "Clearance checklist across IT, HR, Finance and Admin",
+      "Exit documents with file upload, exit interview and comments",
+      "Exit analysis by type, reason and department; CSV export"
+     ],
+     "research": null,
+     "technology": [
+      "Rules and approval chains",
+      "Role-based access",
+      "Reports and exports"
+     ],
+     "benefit": "Exits could become easier to complete when clearance, documents and the exit interview sit in one case.",
+     "workflow": [
+      "Open exit case",
+      "Clear items",
+      "Hold exit interview",
+      "Close case"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/talent-management--offboarding--offboarding.webp"
+     ]
+    },
+    {
+     "id": "talent-administration",
+     "name": "Administration",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "See the approval points Talent uses, keep the hiring team roster, and read the audit trail of talent changes.",
+     "problem": "Who approves a requisition, an offer or an exit is unclear, and changes leave no trail anyone can read.",
+     "features": [
+      "Approval points for requisitions, offers, transfers and exit closure",
+      "Each workflow shows its stages and approvers",
+      "Hiring team roster: HR manager, recruiter, interviewer",
+      "Audit trail read from the append-only event record",
+      "Search and filter workflows and audit entries"
+     ],
+     "research": null,
+     "technology": [
+      "Approval chains from platform workflow settings",
+      "Append-only audit trail",
+      "Role-based access"
+     ],
+     "benefit": "Approvals and changes could become easier to explain when the approval points, the team roster and the audit trail sit on one screen.",
+     "workflow": [
+      "Review approval points",
+      "Keep hiring roster",
+      "Read audit trail"
+     ],
+     "data": "mixed",
+     "shots": [
+      "/client-presentation/g2g-atlas/talent-management--administration--administration.webp"
+     ]
+    }
+   ],
+   "tour": {
+    "style": "sketchbook",
+    "motion": "rich",
+    "labels": {
+     "draft": "Test question"
+    },
+    "art": {
+     "summary.photo": [
+      {
+       "id": "talent-photo-summary",
+       "kind": "photo",
+       "src": "/client-presentation/tour/talent/talent-photo-summary.webp",
+       "w": 1800,
+       "h": 1200,
+       "alt": "An interviewer holding a clipboard listens to a seated candidate across a long table in a bright office."
+      }
+     ],
+     "summary.cut1": [
+      {
+       "id": "talent-cartoon-hr-admin",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/talent/talent-cartoon-hr-admin.webp",
+       "w": 863,
+       "h": 652,
+       "alt": "Cartoon HR administrator at a desk with forms."
+      }
+     ],
+     "problem.photo": [
+      {
+       "id": "talent-photo-problem",
+       "kind": "photo",
+       "src": "/client-presentation/tour/talent/talent-photo-problem.webp",
+       "w": 1800,
+       "h": 1200,
+       "alt": "A long aisle between tall rows of wooden archive drawers with small label cards, in an empty hall."
+      }
+     ],
+     "problem.cutout": [
+      {
+       "id": "talent-cartoon-hr-files",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/talent/talent-cartoon-hr-files.webp",
+       "w": 322,
+       "h": 842,
+       "alt": "Cartoon HR officer carrying a stack of folders."
+      }
+     ],
+     "roles.0": [
+      {
+       "id": "talent-cartoon-hr-team",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/talent/talent-cartoon-hr-team.webp",
+       "w": 900,
+       "h": 646,
+       "alt": "Cartoon HR team reviewing profile cards."
+      }
+     ],
+     "roles.1": [
+      {
+       "id": "talent-cartoon-manager-table",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/talent/talent-cartoon-manager-table.webp",
+       "w": 886,
+       "h": 807,
+       "alt": "Cartoon ward manager at a meeting table."
+      }
+     ],
+     "roles.2": [
+      {
+       "id": "talent-cartoon-leader-chart",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/talent/talent-cartoon-leader-chart.webp",
+       "w": 900,
+       "h": 789,
+       "alt": "Cartoon leader pointing at a grid on a whiteboard."
+      }
+     ],
+     "roles.3": [
+      {
+       "id": "talent-cartoon-staff-desk",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/talent/talent-cartoon-staff-desk.webp",
+       "w": 652,
+       "h": 900,
+       "alt": "Cartoon technician reading a career-path sheet."
+      }
+     ]
+    },
+    "summary": {
+     "lines": [
+      "Hiring, onboarding, growth, moves and exits on one record.",
+      "Keeps each person's skills, certificates and development plans on one profile.",
+      "Lets every employee see their own capability, certificates and learning."
+     ]
+    },
+    "problem": {
+     "label": "An illustration, not your company",
+     "beats": [
+      "An HR head is asked who is ready for a bigger role next year.",
+      "Hiring is in one tool, onboarding in a checklist, certificates in folders.",
+      "Nobody can see which certificates run out next month."
+     ],
+     "turn": "Talent Management keeps hiring, growth and exits together.",
+     "scattered": [
+      "Hiring tool",
+      "Onboarding checklist",
+      "Certificate folders"
+     ],
+     "record": "One people record"
+    },
+    "intelligence": {
+     "lead": "Fixed rules count open roles, expiring certificates and skill gaps, and show their working.",
+     "modules": [
+      {
+       "id": "talent-dashboard",
+       "name": "Talent Dashboard",
+       "asks": "What needs attention across hiring, onboarding and exits?"
+      },
+      {
+       "id": "talent-certifications",
+       "name": "Certifications",
+       "asks": "Which certificates are expiring, and which have expired?"
+      },
+      {
+       "id": "talent-development-career",
+       "name": "Development & Career Paths",
+       "asks": "Where is a person below the level a role needs?"
+      },
+      {
+       "id": "talent-capability-progress",
+       "name": "Capability Progress",
+       "asks": "How did each skill level change, and what caused it?"
+      }
+     ],
+     "close": "The rules show the gap. People choose the plan."
+    },
+    "ai": {
+     "lead": "AI helps score applications and mark written answers. People decide every hire and every rating.",
+     "uses": [
+      {
+       "name": "Application score",
+       "line": "Scores application details typed in the app; it moves no one."
+      },
+      {
+       "name": "Candidate tests",
+       "line": "Drafts the test on invite and marks written answers."
+      },
+      {
+       "name": "Skills assessments",
+       "line": "Marks written answers; a person approves any rating change."
+      }
+     ],
+     "guard": "A person decides every hire. Neither a score nor a failed test rejects anyone.",
+     "control": "A passed test moves a candidate to interview; ratings need approval.",
+     "sample": {
+      "label": "Sample test question. Illustrative.",
+      "text": "Question: Describe how you would onboard a new team member in their first week. Marking guide: covers documents, introductions and a first task."
+     }
+    },
+    "research": {
+     "items": []
+    },
+    "features": {
+     "groups": [
+      {
+       "title": "Hire and welcome",
+       "subs": [
+        {
+         "id": "talent-recruitment",
+         "name": "Recruitment",
+         "tagline": "Job openings, careers page, candidate board, interviews, offers.",
+         "shot": null,
+         "illustration": "recruitment-board"
+        },
+        {
+         "id": "talent-onboarding",
+         "name": "Onboarding",
+         "tagline": "Journeys, tasks, documents and probation decisions per hire.",
+         "shot": "/client-presentation/g2g-atlas/talent-management--onboarding--onboarding.webp"
+        },
+        {
+         "id": "talent-dashboard",
+         "name": "Talent Dashboard",
+         "tagline": "Open roles, candidates, onboarding, moves and exits.",
+         "shot": null,
+         "illustration": "talent-dashboard"
+        }
+       ]
+      },
+      {
+       "title": "Know your people",
+       "subs": [
+        {
+         "id": "talent-employee-profiles",
+         "name": "Employee Profiles",
+         "tagline": "One employee's ratings, certificates, plans and career path.",
+         "shot": "/client-presentation/g2g-atlas/talent-management--employee-profiles--employee-profiles.webp"
+        },
+        {
+         "id": "talent-my-capability",
+         "name": "My Capability",
+         "tagline": "Your own skills, gaps, courses and self-ratings.",
+         "shot": null,
+         "illustration": "my-capability"
+        },
+        {
+         "id": "talent-capability-progress",
+         "name": "Capability Progress",
+         "tagline": "How skill levels changed, and what caused each change.",
+         "shot": "/client-presentation/g2g-atlas/talent-management--capability-progress--capability-progress.webp"
+        },
+        {
+         "id": "talent-my-certifications",
+         "name": "My Certifications",
+         "tagline": "Your own certificates, expiry and downloads.",
+         "shot": "/client-presentation/g2g-atlas/talent-management--my-certifications--my-certifications.webp"
+        }
+       ]
+      },
+      {
+       "title": "Grow, move and exit",
+       "subs": [
+        {
+         "id": "talent-development-career",
+         "name": "Development & Career Paths",
+         "tagline": "Development plans, gap views, career paths, assigned learning.",
+         "shot": "/client-presentation/g2g-atlas/talent-management--development-and-career-paths--development-and-career-paths.webp"
+        },
+        {
+         "id": "talent-certifications",
+         "name": "Certifications",
+         "tagline": "Certificates, expiry, requirements by role, verification.",
+         "shot": "/client-presentation/g2g-atlas/talent-management--certifications--certifications.webp"
+        },
+        {
+         "id": "talent-mobility-succession",
+         "name": "Mobility & Succession",
+         "tagline": "Internal jobs, transfers, promotions, successors, talent pools.",
+         "shot": "/client-presentation/g2g-atlas/talent-management--mobility-and-succession--mobility-and-succession.webp"
+        },
+        {
+         "id": "talent-offboarding",
+         "name": "Offboarding",
+         "tagline": "Exit cases, clearance checklist, interview, analysis.",
+         "shot": "/client-presentation/g2g-atlas/talent-management--offboarding--offboarding.webp"
+        },
+        {
+         "id": "talent-administration",
+         "name": "Administration",
+         "tagline": "Approval points, hiring team roster, audit trail.",
+         "shot": "/client-presentation/g2g-atlas/talent-management--administration--administration.webp"
+        }
+       ]
+      }
+     ]
+    },
+    "roles": [
+     {
+      "role": "HR teams",
+      "who": "Administrator, HR manager, HR executive",
+      "benefits": [
+       "Run onboarding journeys, exit cases and certificate checks.",
+       "Review candidates, interviews and offers with the hiring team.",
+       "Read any employee's skills record, ratings and plans."
+      ],
+      "use": "Open Recruitment, start an onboarding journey, check expiring certificates, and open an employee profile.",
+      "modules": [
+       {
+        "id": "talent-recruitment",
+        "name": "Recruitment"
+       },
+       {
+        "id": "talent-onboarding",
+        "name": "Onboarding"
+       },
+       {
+        "id": "talent-certifications",
+        "name": "Certifications"
+       },
+       {
+        "id": "talent-employee-profiles",
+        "name": "Employee Profiles"
+       }
+      ]
+     },
+     {
+      "role": "Recruiters",
+      "who": "Recruiter profile",
+      "benefits": [
+       "Review candidates, applications and interviews.",
+       "Send offers and read assessment results.",
+       "Work with the hiring team roster."
+      ],
+      "use": "Open the candidate board, score an interview, and send an offer.",
+      "modules": [
+       {
+        "id": "talent-recruitment",
+        "name": "Recruitment"
+       }
+      ]
+     },
+     {
+      "role": "Managers",
+      "who": "Reporting manager profile",
+      "benefits": [
+       "Rate skills and add evidence on a team member's profile.",
+       "Create development plans and assign learning to the team.",
+       "Follow a plan's actions, due dates and progress."
+      ],
+      "use": "Open a team member's profile, rate a skill, and create a development plan.",
+      "modules": [
+       {
+        "id": "talent-employee-profiles",
+        "name": "Employee Profiles"
+       },
+       {
+        "id": "talent-development-career",
+        "name": "Development & Career Paths"
+       }
+      ]
+     },
+     {
+      "role": "Employees",
+      "who": "Every profile",
+      "benefits": [
+       "See your own skills, gaps and the courses assigned.",
+       "Rate yourself without overwriting a manager's rating.",
+       "Download your own certificates and check their expiry."
+      ],
+      "use": "Open My Capability, take a skills assessment, and check My Certifications.",
+      "modules": [
+       {
+        "id": "talent-my-capability",
+        "name": "My Capability"
+       },
+       {
+        "id": "talent-my-certifications",
+        "name": "My Certifications"
+       },
+       {
+        "id": "talent-capability-progress",
+        "name": "Capability Progress"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "people",
+   "product": "People Operations",
+   "k12_module": "Organisation and HR operations",
+   "family": {
+    "summary": "Set up the organisation, its people and roles, then run attendance, leave, payroll screens, expense claims and field trips from the same employee records.",
+    "problem": "Employee records, working hours, leave and pay sit in separate files, so nobody can answer simply who works where, when, and what they are owed.",
+    "benefit": "Organisation structure, attendance, leave and pay records could become easier to keep in one place, with each person seeing only what their role allows.",
+    "technology": [
+     "Role-based access",
+     "Approval steps for leave and expenses",
+     "Reports and CSV exports",
+     "Rule-based readiness checks"
+    ],
+    "research": null,
+    "workflow": [
+     "Set up organisation",
+     "Add people and roles",
+     "Record attendance and leave",
+     "Run payroll",
+     "Settle expenses"
+    ],
+    "ai": [
+     "AI writes a short competency summary for a manager; shown, not saved.",
+     "AI rewrites pasted procedure text the parser cannot read; a person reviews it.",
+     "AI suggests subject and summary for uploaded files; saved without approval."
+    ]
+   },
+   "subs": [
+    {
+     "id": "people-guided-setup",
+     "name": "Guided Setup",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "A step-by-step checklist for setting up a new organisation, with each step counted from the organisation's own records.",
+     "problem": "New organisations do not know what to set up first, and nobody can tell what is already done.",
+     "features": [
+      "Six steps: profile, roles, modules, departments, people, capability",
+      "Each step ticks itself from your own records",
+      "Create the nine standard roles with one button",
+      "Choose which modules the organisation switches on",
+      "Back, Skip and Continue on every step"
+     ],
+     "research": null,
+     "technology": [
+      "Setup status counted from your own records",
+      "Role-based access"
+     ],
+     "benefit": "A new organisation could become easier to set up in the right order, with nothing to remember or tick by hand.",
+     "workflow": [
+      "Open checklist",
+      "Open a step",
+      "Do the work",
+      "Return and review"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/organizational-management--guided-setup--guided-setup.webp"
+     ]
+    },
+    {
+     "id": "people-organization-profile",
+     "name": "Organization Profile",
+     "screens": [
+      "Organization Profile"
+     ],
+     "screen_count": 1,
+     "summary": "The organisation's legal identity in one place: registration, tax numbers, address, contacts, logo, sister companies and a structure preview.",
+     "problem": "Company details are scattered across files and old documents, so staff and documents quote different names and numbers.",
+     "features": [
+      "Legal name, registration number, industry, organisation type",
+      "GSTIN, PAN and Udyam numbers on record",
+      "Registered address, contact details and company logo",
+      "Add sister companies or branches",
+      "Structure preview built from your real departments"
+     ],
+     "research": null,
+     "technology": [
+      "Role-based access (administrator edits)"
+     ],
+     "benefit": "Company details could become easier to keep right in one place, and other screens and documents could quote the same record.",
+     "workflow": [
+      "Open profile",
+      "Edit details",
+      "Upload logo",
+      "Add sister companies"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/organizational-management--organization-setup--organization-profile.webp"
+     ]
+    },
+    {
+     "id": "people-department-management",
+     "name": "Department Management",
+     "screens": [
+      "Department Management"
+     ],
+     "screen_count": 1,
+     "summary": "The organisation's departments as a tree and list, each with a head, headcount, employees, job roles, documents and working rules.",
+     "problem": "Reporting structure lives in people's heads, so nobody can see who heads which department or who works in it.",
+     "features": [
+      "Department tree and list with head, parent and headcount",
+      "Add, edit and reorder departments; export the list",
+      "Delete or merge a department after seeing what is attached",
+      "Move employees in and out; each move is logged",
+      "Per-department job roles, process maps, SOPs, policies and rules"
+     ],
+     "research": null,
+     "technology": [
+      "Role-based access",
+      "Process maps saved in versions"
+     ],
+     "benefit": "Department structure and ownership could become easier to see and keep current, with every employee move on record.",
+     "workflow": [
+      "Add department",
+      "Assign head",
+      "Move employees",
+      "Attach roles and rules"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/organizational-management--organization-setup--department-management.webp"
+     ]
+    },
+    {
+     "id": "people-shift-master",
+     "name": "Shift Master",
+     "screens": [
+      "Shift Master"
+     ],
+     "screen_count": 1,
+     "summary": "A list of named shifts with start and end times, break and grace minutes, that HR can assign to employees.",
+     "problem": "Working hours are agreed verbally or kept in spreadsheets, so nobody has one named list of shifts.",
+     "features": [
+      "Add, edit and delete named shifts",
+      "Start and end time, break and grace minutes, colour",
+      "Overnight shifts and paid hours worked out for you",
+      "Set a shift inactive to hide it from new use",
+      "Move selected employees to a shift from the directory"
+     ],
+     "research": null,
+     "technology": [
+      "Role-based access (HR edits)"
+     ],
+     "benefit": "Shift names and timings could be kept in one list, so employee profiles could show the same shift everywhere.",
+     "workflow": [
+      "Add shift",
+      "Set times",
+      "Assign employees",
+      "Review headcount"
+     ],
+     "data": "mixed",
+     "shots": [
+      "/client-presentation/g2g-atlas/organizational-management--organization-setup--shift-master.webp"
+     ]
+    },
+    {
+     "id": "people-my-department-documents",
+     "name": "My Department Documents",
+     "screens": [
+      "My Department Documents"
+     ],
+     "screen_count": 1,
+     "summary": "Each employee's own department's shared document space: folders, upload, search, preview and download of files.",
+     "problem": "Department files sit in personal drives and chats, so colleagues cannot find the current version of a document.",
+     "features": [
+      "Folders for your own department, created and moved by you",
+      "Upload one or many files, or whole folders",
+      "Search finds words inside the uploaded files",
+      "Grid or list view, preview and download",
+      "Shows only your own department's files"
+     ],
+     "research": null,
+     "technology": [
+      "Text read from files for search",
+      "Department scope taken from your own record"
+     ],
+     "benefit": "Teams could find the current department files in one place, without asking colleagues for the latest copy.",
+     "workflow": [
+      "Open department space",
+      "Create folder",
+      "Upload files",
+      "Search and open"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/organizational-management--organization-setup--my-department-documents.webp"
+     ]
+    },
+    {
+     "id": "people-employee-directory",
+     "name": "Employee Directory",
+     "screens": [
+      "Employee Directory"
+     ],
+     "screen_count": 1,
+     "summary": "A searchable list of everyone in the organisation, with a full record behind each person and tools to add, move and suspend people.",
+     "problem": "Employee details live in several files, so HR cannot quickly find a person, their role, department or manager.",
+     "features": [
+      "List, grid and reporting-line network views with filters",
+      "Add an employee and issue a sign-in invite",
+      "Record tabs: personal, attendance, documents, job role, competency, certificates",
+      "Select many to move department or shift, or export",
+      "Suspend or restore access for one or many"
+     ],
+     "research": null,
+     "technology": [
+      "Role-based access",
+      "Personal details hidden from colleagues by preference",
+      "AI competency summary for managers, shown not saved"
+     ],
+     "benefit": "HR could find any person and their role, manager and department faster, and keep one record per employee.",
+     "workflow": [
+      "Search or filter",
+      "Open employee",
+      "Edit record",
+      "Move or suspend"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/organizational-management--user-management--employee-directory.webp"
+     ]
+    },
+    {
+     "id": "people-role-permissions",
+     "name": "Role & Permissions",
+     "screens": [
+      "Role & Permissions"
+     ],
+     "screen_count": 1,
+     "summary": "Choose a role and tick what it can see and do on every menu row, then save; new roles can be added.",
+     "problem": "Without per-role rights, everyone sees every screen, or access is changed by hand each time someone joins.",
+     "features": [
+      "One list of roles for your organisation",
+      "Tick View, Add, Edit and Delete for each menu row",
+      "Tick a whole module column or row at once",
+      "Saving changes what that role sees in the sidebar",
+      "Add a new role with a name and description"
+     ],
+     "research": null,
+     "technology": [
+      "Rights matrix per role and menu row",
+      "Role-based access (administrator only)"
+     ],
+     "benefit": "Access could become easier to set once per role instead of person by person, so each role sees only its own screens.",
+     "workflow": [
+      "Pick a role",
+      "Tick rights",
+      "Save",
+      "Check sidebar"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/organizational-management--user-management--role-and-permissions.webp"
+     ]
+    },
+    {
+     "id": "people-compliance-discipline",
+     "name": "Compliance & Discipline",
+     "screens": [
+      "Compliance Library",
+      "Disciplinary Library"
+     ],
+     "screen_count": 2,
+     "summary": "Two registers: compliance obligations with owner, due date and frequency, and disciplinary incidents with the action taken.",
+     "problem": "Compliance duties and conduct incidents are tracked in separate files, so nothing shows what is due or what happened.",
+     "features": [
+      "Compliance records: owner, department, due date, frequency, attachment",
+      "Search, filter and export compliance records to CSV",
+      "Log disciplinary incidents with witness, type and action taken",
+      "Incident totals, departments covered and escalated cases",
+      "Print or export incident reports to Excel or PDF"
+     ],
+     "research": null,
+     "technology": [
+      "Reports and exports"
+     ],
+     "benefit": "Compliance duties and conduct incidents could become easier to track in one register, each with an owner and a date.",
+     "workflow": [
+      "Open register",
+      "Add record",
+      "Assign owner",
+      "Search and export"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/organizational-management--compliance-and-discipline--compliance-library.webp"
+     ]
+    },
+    {
+     "id": "people-readiness-gates",
+     "name": "Readiness Gates",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Five readiness readings, counted from the organisation's own records, showing what is ready, what is settling and what to fix first.",
+     "problem": "Features depend on clean data such as reporting lines and job roles, and nobody can tell if the data is good enough.",
+     "features": [
+      "Reporting coverage, task hygiene, capability coverage",
+      "Job roles defined and course mapping",
+      "Each reading shows its value, rule and what to fix",
+      "A gate opens only after repeated passing readings",
+      "A person acknowledges a warning before anything is switched off"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Role-based access (administrator and HR)"
+     ],
+     "benefit": "Teams could see sooner which data gaps hold back reporting features, and what to fix first.",
+     "workflow": [
+      "Open gates",
+      "Read each reading",
+      "Fix the data",
+      "Acknowledge warnings"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/organizational-management--readiness-gates--readiness-gates.webp"
+     ]
+    },
+    {
+     "id": "people-attendance",
+     "name": "Attendance Management",
+     "screens": [
+      "Attendance Tracking",
+      "Attendance Reports",
+      "Monthly Attendance Report",
+      "Manage Employee Attendance",
+      "My Office Hours"
+     ],
+     "screen_count": 5,
+     "summary": "Employees punch in and out and request corrections; HR sees attendance reports, fixes days with a recorded reason, and approves office hours.",
+     "problem": "Attendance is noted on paper or in chat, so corrections and disputes are settled from memory.",
+     "features": [
+      "Punch in and out as office, home or field",
+      "Request a correction for a day; approvers decide",
+      "Weekly trend, department and early-going reports; day-by-day monthly report",
+      "HR grid of every employee's month; corrections need a reason",
+      "Employees propose office hours; HR previews and approves"
+     ],
+     "research": null,
+     "technology": [
+      "Day status worked out from roster and punches",
+      "Every correction logged with a reason",
+      "Rule-based insights",
+      "Role-based access"
+     ],
+     "benefit": "Attendance could become easier to record and review, and every change to a day could show who made it and why.",
+     "workflow": [
+      "Punch in and out",
+      "Request correction",
+      "HR reviews",
+      "Read reports"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/hrit-management--attendance-management--attendance-tracking.webp"
+     ]
+    },
+    {
+     "id": "people-leave",
+     "name": "Leave management",
+     "screens": [
+      "Leave Dashboard",
+      "Leave Requests",
+      "Leave Reports",
+      "Leave Configuration"
+     ],
+     "screen_count": 4,
+     "summary": "Employees apply for leave and follow it through an approval chain; HR sees balances, trends and reports and configures types, holidays and rights.",
+     "problem": "Leave is requested by message and tracked in sheets, so balances, approvals and who is away are unclear.",
+     "features": [
+      "Apply for leave; see balance by leave type",
+      "Approve or reject one or many; cancel approved leave",
+      "Dashboard: waiting approvals, trend, department and type charts",
+      "Summary, register and balance reports as CSV",
+      "Configure types, entitlements, approval steps, holidays, rights"
+     ],
+     "research": null,
+     "technology": [
+      "Approval chain by role",
+      "Reports and CSV export",
+      "Leave rights per role, set by HR"
+     ],
+     "benefit": "Leave could become easier to request, approve and track, with balances and waiting approvals visible in one place.",
+     "workflow": [
+      "Apply for leave",
+      "Approver decides",
+      "Balance updates",
+      "Review reports"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/hrit-management--leave-management--leave-dashboard.webp"
+     ]
+    },
+    {
+     "id": "people-payroll",
+     "name": "Payroll Management",
+     "screens": [
+      "Payroll Type",
+      "Salary Structure",
+      "Payroll Deduction",
+      "Form 16",
+      "Salary Certificate",
+      "Monthly Payroll",
+      "Bank-wise Payment Advice",
+      "Employee Payroll History",
+      "Payroll Register",
+      "Salary Structure Report",
+      "Employee Ledger"
+     ],
+     "screen_count": 11,
+     "summary": "HR defines pay heads and salary structures, generates and locks monthly payslips, and uses reports, a pay statement, certificates and an employee ledger.",
+     "problem": "Pay components and amounts sit in spreadsheets, so each month's payroll starts from scattered, unchecked figures.",
+     "features": [
+      "Define pay heads; set each employee's salary structure by year",
+      "Add monthly allowances or deductions; roll structures to next year",
+      "Generate payslips as PDF; lock months, reopen with reason",
+      "Register, bank advice, history and structure reports",
+      "Yearly pay statement, salary certificate and employee ledger"
+     ],
+     "research": null,
+     "technology": [
+      "Month lock with recorded reopen reason",
+      "Reports and CSV export",
+      "Role-based access (administrator and HR)"
+     ],
+     "benefit": "Monthly pay could become easier to prepare and check, with attendance, leave and pay figures readable side by side.",
+     "workflow": [
+      "Set pay heads",
+      "Set structures",
+      "Generate payroll",
+      "Lock month"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/hrit-management--payroll-management--payroll-type.webp"
+     ]
+    },
+    {
+     "id": "people-my-hr",
+     "name": "My HR",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Each employee's own page: leave balance, where requests stand, payslips with a pay breakdown, and documents such as a salary certificate.",
+     "problem": "Employees ask HR for balances and payslips because they cannot see their own records.",
+     "features": [
+      "Leave remaining, requests waiting and latest payslip tiles",
+      "Where each leave request has got to, and with whom",
+      "Leave balance by leave type",
+      "Every payslip with its pay breakdown, as a PDF",
+      "Download your own salary certificate by year"
+     ],
+     "research": null,
+     "technology": [
+      "Each person sees only their own records"
+     ],
+     "benefit": "Employees could answer their own questions about leave and pay, which could reduce routine requests to HR.",
+     "workflow": [
+      "Open My HR",
+      "Check balances",
+      "Open payslip",
+      "Download"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/hrit-management--my-hr--my-hr.webp"
+     ]
+    },
+    {
+     "id": "people-expense",
+     "name": "Expense Management",
+     "screens": [
+      "Expense Dashboard",
+      "My Expenses",
+      "Expense Approvals",
+      "Expense Categories",
+      "Employee Advances",
+      "Advance Summary",
+      "Unpaid Expense Claims"
+     ],
+     "screen_count": 7,
+     "summary": "Employees claim expenses and ask for advances; managers approve, HR records payment, and reports show what is owed and what is held.",
+     "problem": "Expense bills and advances are chased by message and spreadsheet, so nobody knows what is approved, paid or still owed.",
+     "features": [
+      "Claims with items, category limits and bill reference checks",
+      "Claims go to the reporting manager; to HR if none",
+      "HR records payment of an approved claim",
+      "Advances: request, approve, pay, settle against a claim",
+      "Dashboard, advance summary and unpaid claims by days waiting"
+     ],
+     "research": null,
+     "technology": [
+      "Approval routing to the reporting manager",
+      "Category limits and bill reference checks",
+      "Role-based access"
+     ],
+     "benefit": "Claims and advances could become easier to follow from request to payment, and HR could see what is still owed.",
+     "workflow": [
+      "Submit claim",
+      "Manager approves",
+      "HR records payment",
+      "Review summary"
+     ],
+     "data": "mixed",
+     "shots": [
+      "/client-presentation/g2g-atlas/hrit-management--expense-management--expense-dashboard.webp"
+     ]
+    },
+    {
+     "id": "people-travel-visit",
+     "name": "Travel Visit",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Work trips employees take, with the route on a map, distance, duration and start and end photos; managers see their team's trips.",
+     "problem": "Field visits are reported from memory, so managers cannot see where someone went, for how long or how far.",
+     "features": [
+      "Trip list for my trips, my team or everyone",
+      "Route drawn on a map with start and end markers",
+      "Play the route back as a moving marker",
+      "Distance, duration and start and end photos per trip",
+      "Summary of trips, ongoing trips and total distance"
+     ],
+     "research": null,
+     "technology": [
+      "Route drawn from recorded positions",
+      "Role-based access"
+     ],
+     "benefit": "Managers could see where field work happened and how long it took, which could make visit reviews easier.",
+     "workflow": [
+      "Open trips",
+      "Pick a trip",
+      "Watch route",
+      "Check distance"
+     ],
+     "data": "mixed",
+     "shots": [
+      "/client-presentation/g2g-atlas/hrit-management--travel-visit--travel-visit.webp"
+     ]
+    }
+   ],
+   "tour": {
+    "style": "sketchbook",
+    "motion": "rich",
+    "labels": {
+     "draft": "File summary",
+     "hub": "Your records"
+    },
+    "art": {
+     "summary.photo": [
+      {
+       "id": "people-photo-summary",
+       "kind": "photo",
+       "src": "/client-presentation/tour/people/people-photo-summary.webp",
+       "w": 1800,
+       "h": 1200,
+       "alt": "A woman in a pale jacket goes through documents in a ring binder with a younger colleague at a table."
+      }
+     ],
+     "summary.cut1": [
+      {
+       "id": "people-cartoon-staff-desk",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/people/people-cartoon-staff-desk.webp",
+       "w": 742,
+       "h": 588,
+       "alt": "Cartoon employee at a desk with a laptop."
+      }
+     ],
+     "problem.photo": [
+      {
+       "id": "people-photo-problem",
+       "kind": "photo",
+       "src": "/client-presentation/tour/people/people-photo-problem.webp",
+       "w": 1800,
+       "h": 1014,
+       "alt": "Side view of a leaning stack of worn, dark-covered notebooks against a bright blurred background."
+      }
+     ],
+     "problem.cutout": [
+      {
+       "id": "people-cartoon-office-folders",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/people/people-cartoon-office-folders.webp",
+       "w": 537,
+       "h": 826,
+       "alt": "Cartoon office worker carrying folders."
+      }
+     ],
+     "roles.0": [
+      {
+       "id": "people-cartoon-hr-admin",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/people/people-cartoon-hr-admin.webp",
+       "w": 900,
+       "h": 589,
+       "alt": "Cartoon HR administrator at a desk with file folders."
+      }
+     ],
+     "roles.1": [
+      {
+       "id": "people-cartoon-hr-team",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/people/people-cartoon-hr-team.webp",
+       "w": 830,
+       "h": 694,
+       "alt": "Cartoon HR team around a table with laptops."
+      }
+     ],
+     "roles.2": [
+      {
+       "id": "people-cartoon-manager-table",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/people/people-cartoon-manager-table.webp",
+       "w": 851,
+       "h": 679,
+       "alt": "Cartoon supervisor at a desk with a notepad."
+      }
+     ],
+     "roles.3": [
+      {
+       "id": "people-cartoon-staff-learning",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/people/people-cartoon-staff-learning.webp",
+       "w": 900,
+       "h": 737,
+       "alt": "Cartoon employee learning on a laptop in a break area."
+      }
+     ]
+    },
+    "summary": {
+     "lines": [
+      "Sets up the organisation, its departments, people and roles, with rights per role.",
+      "Runs attendance, leave, expense claims and pay records from the same employee records.",
+      "Gives every employee their own page for leave, payslips and documents."
+     ]
+    },
+    "problem": {
+     "label": "An illustration, not your company",
+     "beats": [
+      "An HR head is asked how many people report to each manager.",
+      "Staff lists sit in one sheet, leave in a register, pay in another file.",
+      "Every change has to be made in three places."
+     ],
+     "turn": "People Operations keeps people, roles and daily HR on one record.",
+     "scattered": [
+      "Staff sheets",
+      "Leave registers",
+      "Pay files"
+     ],
+     "record": "One employee record"
+    },
+    "intelligence": {
+     "lead": "Fixed rules count setup steps, readiness readings and attendance days from your own records.",
+     "modules": [
+      {
+       "id": "people-guided-setup",
+       "name": "Guided Setup",
+       "asks": "Which setup steps are done, counted from our own records?"
+      },
+      {
+       "id": "people-readiness-gates",
+       "name": "Readiness Gates",
+       "asks": "Is each area ready, settling, or the first to fix?"
+      },
+      {
+       "id": "people-attendance",
+       "name": "Attendance Management",
+       "asks": "Who was in, who was late, and which days were corrected?"
+      }
+     ],
+     "close": "The rules count. People decide what to fix first."
+    },
+    "ai": {
+     "lead": "AI writes short summaries and rewrites procedure text. People review what matters.",
+     "uses": [
+      {
+       "name": "Competency summary",
+       "line": "Writes a short summary for a manager; shown, never saved."
+      },
+      {
+       "name": "Procedure rewrite",
+       "line": "Rewrites pasted procedure text it cannot read; a person reviews it."
+      },
+      {
+       "name": "File summaries",
+       "line": "Suggests a subject and summary for uploaded files; saved at once."
+      }
+     ],
+     "guard": "A person reviews every procedure rewrite; summaries for managers are never saved.",
+     "control": "File summaries are saved without approval.",
+     "sample": {
+      "label": "Sample file summary. Illustrative.",
+      "text": "Subject: Leave policy, revised. Summary: explains the leave types, how to apply, and who approves each request."
+     }
+    },
+    "research": {
+     "items": []
+    },
+    "features": {
+     "groups": [
+      {
+       "title": "Set up the organisation",
+       "subs": [
+        {
+         "id": "people-guided-setup",
+         "name": "Guided Setup",
+         "tagline": "A checklist that ticks itself from your own records.",
+         "shot": "/client-presentation/g2g-atlas/organizational-management--guided-setup--guided-setup.webp"
+        },
+        {
+         "id": "people-organization-profile",
+         "name": "Organization Profile",
+         "tagline": "Legal identity, address, logo, sister companies.",
+         "shot": "/client-presentation/g2g-atlas/organizational-management--organization-setup--organization-profile.webp"
+        },
+        {
+         "id": "people-department-management",
+         "name": "Department Management",
+         "tagline": "Departments as a tree, with heads, headcount and rules.",
+         "shot": "/client-presentation/g2g-atlas/organizational-management--organization-setup--department-management.webp"
+        },
+        {
+         "id": "people-role-permissions",
+         "name": "Role & Permissions",
+         "tagline": "Tick what each role may see and do.",
+         "shot": "/client-presentation/g2g-atlas/organizational-management--user-management--role-and-permissions.webp"
+        },
+        {
+         "id": "people-readiness-gates",
+         "name": "Readiness Gates",
+         "tagline": "Five readiness readings, with the first thing to fix.",
+         "shot": "/client-presentation/g2g-atlas/organizational-management--readiness-gates--readiness-gates.webp"
+        }
+       ]
+      },
+      {
+       "title": "Know your people",
+       "subs": [
+        {
+         "id": "people-employee-directory",
+         "name": "Employee Directory",
+         "tagline": "Everyone in one list, with a full record each.",
+         "shot": "/client-presentation/g2g-atlas/organizational-management--user-management--employee-directory.webp"
+        },
+        {
+         "id": "people-my-department-documents",
+         "name": "My Department Documents",
+         "tagline": "Your own department's shared files, searchable.",
+         "shot": "/client-presentation/g2g-atlas/organizational-management--organization-setup--my-department-documents.webp"
+        },
+        {
+         "id": "people-compliance-discipline",
+         "name": "Compliance & Discipline",
+         "tagline": "Compliance duties and disciplinary records, kept in registers.",
+         "shot": "/client-presentation/g2g-atlas/organizational-management--compliance-and-discipline--compliance-library.webp"
+        },
+        {
+         "id": "people-shift-master",
+         "name": "Shift Master",
+         "tagline": "Named shifts with times, breaks and grace minutes.",
+         "shot": "/client-presentation/g2g-atlas/organizational-management--organization-setup--shift-master.webp"
+        }
+       ]
+      },
+      {
+       "title": "Run the day",
+       "subs": [
+        {
+         "id": "people-attendance",
+         "name": "Attendance Management",
+         "tagline": "Punch in and out, corrections, reports and office hours.",
+         "shot": "/client-presentation/g2g-atlas/hrit-management--attendance-management--attendance-tracking.webp"
+        },
+        {
+         "id": "people-leave",
+         "name": "Leave management",
+         "tagline": "Apply, approve, balances, reports and configuration.",
+         "shot": "/client-presentation/g2g-atlas/hrit-management--leave-management--leave-dashboard.webp"
+        },
+        {
+         "id": "people-my-hr",
+         "name": "My HR",
+         "tagline": "Your leave, payslips and documents on one page.",
+         "shot": "/client-presentation/g2g-atlas/hrit-management--my-hr--my-hr.webp"
+        }
+       ]
+      },
+      {
+       "title": "Pay and claim",
+       "subs": [
+        {
+         "id": "people-payroll",
+         "name": "Payroll Management",
+         "tagline": "Pay heads, salary structures, payslips and registers.",
+         "shot": "/client-presentation/g2g-atlas/hrit-management--payroll-management--payroll-type.webp"
+        },
+        {
+         "id": "people-expense",
+         "name": "Expense Management",
+         "tagline": "Claims, advances, approvals and payment records.",
+         "shot": "/client-presentation/g2g-atlas/hrit-management--expense-management--expense-dashboard.webp"
+        },
+        {
+         "id": "people-travel-visit",
+         "name": "Travel Visit",
+         "tagline": "Trips with route, distance, duration and photos.",
+         "shot": "/client-presentation/g2g-atlas/hrit-management--travel-visit--travel-visit.webp"
+        }
+       ]
+      }
+     ]
+    },
+    "roles": [
+     {
+      "role": "Administrators",
+      "who": "Administrator profile",
+      "benefits": [
+       "Choose which modules the organisation switches on.",
+       "Tick what each role may see and do on every menu row.",
+       "Create the nine standard roles with one button."
+      ],
+      "use": "Open Guided Setup, create the standard roles, and set rights in Role and Permissions.",
+      "modules": [
+       {
+        "id": "people-guided-setup",
+        "name": "Guided Setup"
+       },
+       {
+        "id": "people-role-permissions",
+        "name": "Role & Permissions"
+       },
+       {
+        "id": "people-organization-profile",
+        "name": "Organization Profile"
+       }
+      ]
+     },
+     {
+      "role": "HR teams",
+      "who": "HR manager and HR executive",
+      "benefits": [
+       "Add employees, move them between departments and suspend access.",
+       "Fix attendance days with a recorded reason.",
+       "Configure leave types and approval steps."
+      ],
+      "use": "Open the Employee Directory, correct an attendance day, and set up a leave type.",
+      "modules": [
+       {
+        "id": "people-employee-directory",
+        "name": "Employee Directory"
+       },
+       {
+        "id": "people-attendance",
+        "name": "Attendance Management"
+       },
+       {
+        "id": "people-leave",
+        "name": "Leave management"
+       },
+       {
+        "id": "people-department-management",
+        "name": "Department Management"
+       }
+      ]
+     },
+     {
+      "role": "Managers",
+      "who": "Reporting managers and department heads",
+      "benefits": [
+       "Decide the team's leave requests and expense claims.",
+       "See the team's trips and attendance corrections.",
+       "Read the reporting-line network of the organisation."
+      ],
+      "use": "Approve a leave request, decide an expense claim, and open the team trips.",
+      "modules": [
+       {
+        "id": "people-leave",
+        "name": "Leave management"
+       },
+       {
+        "id": "people-expense",
+        "name": "Expense Management"
+       },
+       {
+        "id": "people-travel-visit",
+        "name": "Travel Visit"
+       }
+      ]
+     },
+     {
+      "role": "Employees",
+      "who": "Every profile",
+      "benefits": [
+       "Punch in and out, and request a correction.",
+       "Apply for leave and follow each request.",
+       "Open your own payslips and salary certificate."
+      ],
+      "use": "Punch in, apply for leave, and open My HR for payslips and documents.",
+      "modules": [
+       {
+        "id": "people-attendance",
+        "name": "Attendance Management"
+       },
+       {
+        "id": "people-leave",
+        "name": "Leave management"
+       },
+       {
+        "id": "people-my-hr",
+        "name": "My HR"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "learning",
+   "product": "Learning",
+   "k12_module": "LMS",
+   "family": {
+    "summary": "Build and run employee learning: catalogue, course builder, assignments, live sessions, certificates, skills tests, simulations and a queue of capability gaps needing a course.",
+    "problem": "Training sits in decks, mail and spreadsheets, so nobody can show who was assigned what, who finished it, or which course closes which skill gap.",
+    "benefit": "Training could become easier to run and record when courses, assignments, sessions and certificates sit in one place, linked to the capabilities people are missing.",
+    "technology": [
+     "Rule-based capability gap checks",
+     "AI-assisted course, quiz and test drafting for staff",
+     "Role-based access",
+     "CSV exports"
+    ],
+    "research": null,
+    "workflow": [
+     "Build a course",
+     "Map capabilities",
+     "Assign or enrol",
+     "Learn and quiz",
+     "Certify and record"
+    ],
+    "ai": [
+     "AI drafts course outlines and slides; the author edits, then publishes.",
+     "AI writes quiz questions from lesson text; the author keeps, edits or removes them.",
+     "AI marks written quiz answers; the course author decides whether a pass updates ratings.",
+     "AI drafts skills tests and marks written answers; HR publishes and approves rating changes."
+    ]
+   },
+   "subs": [
+    {
+     "id": "learning-dashboard",
+     "name": "Learning Dashboard",
+     "screens": [
+      "Learning Dashboard"
+     ],
+     "screen_count": 1,
+     "summary": "One personal page of a learner's courses, deadlines, upcoming sessions, achievements and learning hours, with a shortcut to the catalogue.",
+     "problem": "Employees do not know what training they owe, when it is due or what they have finished.",
+     "features": [
+      "Counts of assigned, started, overdue and completed courses",
+      "Upcoming deadlines and training sessions in one view",
+      "Mark a course started or completed, or leave it",
+      "Achievements earned and learning hours this week",
+      "Enrol in a catalogue course from a side panel"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based overdue and progress marks"
+     ],
+     "benefit": "Learners could find it easier to see what is due and what they have finished, without asking a manager.",
+     "workflow": [
+      "Open dashboard",
+      "Read deadlines",
+      "Open a course",
+      "Update status"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/lms--learning--learning-dashboard.webp"
+     ]
+    },
+    {
+     "id": "learning-catalog",
+     "name": "Learning Catalog",
+     "screens": [
+      "Learning Catalog"
+     ],
+     "screen_count": 1,
+     "summary": "Browse the organisation's courses, filter and sort, enrol or request approval; authors manage courses or build them with AI.",
+     "problem": "Staff cannot see which courses exist or whether they may join them, and authors keep course lists in spreadsheets.",
+     "features": [
+      "Search and filter courses by category, type, role",
+      "Enrol in a course, or request approval",
+      "Dates, restrictions and approval are checked on enrolment",
+      "Authors activate, deactivate or delete courses in bulk",
+      "Authors build a course with AI, then publish"
+     ],
+     "research": null,
+     "technology": [
+      "AI-assisted course drafting for authors",
+      "Rules checked at enrolment",
+      "Role-based access"
+     ],
+     "benefit": "Learners could find it easier to see which courses exist and join them, and authors to keep the list current.",
+     "workflow": [
+      "Search the catalogue",
+      "Check the rules",
+      "Enrol or request",
+      "Open My Learning"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/lms--learning--learning-catalog.webp"
+     ]
+    },
+    {
+     "id": "learning-my-learning",
+     "name": "My Learning",
+     "screens": [
+      "My Learning"
+     ],
+     "screen_count": 1,
+     "summary": "Each learner's own courses and a course player with lessons, notes, discussions, a quiz and a downloadable certificate.",
+     "problem": "Learners lose track of courses, lesson progress and certificates when course material and records live in different places.",
+     "features": [
+      "Course list with lesson progress for each course",
+      "Play video, PDF, slides, documents, images and links",
+      "Keep notes and join course discussions",
+      "Sit the course quiz and see the result",
+      "Claim a certificate once the course is done"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based completion and certificate checks",
+      "AI marks written quiz answers",
+      "Role-based access"
+     ],
+     "benefit": "Learning could become easier to follow when lessons, quiz results and certificates sit in one course view.",
+     "workflow": [
+      "Open a course",
+      "Work through lessons",
+      "Take the quiz",
+      "Claim certificate"
+     ],
+     "data": "mixed",
+     "shots": []
+    },
+    {
+     "id": "learning-my-assessment",
+     "name": "My Assessment",
+     "screens": [
+      "My Assessment"
+     ],
+     "screen_count": 1,
+     "summary": "A learner sits the skills test published for their job role, with a timer where one is set, and sees a result.",
+     "problem": "Skills are rated by opinion because staff have no common test that shows what they can do.",
+     "features": [
+      "Answer the test published for your job role",
+      "Multiple-choice answers are scored at once",
+      "Written answers are marked by AI after submitting",
+      "A countdown submits the answers when time ends",
+      "See your result after submitting"
+     ],
+     "research": null,
+     "technology": [
+      "AI-assisted marking of written answers",
+      "Rating changes need HR approval"
+     ],
+     "benefit": "Skills evidence could become easier to gather when each person sits the same test for their role.",
+     "workflow": [
+      "Open your test",
+      "Answer questions",
+      "Submit answers",
+      "Read result"
+     ],
+     "data": "live",
+     "shots": []
+    },
+    {
+     "id": "learning-assignments",
+     "name": "Assignments",
+     "screens": [
+      "Assignments"
+     ],
+     "screen_count": 1,
+     "summary": "Assign courses to people, import enrolments from CSV, review course requests and update statuses in one queue.",
+     "problem": "Mandatory training is assigned by mail and tracked in sheets, so due dates and approvals get lost.",
+     "features": [
+      "Assign a course to chosen people with a due date",
+      "Import enrolments from a CSV file",
+      "Approve or reject learners' course requests",
+      "Update status for one or many assignments",
+      "Filter by status, type and due date"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based due and overdue marks",
+      "Role-based approval of requests"
+     ],
+     "benefit": "Assigning and chasing training could become easier when requests, due dates and statuses sit in one queue.",
+     "workflow": [
+      "Pick people and course",
+      "Set type, due date",
+      "Learner starts",
+      "Review and update"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/lms--training-and-records--assignments.webp"
+     ]
+    },
+    {
+     "id": "learning-sessions-calendar",
+     "name": "Sessions & Calendar",
+     "screens": [
+      "Sessions & Calendar"
+     ],
+     "screen_count": 1,
+     "summary": "Schedule classroom or virtual training sessions, let people register for seats, and record who attended.",
+     "problem": "Instructor-led training is organised by mail, so seats, trainers and attendance are not recorded in one place.",
+     "features": [
+      "Week calendar and list view of sessions",
+      "Schedule a session with seats, trainer, venue or join link",
+      "Learners register for a seat or cancel it",
+      "Mark each registered person attended or no-show",
+      "Attendance feeds the linked course's completion"
+     ],
+     "research": null,
+     "technology": [
+      "Seat limits enforced at registration",
+      "Role-based scheduling and attendance"
+     ],
+     "benefit": "Running instructor-led training could become easier when seats, trainers and attendance are recorded together.",
+     "workflow": [
+      "Schedule session",
+      "Learners register",
+      "Hold session",
+      "Mark attendance"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/lms--training-and-records--sessions-and-calendar.webp"
+     ]
+    },
+    {
+     "id": "learning-certifications-records",
+     "name": "Certifications & Records",
+     "screens": [
+      "Certifications & Records"
+     ],
+     "screen_count": 1,
+     "summary": "Learners see their certificates, transcript, completion history and renewals; HR sees the whole organisation and can reissue.",
+     "problem": "Proof of training is kept in files and folders, so renewals are missed and certificates are hard to check.",
+     "features": [
+      "Certificate list with status: active, expiring, expired",
+      "Download a certificate as PDF",
+      "Verify a certificate by its code",
+      "Learning transcript and completion history",
+      "HR sees everyone's records and reissues certificates"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based expiry and renewal status",
+      "Role-based access"
+     ],
+     "benefit": "Training records could become easier to find and check when certificates, transcripts and renewals are in one place.",
+     "workflow": [
+      "Open Certificates",
+      "Check status",
+      "Download or verify",
+      "Reissue if needed"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/lms--training-and-records--certifications-and-records.webp"
+     ]
+    },
+    {
+     "id": "learning-capability-gap-inbox",
+     "name": "Capability Gap Inbox",
+     "screens": [
+      "Capability Gap Inbox"
+     ],
+     "screen_count": 1,
+     "summary": "HR works a queue of capabilities where people fall short and no course is mapped yet: map a course or build one.",
+     "problem": "Skill gaps are found but nobody tracks which of them still have no course to close them.",
+     "features": [
+      "One row per capability, with how many people are affected",
+      "Filter by department, role, severity and days waiting",
+      "Open a row to see affected people, worst gap first",
+      "Map an existing course, or create one in the builder",
+      "Dismiss with a reason, or reopen later"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based gap checks against role needs",
+      "Role-based access for HR"
+     ],
+     "benefit": "Course gaps could become easier to see and close when each uncovered capability shows who is affected and for how long.",
+     "workflow": [
+      "Review flagged gap",
+      "See who is affected",
+      "Map or build course",
+      "Resolve or dismiss"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/lms--training-and-records--capability-gap-inbox.webp"
+     ]
+    },
+    {
+     "id": "learning-course-builder",
+     "name": "Course Builder",
+     "screens": [
+      "Course Builder"
+     ],
+     "screen_count": 1,
+     "summary": "Authors build a course in five steps: basics, lessons, quiz, certificate and publish rules, with the capabilities it develops.",
+     "problem": "Courses are assembled from files and decks with no pass mark, rules or link to the skills they are meant to build.",
+     "features": [
+      "Upload video, PDF, slides, documents, images or links as lessons",
+      "Write quiz questions by hand or have AI write five",
+      "Map the capabilities the course builds",
+      "Set pass mark, attempts, certificate and enrolment rules",
+      "Assign to departments, roles or people with the gap"
+     ],
+     "research": null,
+     "technology": [
+      "AI-assisted quiz and course drafting",
+      "Rule-based audience from capability gaps",
+      "Role-based access"
+     ],
+     "benefit": "Building a course tied to the capabilities it should develop could become easier in one guided flow.",
+     "workflow": [
+      "Basic information",
+      "Add lessons",
+      "Add quiz",
+      "Certificate rules",
+      "Publish and assign"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/lms--administration--course-builder.webp"
+     ]
+    },
+    {
+     "id": "learning-governance",
+     "name": "Administration & Governance",
+     "screens": [
+      "Administration & Governance"
+     ],
+     "screen_count": 1,
+     "summary": "Administrators manage users, trainers and vendors, set due days for gap courses and read the audit log.",
+     "problem": "Learning administration is spread over several tools, so nobody keeps one list of trainers, vendors and who changed what.",
+     "features": [
+      "Add, edit, deactivate or import users from CSV",
+      "Keep a register of trainers, used when scheduling sessions",
+      "Keep a register of training vendors",
+      "Set default days to finish courses assigned for gaps",
+      "Search the organisation's audit log"
+     ],
+     "research": null,
+     "technology": [
+      "Role-based access",
+      "Activity log of changes"
+     ],
+     "benefit": "Administration could become easier when users, trainers, vendors and the change log are managed from one screen.",
+     "workflow": [
+      "Open Governance",
+      "Pick a tab",
+      "Add or edit records",
+      "Check audit log"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/lms--administration--administration-and-governance.webp"
+     ]
+    },
+    {
+     "id": "learning-assessments",
+     "name": "Assessments",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "HR has AI draft a skills test for a job role, reads and publishes it, assigns it, marks written answers and approves rating changes.",
+     "problem": "Skill ratings rest on opinion because there is no common test per role and no step between a test score and a rating.",
+     "features": [
+      "AI drafts a skills test for a job role",
+      "HR reads the draft, then publishes it",
+      "Assign the test to chosen people with a due date",
+      "Mark written answers and see each person's results",
+      "Approve or reject proposed rating changes"
+     ],
+     "research": null,
+     "technology": [
+      "AI-assisted test drafting and marking",
+      "Fixed score bands map to 1-5 ratings",
+      "Rating changes need HR approval"
+     ],
+     "benefit": "Skills evidence could become easier to collect and compare when everyone in a role sits the same test.",
+     "workflow": [
+      "Draft test",
+      "Review and publish",
+      "Assign people",
+      "Mark answers",
+      "Approve ratings"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/lms--assessments--assessments.webp"
+     ]
+    },
+    {
+     "id": "learning-simulation-learning",
+     "name": "Simulation Learning",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "A gallery of interactive simulations a learner plays in the browser, with saved progress; managers can publish, add or remove them.",
+     "problem": "Some skills are learned by doing; slides and videos cannot let people try decisions and see what happens.",
+     "features": [
+      "Gallery with search, category and progress filters",
+      "Play a simulation full screen in a protected player",
+      "Progress and place are saved for each learner",
+      "Managers publish, unpublish or remove simulations, with undo",
+      "Add a simulation by importing a package"
+     ],
+     "research": null,
+     "technology": [
+      "Browser-based interactive simulation player",
+      "Role-based access"
+     ],
+     "benefit": "Practising decisions in a safe simulation could become easier than reading about them, with progress followed per learner.",
+     "workflow": [
+      "Open gallery",
+      "Pick a simulation",
+      "Play missions",
+      "Progress saved"
+     ],
+     "data": "mixed",
+     "shots": [
+      "/client-presentation/g2g-atlas/lms--simulation-learning--simulation-learning.webp"
+     ]
+    }
+   ],
+   "tour": {
+    "style": "sketchbook",
+    "motion": "rich",
+    "labels": {
+     "draft": "Quiz question",
+     "apply": "Keep",
+     "discard": "Remove"
+    },
+    "art": {
+     "summary.photo": [
+      {
+       "id": "learning-photo-summary",
+       "kind": "photo",
+       "src": "/client-presentation/tour/learning/learning-photo-summary.webp",
+       "w": 1800,
+       "h": 1200,
+       "alt": "A trainer holding a tablet speaks to a small group seated on folding chairs in a bright room."
+      }
+     ],
+     "summary.cut1": [
+      {
+       "id": "learning-cartoon-staff-learning",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/learning/learning-cartoon-staff-learning.webp",
+       "w": 900,
+       "h": 718,
+       "alt": "Cartoon employee learning on a laptop."
+      }
+     ],
+     "problem.photo": [
+      {
+       "id": "learning-photo-problem",
+       "kind": "photo",
+       "src": "/client-presentation/tour/learning/learning-photo-problem.webp",
+       "w": 1800,
+       "h": 1200,
+       "alt": "A bright training room with rows of desks and black chairs facing a large blank purple display screen."
+      }
+     ],
+     "problem.cutout": [
+      {
+       "id": "learning-cartoon-papers",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/learning/learning-cartoon-papers.webp",
+       "w": 900,
+       "h": 751,
+       "alt": "Cartoon trainer carrying papers to a training room."
+      }
+     ],
+     "roles.0": [
+      {
+       "id": "learning-cartoon-staff-desk",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/learning/learning-cartoon-staff-desk.webp",
+       "w": 900,
+       "h": 842,
+       "alt": "Cartoon nurse at a desk with a laptop."
+      }
+     ],
+     "roles.1": [
+      {
+       "id": "learning-cartoon-hr-admin",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/learning/learning-cartoon-hr-admin.webp",
+       "w": 665,
+       "h": 792,
+       "alt": "Cartoon officer sorting course cards into a tray."
+      }
+     ]
+    },
+    "summary": {
+     "lines": [
+      "Courses, quizzes, sessions and certificates in one place.",
+      "Assigns courses with due dates, and keeps each person's transcript and renewals.",
+      "Sets skills tests for a job role, with simulations to practise real decisions."
+     ]
+    },
+    "problem": {
+     "label": "An illustration, not your company",
+     "beats": [
+      "An L&D lead is asked who finished the safety course.",
+      "Courses sit in decks, assignments in mail, results in a spreadsheet.",
+      "Nobody can show which course closes which skill gap."
+     ],
+     "turn": "Learning keeps courses, assignments and results in one place.",
+     "scattered": [
+      "Course decks",
+      "Assignment mail",
+      "Result sheets"
+     ],
+     "record": "One learning record"
+    },
+    "intelligence": {
+     "lead": "Fixed rules mark overdue courses, due dates and certificate expiry from your own records.",
+     "modules": [
+      {
+       "id": "learning-dashboard",
+       "name": "Learning Dashboard",
+       "asks": "Which courses are overdue or due soon?"
+      },
+      {
+       "id": "learning-assignments",
+       "name": "Assignments",
+       "asks": "Who is overdue on an assigned course?"
+      },
+      {
+       "id": "learning-certifications-records",
+       "name": "Certifications & Records",
+       "asks": "Which certificates are expiring or expired?"
+      }
+     ],
+     "close": "The rules mark the date. People decide the follow-up."
+    },
+    "ai": {
+     "lead": "AI drafts courses, quizzes and skills tests, and marks written answers. People publish and approve.",
+     "uses": [
+      {
+       "name": "Course outline",
+       "line": "Drafts a course outline and slides; the author edits, then publishes."
+      },
+      {
+       "name": "Quiz questions",
+       "line": "Writes quiz questions from lesson text; they join the quiz at once."
+      },
+      {
+       "name": "Written answers",
+       "line": "Marks written quiz answers; ratings change only if the author switches that on."
+      },
+      {
+       "name": "Skills tests",
+       "line": "Drafts a skills test and marks written answers; HR publishes and approves rating changes."
+      }
+     ],
+     "guard": "Authors publish every course; HR publishes every skills test and approves its rating changes.",
+     "control": "Quiz questions join the quiz at once, and can be edited.",
+     "sample": {
+      "label": "Sample quiz question. Illustrative.",
+      "text": "Question: Which step comes first when you handle a customer complaint? Options: log it, investigate it, close it. Answer: log it."
+     }
+    },
+    "research": {
+     "items": []
+    },
+    "features": {
+     "groups": [
+      {
+       "title": "Learn",
+       "subs": [
+        {
+         "id": "learning-dashboard",
+         "name": "Learning Dashboard",
+         "tagline": "Your courses, deadlines, sessions and learning hours.",
+         "shot": "/client-presentation/g2g-atlas/lms--learning--learning-dashboard.webp"
+        },
+        {
+         "id": "learning-catalog",
+         "name": "Learning Catalog",
+         "tagline": "Browse, filter, enrol or request approval.",
+         "shot": "/client-presentation/g2g-atlas/lms--learning--learning-catalog.webp"
+        },
+        {
+         "id": "learning-my-learning",
+         "name": "My Learning",
+         "tagline": "A course player with lessons, notes, quiz and certificate.",
+         "shot": null,
+         "illustration": "my-learning"
+        },
+        {
+         "id": "learning-my-assessment",
+         "name": "My Assessment",
+         "tagline": "Sit the skills test published for your job role.",
+         "shot": null,
+         "illustration": "my-assessment"
+        },
+        {
+         "id": "learning-simulation-learning",
+         "name": "Simulation Learning",
+         "tagline": "Practise real decisions in interactive simulations.",
+         "shot": "/client-presentation/g2g-atlas/lms--simulation-learning--simulation-learning.webp"
+        }
+       ]
+      },
+      {
+       "title": "Assign and track",
+       "subs": [
+        {
+         "id": "learning-assignments",
+         "name": "Assignments",
+         "tagline": "Assign courses, import enrolments, approve requests.",
+         "shot": "/client-presentation/g2g-atlas/lms--training-and-records--assignments.webp"
+        },
+        {
+         "id": "learning-sessions-calendar",
+         "name": "Sessions & Calendar",
+         "tagline": "Schedule sessions, register seats, record attendance.",
+         "shot": "/client-presentation/g2g-atlas/lms--training-and-records--sessions-and-calendar.webp"
+        },
+        {
+         "id": "learning-certifications-records",
+         "name": "Certifications & Records",
+         "tagline": "Certificates, transcript, renewals, verification by code.",
+         "shot": "/client-presentation/g2g-atlas/lms--training-and-records--certifications-and-records.webp"
+        },
+        {
+         "id": "learning-capability-gap-inbox",
+         "name": "Capability Gap Inbox",
+         "tagline": "Capabilities with no course yet: map one or build one.",
+         "shot": "/client-presentation/g2g-atlas/lms--training-and-records--capability-gap-inbox.webp"
+        }
+       ]
+      },
+      {
+       "title": "Build and govern",
+       "subs": [
+        {
+         "id": "learning-course-builder",
+         "name": "Course Builder",
+         "tagline": "Five steps: basics, lessons, quiz, certificate, publish.",
+         "shot": "/client-presentation/g2g-atlas/lms--administration--course-builder.webp"
+        },
+        {
+         "id": "learning-assessments",
+         "name": "Assessments",
+         "tagline": "Draft, publish and assign a skills test; mark answers.",
+         "shot": "/client-presentation/g2g-atlas/lms--assessments--assessments.webp"
+        },
+        {
+         "id": "learning-governance",
+         "name": "Administration & Governance",
+         "tagline": "Users, trainers, vendors, due days and an audit log.",
+         "shot": "/client-presentation/g2g-atlas/lms--administration--administration-and-governance.webp"
+        }
+       ]
+      }
+     ]
+    },
+    "roles": [
+     {
+      "role": "Learners",
+      "who": "Every profile",
+      "benefits": [
+       "See your courses, deadlines and sessions on one page.",
+       "Play lessons, join discussions, take the quiz, claim a certificate.",
+       "Sit the skills test published for your job role."
+      ],
+      "use": "Open your learning page, play a lesson, take a quiz, and download your certificate.",
+      "modules": [
+       {
+        "id": "learning-dashboard",
+        "name": "Learning Dashboard"
+       },
+       {
+        "id": "learning-my-learning",
+        "name": "My Learning"
+       },
+       {
+        "id": "learning-my-assessment",
+        "name": "My Assessment"
+       },
+       {
+        "id": "learning-certifications-records",
+        "name": "Certifications & Records"
+       }
+      ]
+     },
+     {
+      "role": "HR and administrators",
+      "who": "Administrator and HR profiles",
+      "benefits": [
+       "Build a course in five steps, with a quiz and a certificate.",
+       "Assign courses with a due date, or import them from a CSV.",
+       "Publish a skills test, mark written answers, approve rating changes."
+      ],
+      "use": "Build a course, assign it, publish a skills test, and approve rating changes.",
+      "modules": [
+       {
+        "id": "learning-course-builder",
+        "name": "Course Builder"
+       },
+       {
+        "id": "learning-assignments",
+        "name": "Assignments"
+       },
+       {
+        "id": "learning-assessments",
+        "name": "Assessments"
+       },
+       {
+        "id": "learning-capability-gap-inbox",
+        "name": "Capability Gap Inbox"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "tasks",
+   "product": "Task and Project Management",
+   "k12_module": "Task Management",
+   "family": {
+    "summary": "Assign work, follow it to done, plan projects and workstreams, map dependencies, see tasks and events on one calendar, and build reports.",
+    "problem": "Work is assigned in chats and spreadsheets, so nobody sees what is due, what is late, or which task is waiting on another.",
+    "benefit": "Assigning, following and reviewing work could become easier when tasks, projects, dependencies and dates sit in one place with clear owners.",
+    "technology": [
+     "Rule-based insights",
+     "Role-based access",
+     "Reports and exports",
+     "AI-assisted task drafting for assigners"
+    ],
+    "research": null,
+    "workflow": [
+     "Assign task",
+     "Update status",
+     "Review and approve",
+     "Plan projects",
+     "Report"
+    ],
+    "ai": [
+     "AI fills task details from a title; the assigner edits and saves.",
+     "An AI-drafted procedure shows a draft warning until a person publishes it."
+    ]
+   },
+   "subs": [
+    {
+     "id": "tasks-dashboard",
+     "name": "Task Management Dashboard",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "One organisation-wide view of tasks: counts, list or board, approvals, deadline extension requests, backlog and workload analytics.",
+     "problem": "Managers chase people for updates, so nobody sees at a glance which work is late, waiting for review, or unassigned.",
+     "features": [
+      "Four headline counts, each opening its matching view",
+      "Task list or board, grouped by status or priority",
+      "Approve or send back finished work with a reason",
+      "Deadline extension requests, backlog and team workload tabs",
+      "Assign tasks one by one, by role, or from CSV"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Role-based access",
+      "AI-assisted task drafting for assigners"
+     ],
+     "benefit": "Managers could spot late, unassigned and unreviewed work sooner, which could make weekly follow-up easier.",
+     "workflow": [
+      "Open counts",
+      "Filter list",
+      "Open task",
+      "Approve or send back"
+     ],
+     "data": "live",
+     "shots": []
+    },
+    {
+     "id": "tasks-my-tasks",
+     "name": "My Tasks",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Each person's own work: today, due today, upcoming, recent and subordinates' tasks, with status updates, comments, subtasks and extension requests.",
+     "problem": "Employees keep their to-do lists in notebooks and messages, so managers cannot see what is assigned or why work slipped.",
+     "features": [
+      "Groups: all, today, due today, upcoming, recent, subordinates",
+      "List or board view with status and priority filters",
+      "Status change needs a remark; delays can carry a reason",
+      "Subtasks, comments, files and follow-up tasks per task",
+      "How-to tab shows the duty's written procedure"
+     ],
+     "research": null,
+     "technology": [
+      "Status rules limit allowed moves",
+      "Role-based access"
+     ],
+     "benefit": "Employees could see their own priorities in one place, and managers could follow subordinates' work with less chasing.",
+     "workflow": [
+      "Open my tasks",
+      "Pick a task",
+      "Update status",
+      "Add note"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/task-management--my-tasks--my-tasks.webp"
+     ]
+    },
+    {
+     "id": "tasks-projects",
+     "name": "Projects & Workstreams",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Projects with a team, linked tasks, timeline and backlog, and workstreams with deliverables, checkpoints, KPIs, risks and a computed health state.",
+     "problem": "Project plans live in documents, so nobody sees which workstream is falling behind or which tasks belong to which project.",
+     "features": [
+      "Project list with search, status filter and archive",
+      "Project page: workstreams, team, tasks, timeline, backlog",
+      "Workstream 360 view: deliverables, checkpoints, KPIs, risks",
+      "Lifecycle map linking delivery workstreams and governance layer",
+      "Health state for each workstream, with its reason"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Role-based access"
+     ],
+     "benefit": "Leaders could see project progress and workstream health from the work itself, which could make status meetings easier.",
+     "workflow": [
+      "Create project",
+      "Add workstreams",
+      "Link tasks",
+      "Check health"
+     ],
+     "data": "mixed",
+     "shots": [
+      "/client-presentation/g2g-atlas/task-management--projects-and-workstreams--projects-and-workstreams.webp"
+     ]
+    },
+    {
+     "id": "tasks-dependencies",
+     "name": "Dependencies & Workstreams",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Link tasks that wait on each other, see them on a map, timeline, workstream and milestone view, with blocking and longest-chain counts.",
+     "problem": "Tasks that wait on other tasks are tracked in heads and chats, so delays spread before anyone notices the blocker.",
+     "features": [
+      "Dependency map drawn from linked tasks",
+      "Dependencies refuse links that would form a loop",
+      "Summary counts: blocking, overdue, milestones, longest chain",
+      "Timeline, workstream and milestone views",
+      "Add, edit and delete milestones with target dates"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Role-based access"
+     ],
+     "benefit": "Teams could see what blocks what, and which chain is longest, which could make re-planning easier.",
+     "workflow": [
+      "Pick tasks",
+      "Add dependency",
+      "Read the map",
+      "Track milestones"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/task-management--dependencies-and-workstreams--dependencies-and-workstreams.webp"
+     ]
+    },
+    {
+     "id": "tasks-calendar",
+     "name": "Task Calendar",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "One calendar for tasks, events, milestones and checkpoints, with month, week, day and list views, sharing, reminders and repeat rules.",
+     "problem": "Deadlines, meetings and project dates sit in separate places, so people double-book and miss what is due.",
+     "features": [
+      "Month, week and day grids; drag to reschedule",
+      "My calendar, shared calendar and list modes",
+      "Share your calendar with one person or everyone",
+      "Add events with attendees; import or export iCalendar files",
+      "Repeat rules and reminders on tasks and events"
+     ],
+     "research": null,
+     "technology": [
+      "Role-based access",
+      "Private entries hidden from others",
+      "Reminders while a task screen is open"
+     ],
+     "benefit": "People could see their own dates and a team's dates in one place, which could make planning easier.",
+     "workflow": [
+      "Open calendar",
+      "Choose scope",
+      "Add or move",
+      "Set reminder"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/task-management--task-calendar--task-calendar.webp"
+     ]
+    },
+    {
+     "id": "tasks-reports",
+     "name": "Reports & Analysis",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Build reports on tasks, events or projects as tables, summaries, pivots or charts, keep them in folders, share them and export to CSV.",
+     "problem": "Managers ask for task numbers by person, status and day, and each answer is a hand-made spreadsheet.",
+     "features": [
+      "Pick fields from tasks, events or projects",
+      "Table, summary, pivot and chart report types",
+      "Ready-made starter reports for tasks and events",
+      "Folders, public or private reports, sharing with colleagues",
+      "Export a report to CSV"
+     ],
+     "research": null,
+     "technology": [
+      "Reports and exports",
+      "Owner and sharing controls"
+     ],
+     "benefit": "Task numbers by person, status and date could become easier to produce and share without hand-made spreadsheets.",
+     "workflow": [
+      "Choose module",
+      "Pick fields",
+      "Run report",
+      "Share or export"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/task-management--reports-and-analysis--reports-and-analysis.webp"
+     ]
+    },
+    {
+     "id": "tasks-administration",
+     "name": "Administration",
+     "screens": [
+      "Status Management",
+      "Priority Management",
+      "Permision",
+      "Integration",
+      "Audit Log"
+     ],
+     "screen_count": 5,
+     "summary": "Set your own task statuses and priorities, read the permission matrix and integration status, and review the task audit trail.",
+     "problem": "Every team names its work stages differently, and nobody can see who may do what or who changed a task.",
+     "features": [
+      "Add custom statuses that behave like a system status",
+      "Add custom priorities with colour and order",
+      "Read-only matrix of who may do which task action",
+      "Status page for three server-side connections",
+      "Audit trail with filters and CSV export"
+     ],
+     "research": null,
+     "technology": [
+      "Role-based access",
+      "Audit trail of task changes"
+     ],
+     "benefit": "Administrators could fit task stages to their own words and review who changed what, which could make governance easier.",
+     "workflow": [
+      "Define statuses",
+      "Define priorities",
+      "Check permissions",
+      "Review audit log"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/task-management--administration--status-management.webp"
+     ]
+    }
+   ],
+   "tour": {
+    "style": "sketchbook",
+    "motion": "rich",
+    "labels": {
+     "draft": "Task draft"
+    },
+    "art": {
+     "summary.photo": [
+      {
+       "id": "tasks-photo-summary",
+       "kind": "photo",
+       "src": "/client-presentation/tour/tasks/tasks-photo-summary.webp",
+       "w": 1800,
+       "h": 1200,
+       "alt": "Two colleagues stand at a glass wall with a grid of coloured sticky notes, three others at a table behind."
+      }
+     ],
+     "summary.cut1": [
+      {
+       "id": "tasks-cartoon-presenter-chart",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/tasks/tasks-cartoon-presenter-chart.webp",
+       "w": 740,
+       "h": 819,
+       "alt": "Cartoon project manager at a board of sticky notes."
+      }
+     ],
+     "problem.photo": [
+      {
+       "id": "tasks-photo-problem",
+       "kind": "photo",
+       "src": "/client-presentation/tour/tasks/tasks-photo-problem.webp",
+       "w": 1800,
+       "h": 1200,
+       "alt": "Overhead view of many blank pale-blue sticky notes scattered over lined paper beside a spiral notebook."
+      }
+     ],
+     "problem.cutout": [
+      {
+       "id": "tasks-cartoon-hr-files",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/tasks/tasks-cartoon-hr-files.webp",
+       "w": 637,
+       "h": 851,
+       "alt": "Cartoon officer carrying folders and a clipboard."
+      }
+     ],
+     "roles.0": [
+      {
+       "id": "tasks-cartoon-leader-chart",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/tasks/tasks-cartoon-leader-chart.webp",
+       "w": 900,
+       "h": 467,
+       "alt": "Cartoon team leader pointing at a timeline chart."
+      }
+     ],
+     "roles.1": [
+      {
+       "id": "tasks-cartoon-staff-desk",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/tasks/tasks-cartoon-staff-desk.webp",
+       "w": 846,
+       "h": 590,
+       "alt": "Cartoon team member at a desk with sticky notes."
+      }
+     ]
+    },
+    "summary": {
+     "lines": [
+      "Assign work, follow it to done, and keep each person's own list.",
+      "Plan projects with workstreams, deliverables and a map of what waits on what.",
+      "See tasks, events and milestones on one calendar, and build your own reports."
+     ]
+    },
+    "problem": {
+     "label": "An illustration, not your company",
+     "beats": [
+      "A manager asks what is blocking the launch.",
+      "Tasks live in chat, projects in a sheet, dates in calendars.",
+      "Nobody can see which task waits on which."
+     ],
+     "turn": "Task Management keeps tasks, projects and dates together.",
+     "scattered": [
+      "Chat messages",
+      "Project sheets",
+      "Calendar entries"
+     ],
+     "record": "One work record"
+    },
+    "intelligence": {
+     "lead": "Fixed rules count blocked and late work, refuse circular links, and give each workstream a health state.",
+     "modules": [
+      {
+       "id": "tasks-dashboard",
+       "name": "Task Management Dashboard",
+       "asks": "What is open, late or waiting for approval?"
+      },
+      {
+       "id": "tasks-projects",
+       "name": "Projects & Workstreams",
+       "asks": "Is each workstream on track, and why?"
+      },
+      {
+       "id": "tasks-dependencies",
+       "name": "Dependencies & Workstreams",
+       "asks": "What blocks what, and what is the longest chain?"
+      }
+     ],
+     "close": "The rules count and explain. People decide what to move."
+    },
+    "ai": {
+     "lead": "AI drafts task details and how-to procedures. A person edits, saves and publishes.",
+     "uses": [
+      {
+       "name": "Task autofill",
+       "line": "Fills task details from a title; the assigner edits and saves."
+      },
+      {
+       "name": "How-to procedure",
+       "line": "Drafts a written procedure; it shows a draft warning until a person publishes."
+      }
+     ],
+     "guard": "Nothing is assigned or published until a person saves or publishes.",
+     "control": "A draft procedure shows a warning until it is published.",
+     "sample": {
+      "label": "Sample task draft. Illustrative.",
+      "text": "Task: Prepare the weekly status note. Details: collect updates from each owner, check the dates, and send the note to the manager by Friday."
+     }
+    },
+    "research": {
+     "items": []
+    },
+    "features": {
+     "groups": [
+      {
+       "title": "Do the work",
+       "subs": [
+        {
+         "id": "tasks-my-tasks",
+         "name": "My Tasks",
+         "tagline": "Your own work: today, due today, upcoming, subordinates.",
+         "shot": "/client-presentation/g2g-atlas/task-management--my-tasks--my-tasks.webp"
+        },
+        {
+         "id": "tasks-dashboard",
+         "name": "Task Management Dashboard",
+         "tagline": "Counts, list or board, approvals and extension requests.",
+         "shot": null,
+         "illustration": "task-dashboard"
+        },
+        {
+         "id": "tasks-calendar",
+         "name": "Task Calendar",
+         "tagline": "Tasks, events and milestones on one shareable calendar.",
+         "shot": "/client-presentation/g2g-atlas/task-management--task-calendar--task-calendar.webp"
+        }
+       ]
+      },
+      {
+       "title": "Plan and connect",
+       "subs": [
+        {
+         "id": "tasks-projects",
+         "name": "Projects & Workstreams",
+         "tagline": "Projects with workstreams, deliverables, risks and a health state.",
+         "shot": "/client-presentation/g2g-atlas/task-management--projects-and-workstreams--projects-and-workstreams.webp"
+        },
+        {
+         "id": "tasks-dependencies",
+         "name": "Dependencies & Workstreams",
+         "tagline": "Link waiting tasks and see them on a map.",
+         "shot": "/client-presentation/g2g-atlas/task-management--dependencies-and-workstreams--dependencies-and-workstreams.webp"
+        },
+        {
+         "id": "tasks-reports",
+         "name": "Reports & Analysis",
+         "tagline": "Build task and project reports; export to CSV.",
+         "shot": "/client-presentation/g2g-atlas/task-management--reports-and-analysis--reports-and-analysis.webp"
+        },
+        {
+         "id": "tasks-administration",
+         "name": "Administration",
+         "tagline": "Your own statuses and priorities, plus an audit trail.",
+         "shot": "/client-presentation/g2g-atlas/task-management--administration--status-management.webp"
+        }
+       ]
+      }
+     ]
+    },
+    "roles": [
+     {
+      "role": "Managers and leaders",
+      "who": "Managers, HR and executives",
+      "benefits": [
+       "Create projects, workstreams and dependencies, and manage teams.",
+       "Approve or send back finished work, with a reason recorded.",
+       "See every task, event and calendar entry of the organisation."
+      ],
+      "use": "Create a project, link dependent tasks, approve finished work, and review the calendar.",
+      "modules": [
+       {
+        "id": "tasks-projects",
+        "name": "Projects & Workstreams"
+       },
+       {
+        "id": "tasks-dependencies",
+        "name": "Dependencies & Workstreams"
+       },
+       {
+        "id": "tasks-dashboard",
+        "name": "Task Management Dashboard"
+       },
+       {
+        "id": "tasks-calendar",
+        "name": "Task Calendar"
+       }
+      ]
+     },
+     {
+      "role": "Every employee",
+      "who": "All profiles",
+      "benefits": [
+       "See your own tasks: today, due today and upcoming.",
+       "Change a task's status with a remark; add subtasks and comments.",
+       "Keep your own calendar and share it with a colleague."
+      ],
+      "use": "Open My Tasks, update a status with a remark, add an event, and share your calendar.",
+      "modules": [
+       {
+        "id": "tasks-my-tasks",
+        "name": "My Tasks"
+       },
+       {
+        "id": "tasks-calendar",
+        "name": "Task Calendar"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "key": "reports",
+   "product": "Insight and Reports",
+   "k12_module": "Dashboard, findings, reports and agents",
+   "family": {
+    "summary": "See what is happening on one dashboard, read rule-based findings with their evidence, build and share reports, and set up and review agents.",
+    "problem": "Leaders ask for the same numbers in meetings and chats, reports are rebuilt by hand each time, and nobody can see which problems need attention first.",
+    "benefit": "Seeing today's position, the findings behind it and a shareable report could become easier, with findings showing the records they rest on.",
+    "technology": [
+     "Rule-based insights with shown evidence",
+     "Role-based home screens",
+     "Reports and exports",
+     "Agent definitions with a run log"
+    ],
+    "research": null,
+    "workflow": [
+     "Open dashboard",
+     "Read findings",
+     "Build report",
+     "Share or export"
+    ],
+    "ai": [
+     "No AI writes the dashboard, findings or reports: fixed rules do.",
+     "You set agents up, a person launches them, every run is logged."
+    ]
+   },
+   "subs": [
+    {
+     "id": "reports-main-dashboard",
+     "name": "Main Dashboard",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "One home screen of headline counts, items needing action, six-month attendance, hiring and learning figures, and rule-based findings from the organisation's records.",
+     "problem": "Leaders open several modules to learn how many people are in, what is overdue and what waits for approval.",
+     "features": [
+      "Headline tiles for people, attendance, approvals, tasks and compliance",
+      "Action Center rows open the module that needs attention",
+      "Six-month present, absent and leave chart with attendance rate",
+      "Hiring funnel, learning progress and upcoming events",
+      "Intelligence panel lists rule-based findings with their evidence"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights with shown evidence",
+      "Role-based home screens"
+     ],
+     "benefit": "Leaders could see today's position and what needs attention in one place, which could make daily check-ins easier.",
+     "workflow": [
+      "Open dashboard",
+      "Read tiles",
+      "Open Action Center",
+      "Check findings"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/main-dashboard--main-dashboard.webp"
+     ]
+    },
+    {
+     "id": "reports-intelligence",
+     "name": "Intelligence",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Rule-based findings across people, hiring, learning, tasks, sales and platform checks, each with its evidence, data coverage and a link to act.",
+     "problem": "Problems such as overdue work, missing records or waiting approvals are noticed late because nobody reads every screen.",
+     "features": [
+      "Seven management domains, each with areas and open findings",
+      "Each finding shows what happened, why it matters, what next",
+      "Evidence and a note on how much data supports it",
+      "What each person sees depends on their role and rights",
+      "Coverage list shows what is checked and what is not"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Evidence and coverage shown with findings",
+      "Role-based access"
+     ],
+     "benefit": "Teams could notice overdue work, missing records and waiting approvals sooner, which could make weekly reviews easier.",
+     "workflow": [
+      "Open Intelligence",
+      "Pick a domain",
+      "Open a finding",
+      "Read evidence",
+      "Go to module"
+     ],
+     "data": "live",
+     "shots": []
+    },
+    {
+     "id": "reports-builder",
+     "name": "Report Builder",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Build table, summary, pivot or chart reports from tasks, events, projects and sales records, keep them in folders, share them and export to CSV.",
+     "problem": "Each report request becomes a hand-made spreadsheet, and the same numbers are rebuilt every time someone asks.",
+     "features": [
+      "Pick a module, fields, filters and a date range",
+      "Table, summary, pivot and chart report types",
+      "Starter reports in ready-made folders",
+      "Keep reports private, public or shared with colleagues",
+      "Export to CSV; email a copy where email is enabled"
+     ],
+     "research": null,
+     "technology": [
+      "Reports and exports",
+      "Owner and sharing controls"
+     ],
+     "benefit": "Managers could pull the numbers they need without a hand-made spreadsheet, and share the same report with colleagues.",
+     "workflow": [
+      "Choose module",
+      "Pick fields",
+      "Run report",
+      "Share or export"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/task-management--reports-and-analysis--reports-and-analysis.webp"
+     ]
+    },
+    {
+     "id": "reports-agentic-library",
+     "name": "Agentic Library",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "A catalogue of the agents set up for the organisation: purpose, tools, steps and status, with editable copies and a deploy switch.",
+     "problem": "People cannot tell which agents exist, what each is for, which tools it may use and whether it is switched on.",
+     "features": [
+      "Search and filter agents by status, module and tool",
+      "See each agent's purpose, tools, steps and recent runs",
+      "Duplicate a shared agent into your own editable copy",
+      "Deploy, pause, archive or delete your own agents",
+      "Catalogue agents carry a link to a related screen"
+     ],
+     "research": null,
+     "technology": [
+      "Shared catalogue plus your own agents",
+      "Role-based access to screens"
+     ],
+     "benefit": "Teams could keep one list of the agents in use and which are switched on, which could make oversight easier.",
+     "workflow": [
+      "Browse catalogue",
+      "Open an agent",
+      "Duplicate or edit",
+      "Deploy"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/agentic-ai--agentic-library--agentic-library.webp"
+     ]
+    },
+    {
+     "id": "reports-create-agent",
+     "name": "Create Agent",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "A four-step form that saves an agent definition: name, model name, instructions, allowed tools and an optional address of your own service to call.",
+     "problem": "Agent set-ups live in chat messages and documents, so nobody can see which instructions and tools each agent was given.",
+     "features": [
+      "Four steps: details, model settings, instructions, tools",
+      "Choose which of seven tools the agent may use",
+      "Save as a draft or save and deploy",
+      "Optionally connect your own service address to run it",
+      "Edit your own agents with the same form"
+     ],
+     "research": null,
+     "technology": [
+      "Agent definitions saved per organisation",
+      "Service address checked before saving and before each call"
+     ],
+     "benefit": "Teams could set up an agent once, with its instructions and tools in one place, which could make reuse and review easier.",
+     "workflow": [
+      "Basic details",
+      "Model settings",
+      "Write instructions",
+      "Choose tools",
+      "Save draft"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/agentic-ai--create-agent--create-agent.webp"
+     ]
+    },
+    {
+     "id": "reports-run-log",
+     "name": "Run Log",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "A log of every recorded agent run with its input, result, error and duration, a step trace where recorded, plus filters and cancel.",
+     "problem": "When an agent does something unexpected, nobody can see what it was asked, what it returned or where it failed.",
+     "features": [
+      "Filter runs by agent, status, date range and text",
+      "Open a run to see its input, result and error",
+      "Step-by-step trace for runs that record steps",
+      "Cancel a run that is still running",
+      "Delete a run from the log"
+     ],
+     "research": null,
+     "technology": [
+      "Run records with step traces",
+      "Role-based access to screens"
+     ],
+     "benefit": "Teams could review what each agent was asked and returned, which could make checking and fixing failed runs easier.",
+     "workflow": [
+      "Open log",
+      "Filter runs",
+      "Open a run",
+      "Read trace"
+     ],
+     "data": "live",
+     "shots": [
+      "/client-presentation/g2g-atlas/agentic-ai--run-log--run-log.webp"
+     ]
+    },
+    {
+     "id": "reports-agent-dashboard",
+     "name": "Agent Dashboard",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Totals of recorded agent runs, outcomes, tokens and duration, a daily activity chart and the latest runs, for the organisation.",
+     "problem": "Nobody can say how often agents run, how many runs end in an error or how much work they consume.",
+     "features": [
+      "Tiles for agents, runs, success rate and token use",
+      "Daily bars of runs, with failures marked",
+      "Choose a seven, fourteen or thirty day window",
+      "Recent runs list with status, duration and tokens",
+      "Tiles open the library, run log or analytics"
+     ],
+     "research": null,
+     "technology": [
+      "Counts from recorded runs",
+      "Role-based access to screens"
+     ],
+     "benefit": "Teams could see agent activity and failures at a glance, which could make deciding what to fix easier.",
+     "workflow": [
+      "Open dashboard",
+      "Pick window",
+      "Read tiles",
+      "Open run log"
+     ],
+     "data": "live",
+     "shots": []
+    },
+    {
+     "id": "reports-analytics",
+     "name": "Analytics",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Trends of recorded agent runs over seven to ninety days: daily trend, run outcomes, recorded tool calls and a per-agent table.",
+     "problem": "Without a view over time, nobody can see which agents are used most or which fail more often.",
+     "features": [
+      "Windows of seven, fourteen, thirty or ninety days",
+      "Filter every chart to one agent",
+      "Daily trend of runs and outcomes",
+      "Per-agent table of runs, failures and tokens"
+     ],
+     "research": null,
+     "technology": [
+      "Counts from recorded runs",
+      "Role-based access to screens"
+     ],
+     "benefit": "Teams could compare agents over time and spot those that fail often, which could make tuning easier.",
+     "workflow": [
+      "Open analytics",
+      "Pick window",
+      "Pick agent",
+      "Read table"
+     ],
+     "data": "live",
+     "shots": []
+    },
+    {
+     "id": "reports-reflection",
+     "name": "Reflection",
+     "screens": [],
+     "screen_count": 0,
+     "summary": "Groups failed agent runs into error types by fixed keyword rules, compares each period with the one before and lists suggested fixes to review.",
+     "problem": "Repeated agent failures are noticed one at a time, so the common cause behind them is easy to miss.",
+     "features": [
+      "Failed runs grouped into error types with examples",
+      "Success rate, duration and failures against the prior period",
+      "Run New Analysis turns each error type into a suggestion",
+      "Mark a suggestion applied or dismissed"
+     ],
+     "research": null,
+     "technology": [
+      "Rule-based insights",
+      "Fixed keyword rules group errors"
+     ],
+     "benefit": "Teams could see which kinds of failure repeat across agents, which could make deciding what to fix first easier.",
+     "workflow": [
+      "Open Reflection",
+      "Read patterns",
+      "Run analysis",
+      "Review suggestions"
+     ],
+     "data": "live",
+     "shots": []
+    }
+   ],
+   "tour": {
+    "style": "sketchbook",
+    "motion": "rich",
+    "labels": {
+     "draft": "Finding",
+     "hub": "Your records"
+    },
+    "art": {
+     "summary.photo": [
+      {
+       "id": "reports-photo-summary",
+       "kind": "photo",
+       "src": "/client-presentation/tour/reports/reports-photo-summary.webp",
+       "w": 1800,
+       "h": 1202,
+       "alt": "A man in a suit reviews papers at a white desk, with shelves of paper stacks behind him."
+      }
+     ],
+     "summary.cut1": [
+      {
+       "id": "reports-cartoon-analyst",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/reports/reports-cartoon-analyst.webp",
+       "w": 755,
+       "h": 440,
+       "alt": "Cartoon analyst looking at charts."
+      }
+     ],
+     "problem.photo": [
+      {
+       "id": "reports-photo-problem",
+       "kind": "photo",
+       "src": "/client-presentation/tour/reports/reports-photo-problem.webp",
+       "w": 1800,
+       "h": 1200,
+       "alt": "Close-up of a printed blue bar chart on paper, slightly blurred, with a pencil and a blue sheet beneath."
+      }
+     ],
+     "problem.cutout": [
+      {
+       "id": "reports-cartoon-report-stacks",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/reports/reports-cartoon-report-stacks.webp",
+       "w": 882,
+       "h": 623,
+       "alt": "Cartoon manager puzzled by stacks of reports."
+      }
+     ],
+     "roles.0": [
+      {
+       "id": "reports-cartoon-leader-chart",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/reports/reports-cartoon-leader-chart.webp",
+       "w": 844,
+       "h": 579,
+       "alt": "Cartoon leader pointing at a dashboard board."
+      }
+     ],
+     "roles.1": [
+      {
+       "id": "reports-cartoon-manager-table",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/reports/reports-cartoon-manager-table.webp",
+       "w": 900,
+       "h": 573,
+       "alt": "Cartoon manager at a meeting table."
+      }
+     ],
+     "roles.2": [
+      {
+       "id": "reports-cartoon-staff-desk",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/reports/reports-cartoon-staff-desk.webp",
+       "w": 900,
+       "h": 668,
+       "alt": "Cartoon colleague at a desk."
+      }
+     ],
+     "roles.3": [
+      {
+       "id": "reports-cartoon-agent-builder",
+       "kind": "cartoon",
+       "src": "/client-presentation/tour/reports/reports-cartoon-agent-builder.webp",
+       "w": 818,
+       "h": 604,
+       "alt": "Cartoon colleague at a laptop with a small helper robot."
+      }
+     ]
+    },
+    "summary": {
+     "lines": [
+      "One dashboard, rule-based findings and shareable reports.",
+      "Every finding shows the records it rests on and how much data supports it.",
+      "Agentic AI sets up agents and keeps a log of every run."
+     ]
+    },
+    "problem": {
+     "label": "An illustration, not your company",
+     "beats": [
+      "A leader asks for the same numbers in every meeting.",
+      "Reports are rebuilt by hand each time, from different files.",
+      "Nobody can say which problem needs attention first."
+     ],
+     "turn": "Insight and Reports puts the position and the proof together.",
+     "scattered": [
+      "Meeting slides",
+      "Sheet copies",
+      "Chat screenshots"
+     ],
+     "record": "One live view"
+    },
+    "intelligence": {
+     "lead": "Fixed rules check your records, and your agent runs, and list findings with their evidence.",
+     "modules": [
+      {
+       "id": "reports-main-dashboard",
+       "name": "Main Dashboard",
+       "asks": "What needs attention today, and which records show it?"
+      },
+      {
+       "id": "reports-intelligence",
+       "name": "Intelligence",
+       "asks": "Which findings are open, and how much data backs each one?"
+      },
+      {
+       "id": "reports-reflection",
+       "name": "Reflection",
+       "asks": "Which kinds of failure repeat across my agents?"
+      }
+     ],
+     "close": "The rules show their evidence. People decide what to act on."
+    },
+    "ai": {
+     "lead": "Findings and reports use fixed rules, not AI. Agents are the AI part: you set them up, a person launches them.",
+     "uses": [
+      {
+       "name": "Findings",
+       "line": "Come from fixed rules over your records, not generated text."
+      },
+      {
+       "name": "Agents",
+       "line": "You define them. A person launches each run from the screen."
+      },
+      {
+       "name": "Run log",
+       "line": "Every run keeps its input, result, error and duration."
+      }
+     ],
+     "guard": "Findings are read-only: nothing is changed, sent or decided for you.",
+     "control": "Every threshold is provisional, and each finding says so.",
+     "sample": {
+      "label": "Sample finding. Illustrative.",
+      "text": "Finding: Leave requests are waiting for approval. Why it matters: staff are waiting for an answer. Evidence: leave records this month. Next: open Leave Requests."
+     }
+    },
+    "research": {
+     "items": []
+    },
+    "features": {
+     "groups": [
+      {
+       "title": "See and report",
+       "subs": [
+        {
+         "id": "reports-main-dashboard",
+         "name": "Main Dashboard",
+         "tagline": "Headline counts, action items and findings on one home screen.",
+         "shot": "/client-presentation/g2g-atlas/main-dashboard--main-dashboard.webp"
+        },
+        {
+         "id": "reports-intelligence",
+         "name": "Intelligence",
+         "tagline": "Findings across people, hiring, learning, tasks and sales.",
+         "shot": null,
+         "illustration": "intelligence-findings"
+        },
+        {
+         "id": "reports-builder",
+         "name": "Report Builder",
+         "tagline": "Table, summary, pivot and chart reports; share and export.",
+         "shot": "/client-presentation/g2g-atlas/task-management--reports-and-analysis--reports-and-analysis.webp"
+        }
+       ]
+      },
+      {
+       "title": "Set up and run agents",
+       "subs": [
+        {
+         "id": "reports-agentic-library",
+         "name": "Agentic Library",
+         "tagline": "Browse the catalogue, copy an agent, deploy your own.",
+         "shot": "/client-presentation/g2g-atlas/agentic-ai--agentic-library--agentic-library.webp"
+        },
+        {
+         "id": "reports-create-agent",
+         "name": "Create Agent",
+         "tagline": "Define an agent: details, instructions and allowed tools.",
+         "shot": "/client-presentation/g2g-atlas/agentic-ai--create-agent--create-agent.webp"
+        },
+        {
+         "id": "reports-run-log",
+         "name": "Run Log",
+         "tagline": "Every run with its input, result, error and duration.",
+         "shot": "/client-presentation/g2g-atlas/agentic-ai--run-log--run-log.webp"
+        }
+       ]
+      },
+      {
+       "title": "Watch and review agents",
+       "subs": [
+        {
+         "id": "reports-agent-dashboard",
+         "name": "Agent Dashboard",
+         "tagline": "Runs, outcomes and recent activity at a glance.",
+         "shot": null,
+         "illustration": "agent-dashboard"
+        },
+        {
+         "id": "reports-analytics",
+         "name": "Analytics",
+         "tagline": "Trends by day and a table per agent.",
+         "shot": null,
+         "illustration": "agent-analytics"
+        },
+        {
+         "id": "reports-reflection",
+         "name": "Reflection",
+         "tagline": "Repeated failures grouped, with suggestions to review.",
+         "shot": null,
+         "illustration": "agent-reflection"
+        }
+       ]
+      }
+     ]
+    },
+    "roles": [
+     {
+      "role": "HR and administrators",
+      "who": "Administrator, HR manager, HR executive",
+      "benefits": [
+       "Open the organisation-wide dashboard with counts and action items.",
+       "Read findings with their evidence and data coverage.",
+       "Build and share reports, and export them to CSV."
+      ],
+      "use": "Open the dashboard, read a finding with its evidence, and build a shared report.",
+      "modules": [
+       {
+        "id": "reports-main-dashboard",
+        "name": "Main Dashboard"
+       },
+       {
+        "id": "reports-intelligence",
+        "name": "Intelligence"
+       },
+       {
+        "id": "reports-builder",
+        "name": "Report Builder"
+       }
+      ]
+     },
+     {
+      "role": "Managers",
+      "who": "Reporting managers and department heads",
+      "benefits": [
+       "See findings for your team, or for your department.",
+       "Read the evidence behind each finding before acting.",
+       "Build a report on tasks, events or projects and share it."
+      ],
+      "use": "Open Intelligence, read a finding for your team, and build a report.",
+      "modules": [
+       {
+        "id": "reports-intelligence",
+        "name": "Intelligence"
+       },
+       {
+        "id": "reports-builder",
+        "name": "Report Builder"
+       }
+      ]
+     },
+     {
+      "role": "Employees",
+      "who": "Every profile",
+      "benefits": [
+       "Open your own dashboard.",
+       "Read findings about your own records.",
+       "Build and share a report of your own."
+      ],
+      "use": "Open your dashboard and read the findings about your own records.",
+      "modules": [
+       {
+        "id": "reports-main-dashboard",
+        "name": "Main Dashboard"
+       },
+       {
+        "id": "reports-intelligence",
+        "name": "Intelligence"
+       }
+      ]
+     },
+     {
+      "role": "Agent builders",
+      "who": "Anyone given the Agentic AI rights",
+      "benefits": [
+       "Define an agent with its instructions and the tools it may use.",
+       "Launch a run and read its input, result and error.",
+       "Watch daily activity and see repeated failures grouped."
+      ],
+      "use": "Create an agent, launch a run, then read the run log and the reflection screen.",
+      "modules": [
+       {
+        "id": "reports-agentic-library",
+        "name": "Agentic Library"
+       },
+       {
+        "id": "reports-create-agent",
+        "name": "Create Agent"
+       },
+       {
+        "id": "reports-run-log",
+        "name": "Run Log"
+       },
+       {
+        "id": "reports-agent-dashboard",
+        "name": "Agent Dashboard"
+       },
+       {
+        "id": "reports-analytics",
+        "name": "Analytics"
+       },
+       {
+        "id": "reports-reflection",
+        "name": "Reflection"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

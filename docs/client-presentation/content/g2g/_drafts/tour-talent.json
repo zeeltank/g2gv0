@@ -1,0 +1,255 @@
+{
+  "family": "talent",
+  "style": "sketchbook",
+  "motion": "rich",
+  "labels": {
+    "draft": "Test question"
+  },
+  "summary": {
+    "lines": [
+      "Hiring, onboarding, growth, moves and exits on one record.",
+      "Keeps each person's skills, certificates and development plans on one profile.",
+      "Lets every employee see their own capability, certificates and learning."
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-talent.json",
+      "g2gv0/components/domain/competency/cm-employee-profiles.tsx"
+    ]
+  },
+  "problem": {
+    "label": "An illustration, not your company",
+    "illustrative": true,
+    "beats": [
+      "An HR head is asked who is ready for a bigger role next year.",
+      "Hiring is in one tool, onboarding in a checklist, certificates in folders.",
+      "Nobody can see which certificates run out next month."
+    ],
+    "turn": "Talent Management keeps hiring, growth and exits together.",
+    "scattered": [
+      "Hiring tool",
+      "Onboarding checklist",
+      "Certificate folders"
+    ],
+    "record": "One people record",
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-talent.json"
+    ]
+  },
+  "intelligence": {
+    "lead": "Fixed rules count open roles, expiring certificates and skill gaps, and show their working.",
+    "modules": [
+      {
+        "id": "talent-dashboard",
+        "basis": "Rule-based insights",
+        "asks": "What needs attention across hiring, onboarding and exits?"
+      },
+      {
+        "id": "talent-certifications",
+        "basis": "Rule-based insights",
+        "asks": "Which certificates are expiring, and which have expired?"
+      },
+      {
+        "id": "talent-development-career",
+        "basis": "Rule-based insights",
+        "asks": "Where is a person below the level a role needs?"
+      },
+      {
+        "id": "talent-capability-progress",
+        "basis": "Rule-based insights",
+        "asks": "How did each skill level change, and what caused it?"
+      }
+    ],
+    "close": "The rules show the gap. People choose the plan.",
+    "evidence": [
+      "g2gv0/components/domain/talent/dashboard/talent-dashboard.tsx",
+      "g2gv0/components/domain/competency/cm-certifications.tsx",
+      "g2gv0/components/domain/competency/cm-development-career.tsx",
+      "g2gv0/components/domain/talent/development/capability-progress-record.tsx"
+    ]
+  },
+  "ai": {
+    "lead": "AI helps score applications and mark written answers. People decide every hire and every rating.",
+    "uses": [
+      {
+        "name": "Application score",
+        "line": "Scores application details typed in the app; it moves no one."
+      },
+      {
+        "name": "Candidate tests",
+        "line": "Drafts the test on invite and marks written answers."
+      },
+      {
+        "name": "Skills assessments",
+        "line": "Marks written answers; a person approves any rating change."
+      }
+    ],
+    "guard": "A person decides every hire. Neither a score nor a failed test rejects anyone.",
+    "control": "A passed test moves a candidate to interview; ratings need approval.",
+    "sample": {
+      "label": "Sample test question. Illustrative.",
+      "text": "Question: Describe how you would onboard a new team member in their first week. Marking guide: covers documents, introductions and a first task."
+    },
+    "evidence": [
+      "g2gv0/components/domain/talent/recruitment/recruitment-center.tsx",
+      "g2gv0/components/domain/competency/cm-my-capability-screen.tsx"
+    ]
+  },
+  "research": {
+    "items": []
+  },
+  "features": {
+    "groups": [
+      {
+        "title": "Hire and welcome",
+        "subs": [
+          {
+            "id": "talent-recruitment",
+            "tagline": "Job openings, careers page, candidate board, interviews, offers.",
+            "illustration": "recruitment-board"
+          },
+          {
+            "id": "talent-onboarding",
+            "tagline": "Journeys, tasks, documents and probation decisions per hire."
+          },
+          {
+            "id": "talent-dashboard",
+            "tagline": "Open roles, candidates, onboarding, moves and exits.",
+            "illustration": "talent-dashboard"
+          }
+        ]
+      },
+      {
+        "title": "Know your people",
+        "subs": [
+          {
+            "id": "talent-employee-profiles",
+            "tagline": "One employee's ratings, certificates, plans and career path."
+          },
+          {
+            "id": "talent-my-capability",
+            "tagline": "Your own skills, gaps, courses and self-ratings.",
+            "illustration": "my-capability"
+          },
+          {
+            "id": "talent-capability-progress",
+            "tagline": "How skill levels changed, and what caused each change."
+          },
+          {
+            "id": "talent-my-certifications",
+            "tagline": "Your own certificates, expiry and downloads."
+          }
+        ]
+      },
+      {
+        "title": "Grow, move and exit",
+        "subs": [
+          {
+            "id": "talent-development-career",
+            "tagline": "Development plans, gap views, career paths, assigned learning."
+          },
+          {
+            "id": "talent-certifications",
+            "tagline": "Certificates, expiry, requirements by role, verification."
+          },
+          {
+            "id": "talent-mobility-succession",
+            "tagline": "Internal jobs, transfers, promotions, successors, talent pools."
+          },
+          {
+            "id": "talent-offboarding",
+            "tagline": "Exit cases, clearance checklist, interview, analysis."
+          },
+          {
+            "id": "talent-administration",
+            "tagline": "Approval points, hiring team roster, audit trail."
+          }
+        ]
+      }
+    ],
+    "evidence": [
+      "g2gv0/docs/client-presentation/content/g2g/part-talent.json"
+    ]
+  },
+  "roles": [
+    {
+      "role": "HR teams",
+      "who": "Administrator, HR manager, HR executive",
+      "benefits": [
+        "Run onboarding journeys, exit cases and certificate checks.",
+        "Review candidates, interviews and offers with the hiring team.",
+        "Read any employee's skills record, ratings and plans."
+      ],
+      "use": "Open Recruitment, start an onboarding journey, check expiring certificates, and open an employee profile.",
+      "modules": [
+        "talent-recruitment",
+        "talent-onboarding",
+        "talent-certifications",
+        "talent-employee-profiles"
+      ]
+    },
+    {
+      "role": "Recruiters",
+      "who": "Recruiter profile",
+      "benefits": [
+        "Review candidates, applications and interviews.",
+        "Send offers and read assessment results.",
+        "Work with the hiring team roster."
+      ],
+      "use": "Open the candidate board, score an interview, and send an offer.",
+      "modules": [
+        "talent-recruitment"
+      ]
+    },
+    {
+      "role": "Managers",
+      "who": "Reporting manager profile",
+      "benefits": [
+        "Rate skills and add evidence on a team member's profile.",
+        "Create development plans and assign learning to the team.",
+        "Follow a plan's actions, due dates and progress."
+      ],
+      "use": "Open a team member's profile, rate a skill, and create a development plan.",
+      "modules": [
+        "talent-employee-profiles",
+        "talent-development-career"
+      ]
+    },
+    {
+      "role": "Employees",
+      "who": "Every profile",
+      "benefits": [
+        "See your own skills, gaps and the courses assigned.",
+        "Rate yourself without overwriting a manager's rating.",
+        "Download your own certificates and check their expiry."
+      ],
+      "use": "Open My Capability, take a skills assessment, and check My Certifications.",
+      "modules": [
+        "talent-my-capability",
+        "talent-my-certifications",
+        "talent-capability-progress"
+      ]
+    }
+  ],
+  "notes": {
+    "summary": "Three lines, one at a time. This is the people cycle on one record: hire, onboard, grow, move and exit. Ask: where does a new joiner's record start today, and where does it end? Do not quote counts: the demo tenant has no onboarding, exit or succession rows.",
+    "problem": "Tell it as an HR head asked who is ready for a bigger role. It is an illustration, not a description of this customer: say so. Then ask: which certificate ran out last without anyone noticing?",
+    "intelligence": "Four screens count by fixed rules: the dashboard (what needs attention), certifications (expiring and expired), development plans (target level against current level) and capability progress (each change with its cause). No AI here. People choose the plan.",
+    "ai": "Say who decides each time. An AI service scores application details typed in the app; the score moves no candidate and is saved at once. Candidate tests: AI drafts the paper and marks written answers; passing the HR pass mark moves a candidate to interview, failing rejects no one. Skills assessments: AI marks written answers and a person approves any rating change. Never say AI hires.",
+    "research": "This tab is hidden: no outside framework is cited by this module. Say nothing about research.",
+    "features": "Three groups: hire and welcome, know your people, grow move and exit. Open Recruitment and the candidate board first. Do not open the Screening tab (it shows a fixed fit figure), the Recruitment Calendar view (a placeholder) or the Administration tabs Templates, Integrations and Configuration (not built).",
+    "roles": "HR teams run the cycle; recruiters work candidates; reporting managers rate and plan; employees see their own record. Ask: who in your company would own the first onboarding journey?"
+  },
+  "owner_to_confirm": [
+    "APPRAISALS, GOALS, REVIEWS, CALIBRATION, BONUS, COMPENSATION AND THE NINE-BOX are built in code (Performance and Rewards Center) but their menu rows 49 and 50 have status 0 and are absent from the live menu: the tour does not claim them. Turning the rows on needs a db3 rights change on the owner's word.",
+    "Resume screening: an AI service scores the typed application fields (not the CV file); the verdict is saved straight away with nobody approving it; nothing moves or rejects a candidate on it; careers-page applications get no AI verdict.",
+    "The Screening tab shows a fixed Cultural Fit of 78 for every candidate (talent_screening_results_controller.php:346): never shown, never described.",
+    "Candidate assessments: AI writes the paper on invite and marks written answers; passing the HR pass mark moves the candidate to interview automatically; failing never rejects.",
+    "Succession shows nominations and readiness but no capability or role-fit figure; only career pathing (match score, required against current level) uses capability data. G2G-05 \"driven by capability data\" is not supported for succession.",
+    "The Competency History tab shows only the current rating, not a change history.",
+    "Dev tenant 6 has zero onboarding, exit, certification and succession rows: those screens are built but unexercised there; no count is quoted.",
+    "Held out: Administration tabs Templates, Integrations, Configuration (say Not built), Create New (disabled), the Permissions tab (only the hiring roster), onboarding Send reminders (writes only an activity-log line), offboarding final settlement (not calculated), the Recruitment Calendar view (placeholder), mentor matching (not built).",
+    "Nothing runs automatically (events:react, the certification expiry scan): no claim.",
+    "Security observations (read in source): development plans, certification lists and the audit trail are readable by any signed-in user; career-path writes have no role check; /api/screenCandidate has no sign-in check; job posting creation calls a hard-coded automation address from the browser.",
+    "Research tab hidden: no outside framework is cited by this module."
+  ]
+}

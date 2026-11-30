@@ -1,0 +1,244 @@
+{
+ "note": "MOVED INTO THE DECK on 28 Nov 2026 on the owner's word (\"add the agentic ai modules, show as module\"): these six items now live in part-reports.json and are shown as modules in the Insight, Reports and Agents tour. This file is kept only as the record of what was held out first and why; every limit below still applies to what the deck may say: no catalogue agent runs by itself, a run opens only on Launch, a model name is a plain label, tool calls and Reflection Apply write status rows only, and the dashboard, analytics and reflection pictures are drawn samples, not the live screens.",
+ "items": [
+  {
+   "id": "reports-agentic-library",
+   "name": "Agentic Library",
+   "menu": "Agentic AI > Agentic Library",
+   "screens": [],
+   "summary": "A catalogue of the agents set up for the organisation: purpose, tools, steps and status, with editable copies and a deploy switch.",
+   "problem": "People cannot tell which agents exist, what each is for, which tools it may use and whether it is switched on.",
+   "features": [
+    "Search and filter agents by status, module and tool",
+    "See each agent's purpose, tools, steps and recent runs",
+    "Duplicate a shared agent into your own editable copy",
+    "Deploy, pause, archive or delete your own agents",
+    "Catalogue agents carry a link to a related screen"
+   ],
+   "technology": [
+    "Shared catalogue plus your own agents",
+    "Role-based access to screens"
+   ],
+   "benefit": "Teams could keep one list of the agents in use and which are switched on, which could make oversight easier.",
+   "workflow": [
+    "Browse catalogue",
+    "Open an agent",
+    "Duplicate or edit",
+    "Deploy"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-agent-library.tsx",
+    "g2gv0/components/domain/agentic/agent-detail.tsx",
+    "g2gv0/hooks/content-map-m7.ts",
+    "hp_erp/app/Http/Controllers/Api/Agentic/AgentController.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation can list, create, edit, duplicate, deploy, pause, archive and delete the organisation's OWN agents and launch any deployed agent: the /api/agentic routes check the token and the organisation only, no role and no menu right (hp_erp/routes/api.php:3199-3256, ResolvesAgenticContext.php:27-39). The sidebar and launcher rows are the only restriction: on dev tenant 6 the Admin holds add, edit and delete and the Employee and HR profiles are view-only, yet an Employee token could call create or deploy directly. Shared (platform) agents are read-only for everyone; duplicate to edit (AgentController.php:94-123).",
+    "WHERE IT OPENS: the Agentic AI module is NOT drawn in the sidebar (SIDEBAR_HIDDEN_ACCESS_LINKS, use-sidebar-navigation.ts:99-109, 230); it opens from the AI & Intelligence panel in the header, which lists Agent Dashboard, Agentic Library, Create Agent, Run Log, Analytics, Multi-Agent and Reflection (gtg-platform-services-launcher.tsx:62-74). The live menu capture lists the module because the menu API returns it. Agent Workspace is reached only from six catalogue cards.",
+    "WHAT THE CATALOGUE IS, AND WHAT IT IS NOT (verified, dev, tenant 6 sees 18 shared agents and 0 of its own): 13 general agents (task assignment, skill drafting, job role drafting, self-rating check, course drafting, adaptive learning, marketing strategy, recruitment matching, content automation, newsletter, SEO, social media, website analysis) plus the 5 Sales and Marketing agents. None of the 13 has a service address (execution_mode none) and a tenant cannot edit a shared agent, so pressing Launch only records a run that stays running and produces no output (RunController.php:289-305; agent-launch-panel.tsx:136-139 says 'Records a run for an external process to pick up'). The cards describe intent; their Open buttons go to the module screen where the real feature, if any, lives. Do not say these agents run, and do not show a run.",
+    "The 5 Sales and Marketing agents also appear here (module GTM & Revenue, no description text). They are run from Sales and Marketing; launching one from this library only records a run. They are described in the sales sheet, not here.",
+    "The earlier read of the live site (21 agents: 18 platform and 3 of the tenant's own) cannot be reproduced on dev, where tenant 6 has 0 own agents; the live database is not reachable from here. Ask the owner what the 3 own agents are and whether they have a service address.",
+    "TOOLS: an agent can name up to seven tools (knowledge base, web search, email, SQL query, data visualization, file operations, an automation webhook; AgentController.php:36-44). Naming a tool grants nothing by itself: the Tools tab on an agent only RECORDS a tool call, it does not send the email or run the query (ToolController.php:11-22, 224-312). The wizard also stores a model name as plain text; the platform never calls that model.",
+    "The two catalogue agents that import spreadsheets for social media and content (agents 22 and 25) need the organisation's own sheet connection first; dev has 0 saved set-ups, so that path was not exercised. Not described."
+   ]
+  },
+  {
+   "id": "reports-create-agent",
+   "name": "Create Agent",
+   "menu": "Agentic AI > Create Agent",
+   "screens": [],
+   "summary": "A four-step form that saves an agent definition: name, model name, instructions, allowed tools and an optional address of your own service to call.",
+   "problem": "Agent set-ups live in chat messages and documents, so nobody can see which instructions and tools each agent was given.",
+   "features": [
+    "Four steps: details, model settings, instructions, tools",
+    "Choose which of seven tools the agent may use",
+    "Save as a draft or save and deploy",
+    "Optionally connect your own service address to run it",
+    "Edit your own agents with the same form"
+   ],
+   "technology": [
+    "Agent definitions saved per organisation",
+    "Service address checked before saving and before each call"
+   ],
+   "benefit": "Teams could set up an agent once, with its instructions and tools in one place, which could make reuse and review easier.",
+   "workflow": [
+    "Basic details",
+    "Model settings",
+    "Write instructions",
+    "Choose tools",
+    "Save draft"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-create-agent.tsx",
+    "hp_erp/app/Http/Controllers/Api/Agentic/AgentController.php",
+    "hp_erp/app/Http/Controllers/Api/Agentic/RunController.php",
+    "hp_erp/app/Support/OutboundUrlGuard.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation can save an agent and deploy it; the API checks the token and the organisation only (routes/api.php:3199-3256). Deploying needs instructions on the agent (AgentController.php:462-496) and nothing else: no approval step exists in Agentic AI.",
+    "WHAT CREATING DOES: it saves one row (name, description, module, role, model name, temperature, token limit, instructions, tools, optional service address). The agent does not run by itself. A run opens only when a person presses Launch; with a service address the platform posts the instructions, model settings, the typed inputs and the organisation's saved set-up values (which can include secrets) to that address and saves whatever comes back as the run result; with no address it only records the run (RunController.php:289-305, 316-468). The AI work, if any, happens in that outside service, and nobody approves its answer before it is saved.",
+    "SECURITY OBSERVATION: the saved set-up values travel to whatever address was saved. The address must be an absolute http or https URL and is checked when saved and again before each call (OutboundUrlGuard.php:13-18, RunController.php:379-391); header values are stored but never returned to the browser (AgentController.php:159-160). Confirm customers are told that an agent with an address sends their data there.",
+    "WHAT PROVES THE ADDRESS PATH (verified): dev tenant 3 holds 4 agents in http mode (probe agents named ZZ, deleted 1 Aug 2026), each with one run that ended in success with output; nothing equivalent exists on tenant 6, and no run to a real customer service was made for this check.",
+    "Dev tenant 6 has 0 agents of its own, so the form has never been used there. The model names the form offers are plain labels; the platform does not call them."
+   ]
+  },
+  {
+   "id": "reports-run-log",
+   "name": "Run Log",
+   "menu": "Agentic AI > Run Log",
+   "screens": [],
+   "summary": "A log of every recorded agent run with its input, result, error and duration, a step trace where recorded, plus filters and cancel.",
+   "problem": "When an agent does something unexpected, nobody can see what it was asked, what it returned or where it failed.",
+   "features": [
+    "Filter runs by agent, status, date range and text",
+    "Open a run to see its input, result and error",
+    "Step-by-step trace for runs that record steps",
+    "Cancel a run that is still running",
+    "Delete a run from the log"
+   ],
+   "technology": [
+    "Run records with step traces",
+    "Role-based access to screens"
+   ],
+   "benefit": "Teams could review what each agent was asked and returned, which could make checking and fixing failed runs easier.",
+   "workflow": [
+    "Open log",
+    "Filter runs",
+    "Open a run",
+    "Read trace"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-run-log.tsx",
+    "g2gv0/components/domain/agentic/ag-run-log-page.tsx",
+    "hp_erp/app/Http/Controllers/Api/Agentic/RunController.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation sees every run of the organisation, including runs of shared catalogue agents, and can cancel or delete one (RunController.php:88-129, 697-744). The second section of the page, for the Sales and Marketing agents, is offered only to a person whose profile holds a right on the Agent Run History row (ag-run-log-page.tsx:27-36, 45-62). That section belongs to the sales sheet.",
+    "WHAT TENANT 6 SHOWS ON DEV (verified, dev database, deleted_at null, read 28 Nov 2026): 11 runs, all of Sales and Marketing agents (Prospecting 8, RevOps 1, Deal Coach 2), 5 success and 6 error, between 10 and 12 Oct 2026, all started by one account (the owner's own company tenant). They are real clicks, not test fixtures, but few. The 6 errors are the agents' own refusals: no research signals to brief from (2), no account chosen (2) and the AI provider's quota or rate limit (2). None of the 11 has a step trace (0 rows in agentic_run_tasks for tenant 6), so the trace panel is empty for them. Any other agent in the library has 0 runs on tenant 6.",
+    "A run opened by pressing Launch on an agent with no service address stays running until someone cancels it or an outside process reports back through the API (PUT /api/agentic/runs/{id}); nothing on the platform completes it (RunController.php:289-305, 589-647). Dev tenant 3 has 2 such runs from 1 Aug 2026 still running. Cancel only marks the run cancelled; it cannot stop an outside service that is already working. Delete is a soft delete.",
+    "Step traces are written only by the service-address path and by tool-call records (RunController.php:279-287, 316-334; ToolController.php:287-309). Sales and Marketing runs write none.",
+    "DATA IN TENANT 3 IS TEST DATA: 215 runs from July to September 2026, including probe agents named ZZ; none of it belongs to tenant 6."
+   ]
+  },
+  {
+   "id": "reports-agent-dashboard",
+   "name": "Agent Dashboard",
+   "menu": "Agentic AI > Agent Dashboard",
+   "screens": [],
+   "summary": "Totals of recorded agent runs, outcomes, tokens and duration, a daily activity chart and the latest runs, for the organisation.",
+   "problem": "Nobody can say how often agents run, how many runs end in an error or how much work they consume.",
+   "features": [
+    "Tiles for agents, runs, success rate and token use",
+    "Daily bars of runs, with failures marked",
+    "Choose a seven, fourteen or thirty day window",
+    "Recent runs list with status, duration and tokens",
+    "Tiles open the library, run log or analytics"
+   ],
+   "technology": [
+    "Counts from recorded runs",
+    "Role-based access to screens"
+   ],
+   "benefit": "Teams could see agent activity and failures at a glance, which could make deciding what to fix easier.",
+   "workflow": [
+    "Open dashboard",
+    "Pick window",
+    "Read tiles",
+    "Open run log"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-agent-dashboard.tsx",
+    "hp_erp/app/Http/Controllers/Api/Agentic/AnalyticsController.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation reads it; nothing can be changed here (AnalyticsController.php:84-164).",
+    "WHAT EACH NUMBER COUNTS (read in source, AnalyticsController.php:93-164, checked against dev): Agents is the organisation's OWN agents split by status; the shared catalogue is not counted, so tenant 6 shows 0 while the library lists 18. Total Runs, Success Rate and the Token Use total are ALL-TIME figures for the organisation, not for the chosen window; the success rate is runs with status success divided by all runs and shows a dash when there are none (running runs stay in the divisor). The daily bars and sparklines use the chosen window. Tokens are the number the executor reported on the run.",
+    "DEV TENANT 6 (verified): 0 own agents; 11 runs, 5 success and 6 error, 11,627 tokens, none running; the last run was 12 Oct 2026, so the seven, fourteen and thirty day bars are empty and the screen says no runs in this window. All 11 runs are Sales and Marketing agent runs. The earlier read of 13 runs, a success rate of 53.8 and 8,611 tokens cannot be reproduced on dev (the dev run figures do not add up to 8,611); it must have come from another database, probably the live one, which is not reachable from here. Ask the owner which login produced it.",
+    "The fourth tile is labelled Spend and prints a dollar amount from the cost the executor reported (formatCost in shared.tsx:141-145); cost is empty for Sales and Marketing runs. Not described: do not screenshot that tile.",
+    "Do not describe this screen as the output of agents that the platform runs: apart from the Sales and Marketing agents, a run is only recorded here (see the Agentic Library note)."
+   ]
+  },
+  {
+   "id": "reports-analytics",
+   "name": "Analytics",
+   "menu": "Agentic AI > Analytics",
+   "screens": [],
+   "summary": "Trends of recorded agent runs over seven to ninety days: daily trend, run outcomes, recorded tool calls and a per-agent table.",
+   "problem": "Without a view over time, nobody can see which agents are used most or which fail more often.",
+   "features": [
+    "Windows of seven, fourteen, thirty or ninety days",
+    "Filter every chart to one agent",
+    "Daily trend of runs and outcomes",
+    "Per-agent table of runs, failures and tokens"
+   ],
+   "technology": [
+    "Counts from recorded runs",
+    "Role-based access to screens"
+   ],
+   "benefit": "Teams could compare agents over time and spot those that fail often, which could make tuning easier.",
+   "workflow": [
+    "Open analytics",
+    "Pick window",
+    "Pick agent",
+    "Read table"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-analytics.tsx",
+    "hp_erp/app/Http/Controllers/Api/Agentic/AnalyticsController.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation reads it; nothing can be changed here.",
+    "WHAT IT COUNTS (read in source, AnalyticsController.php:166-240): runs inside the chosen window for THIS organisation only, from the run records; the per-agent table lists up to 25 agents; Tool Usage counts recorded tool-call rows, which are records and not proof that a tool did anything (ToolController.php:11-22). On dev tenant 6 the seven, fourteen and thirty day windows are empty; the ninety day window holds the 11 October runs (47 days old), all from Sales and Marketing agents, and there are 0 tool-call rows for tenant 6 (24 for tenant 3, test data).",
+    "A cost column and a total cost are shown from the cost the executor reported; empty on tenant 6. Not described.",
+    "The per-agent table includes the Sales and Marketing agents because their runs are in the same table; they are described in the sales sheet."
+   ]
+  },
+  {
+   "id": "reports-reflection",
+   "name": "Reflection",
+   "menu": "Agentic AI > Reflection",
+   "screens": [],
+   "summary": "Groups failed agent runs into error types by fixed keyword rules, compares each period with the one before and lists suggested fixes to review.",
+   "problem": "Repeated agent failures are noticed one at a time, so the common cause behind them is easy to miss.",
+   "features": [
+    "Failed runs grouped into error types with examples",
+    "Success rate, duration and failures against the prior period",
+    "Run New Analysis turns each error type into a suggestion",
+    "Mark a suggestion applied or dismissed"
+   ],
+   "technology": [
+    "Rule-based insights",
+    "Fixed keyword rules group errors"
+   ],
+   "benefit": "Teams could see which kinds of failure repeat across agents, which could make deciding what to fix first easier.",
+   "workflow": [
+    "Open Reflection",
+    "Read patterns",
+    "Run analysis",
+    "Review suggestions"
+   ],
+   "data": "live",
+   "evidence": [
+    "g2gv0/components/domain/agentic/ag-reflection.tsx",
+    "hp_erp/app/Http/Controllers/Api/Agentic/ReflectionController.php",
+    "hp_erp/routes/api.php"
+   ],
+   "owner_to_confirm": [
+    "ROLES (read in source): any signed-in person of the organisation can read it, run an analysis and mark a suggestion; there is no role or menu-right check on the API (ReflectionController.php:199-368).",
+    "NO AI (read in source): failures are grouped by looking for fixed words in the error text (rate limit, timeout, token, unauthorized, tool, json, network) and the recommendation under each group is a fixed sentence (ReflectionController.php:30-38, 54-117). An unmatched error goes to Uncategorised failures. Because matching is by simple words a group can be wrong.",
+    "MARKING A SUGGESTION APPLIED CHANGES NOTHING (read in source, ReflectionController.php:336-368): it only sets a status with the time and the person; the agent's instructions, tools and settings are not touched. Nobody approves anything here; the person who clicks decides. The sheet says 'mark', never 'apply the fix'.",
+    "Run New Analysis writes one open suggestion per error type (skipping a title that is already open) and one record of the analysis; it needs failed runs in the window (ReflectionController.php:256-334).",
+    "DEV TENANT 6 SHOWS NOTHING HERE (verified): the screen offers windows of 7, 14 and 30 days, and the 11 runs of tenant 6 are 47 days old, so every window reads no runs. Tenant 3 holds 1 analysis and 5 open suggestions from August (test data)."
+   ]
+  }
+ ]
+}
