@@ -53,15 +53,17 @@ export function useSignalContactSearch({ signal, service, onChanged, search = si
 export type SignalContactSearch = ReturnType<typeof useSignalContactSearch>
 
 /** The contact box of one signal, with its two actions. Uses the card's shared `controller` when given, else its own. */
-export function SignalContactPanel({ signal, service, onChanged, search, controller }: {
+export function SignalContactPanel({ signal, service, onChanged, search, controller, hideEmpty = false }: {
   signal: Opportunity
   service: Pick<SignalCardService, 'get'>
   onChanged: (next: Opportunity) => void
   search?: SearchFn
   controller?: SignalContactSearch
+  /** The expanded card passes true: a missing detail is not printed. */
+  hideEmpty?: boolean
 }) {
   const own = useSignalContactSearch({ signal, service, onChanged, search })
   const c = controller ?? own
 
-  return <ContactSection c={signal.contact} onSearch={c.onSearch} onRefresh={c.onRefresh} busy={c.busy} notice={c.notice} />
+  return <ContactSection c={signal.contact} onSearch={c.onSearch} onRefresh={c.onRefresh} busy={c.busy} notice={c.notice} hideEmpty={hideEmpty} />
 }

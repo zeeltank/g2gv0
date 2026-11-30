@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { consentText, istDateTime } from '@/lib/signals/signal-card-model'
+import { safeHttpUrl } from '@/lib/signals/signal-display'
 import type { ContactPerson, SignalContact } from '@/services/signals/opportunities'
 
 /** A number as the caller will dial it: digits and a leading +, so tel: works. */
@@ -35,7 +36,8 @@ function sourceLabel(s: string): string {
 }
 
 /** One person found on the public web: name first, then a tappable phone and email, each with the page it came from. Always "Unverified". */
-function FoundPerson({ p }: { p: ContactPerson }) {
+function FoundPerson({ p, hideEmpty }: { p: ContactPerson; hideEmpty: boolean }) {
+  const noDirect = hideEmpty && !p.phone && !p.email && !p.linkedin
   return (
     <li className="rounded-lg border border-border/60 bg-background p-2.5" data-testid="found-contact">
       <div className="flex flex-wrap items-center justify-between gap-1">
@@ -48,21 +50,22 @@ function FoundPerson({ p }: { p: ContactPerson }) {
           {[p.department, p.contact_source ? `Added: ${sourceLabel(p.contact_source)}` : null].filter(Boolean).join(' · ')}
         </p>
       )}
-      <p className="text-[11px] text-muted-foreground" data-testid="found-consent">
-        {consentText(p).join(' · ')}{istDateTime(p.researched_at) ? ` · Found ${istDateTime(p.researched_at)}` : ''}
-      </p>
-      <div className="mt-1.5 grid gap-1 sm:grid-cols-2">
-        <p className="min-w-0">
+      {(!hideEmpty || consentText(p, true).length > 0 || istDateTime(p.researched_at)) && <p className="text-[11px] text-muted-foreground" data-testid="found-consent">
+        {consentText(p, hideEmpty).join(' · ')}{istDateTime(p.researched_at) ? ` · Found ${istDateTime(p.researched_at)}` : ''}
+      </p>}
+      {noDirect && <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="found-no-direct">No direct contact details found</p>}
+      {!noDirect && <div className="mt-1.5 grid gap-1 sm:grid-cols-2">
+        {(!hideEmpty || p.phone) && <p className="min-w-0">
           <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Phone </span>
           {p.phone ? <a href={telHref(p.phone)} className="font-semibold text-primary hover:underline" data-testid="found-phone">{p.phone}</a> : NA}
           {p.phone && <> · <SourceLink url={p.phone_source_url ?? p.source_url} label="source" /></>}
-        </p>
-        <p className="min-w-0">
+        </p>}
+        {(!hideEmpty || p.email) && <p className="min-w-0">
           <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Email </span>
           {p.email ? <a href={`mailto:${p.email}`} className="break-all font-semibold text-primary hover:underline" data-testid="found-email">{p.email}</a> : NA}
           {p.email && <> · <SourceLink url={p.email_source_url ?? p.source_url} label="source" /></>}
-        </p>
-      </div>
+        </p>}
+      </div>}
       {p.location && (
         <p className="mt-1 min-w-0 break-words text-[11px]" data-testid="found-location">
           <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Address </span>{p.location}
@@ -114,12 +117,14 @@ export function researchText(r: NonNullable<SignalContact['research']>): string 
  * Every signal shows its contact details, or says "Not Available". Missing details never hide the signal.
  * `onSearch` runs a public-web contact search for the organisation; `onRefresh` reloads the signal to show what it found.
  */
-export function ContactSection({ c, onSearch, onRefresh, busy, notice }: {
+export function ContactSection({ c, onSearch, onRefresh, busy, notice, hideEmpty = false }: {
   c?: SignalContact
   onSearch?: () => void
   onRefresh?: () => void
   busy?: boolean
   notice?: string | null
+  /** The expanded card passes true: a detail the signal does not have is not printed, and a contact shows only the fields it has. */
+  hideEmpty?: boolean
 }) {
   if (!c) return null
   const loc = Array.isArray(c.location) ? null : c.location
@@ -136,34 +141,34 @@ export function ContactSection({ c, onSearch, onRefresh, busy, notice }: {
         <span className="font-semibold text-foreground">Contact details</span>
         <Badge variant="outline" className={`px-2 py-0.5 text-[10px] ${tone}`} data-testid="contact-status">{statusLabel}</Badge>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <div className="rounded-lg border border-border/60 bg-background p-2.5">
+      {(!hideEmpty || c.phone || c.email) && <div className="grid gap-2 sm:grid-cols-2">
+        {(!hideEmpty || c.phone) && <div className="rounded-lg border border-border/60 bg-background p-2.5">
           <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Phone</p>
           {c.phone
             ? <a href={telHref(c.phone)} className="text-sm font-semibold text-primary hover:underline" data-testid="contact-phone">{c.phone}</a>
             : <p className="text-sm font-medium" data-testid="contact-phone">{NA}</p>}
           {c.phone_source && <p className="mt-0.5 text-[10px] text-muted-foreground">Unverified · {c.phone_source.label}{c.phone_source.url && <> · <SourceLink url={c.phone_source.url} label="source" /></>}</p>}
-        </div>
-        <div className="rounded-lg border border-border/60 bg-background p-2.5">
+        </div>}
+        {(!hideEmpty || c.email) && <div className="rounded-lg border border-border/60 bg-background p-2.5">
           <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Email</p>
           {c.email
             ? <a href={`mailto:${c.email}`} className="break-all text-sm font-semibold text-primary hover:underline" data-testid="contact-email">{c.email}</a>
             : <p className="text-sm font-medium" data-testid="contact-email">{NA}</p>}
           {c.email_source && <p className="mt-0.5 text-[10px] text-muted-foreground">Unverified · {c.email_source.label}{c.email_source.url && <> · <SourceLink url={c.email_source.url} label="source" /></>}</p>}
-        </div>
-      </div>
+        </div>}
+      </div>}
       <dl className="space-y-1.5">
-        <ContactRow label="Contact">{c.name ?? NA}</ContactRow>
-        <ContactRow label="Designation">{c.designation ?? NA}</ContactRow>
-        <ContactRow label="Company">{c.company ?? NA}</ContactRow>
-        <ContactRow label="Website">{c.website ? <a href={c.website} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{c.website}</a> : NA}</ContactRow>
-        <ContactRow label="LinkedIn">{c.linkedin ? <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{c.linkedin}</a> : NA}</ContactRow>
-        <ContactRow label="Location">{place || NA}</ContactRow>
+        {(!hideEmpty || c.name) && <ContactRow label="Contact">{c.name ?? NA}</ContactRow>}
+        {(!hideEmpty || c.designation) && <ContactRow label="Designation">{c.designation ?? NA}</ContactRow>}
+        {(!hideEmpty || c.company) && <ContactRow label="Company">{c.company ?? NA}</ContactRow>}
+        {(!hideEmpty || c.website) && <ContactRow label="Website">{c.website ? <a href={c.website} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{c.website}</a> : NA}</ContactRow>}
+        {(!hideEmpty || c.linkedin) && <ContactRow label="LinkedIn">{c.linkedin ? <a href={c.linkedin} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{c.linkedin}</a> : NA}</ContactRow>}
+        {(!hideEmpty || place) && <ContactRow label="Location">{place || NA}</ContactRow>}
       </dl>
       {found.length > 0 && (
         <div className="space-y-1.5" data-testid="found-contacts">
           <p className="text-[11px] font-medium text-foreground">Found on the public web ({found.length})</p>
-          <ul className="space-y-1.5">{found.map((p, i) => <FoundPerson key={`${p.email ?? p.phone ?? p.linkedin ?? p.name ?? 'c'}-${i}`} p={p} />)}</ul>
+          <ul className="space-y-1.5">{found.map((p, i) => <FoundPerson key={`${p.email ?? p.phone ?? p.linkedin ?? p.name ?? 'c'}-${i}`} p={p} hideEmpty={hideEmpty} />)}</ul>
         </div>
       )}
       <p className="text-[11px] text-muted-foreground" data-testid="contact-message">{c.message}</p>
@@ -176,5 +181,53 @@ export function ContactSection({ c, onSearch, onRefresh, busy, notice }: {
       )}
       {notice && <p className="text-[11px] text-foreground" role="status" data-testid="contact-notice">{notice}</p>}
     </section>
+  )
+}
+
+const COMPACT_MAX = 2
+const hasDetail = (p: Partial<ContactPerson>) => Boolean(p.name || p.email || p.phone || p.linkedin)
+
+/** The people the short card shows: the stored people (primary first, the rest as stored), else the signal's single summary contact when it has one. */
+export function cardContactPeople(c: SignalContact | undefined): ContactPerson[] {
+  const found = Array.isArray(c?.contacts) ? c.contacts.filter((p): p is ContactPerson => Boolean(p) && typeof p === 'object') : []
+  const ordered = [...found.filter((p) => p.is_primary), ...found.filter((p) => !p.is_primary)]
+  if (ordered.length > 0) return ordered
+  if (c && hasDetail(c)) return [{ name: c.name ?? null, designation: c.designation ?? null, email: c.email ?? null, phone: c.phone ?? null, linkedin: c.linkedin ?? null, source_url: null, email_source_url: null, phone_source_url: null, verification: 'unverified' }]
+  return []
+}
+
+/** One person on the short card: only the fields they have, and the verification badge. */
+function CompactPerson({ p }: { p: ContactPerson }) {
+  const linkedin = safeHttpUrl(p.linkedin)
+  const direct = p.email || p.phone || linkedin
+  return (
+    <li className="rounded-lg border border-border/60 bg-background p-2" data-testid="found-contact">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <p className="text-sm font-semibold text-foreground">{p.name ?? 'Organisation contact'}</p>
+        <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal text-muted-foreground" data-testid="found-verification">{verificationLabel(p.verification)}</Badge>
+      </div>
+      {p.designation && <p className="text-[11px] text-muted-foreground">{p.designation}</p>}
+      {!direct && <p className="text-[11px] text-muted-foreground" data-testid="found-no-direct">No direct contact details found</p>}
+      {direct && (
+        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+          {p.email && <a href={`mailto:${p.email}`} className="break-all font-medium text-primary hover:underline" data-testid="found-email">{p.email}</a>}
+          {p.phone && <a href={telHref(p.phone)} className="font-medium text-primary hover:underline" data-testid="found-phone">{p.phone}</a>}
+          {linkedin && <a href={linkedin} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">LinkedIn</a>}
+        </p>
+      )}
+    </li>
+  )
+}
+
+/** The short card's contact details: at most two people, "+N more" for the rest, or one line when there are none. */
+export function CompactContacts({ c }: { c: SignalContact | undefined }) {
+  const people = cardContactPeople(c)
+  if (people.length === 0) return <p className="text-xs text-muted-foreground" data-testid="contact-none">Contact details are not available yet.</p>
+  const more = people.length - COMPACT_MAX
+  return (
+    <div className="space-y-1.5" data-testid="signal-contact">
+      <ul className="space-y-1.5">{people.slice(0, COMPACT_MAX).map((p, i) => <CompactPerson key={`${p.email ?? p.phone ?? p.name ?? 'c'}-${i}`} p={p} />)}</ul>
+      {more > 0 && <p className="text-[11px] text-muted-foreground" data-testid="contacts-more">+{more} more</p>}
+    </div>
   )
 }

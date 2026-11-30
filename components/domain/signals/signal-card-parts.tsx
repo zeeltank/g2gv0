@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { FileText, Globe, PencilLine, Search, Sparkles, Upload } from 'lucide-react'
 import { PlatformFacebookIcon, PlatformInstagramIcon, PlatformLinkedInIcon, PlatformYouTubeIcon } from '@/components/domain/signals/platform-icons'
 import { Badge } from '@/components/ui/badge'
-import { NOT_AVAILABLE, type SourceKind } from '@/lib/signals/signal-card-model'
+import { type SourceKind } from '@/lib/signals/signal-card-model'
 import { cn } from '@/lib/utils'
 
 /** The small parts of the canonical signal card: a source icon, a titled section, and a label/value row that says "Not available" instead of staying blank. */
@@ -24,7 +24,8 @@ export function SourceIcon({ kind, className = 'size-3.5' }: { kind: SourceKind;
 }
 
 /** One titled section of the expanded card. `tone` keeps what the source said ('source') visibly apart from our own reading ('reading'). */
-export function SectionBlock({ id, title, hint, tone = 'plain', children }: { id: string; title: string; hint?: string; tone?: 'plain' | 'source' | 'reading'; children: ReactNode }) {
+export function SectionBlock({ id, title, hint, tone = 'plain', show = true, children }: { id: string; title: string; hint?: string; tone?: 'plain' | 'source' | 'reading'; show?: boolean; children: ReactNode }) {
+  if (!show) return null
   const look = tone === 'source' ? 'border-l-4 border-emerald-500/50 bg-muted/40' : tone === 'reading' ? 'bg-primary/5' : 'border border-border/60'
   return (
     <section aria-labelledby={id} data-section={id.split('-').pop()} className={cn('space-y-2 rounded-xl p-3', look)}>
@@ -37,10 +38,11 @@ export function SectionBlock({ id, title, hint, tone = 'plain', children }: { id
   )
 }
 
-/** A label and its value. A value that is not recorded reads "Not available" (or the given words), in a muted colour. */
-export function Row({ label, value, missing = NOT_AVAILABLE, children }: { label: string; value?: ReactNode; missing?: string; children?: ReactNode }) {
+/** A label and its value. A row whose value is missing is not rendered at all, unless `missing` words are given. */
+export function Row({ label, value, missing, children }: { label: string; value?: ReactNode; missing?: string; children?: ReactNode }) {
   const shown = children ?? value
   const empty = shown === null || shown === undefined || shown === false || shown === ''
+  if (empty && missing === undefined) return null
   return (
     <div className="flex flex-col gap-0.5 text-sm sm:flex-row sm:items-baseline sm:gap-3">
       <dt className="w-40 shrink-0 text-[11px] uppercase tracking-wide text-muted-foreground">{label}</dt>
@@ -58,6 +60,18 @@ const CLAIM: Record<string, { label: string; className: string }> = {
 /** The claim level as three different looks and three different sentences: an inference or a hypothesis never reads as confirmed. */
 export function ClaimBadge({ level }: { level: string | null | undefined }) {
   const claim = level ? CLAIM[level] : undefined
-  if (!level) return <span className="text-muted-foreground">{NOT_AVAILABLE}</span>
+  if (!level) return null
   return <Badge variant="outline" className={claim?.className} data-claim={level}>{claim?.label ?? level}</Badge>
+}
+
+const CLAIM_TAG: Record<string, { label: string; title: string }> = {
+  confirmed: { label: 'Confirmed', title: 'The source itself states this.' },
+  inference: { label: 'Our estimate', title: 'Our reading of the source: it is not stated outright.' },
+  hypothesis: { label: 'Our estimate', title: 'A possible need not backed by the source yet.' },
+}
+
+/** One short tag on the card: "Confirmed" (the source states it) or "Our estimate" (an inference or a hypothesis). Same three looks as ClaimBadge, so an estimate never reads as a fact. Nothing when the level is unknown. */
+export function ClaimTag({ level }: { level: string | null | undefined }) {
+  if (!level || !CLAIM[level] || !CLAIM_TAG[level]) return null
+  return <Badge variant="outline" className={CLAIM[level].className} data-claim={level} data-testid="card-claim" title={CLAIM_TAG[level].title}>{CLAIM_TAG[level].label}</Badge>
 }

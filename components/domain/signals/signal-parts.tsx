@@ -58,12 +58,14 @@ export type EvidenceSignal = Partial<Pick<SignalRow,
  * the finding is. Everything is read from the signal as stored; a missing piece says it is missing instead of being left out. `idPrefix` makes the
  * heading's id unique where several of these are on one page (one per card); `heading` is what the section is called there.
  */
-export function SignalEvidence({ signal, products, idPrefix = 'sr', heading = 'Evidence' }: { signal: EvidenceSignal; products?: readonly ProductFilterOption[]; idPrefix?: string; heading?: string }) {
+export function SignalEvidence({ signal, products, idPrefix = 'sr', heading = 'Evidence', hideEmpty = false }: { signal: EvidenceSignal; products?: readonly ProductFilterOption[]; idPrefix?: string; heading?: string; hideEmpty?: boolean }) {
   const quote = evidenceQuote(signal)
   const link = sourceLink(signal)
   const seen = firstSeenText(signal)
   const fit = fitSummary({ business_fit: signal.business_fit ?? null, scores: signal.scores }, products)
   const claim = claimLevelText(signal.claim_level)
+  const hasProduct = Boolean(signal.product_master_name || signal.relevant_offer_name)
+  if (hideEmpty && !quote && !link && !signal.date_info && !seen && !hasProduct && !fit && !claim) return null
 
   return (
     <section aria-labelledby={`${idPrefix}-evidence-heading`} className="space-y-2">
@@ -71,10 +73,10 @@ export function SignalEvidence({ signal, products, idPrefix = 'sr', heading = 'E
 
       {quote
         ? <blockquote className="rounded border-l-4 border-warning bg-warning/10 px-3 py-2 text-sm italic">“{quote}”</blockquote>
-        : <p className="text-sm text-muted-foreground">No wording from the source was kept for this signal.</p>}
+        : hideEmpty ? null : <p className="text-sm text-muted-foreground">No wording from the source was kept for this signal.</p>}
 
       <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
-        <Fact label="Source">
+        {(!hideEmpty || link) && <Fact label="Source">
           {link
             ? (
               <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-foreground underline underline-offset-2 hover:no-underline">
@@ -84,19 +86,19 @@ export function SignalEvidence({ signal, products, idPrefix = 'sr', heading = 'E
               </a>
             )
             : <span className="text-muted-foreground">No web address recorded.</span>}
-        </Fact>
-        <Fact label="Date">
+        </Fact>}
+        {(!hideEmpty || signal.date_info) && <Fact label="Date">
           <span className="flex flex-col gap-1">
             <span><SignalDateBadge info={signal.date_info} /></span>
             <span className="text-muted-foreground">{dateExplanation(signal.date_info, dateProvenance(signal.assessment))}</span>
           </span>
-        </Fact>
+        </Fact>}
         {seen && <Fact label="First seen">{seen}</Fact>}
-        <Fact label="Product">
-          <SignalProductChip name={signal.product_master_name} />
+        {(!hideEmpty || hasProduct) && <Fact label="Product">
+          {(signal.product_master_name || !hideEmpty) && <SignalProductChip name={signal.product_master_name} />}
           {signal.relevant_offer_name && <span className="ml-2 text-muted-foreground">matched offer: {signal.relevant_offer_name}</span>}
-        </Fact>
-        <Fact label="Fit · score">{fit ?? <span className="text-muted-foreground">Not recorded</span>}</Fact>
+        </Fact>}
+        {(!hideEmpty || fit) && <Fact label="Fit · score">{fit ?? <span className="text-muted-foreground">Not recorded</span>}</Fact>}
         {claim && <Fact label="How sure">{claim}</Fact>}
       </dl>
     </section>

@@ -182,3 +182,39 @@ describe('SignalFitScore: the fit with the product and the score', () => {
     saysNot(text(), '61 of')
   })
 })
+
+describe('hideEmpty (the expanded signal card): nothing recorded means nothing printed', () => {
+  afterEach(disposeAll)
+
+  const EMPTY = {
+    scores: null, assessment: null, score_reasoning: null, strength_reason: null, confidence: null, claim_level: null,
+    candidate_need_codes: [], matched_offers: [], business_fit: null, product_master_name: null, relevant_offer_name: null,
+  } as Partial<SignalRow>
+
+  async function hidden(signal: SignalRow) {
+    const k = await kit()
+    const { SignalFitScore, hasFitScoreContent } = await import('../../components/domain/signals/signal-fit')
+    const { SignalEvidence } = await import('../../components/domain/signals/signal-parts')
+    await k.render(k.h('div', null, k.h(SignalFitScore, { signal, products: PRODUCTS, hideEmpty: true }), k.h(SignalEvidence, { signal, products: PRODUCTS, hideEmpty: true })))
+    return { text: k.bodyText(), has: hasFitScoreContent(signal, PRODUCTS), k }
+  }
+
+  it('a signal with nothing recorded for fit and score prints no placeholder, no sentence and no empty heading', async () => {
+    const { text, has, k } = await hidden(signalRow({ ...EMPTY, evidence_quote: null, source_url: null, date_info: null } as Partial<SignalRow>))
+    assert.equal(has, false)
+    saysNot(text, 'Not recorded', 'No product', 'No fit assessment', 'was not scored', 'No product offer', 'No reasoning', 'Fit with the product', 'Needs and matched offers', 'No web address recorded')
+    assert.equal(k.all('section h3').filter((h) => /Fit with the product|Score|Needs/.test(h.textContent ?? '')).length, 0)
+  })
+
+  it('a rich signal still prints everything that is recorded, and hides only the parts that are missing', async () => {
+    const { text, has } = await hidden(richSignal({ product_master_name: 'Scholar', candidate_need_codes: ['N05'], confidence: null }))
+    assert.equal(has, true)
+    says(text, 'Fit with the product', 'Scholar', 'N05', 'Score')
+    saysNot(text, 'ConfidenceNot recorded')
+  })
+
+  it('the default (Signal Review style) still says Not recorded, so other screens are unchanged', async () => {
+    const { text } = await fit(signalRow({ ...EMPTY } as Partial<SignalRow>))
+    says(text(), 'No fit assessment was recorded for this signal.', 'This signal was not scored.', 'No product offer was matched to this signal.')
+  })
+})

@@ -58,7 +58,8 @@ describe('New Product and the opportunity comparison are separate from what exis
   it('the signal card offers the comparison, which only reads', () => {
     const card = read('components/domain/signals/scholar-signals-view.tsx')
     const panel = read('components/domain/signals/opportunity-icp-comparison.tsx')
-    assert.match(card, /<OpportunityIcpComparison opportunityId=\{o\.id\} \/>/)
+    // CHANGED ON PURPOSE (single short card): the ICP comparison no longer sits on the card; the panel itself is unchanged and still only reads.
+    assert.doesNotMatch(card, /OpportunityIcpComparison/)
     assert.match(panel, /opportunitiesService\.getIcpComparison/)
     assert.doesNotMatch(panel, /\.act\(|promoteToCrm|post\(|put\(|patch\(/)
     assert.match(panel, /None stored/)
