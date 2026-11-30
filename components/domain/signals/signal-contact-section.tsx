@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { consentText, istDateTime } from '@/lib/signals/signal-card-model'
 import type { ContactPerson, SignalContact } from '@/services/signals/opportunities'
 
 /** A number as the caller will dial it: digits and a leading +, so tel: works. */
@@ -25,15 +26,31 @@ function SourceLink({ url, label }: { url: string | null | undefined; label: str
     : null
 }
 
+function verificationLabel(v: string | null | undefined): string {
+  return !v || v === 'unverified' ? 'Unverified' : v.charAt(0).toUpperCase() + v.slice(1).replace(/_/g, ' ')
+}
+
+function sourceLabel(s: string): string {
+  return s === 'found' ? 'found by search' : s === 'manual' ? 'added by hand' : s
+}
+
 /** One person found on the public web: name first, then a tappable phone and email, each with the page it came from. Always "Unverified". */
 function FoundPerson({ p }: { p: ContactPerson }) {
   return (
     <li className="rounded-lg border border-border/60 bg-background p-2.5" data-testid="found-contact">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <p className="text-sm font-semibold text-foreground">{p.name ?? 'Organisation contact'}</p>
-        <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal text-muted-foreground">Unverified</Badge>
+        <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal text-muted-foreground" data-testid="found-verification">{verificationLabel(p.verification)}</Badge>
       </div>
       {p.designation && <p className="text-[11px] text-muted-foreground">{p.designation}</p>}
+      {(p.department || p.contact_source) && (
+        <p className="text-[11px] text-muted-foreground" data-testid="found-meta">
+          {[p.department, p.contact_source ? `Added: ${sourceLabel(p.contact_source)}` : null].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      <p className="text-[11px] text-muted-foreground" data-testid="found-consent">
+        {consentText(p).join(' · ')}{istDateTime(p.researched_at) ? ` · Found ${istDateTime(p.researched_at)}` : ''}
+      </p>
       <div className="mt-1.5 grid gap-1 sm:grid-cols-2">
         <p className="min-w-0">
           <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Phone </span>
@@ -111,7 +128,7 @@ export function ContactSection({ c, onSearch, onRefresh, busy, notice }: {
     : c.status === 'partial' ? 'bg-blue-500/10 text-blue-600 border-blue-500/30'
     : 'bg-amber-500/10 text-amber-600 border-amber-500/30'
   const statusLabel = c.status === 'complete' ? 'Phone and email found' : c.status === 'partial' ? 'Partly found' : 'Contact needed'
-  const found = c.contacts ?? []
+  const found = Array.isArray(c.contacts) ? c.contacts : []
   const research = c.research ?? null
   return (
     <section aria-label="Contact details" className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3 text-xs" data-testid="signal-contact">

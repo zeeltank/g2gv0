@@ -59,6 +59,16 @@ export function IngestionEngineView() {
   const [section, setSection] = useState<'connectors' | 'document'>('connectors')
   const [urlInput, setUrlInput] = useState('')
   const [fileInput, setFileInput] = useState<File | null>(null)
+  const [dragging, setDragging] = useState(false)
+  // Same limits the server enforces (PDF, DOCX, TXT, XLSX, 20MB); the server stays the authority.
+  const pickFile = (f?: File | null) => {
+    if (!f) return
+    const ext = f.name.split('.').pop()?.toLowerCase() ?? ''
+    if (!['pdf', 'docx', 'txt', 'xlsx'].includes(ext)) { setSubmitError('Unsupported file type. Use PDF, DOCX, TXT or XLSX.'); return }
+    if (f.size > 20 * 1024 * 1024) { setSubmitError('That file is larger than 20MB.'); return }
+    setSubmitError(null)
+    setFileInput(f)
+  }
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)   // synchronous double-submit guard (state alone updates a render later)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -318,7 +328,7 @@ export function IngestionEngineView() {
                   <input
                     type="file"
                     accept=".pdf,.docx,.txt,.xlsx"
-                    onChange={(e) => setFileInput(e.target.files?.[0] || null)}
+                    onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = '' }}
                     className="sr-only"
                     disabled={submitting}
                   />
@@ -331,6 +341,26 @@ export function IngestionEngineView() {
             {fileInput ? 'Analyse document' : 'Find signals'}
           </Button>
         </form>
+
+        {!fileInput && (
+          <label
+            onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => { e.preventDefault(); setDragging(false); if (!submitting) pickFile(e.dataTransfer.files?.[0]) }}
+            className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-10 text-center transition-colors focus-within:ring-2 focus-within:ring-ring ${dragging ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40 hover:bg-muted/30'}`}
+          >
+            <UploadCloud className="size-9 text-primary" />
+            <span className="text-sm font-medium text-foreground">Drag and drop your file here, or click to select</span>
+            <span className="text-[11px] text-muted-foreground">PDF, DOCX, TXT or XLSX, up to 20MB</span>
+            <input
+              type="file"
+              accept=".pdf,.docx,.txt,.xlsx"
+              onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = '' }}
+              className="sr-only"
+              disabled={submitting}
+            />
+          </label>
+        )}
 
         {submitError && (
           <div className="flex items-center gap-2 rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
@@ -510,6 +540,40 @@ export function IngestionEngineView() {
                         <ExternalLink className="size-3" />
                       </a>
                     </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Every qualified signal this file or page produced, as saved to Market Signals (each with the day it was generated) */}
+          {activeDetail.linked_opportunities && activeDetail.linked_opportunities.length > 0 && (
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-foreground">
+                  Saved to Market Signals ({activeDetail.linked_opportunities.length})
+                </h3>
+                <a href="/signals" className="text-xs font-medium text-primary hover:underline">Open Market Signals</a>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {activeDetail.linked_opportunities.map((o) => (
+                  <div key={o.id} className="rounded-xl border border-border/70 bg-background p-4 text-xs space-y-1.5">
+                    <div className="flex items-center gap-2 font-semibold text-foreground">
+                      <Building2 className="size-3.5 text-primary" />
+                      <span className="truncate">{o.company_name}</span>
+                    </div>
+                    <p className="text-sm font-medium text-foreground">{o.title}</p>
+                    <p className="text-muted-foreground line-clamp-3">{o.observed_event}</p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[11px] text-muted-foreground">
+                      {o.product_name && <span>Product: <strong className="text-foreground">{o.product_name}</strong></span>}
+                      <span>Event date: <strong className="text-foreground">{o.event_date ?? 'not stated'}</strong></span>
+                      {o.generated_at && <span>Generated: <strong className="text-foreground">{o.generated_at.slice(0, 10)}</strong></span>}
+                    </div>
+                    {o.primary_source?.url && (
+                      <a href={o.primary_source.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                        Source <ExternalLink className="size-3" />
+                      </a>
+                    )}
                   </div>
                 ))}
               </div>

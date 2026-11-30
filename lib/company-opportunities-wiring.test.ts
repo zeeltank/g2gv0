@@ -148,7 +148,10 @@ describe('One list and the research-date selector', () => {
     const card = read('components/domain/signals/scholar-signals-view.tsx')
     const actions = read('components/domain/signals/signal-card-actions.tsx')
     assert.match(card, /<SignalCardActions card=\{card\} signal=\{o\} reasons=\{reasons\} \/>/)
-    assert.match(card, /<SignalCardDetails card=\{card\} signal=\{o\} products=\{products\} \/>/)
+    // CHANGED ON PURPOSE (canonical signal card): the one SignalCardDetails call is split into its three parts, placed in sections B, E and H of the expanded card.
+    assert.match(card, /<SignalCardEvidence signal=\{o\} products=\{products\} \/>/)
+    assert.match(card, /<SignalCardFit signal=\{o\} products=\{products\} \/>/)
+    assert.match(card, /<SignalCardHistory card=\{card\} \/>/)
     assert.equal(/onAct|Mark reviewed|Promote to CRM Lead|promoteToCrm|opportunitiesService\.act/.test(card), false, 'the lenient buttons and the unconfirmed lead button are gone')
     for (const wired of ['availableDecisions', 'useSignalDecision', 'useSignalLead', 'SignalDecisionDialog', 'SignalHistoryList', 'SignalFitScore', 'LeadFeedbackMessage']) assert.ok(actions.includes(wired), wired)
     const decisions = read('lib/signals/decision-actions.ts')

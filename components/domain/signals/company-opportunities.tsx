@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Loader2, Plus, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -103,7 +103,10 @@ export function CompanyOpportunities({ context }: { context: LaravelContext }) {
     clearFilters: () => setQuery(clearOpportunityFiltersPatch()),
   }
   // 'all' = every ICP type: the list is not filtered by it, and Generate Signals (which needs one type) is off.
-  const [icpType, setIcpType] = useState<'all' | 'b2b' | 'b2c' | 'b2g'>('b2b')
+  const [icpType, setIcpTypeState] = useState<'all' | 'b2b' | 'b2c' | 'b2g'>('b2b')
+  // False until the person picks an ICP type: the opening B2B is a default, so signals with no customer model stay visible; a pick is strict.
+  const [icpChosen, setIcpChosen] = useState(false)
+  const setIcpType = useCallback((value: 'all' | 'b2b' | 'b2c' | 'b2g') => { setIcpChosen(true); setIcpTypeState(value) }, [])
   const [regions, setRegions] = useState<RegionSelection[]>(DEFAULT_REGIONS)
   const [draft, setDraft] = useState<RegionDraft>(emptyDraft())
   const [regionProblems, setRegionProblems] = useState<string[]>([])
@@ -455,6 +458,8 @@ export function CompanyOpportunities({ context }: { context: LaravelContext }) {
               productMasterId={masterId}
               offerId={offerId}
               customerModel={icpType === 'all' ? null : icpType}
+              keepUnclassified={!icpChosen}
+              keepUnscoped={regionsSig === regionSignature(DEFAULT_REGIONS)}
               regions={regions}
               productLabel={listLabel}
               runDate={everyProduct || (datePreset === 'all' && !dateRange && !picked) ? null : (dateRange ? null : activeDate)}

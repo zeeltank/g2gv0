@@ -4,15 +4,18 @@ import type { Opportunity } from '@/services/signals/opportunities'
 import { signalReviewService } from '@/services/signal-review/signal-review-service'
 import type { SignalCardService } from '@/components/domain/signals/signal-card-actions'
 
+type SearchFn = (id: number) => Promise<{ status: number; message: string }>
+
 /**
- * The contact box of one signal, with its two actions: ask for a public-web contact search, and reload the signal to show what it found.
+ * The two contact actions of one signal: ask for a public-web contact search, and reload the signal to show what it found.
  * Neither action touches the signal's status; a failure only shows a message and the signal stays exactly as it was.
+ * The card holds one of these so its compact footer's "Find contacts" and the expanded contact section share one busy state and one message.
  */
-export function SignalContactPanel({ signal, service, onChanged, search = signalReviewService.researchContacts }: {
+export function useSignalContactSearch({ signal, service, onChanged, search = signalReviewService.researchContacts }: {
   signal: Opportunity
   service: Pick<SignalCardService, 'get'>
   onChanged: (next: Opportunity) => void
-  search?: (id: number) => Promise<{ status: number; message: string }>
+  search?: SearchFn
 }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -44,5 +47,21 @@ export function SignalContactPanel({ signal, service, onChanged, search = signal
     }
   }
 
-  return <ContactSection c={signal.contact} onSearch={onSearch} onRefresh={onRefresh} busy={busy} notice={notice} />
+  return { busy, notice, onSearch, onRefresh }
+}
+
+export type SignalContactSearch = ReturnType<typeof useSignalContactSearch>
+
+/** The contact box of one signal, with its two actions. Uses the card's shared `controller` when given, else its own. */
+export function SignalContactPanel({ signal, service, onChanged, search, controller }: {
+  signal: Opportunity
+  service: Pick<SignalCardService, 'get'>
+  onChanged: (next: Opportunity) => void
+  search?: SearchFn
+  controller?: SignalContactSearch
+}) {
+  const own = useSignalContactSearch({ signal, service, onChanged, search })
+  const c = controller ?? own
+
+  return <ContactSection c={signal.contact} onSearch={c.onSearch} onRefresh={c.onRefresh} busy={c.busy} notice={c.notice} />
 }

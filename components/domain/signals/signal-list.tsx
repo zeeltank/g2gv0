@@ -77,6 +77,8 @@ export function SignalList({
   runId = null,
   dateFrom,
   dateTo,
+  keepUnclassified = false,
+  keepUnscoped = false,
   controls,
 }: {
   context: LaravelContext
@@ -100,6 +102,9 @@ export function SignalList({
   runId?: number | null
   dateFrom?: string | null
   dateTo?: string | null
+  /** The ICP type / places selectors are still on their untouched default: do not hide signals that have no customer model / region stored. */
+  keepUnclassified?: boolean
+  keepUnscoped?: boolean
   controls: SignalListControls
 }) {
   const { query } = controls
@@ -147,9 +152,11 @@ export function SignalList({
     runId: runId ?? undefined,
     ...listRequest({ q, sort, dir: 'desc', page, filters: { product: '', status, freshness, fit } }),
     expired: 'include',
-    // "From connectors" is narrowed on this screen (by found_via); the server only knows all, generated and manual.
-    source: sourceTab === 'connectors' ? 'all' : sourceTab,
-  }), [productKey, productMasterId, offerId, customerModel, regions, allDates, dateFrom, runDate, dateTo, runId, q, sort, page, status, freshness, fit, sourceTab])
+    // The server narrows by tab before paging, so the totals and pages are those of the tab.
+    source: sourceTab,
+    includeUnclassified: keepUnclassified && customerModel !== null ? true : undefined,
+    includeUnscoped: keepUnscoped && regions.length > 0 ? true : undefined,
+  }), [productKey, productMasterId, offerId, customerModel, regions, allDates, dateFrom, runDate, dateTo, runId, q, sort, page, status, freshness, fit, sourceTab, keepUnclassified, keepUnscoped])
 
   const load = useCallback(async () => {
     if (!allDates && !runDate && !dateFrom) {
@@ -191,19 +198,8 @@ export function SignalList({
     if (rowsOnPage === 0 && matching > 0 && page > lastPage) setPage(Math.max(1, lastPage))
   }, [rowsOnPage, matching, lastPage, page, setPage])
 
-  const items = useMemo(() => {
-    if (!data) return []
-    if (sourceTab === 'generated') {
-      return data.data.filter((o) => !o.entered_manually && !o.found_via && o.research_run_id !== null)
-    }
-    if (sourceTab === 'connectors') {
-      return data.data.filter((o) => Boolean(o.found_via))
-    }
-    if (sourceTab === 'manual') {
-      return data.data.filter((o) => o.entered_manually || (!o.research_run_id && !o.found_via))
-    }
-    return data.data
-  }, [data, sourceTab])
+  // The server already applied the source tab (before paging), so what it sent is what is shown.
+  const items = useMemo(() => data?.data ?? [], [data])
 
   const resetPage = () => { if (page > 1) setPage(1) }
 

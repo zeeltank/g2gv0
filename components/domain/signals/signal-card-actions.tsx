@@ -181,21 +181,39 @@ export function SignalCardMessages({ card, reasons }: { card: SignalCardState; r
  * The Signal Review drawer's own sections, for the card's "Evidence and details": the source's wording and date, "Fit & score", and "Decision history". The
  * history appears once it has been asked for (the details were opened).
  */
-export function SignalCardDetails({ card, signal, products }: { card: SignalCardState; signal: Opportunity; products?: readonly ProductFilterOption[] }) {
+export function SignalCardEvidence({ signal, products }: { signal: Opportunity; products?: readonly ProductFilterOption[] }) {
+  const id = useId()
+  return <SignalEvidence signal={signal} products={products} idPrefix={`${id}-ev`} heading="The source's wording and date" />
+}
+
+export function SignalCardFit({ signal, products }: { signal: Opportunity; products?: readonly ProductFilterOption[] }) {
   const id = useId()
   return (
+    <section aria-labelledby={`${id}-fit`} className="space-y-2">
+      <h4 id={`${id}-fit`} className={HEADING}>Fit &amp; score</h4>
+      <SignalFitScore signal={signal} products={products} idPrefix={`${id}-fs`} />
+    </section>
+  )
+}
+
+/** The decisions made on the signal. Appears once the history has been asked for (the card was opened). */
+export function SignalCardHistory({ card }: { card: SignalCardState }) {
+  const id = useId()
+  if (!card.requested) return null
+  return (
+    <section aria-labelledby={`${id}-history`} className="space-y-2">
+      <h4 id={`${id}-history`} className={HEADING}>Decision history</h4>
+      <SignalHistoryList entries={card.history.entries} loading={card.history.loading} error={card.history.error} onRetry={card.retryHistory} />
+    </section>
+  )
+}
+
+export function SignalCardDetails({ card, signal, products }: { card: SignalCardState; signal: Opportunity; products?: readonly ProductFilterOption[] }) {
+  return (
     <>
-      <SignalEvidence signal={signal} products={products} idPrefix={`${id}-ev`} heading="The source's wording and date" />
-      <section aria-labelledby={`${id}-fit`} className="space-y-2">
-        <h4 id={`${id}-fit`} className={HEADING}>Fit &amp; score</h4>
-        <SignalFitScore signal={signal} products={products} idPrefix={`${id}-fs`} />
-      </section>
-      {card.requested && (
-        <section aria-labelledby={`${id}-history`} className="space-y-2">
-          <h4 id={`${id}-history`} className={HEADING}>Decision history</h4>
-          <SignalHistoryList entries={card.history.entries} loading={card.history.loading} error={card.history.error} onRetry={card.retryHistory} />
-        </section>
-      )}
+      <SignalCardEvidence signal={signal} products={products} />
+      <SignalCardFit signal={signal} products={products} />
+      <SignalCardHistory card={card} />
     </>
   )
 }

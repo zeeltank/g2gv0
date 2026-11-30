@@ -1,13 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
   ExternalLink,
   FileUp,
-  Flame,
   Link2,
   Loader2,
   Radar,
@@ -17,7 +16,10 @@ import {
   XCircle,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { SignalContactPanel } from '@/components/domain/signals/signal-contact-panel'
+import { SignalContactPanel, useSignalContactSearch, type SignalContactSearch } from '@/components/domain/signals/signal-contact-panel'
+import { ClaimBadge, Row, SectionBlock, SourceIcon } from '@/components/domain/signals/signal-card-parts'
+import { compactModel, dateRows, evidenceLevelText, ingestionMethod, istDateTime, linkPlatform, NOT_AVAILABLE, sourceUrlOf, str, trackingRows } from '@/lib/signals/signal-card-model'
+import { safeHttpUrl } from '@/lib/signals/signal-display'
 import { AiUnclassifiedNote } from '@/components/domain/signals/ai-unclassified-note'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -31,8 +33,8 @@ import { summariseEvidence, type EvidenceSummary } from '@/lib/evidence-summary'
 import { evidenceBadge, fitHeading } from '@/lib/signal-evidence'
 import { replaceRow } from '@/lib/signals/opportunity-row'
 import { OpportunityIcpComparison } from '@/components/domain/signals/opportunity-icp-comparison'
-import { SignalCardActions, SignalCardDetails, SignalCardMessages, useSignalCard, type SignalCardService } from '@/components/domain/signals/signal-card-actions'
-import { SignalDateBadge, SignalStatusChip } from '@/components/domain/signals/signal-parts'
+import { SignalCardActions, SignalCardEvidence, SignalCardFit, SignalCardHistory, SignalCardMessages, useSignalCard, type SignalCardService, type SignalCardState } from '@/components/domain/signals/signal-card-actions'
+import { SignalStatusChip } from '@/components/domain/signals/signal-parts'
 import { ApiError } from '@/services/core'
 import { signalReviewService } from '@/services/signal-review/signal-review-service'
 import type { ProductFilterOption } from '@/services/signal-review/signal-types'
@@ -508,10 +510,24 @@ function LeadQualificationPanel({ q }: { q?: Opportunity['crm_qualification'] })
   )
 }
 
+const PRIORITY_LOOK: Record<'High' | 'Medium' | 'Low', string> = {
+  High: 'bg-red-500/10 text-red-600 border-red-500/30',
+  Medium: 'bg-amber-500/10 text-amber-600 border-amber-500/30',
+  Low: 'bg-muted text-muted-foreground border-border',
+}
+
+const textLink = (url: string | null, label: string) => url
+  ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-primary underline-offset-2 hover:underline">{label} <ExternalLink className="size-3 shrink-0" aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span></a>
+  : null
+
+const unique = (items: Array<string | null>) => items.filter((x, i, all): x is string => Boolean(x) && all.indexOf(x) === i)
+
 /**
- * One signal as a card. Deciding on it (a reason, a note, "someone decided first"), turning it into a lead (asked first, made once) and the decisions
- * already made on it are the Signal Review's own, shared through signal-card-actions. The card never changes itself: a change is handed to `onChanged`
- * as the signal's new version, and the list that owns the signal replaces the row and moves its counts.
+ * One signal as ONE card, whatever its source (a connector, an AI delivery, an ingested page or document, web research, an API or CSV import, a person).
+ * Compact by default: who, what, why in a few lines, a few chips, and the card's actions. "View full signal" opens the lettered sections A to H inline, on the
+ * same card (no page change). What the source said (B) is kept visibly apart from our own reading (E, F). Deciding on a signal (a reason, a note, "someone
+ * decided first"), turning it into a lead (asked first, made once) and the decisions already made are the Signal Review's own, shared through
+ * signal-card-actions. The card never changes itself: a change is handed to `onChanged` as the signal's new version.
  */
 export function SignalCard({ o, runDateLabel, reasons = [], products, service = signalReviewService, onChanged }: {
   o: Opportunity
@@ -523,76 +539,222 @@ export function SignalCard({ o, runDateLabel, reasons = [], products, service = 
   service?: SignalCardService
   onChanged: (next: Opportunity) => void
 }) {
+  const m = compactModel(o)
+  const card = useSignalCard({ signal: o, service, onChanged })
+  const contactSearch = useSignalContactSearch({ signal: o, service, onChanged })
+  const [open, setOpen] = useState(false)
+  const bodyId = useId()
+  const toggle = () => {
+    const next = !open
+    setOpen(next)
+    if (next) card.openHistory()   // the decision history is read the first time the card is opened, as before
+  }
+  const canSearch = Boolean(o.contact) && o.contact?.research?.can_search !== false
+  const srcUrl = sourceUrlOf(o)
+  const days = typeof o.days_left === 'number' ? (o.days_left < 0 ? 'Past its closing date' : o.days_left === 0 ? 'Closes today' : `${o.days_left} day${o.days_left === 1 ? '' : 's'} left`) : null
+
+  return (
+    <article className="premium-card space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5" data-expanded={open ? 'true' : 'false'}>
+      {/* Compact: who, with a priority at the right */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">{m.organisation}</h2>
+          {m.location && <p className="text-xs text-muted-foreground" data-testid="card-location">{m.location}</p>}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          {m.priority && <Badge variant="outline" className={PRIORITY_LOOK[m.priority]} data-testid="card-priority">{m.priority} priority</Badge>}
+          <SignalStatusChip status={o.review_status} />
+        </div>
+      </div>
+
+      <div>
+        <p className="text-sm font-medium" data-testid="card-headline">{m.headline}</p>
+        {m.summary && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground" data-testid="card-summary">{m.summary}</p>}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="card-chips">
+        {m.product && <Badge variant="secondary" className="font-normal" data-chip="product">{m.product}</Badge>}
+        {m.buyerType && <Badge variant="outline" className="font-normal" data-chip="buyer">{m.buyerType}</Badge>}
+        <Badge variant="outline" className="gap-1 font-normal" data-chip="source" data-source-kind={m.source.kind}>
+          <SourceIcon kind={m.source.kind} />{m.source.name}
+        </Badge>
+        {m.eventDate && <Badge variant="outline" className="font-normal" data-chip="event">Event {m.eventDate}</Badge>}
+        {days && <span className="text-muted-foreground">{days}</span>}
+        <AiUnclassifiedNote signal={o} />
+      </div>
+
+      {/* The card's actions stay on the compact card, unchanged; the contact search is the same one the expanded contact section uses. */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {canSearch && (
+            <Button type="button" size="sm" variant="outline" disabled={contactSearch.busy} onClick={contactSearch.onSearch} data-testid="find-contacts-compact">
+              {contactSearch.busy ? 'Searching…' : 'Find contacts'}
+            </Button>
+          )}
+          <SignalCardActions card={card} signal={o} reasons={reasons} />
+        </div>
+        <Button type="button" size="sm" variant="ghost" className="gap-1" aria-expanded={open} aria-controls={bodyId} onClick={toggle} data-testid="toggle-full-signal">
+          {open ? 'Show less' : 'View full signal'}
+          <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </Button>
+      </div>
+      {!open && contactSearch.notice && <p role="status" className="text-xs text-foreground" data-testid="compact-contact-notice">{contactSearch.notice}</p>}
+      <SignalCardMessages card={card} reasons={reasons} />
+
+      <div id={bodyId} hidden={!open}>
+        {open && <SignalExpanded o={o} runDateLabel={runDateLabel} products={products} service={service} onChanged={onChanged} card={card} contactSearch={contactSearch} srcUrl={srcUrl} onCollapse={toggle} />}
+      </div>
+    </article>
+  )
+}
+
+/** The expanded card: sections A to H. Mounted only while open, so a closed card carries no evidence, contacts or dates. */
+function SignalExpanded({ o, runDateLabel, products, service, onChanged, card, contactSearch, srcUrl, onCollapse }: {
+  o: Opportunity
+  runDateLabel?: string | null
+  products?: readonly ProductFilterOption[]
+  service: SignalCardService
+  onChanged: (next: Opportunity) => void
+  card: SignalCardState
+  contactSearch: SignalContactSearch
+  srcUrl: string | null
+  onCollapse: () => void
+}) {
+  const uid = useId()
+  const sec = (k: string) => `${uid}-${k}`
   const c = o.card
   const a = o.assessment
+  const m = compactModel(o)
   const strength = STRENGTH[o.strength ?? 'watch']
   const intent = o.buying_intent ? INTENT[o.buying_intent] : null
   const evClass = evidenceBadge(a?.evidence_class)
-  const src = c?.source ?? (o.source_url ? { text: 'Source', url: o.source_url } : null)
   const pull = a?.sales_pull ?? []
   const evidence = summariseEvidence(o)
-  const card = useSignalCard({ signal: o, service, onChanged })
+  const contacts = Array.isArray(o.contact?.contacts) ? o.contact!.contacts! : []
+  const departments = unique(contacts.map((p) => str(p?.department)))
+  const platform = linkPlatform(o)
+  const description = unique([str(o.observed_event), str(c?.context), str(o.trigger_summary)])
+  const trigger = unique([str(o.signal_family?.label), str(o.signal_kind_label), str(o.category_label)])
+  const facts = Array.isArray(o.confirmed_facts) ? o.confirmed_facts.filter((f): f is string => typeof f === 'string' && f.trim() !== '') : []
+  const unverified = Array.isArray(o.unverified_claims) ? o.unverified_claims.filter((f): f is string => typeof f === 'string' && f.trim() !== '') : []
+  const checkFirst = unique([...(a?.missing_evidence ?? []).map(str), ...unverified.map(str)])
+  const discovered = discoveryLabel(o.discovered_on_report_date, runDateLabel)
+  const generatedAt = istDateTime(o.first_discovered_at) ?? istDateTime(o.created_at)
+  const evLevel = evidenceLevelText(o)
+  const place = unique([str(o.location), str(o.buyer_state), str(c?.account?.city)]).join(' · ') || null
+  const siteUrl = safeHttpUrl(o.website)
 
   return (
-    <article className="premium-card space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline" className={`gap-1 ${strength.className}`}>
-          {o.strength === 'hot' && <Flame className="size-3" />}
-          {strength.label}
-        </Badge>
-        {intent && <Badge variant="outline" className={intent.className} title={a?.buying_intent?.meaning}>{intent.label}</Badge>}
-        {evClass && <Badge variant="outline" className={evClass.className} title={evClass.help}>{evClass.label}</Badge>}
+    <div className="space-y-3 border-t border-border pt-3" data-testid="signal-expanded">
+      {/* A */}
+      <SectionBlock id={sec('A')} title="A · Opportunity overview">
+        <dl className="space-y-1.5">
+          <Row label="What happened">{description.length > 0 ? <span className="space-y-1">{description.map((d) => <span key={d} className="block">{d}</span>)}</span> : null}</Row>
+          <Row label="Business need">{str(o.likely_problem) ?? str(o.why_indicates_need)}</Row>
+          <Row label="Buying trigger">{str(o.trigger_summary) ?? (trigger.length ? trigger.join(' · ') : null)}</Row>
+          <Row label="Why it matters">{str(c?.so_what) ?? str(o.why_indicates_need)}</Row>
+          <Row label="Product fit">
+            {a?.product_fit
+              ? <span>{fitHeading(a.product_fit) ? `${fitHeading(a.product_fit)} — ` : ''}{a.product_fit.what_it_does}. {a.product_fit.reason}</span>
+              : m.product ? <span>{m.product}</span> : null}
+          </Row>
+        </dl>
+        {Array.isArray(o.matched_offers) && o.matched_offers.length > 0 && (
+          <div className="space-y-1.5 pt-1">
+            {o.matched_offers.slice(0, 3).map((mo) => (
+              <div key={mo.offer_id} className="rounded border border-border/40 bg-background/50 p-1.5 text-xs">
+                <div className="flex items-center justify-between font-medium">
+                  <span className="text-foreground">{mo.offer_name ?? mo.offer_id}</span>
+                  {mo.match_score !== null && <span className="font-semibold text-primary">{mo.match_score}% fit</span>}
+                </div>
+                {mo.rationale && <p className="mt-0.5 text-xs text-muted-foreground">{mo.rationale}</p>}
+              </div>
+            ))}
+          </div>
+        )}
+      </SectionBlock>
+
+      {/* B: what the source itself said */}
+      <SectionBlock id={sec('B')} title="B · Evidence & source" hint="What the source itself says, apart from our reading of it." tone="source">
+        <SignalCardEvidence signal={o} products={products} />
+        <dl className="space-y-1.5">
+          <Row label="Source"><span className="inline-flex items-center gap-1.5"><SourceIcon kind={m.source.kind} />{m.source.name}</span></Row>
+          <Row label="Source link">{textLink(srcUrl, str(c?.source?.text) ?? str(o.source_title) ?? srcUrl ?? '')}</Row>
+          <Row label="Evidence level">{evLevel}</Row>
+          <Row label="How the date was found">{a?.evidence ? dateLabel(a.evidence) : null}</Row>
+          <Row label="Last verified">{istDateTime(o.last_verified_at)}</Row>
+          <Row label="Found via">{ingestionMethod(o)}</Row>
+          {a?.source_reliability && <Row label="Source type">{SOURCE_WORDS[a.source_reliability.class] ?? 'Source'} ({a.source_reliability.reliability} reliability)</Row>}
+          {o.entered_manually && <Row label="Entered">{`Added by hand${o.captured_on ? ` on ${fmtDay(o.captured_on)}` : ''}${platform ? ` · from ${sourcePlatform(o.source_url)}` : ''}`}</Row>}
+          {str(o.evidence_note) && <Row label="Note">{str(o.evidence_note)}</Row>}
+        </dl>
+        {facts.length > 0 && (
+          <div className="text-xs">
+            <p className="font-medium text-foreground">Confirmed facts</p>
+            <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">{facts.map((f) => <li key={f}>{f}</li>)}</ul>
+          </div>
+        )}
+      </SectionBlock>
+
+      {/* C */}
+      <SectionBlock id={sec('C')} title="C · Buyer & organisation">
+        <dl className="space-y-1.5">
+          <Row label="Organisation">{m.organisation}</Row>
+          <Row label="Industry">{str(o.industry)}</Row>
+          <Row label="Buyer type">{m.buyerType}</Row>
+          <Row label="ICP type">{str(o.customer_model)?.toUpperCase() ?? null}</Row>
+          <Row label="Department">{departments.length ? departments.join(', ') : null}</Row>
+          <Row label="City / state / region">{place}</Row>
+          <Row label="Website">{textLink(siteUrl, siteUrl ?? '')}</Row>
+        </dl>
         {a?.region && (
           <Badge variant="outline" className={a.region.status === 'confirmed' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'} title={a.region.status === 'confirmed' ? `The source itself names ${a.region.matched}.` : `The source does not name the requested place (${a.region.requested}); it is kept because only a country was requested.`}>
             {a.region.status === 'confirmed' ? `Region: ${a.region.matched}` : 'Region not named in source'}
           </Badge>
         )}
-        {o.signal_family && (
-          <Badge variant="outline" className="border-primary/40 bg-primary/5 text-primary" title={o.signal_family.examples}>
-            {o.signal_family.label}
-          </Badge>
+        <IdentityLine id={a?.identity} />
+        {c?.account && (
+          <p className="text-xs text-muted-foreground">
+            On the target list{c.account.crm_ref ? ` · CRM lead ${c.account.crm_ref}` : ''}{c.account.crm_owner ? ` · owner ${c.account.crm_owner}` : ''}
+          </p>
         )}
-        <h2 className="text-base font-semibold">{c?.organisation_line ?? o.company_name}</h2>
-        <SignalStatusChip status={o.review_status} />
-        {o.date_info && <SignalDateBadge info={o.date_info} />}
-      </div>
+        <LeadQualificationPanel q={o.crm_qualification} />
+        <OpportunityIcpComparison opportunityId={o.id} />
+      </SectionBlock>
 
-      {/* 1. What happened */}
-      <div>
-        <p className="text-sm font-medium">{c?.needs_line ?? c?.headline ?? o.title}</p>
-        {c?.context && <p className="mt-0.5 text-sm text-muted-foreground">{c.context}</p>}
-      </div>
+      {/* D: several contacts are listed as they are stored; people are never merged by name */}
+      <SectionBlock id={sec('D')} title="D · Contact intelligence" hint="Found on the public web or entered by a person. Not verified unless marked.">
+        <SignalContactPanel signal={o} service={service} onChanged={onChanged} controller={contactSearch} />
+        {!o.contact && <p className="text-sm text-muted-foreground">Contact details are {NOT_AVAILABLE.toLowerCase()} for this signal. The signal itself is unaffected.</p>}
+      </SectionBlock>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {/* 3. Why it matters  /  4+6. Why they might need ScholarClone, and which part fits */}
-        <div className="space-y-2 rounded-xl bg-muted/40 p-3">
-          <p className="text-xs font-medium text-muted-foreground">Why it matters</p>
-          <p className="text-sm">{c?.so_what ?? o.likely_problem}</p>
-          {a?.product_fit && (
+      {/* E */}
+      <SectionBlock id={sec('E')} title="E · Signal intelligence">
+        <dl className="space-y-1.5">
+          <Row label="Trigger category">{trigger.length ? trigger.join(' · ') : str(o.trigger_type)}</Row>
+          <Row label="Buying intent">{intent ? <Badge variant="outline" className={intent.className} title={a?.buying_intent?.meaning}>{intent.label}</Badge> : null}</Row>
+          <Row label="Claim level"><ClaimBadge level={o.claim_level} /></Row>
+          <Row label="Evidence level">{evLevel ?? (evClass ? evClass.label : null)}</Row>
+          <Row label="Evidence class">{evClass ? <Badge variant="outline" className={evClass.className} title={evClass.help}>{evClass.label}</Badge> : null}</Row>
+          <Row label="Priority">{m.priority}</Row>
+          <Row label="Urgency"><Badge variant="outline" className={strength.className}>{strength.label}</Badge></Row>
+          <Row label="Product relevance">{Array.isArray(o.matched_offers) && o.matched_offers.length > 0 && o.matched_offers[0].match_score !== null ? `${o.matched_offers[0].match_score}% fit with ${o.matched_offers[0].offer_name ?? o.matched_offers[0].offer_id}` : m.product}</Row>
+        </dl>
+        <SignalCardFit signal={o} products={products} />
+        <div className="space-y-2 rounded-lg border border-dashed border-primary/40 bg-primary/5 p-2.5" data-testid="our-reading">
+          <p className="text-xs font-semibold text-foreground">Our reading, not stated in the source</p>
+          {a?.buying_intent && (
             <p className="text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">Fits:</span> {fitHeading(a.product_fit) ? `${fitHeading(a.product_fit)} — ` : ''}{a.product_fit.what_it_does}. {a.product_fit.reason}
+              <span className="font-medium text-foreground">Buying evidence:</span>{' '}
+              {a.buying_intent.indicators.length > 0
+                ? a.buying_intent.indicators.map((i) => INDICATOR_WORDS[i.indicator] ?? i.indicator).join('; ') + '.'
+                : 'None found in the source. This is a possible need, not a purchase process.'}
             </p>
           )}
-          {o.relevant_offer_name && !a?.product_fit && (
-            <p className="text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">Matched product:</span> {o.relevant_offer_name}
-            </p>
-          )}
-          {o.matched_offers && o.matched_offers.length > 0 && (
-            <div className="space-y-1.5 pt-1">
-              {o.matched_offers.slice(0, 3).map((mo) => (
-                <div key={mo.offer_id} className="rounded border border-border/40 bg-background/50 p-1.5 text-xs">
-                  <div className="flex items-center justify-between font-medium">
-                    <span className="text-foreground">{mo.offer_name ?? mo.offer_id}</span>
-                    {mo.match_score !== null && <span className="font-semibold text-primary">{mo.match_score}% fit</span>}
-                  </div>
-                  {mo.rationale && <p className="mt-0.5 text-xs text-muted-foreground">{mo.rationale}</p>}
-                </div>
-              ))}
-            </div>
-          )}
+          {o.strength_reason && <p className="text-xs text-muted-foreground">Why {strength.label.toLowerCase()}: {o.strength_reason}</p>}
+          {str(a?.evidence?.inference_reasoning) && <p className="text-xs text-muted-foreground">{a?.evidence?.inference_reasoning}</p>}
           {pull.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
+            <div className="flex flex-wrap gap-1.5">
               {pull.map((p) => (
                 <Badge key={p.category} variant="secondary" className="font-normal" title={`${p.rationale} (${p.basis === 'observed' ? 'shown in the source' : 'our reading, not stated'})`}>
                   {p.label}{p.basis === 'inferred' ? ' · our reading' : ''}
@@ -600,77 +762,55 @@ export function SignalCard({ o, runDateLabel, reasons = [], products, service = 
               ))}
             </div>
           )}
+          <EvidencePanel summary={evidence} />
         </div>
+      </SectionBlock>
 
-        {/* 7. What to do */}
-        <div className="space-y-3 rounded-xl bg-primary/5 p-3">
-          <div>
-            <p className="text-xs font-medium text-muted-foreground">What to do</p>
-            <p className="mt-1 text-sm">{c?.what_to_do ?? o.soft_marketing_angle}</p>
-            {o.likely_stakeholder && <p className="mt-1 text-xs text-muted-foreground">Approach: {o.likely_stakeholder}</p>}
-          </div>
-          {/* Contact details sit with the action, always visible: "Not Available" where missing, never a reason to hide the signal */}
-          <SignalContactPanel signal={o} service={service} onChanged={onChanged} />
-        </div>
+      {/* F */}
+      <SectionBlock id={sec('F')} title="F · Recommended actions" hint="Suggestions from our analysis, not verified facts." tone="reading">
+        <dl className="space-y-1.5">
+          <Row label="Next step">{str(c?.what_to_do) ?? str(o.soft_marketing_angle) ?? str(o.recommended_action)}</Row>
+          <Row label="Who to approach">{str(o.likely_stakeholder)}</Row>
+          <Row label="What to check first">{checkFirst.length ? <ul className="list-disc space-y-0.5 pl-4">{checkFirst.map((x) => <li key={x}>{x}</li>)}</ul> : null}</Row>
+          <Row label="Entry point">{str(o.entry_point)}</Row>
+          <Row label="What we could offer">{str(o.what_we_could_sell)}</Row>
+          {str(o.partner_route_note) && <Row label="Partner route">{str(o.partner_route_note)}</Row>}
+        </dl>
+      </SectionBlock>
+
+      {/* G: every moment in IST; the generation date is its own field and a re-import never moves it */}
+      <SectionBlock id={sec('G')} title="G · Dates & tracking" hint="Times are in IST (Asia/Kolkata).">
+        <dl className="space-y-1.5" data-testid="dates">
+          {dateRows(o).map((r) => <Row key={r.key} label={r.label} value={r.value} />)}
+          {trackingRows(o).map((r) => <Row key={r.key} label={r.label} value={r.value} />)}
+          <Row label="Contacted">{o.review_status === 'Follow-up' ? 'Yes' : o.review_status === 'New' ? 'Not yet' : null}</Row>
+          {discovered && <Row label="Research day">{discovered}</Row>}
+        </dl>
+      </SectionBlock>
+
+      {/* H */}
+      <SectionBlock id={sec('H')} title="H · Source & audit history">
+        <dl className="space-y-1.5">
+          <Row label="Original source"><span className="inline-flex flex-wrap items-center gap-1.5"><SourceIcon kind={m.source.kind} />{m.source.name}{srcUrl ? <> · {textLink(srcUrl, 'open')}</> : null}</span></Row>
+          <Row label="Ingestion method">{ingestionMethod(o)}</Row>
+          <Row label="Source reference">{str(o.reference_no) ?? (o.ingestion_source_id ? `Ingestion source #${o.ingestion_source_id}` : null) ?? (o.research_run_id ? `Research run #${o.research_run_id}` : null)}</Row>
+          <Row label="Processing status" missing="Not recorded on the signal">{null}</Row>
+          <Row label="Import history" missing="Not recorded: no re-import log is kept yet">{null}</Row>
+          {o.review_status === 'Dismissed' && <Row label="Not-relevant reason">{str(o.review_notes) ?? 'See the decision history below.'}</Row>}
+        </dl>
+        <ul className="space-y-0.5 text-xs text-muted-foreground" data-testid="event-list">
+          {istDateTime(o.created_at) && <li>Saved · {istDateTime(o.created_at)}</li>}
+          {generatedAt && <li>First discovered · {generatedAt}</li>}
+          {istDateTime(o.last_verified_at) && <li>Last verified · {istDateTime(o.last_verified_at)}</li>}
+        </ul>
+        <SignalCardHistory card={card} />
+      </SectionBlock>
+
+      <div className="flex justify-end">
+        <Button type="button" size="sm" variant="ghost" className="gap-1" onClick={onCollapse} data-testid="show-less">
+          Show less <ChevronDown className="size-4 rotate-180" aria-hidden="true" />
+        </Button>
       </div>
-
-      {/* Evidence and the finer detail stay folded until asked for, so each card is short. */}
-      <details className="group rounded-xl border border-border/60 px-3 py-2" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) card.openHistory() }}>
-        <summary className="cursor-pointer text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Evidence and details</summary>
-        <div className="mt-2 space-y-3">
-      {/* 5. Is there evidence of buying intent? */}
-      {a?.buying_intent && (
-        <p className="text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">Buying evidence:</span>{' '}
-          {a.buying_intent.indicators.length > 0
-            ? a.buying_intent.indicators.map((i) => INDICATOR_WORDS[i.indicator] ?? i.indicator).join('; ') + '.'
-            : 'None found in the source. This is a possible need, not a purchase process.'}
-        </p>
-      )}
-      {o.strength_reason && <p className="text-xs text-muted-foreground">Why {strength.label.toLowerCase()}: {o.strength_reason}</p>}
-
-      {/* Lead Qualification & Enrichment Panel */}
-      <LeadQualificationPanel q={o.crm_qualification} />
-
-      {/* 8. What is verified, what is our reading, and what is not established */}
-      <EvidencePanel summary={evidence} />
-
-      <IdentityLine id={a?.identity} />
-
-      <OpportunityIcpComparison opportunityId={o.id} />
-
-      {c?.account && (
-        <p className="text-xs text-muted-foreground">
-          On the target list{c.account.crm_ref ? ` · CRM lead ${c.account.crm_ref}` : ''}{c.account.crm_owner ? ` · owner ${c.account.crm_owner}` : ''}
-        </p>
-      )}
-
-      {/* The Signal Review's own: the source's wording and date, how the signal fits the product and scored, and every decision made on it. */}
-      <SignalCardDetails card={card} signal={o} products={products} />
-
-        </div>
-      </details>
-
-      {/* 2. Where did it come from? */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-        <div className="text-xs text-muted-foreground">
-          {src?.url ? (
-            <a href={src.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
-              {src.text} <ExternalLink className="size-3" />
-            </a>
-          ) : src?.text}
-          {a?.source_reliability && <span className="ml-2">· {SOURCE_WORDS[a.source_reliability.class] ?? 'Source'} ({a.source_reliability.reliability} reliability)</span>}
-          {a?.evidence ? <span className="ml-2">· {dateLabel(a.evidence)} · {a.evidence.read_as === 'page_text' ? 'page read' : 'snippet only'}</span>
-            : <span className="ml-2">· {o.source_published_at ? `Published ${fmtDay(o.source_published_at)}` : 'No publication date on the source'}</span>}
-          {discoveryLabel(o.discovered_on_report_date, runDateLabel) && <span className="ml-2">· {discoveryLabel(o.discovered_on_report_date, runDateLabel)}</span>}
-          {o.found_via && <span className="ml-2 inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">{o.found_via.kind === 'connector' ? `From ${o.found_via.label} connector` : `From ${o.found_via.label.toLowerCase()} analysis`}</span>}
-          <AiUnclassifiedNote signal={o} />
-          {o.entered_manually && <span className="ml-2">· Added by hand{o.captured_on ? ` on ${fmtDay(o.captured_on)}` : ''}{sourcePlatform(o.source_url) ? ` · from ${sourcePlatform(o.source_url)}` : ''}</span>}
-          {typeof o.days_left === 'number' && <span className="ml-2">· {o.days_left < 0 ? 'Past its closing date' : o.days_left === 0 ? 'Closes today' : `${o.days_left} day${o.days_left === 1 ? '' : 's'} left`}</span>}
-        </div>
-        <SignalCardActions card={card} signal={o} reasons={reasons} />
-        <SignalCardMessages card={card} reasons={reasons} />
-      </div>
-    </article>
+    </div>
   )
 }
