@@ -52,6 +52,13 @@ export interface BrowserKey {
   where?: string
   /** True when the key name is a PREFIX and the real keys are suffixed. */
   prefix?: boolean
+  /**
+   * True when the value only means something inside ONE institute (a menu cached
+   * per tenant and profile, a department id, a task counter). A group admin who
+   * enters another branch keeps their browser, so these are dropped at that
+   * moment too - see `clearTenantBoundBrowserState()`.
+   */
+  tenantBound?: boolean
 }
 
 /**
@@ -84,9 +91,16 @@ export const CLEARED_ON_SIGN_OUT: BrowserKey[] = [
     where: 'This browser',
   },
   { key: 'gtg-sidebar-expand-on-first-open', where: 'Sidebar' },
-  { key: 'gtg-sidebar-cache:', prefix: true, where: 'Sidebar' },
-  { key: 'gtg-account-me:', prefix: true, where: 'Account' },
-  { key: 'gtg-next-steps:', prefix: true, where: 'Onboarding' },
+  /*
+   * Both spellings, on purpose. The sidebar writes `gtg-sidebar-cache-v3:<tenant>:<profile>`
+   * (hooks/use-sidebar-navigation.ts); this list only named the old `gtg-sidebar-cache:`,
+   * which nothing writes any more, so the real menu cache survived every sign-out. The
+   * old prefix stays so a cache written before the v3 bump is still swept.
+   */
+  { key: 'gtg-sidebar-cache:', prefix: true, where: 'Sidebar', tenantBound: true },
+  { key: 'gtg-sidebar-cache-v3:', prefix: true, where: 'Sidebar', tenantBound: true },
+  { key: 'gtg-account-me:', prefix: true, where: 'Account', tenantBound: true },
+  { key: 'gtg-next-steps:', prefix: true, where: 'Onboarding', tenantBound: true },
 
   /* ── where you were and how it looked ──────────────────────────────────── */
   { key: 'gtg-last-visited', label: 'Last page you were on', where: 'Navigation' },
@@ -101,7 +115,12 @@ export const CLEARED_ON_SIGN_OUT: BrowserKey[] = [
     label: 'Hidden columns',
     where: 'Leave requests',
   },
-  { key: 'task-assign:last-used', label: 'Last used department and role', where: 'Assign a task' },
+  {
+    key: 'task-assign:last-used',
+    label: 'Last used department and role',
+    where: 'Assign a task',
+    tenantBound: true,
+  },
 
   /* ── unfinished work and counters ──────────────────────────────────────── */
   {
@@ -112,13 +131,14 @@ export const CLEARED_ON_SIGN_OUT: BrowserKey[] = [
     where: 'Create an agent',
     prefix: true,
   },
-  { key: 'pendingTasksCount', where: 'Tasks' },
+  { key: 'pendingTasksCount', where: 'Tasks', tenantBound: true },
   {
     // `notifications_<userId>` — already per-user, but a signed-out browser has no
     // business holding anybody's notifications.
     key: 'notifications_',
     where: 'Tasks',
     prefix: true,
+    tenantBound: true,
   },
 ]
 
@@ -133,6 +153,21 @@ export const LISTABLE_KEYS = CLEARED_ON_SIGN_OUT.filter((entry) => entry.label)
  * to clear a saved view is a far better outcome than being unable to sign out.
  */
 export function clearBrowserStateOnSignOut(): void {
+  removeMatching(CLEARED_ON_SIGN_OUT)
+}
+
+/**
+ * Remove only what belongs to one institute, leaving the session, theme and the
+ * person's own saved views alone. Run when a group admin enters a branch or
+ * returns to the parent: the browser stays signed in, but the menu, cached
+ * account and department picks of the institute they just left must not be read
+ * back in the next one.
+ */
+export function clearTenantBoundBrowserState(): void {
+  removeMatching(CLEARED_ON_SIGN_OUT.filter((entry) => entry.tenantBound))
+}
+
+function removeMatching(entries: BrowserKey[]): void {
   if (typeof window === 'undefined') return
 
   for (const store of [window.localStorage, window.sessionStorage]) {
@@ -147,7 +182,7 @@ export function clearBrowserStateOnSignOut(): void {
       }
 
       for (const name of names) {
-        const matched = CLEARED_ON_SIGN_OUT.some((entry) =>
+        const matched = entries.some((entry) =>
           entry.prefix ? name.startsWith(entry.key) : name === entry.key,
         )
 

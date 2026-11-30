@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { GtgNavSearch } from '@/components/shell/gtg-nav-search'
 import { NotificationsMenu } from '@/components/shell/notifications-menu'
 import { GtgUserMenu } from '@/components/shell/gtg-user-menu'
+import { TenantSwitcher } from '@/components/shell/tenant-switcher'
 import { AgentButton } from '@/components/shell/agent/agent-button'
 
 export function GtgHeader({
@@ -74,6 +75,7 @@ export function GtgHeader({
           onAgentOpenChange={onAgentOpenChange}
           onSendMessage={onSendAgentMessage}
         />
+        <TenantSwitcher />
         <div className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
         <GtgUserMenu />
         <button
