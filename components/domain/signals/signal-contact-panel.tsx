@@ -9,7 +9,7 @@ type SearchFn = (id: number) => Promise<{ status: number; message: string }>
 /**
  * The two contact actions of one signal: ask for a public-web contact search, and reload the signal to show what it found.
  * Neither action touches the signal's status; a failure only shows a message and the signal stays exactly as it was.
- * The card holds one of these so its compact footer's "Find contacts" and the expanded contact section share one busy state and one message.
+ * The card holds one of these and hands it to its contact section.
  */
 export function useSignalContactSearch({ signal, service, onChanged, search = signalReviewService.researchContacts }: {
   signal: Opportunity

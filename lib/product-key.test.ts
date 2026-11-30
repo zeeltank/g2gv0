@@ -58,8 +58,9 @@ describe('New Product and the opportunity comparison are separate from what exis
   it('the signal card offers the comparison, which only reads', () => {
     const card = read('components/domain/signals/scholar-signals-view.tsx')
     const panel = read('components/domain/signals/opportunity-icp-comparison.tsx')
-    // CHANGED ON PURPOSE (single short card): the ICP comparison no longer sits on the card; the panel itself is unchanged and still only reads.
-    assert.doesNotMatch(card, /OpportunityIcpComparison/)
+    // CHANGED ON PURPOSE (card restored, 1 Dec 2026): the comparison sits in the card's Evidence and details, which moved to signal-card-details.tsx.
+    assert.match(read('components/domain/signals/signal-card-details.tsx'), /<OpportunityIcpComparison opportunityId=\{o\.id\} \/>/)
+    assert.match(card, /<EvidenceAndDetails /)
     assert.match(panel, /opportunitiesService\.getIcpComparison/)
     assert.doesNotMatch(panel, /\.act\(|promoteToCrm|post\(|put\(|patch\(/)
     assert.match(panel, /None stored/)

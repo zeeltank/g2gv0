@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { consentText, istDateTime } from '@/lib/signals/signal-card-model'
-import { safeHttpUrl } from '@/lib/signals/signal-display'
 import type { ContactPerson, SignalContact } from '@/services/signals/opportunities'
 
 /** A number as the caller will dial it: digits and a leading +, so tel: works. */
@@ -113,11 +112,21 @@ export function researchText(r: NonNullable<SignalContact['research']>): string 
   return RESEARCH_TEXT[r.state] ?? ''
 }
 
+/** The contact status as a short phrase and its colour. */
+export function contactStatusLook(c: Pick<SignalContact, 'status'>): { tone: string; label: string } {
+  return {
+    tone: c.status === 'complete' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
+      : c.status === 'partial' ? 'bg-blue-500/10 text-blue-600 border-blue-500/30'
+      : 'bg-amber-500/10 text-amber-600 border-amber-500/30',
+    label: c.status === 'complete' ? 'Phone and email found' : c.status === 'partial' ? 'Partly found' : 'Contact needed',
+  }
+}
+
 /**
  * Every signal shows its contact details, or says "Not Available". Missing details never hide the signal.
  * `onSearch` runs a public-web contact search for the organisation; `onRefresh` reloads the signal to show what it found.
  */
-export function ContactSection({ c, onSearch, onRefresh, busy, notice, hideEmpty = false }: {
+export function ContactSection({ c, onSearch, onRefresh, busy, notice, hideEmpty = false, embedded = false }: {
   c?: SignalContact
   onSearch?: () => void
   onRefresh?: () => void
@@ -125,22 +134,21 @@ export function ContactSection({ c, onSearch, onRefresh, busy, notice, hideEmpty
   notice?: string | null
   /** The expanded card passes true: a detail the signal does not have is not printed, and a contact shows only the fields it has. */
   hideEmpty?: boolean
+  /** The card's collapsible "Contact details" section already shows the title and status in its own header: leave out this box's border and header. */
+  embedded?: boolean
 }) {
   if (!c) return null
   const loc = Array.isArray(c.location) ? null : c.location
   const place = loc ? [loc.city, loc.state, loc.country].filter(Boolean).join(', ') || loc.text || '' : ''
-  const tone = c.status === 'complete' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30'
-    : c.status === 'partial' ? 'bg-blue-500/10 text-blue-600 border-blue-500/30'
-    : 'bg-amber-500/10 text-amber-600 border-amber-500/30'
-  const statusLabel = c.status === 'complete' ? 'Phone and email found' : c.status === 'partial' ? 'Partly found' : 'Contact needed'
+  const { tone, label: statusLabel } = contactStatusLook(c)
   const found = Array.isArray(c.contacts) ? c.contacts : []
   const research = c.research ?? null
   return (
-    <section aria-label="Contact details" className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3 text-xs" data-testid="signal-contact">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section aria-label={embedded ? undefined : 'Contact details'} className={embedded ? 'space-y-2 text-xs' : 'space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3 text-xs'} data-testid="signal-contact">
+      {!embedded && <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold text-foreground">Contact details</span>
         <Badge variant="outline" className={`px-2 py-0.5 text-[10px] ${tone}`} data-testid="contact-status">{statusLabel}</Badge>
-      </div>
+      </div>}
       {(!hideEmpty || c.phone || c.email) && <div className="grid gap-2 sm:grid-cols-2">
         {(!hideEmpty || c.phone) && <div className="rounded-lg border border-border/60 bg-background p-2.5">
           <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Phone</p>
@@ -181,53 +189,5 @@ export function ContactSection({ c, onSearch, onRefresh, busy, notice, hideEmpty
       )}
       {notice && <p className="text-[11px] text-foreground" role="status" data-testid="contact-notice">{notice}</p>}
     </section>
-  )
-}
-
-const COMPACT_MAX = 2
-const hasDetail = (p: Partial<ContactPerson>) => Boolean(p.name || p.email || p.phone || p.linkedin)
-
-/** The people the short card shows: the stored people (primary first, the rest as stored), else the signal's single summary contact when it has one. */
-export function cardContactPeople(c: SignalContact | undefined): ContactPerson[] {
-  const found = Array.isArray(c?.contacts) ? c.contacts.filter((p): p is ContactPerson => Boolean(p) && typeof p === 'object') : []
-  const ordered = [...found.filter((p) => p.is_primary), ...found.filter((p) => !p.is_primary)]
-  if (ordered.length > 0) return ordered
-  if (c && hasDetail(c)) return [{ name: c.name ?? null, designation: c.designation ?? null, email: c.email ?? null, phone: c.phone ?? null, linkedin: c.linkedin ?? null, source_url: null, email_source_url: null, phone_source_url: null, verification: 'unverified' }]
-  return []
-}
-
-/** One person on the short card: only the fields they have, and the verification badge. */
-function CompactPerson({ p }: { p: ContactPerson }) {
-  const linkedin = safeHttpUrl(p.linkedin)
-  const direct = p.email || p.phone || linkedin
-  return (
-    <li className="rounded-lg border border-border/60 bg-background p-2" data-testid="found-contact">
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <p className="text-sm font-semibold text-foreground">{p.name ?? 'Organisation contact'}</p>
-        <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal text-muted-foreground" data-testid="found-verification">{verificationLabel(p.verification)}</Badge>
-      </div>
-      {p.designation && <p className="text-[11px] text-muted-foreground">{p.designation}</p>}
-      {!direct && <p className="text-[11px] text-muted-foreground" data-testid="found-no-direct">No direct contact details found</p>}
-      {direct && (
-        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
-          {p.email && <a href={`mailto:${p.email}`} className="break-all font-medium text-primary hover:underline" data-testid="found-email">{p.email}</a>}
-          {p.phone && <a href={telHref(p.phone)} className="font-medium text-primary hover:underline" data-testid="found-phone">{p.phone}</a>}
-          {linkedin && <a href={linkedin} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">LinkedIn</a>}
-        </p>
-      )}
-    </li>
-  )
-}
-
-/** The short card's contact details: at most two people, "+N more" for the rest, or one line when there are none. */
-export function CompactContacts({ c }: { c: SignalContact | undefined }) {
-  const people = cardContactPeople(c)
-  if (people.length === 0) return <p className="text-xs text-muted-foreground" data-testid="contact-none">Contact details are not available yet.</p>
-  const more = people.length - COMPACT_MAX
-  return (
-    <div className="space-y-1.5" data-testid="signal-contact">
-      <ul className="space-y-1.5">{people.slice(0, COMPACT_MAX).map((p, i) => <CompactPerson key={`${p.email ?? p.phone ?? p.name ?? 'c'}-${i}`} p={p} />)}</ul>
-      {more > 0 && <p className="text-[11px] text-muted-foreground" data-testid="contacts-more">+{more} more</p>}
-    </div>
   )
 }

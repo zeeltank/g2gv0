@@ -110,7 +110,7 @@ export interface OfferView {
 /** The offers the matcher tied to the signal, best first (the server's order is kept). */
 export function offerViews(offers: readonly MatchedOffer[] | null | undefined): OfferView[] {
   if (!Array.isArray(offers)) return []
-  return offers.map((o, index) => {
+  return offers.filter((o) => o && typeof o === 'object').map((o, index) => {
     const name = text(o.offer_name) ?? text(o.offer_id) ?? 'An offer (its name was not recorded)'
     return {
       key: `${text(o.offer_id) ?? name}-${index}`,

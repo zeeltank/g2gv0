@@ -1,5 +1,4 @@
 import { formatDay, safeHttpUrl } from '@/lib/signals/signal-display'
-import { fitModel } from '@/lib/signals/fit-score'
 import { sourcePlatform } from '@/lib/source-link'
 import type { FetchLevel, Opportunity } from '@/services/signals/opportunities'
 
@@ -84,45 +83,6 @@ export function ingestionMethod(o: Partial<Opportunity>): string | null {
   }
 }
 
-export type PriorityLevel = 'High' | 'Medium' | 'Low'
-
-/** The priority, only when the server sent one of the three levels. */
-export function priorityOf(o: Partial<Opportunity>): PriorityLevel | null {
-  return o.priority === 'High' || o.priority === 'Medium' || o.priority === 'Low' ? o.priority : null
-}
-
-export interface CompactModel {
-  organisation: string
-  headline: string
-  /** Two or three lines at most (the card clamps it); null when the signal has no summary beyond its headline. */
-  summary: string | null
-  priority: PriorityLevel | null
-  product: string | null
-  location: string | null
-  buyerType: string | null
-  source: SourceIdentity
-  eventDate: string | null
-}
-
-/** The few things the compact card shows. Every one is the signal's own field; the first that is really there wins. */
-export function compactModel(o: Partial<Opportunity>): CompactModel {
-  const c = o.card
-  const headline = str(c?.needs_line) ?? str(c?.headline) ?? str(o.title) ?? 'Untitled signal'
-  const summary = [str(c?.context), str(c?.so_what), str(o.why_indicates_need), str(o.likely_problem), str(o.observed_event)].find((s) => s && s !== headline) ?? null
-
-  return {
-    organisation: str(c?.organisation_line) ?? str(o.company_name) ?? 'Organisation not named',
-    headline,
-    summary,
-    priority: priorityOf(o),
-    product: str(o.product_master_name) ?? str(o.relevant_offer_name) ?? str(o.product_name),
-    location: str(o.location) ?? str(o.buyer_state),
-    buyerType: str(o.buyer_type) ?? str(o.buyer_segment),
-    source: sourceIdentity(o),
-    eventDate: calendarDay(o.event_date),
-  }
-}
-
 const FETCH_LEVEL_WORDS: Record<string, string> = {
   full_document: 'Full document read',
   page_text: 'Page text read',
@@ -201,45 +161,4 @@ export function consentText(p: { consent_status?: string | null; email_opt_out?:
 /** Whether the signal came through a platform link, for "from LinkedIn" style notes (a person's own link). */
 export function linkPlatform(o: Partial<Opportunity>): string | null {
   return sourcePlatform(o.source_url)
-}
-
-export interface ProductMatch {
-  name: string
-  /** The recorded match percentage (matched_offers[0].match_score); null when none is recorded: it is never estimated. */
-  percent: number | null
-  /** The fit total the server recorded, when there is no percent (a score, not a percentage). */
-  fitTotal: number | null
-  fitMax: number | null
-  fitBand: string | null
-}
-
-/** Which product matches and by how much, only from recorded numbers. Null when no product is named. */
-export function productMatch(o: Partial<Opportunity>): ProductMatch | null {
-  const offer = Array.isArray(o.matched_offers) ? o.matched_offers[0] : null
-  const name = str(offer?.offer_name) ?? compactModel(o).product
-  if (!name) return null
-  const score = offer?.match_score
-  const percent = typeof score === 'number' && Number.isFinite(score) ? score : null
-  const fit = percent === null ? fitModel(o.assessment as never) : null
-
-  return { name, percent, fitTotal: fit?.total ?? null, fitMax: fit?.max ?? null, fitBand: fit?.band ?? null }
-}
-
-export interface CardEvidence {
-  url: string | null
-  /** The event day, else the source's publication day; null when neither is recorded. */
-  date: string | null
-  source: SourceIdentity | null
-}
-
-/** The only evidence the short card shows: the source link, one date and the platform. */
-export function cardEvidence(o: Partial<Opportunity>): CardEvidence {
-  const source = sourceIdentity(o)
-
-  return { url: sourceUrlOf(o), date: calendarDay(o.event_date) ?? calendarDay(o.source_published_at), source: source.kind === 'unknown' ? null : source }
-}
-
-/** The next step: what to do, else the soft angle, else the recommended action. */
-export function nextStepOf(o: Partial<Opportunity>): string | null {
-  return str(o.card?.what_to_do) ?? str(o.soft_marketing_angle) ?? str(o.recommended_action)
 }
