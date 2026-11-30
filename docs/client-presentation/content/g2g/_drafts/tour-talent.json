@@ -3,7 +3,8 @@
   "style": "sketchbook",
   "motion": "rich",
   "labels": {
-    "draft": "Test question"
+    "draft": "Test question",
+    "hub": "Your records"
   },
   "summary": {
     "lines": [

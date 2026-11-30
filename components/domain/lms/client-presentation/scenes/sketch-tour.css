@@ -143,3 +143,16 @@
 .sk-cols[data-n='4'] .da .da-pill { transform-box: view-box; transform-origin: 586px 9px; transform: scale(1.25); }
 .sk-cols[data-n='5'] .da .da-pill, .sk-cols[data-n='6'] .da .da-pill, .sk-cols[data-n='7'] .da .da-pill { transform-box: view-box; transform-origin: 586px 9px; transform: scale(1.4); }
 .sk-clip { width: 100%; height: 100%; overflow: hidden; }   /* keeps a camera push-in inside the polaroid frame */
+
+/* The G2G deck (data-many on the scene, set when the deck has more than five products): every tour slide on the one design grid of atlas.css (--g-*):
+   left column 140..940 and right column 980..1780, both 800 wide, and one top (270) for the first line of content under the tab bar. ScholarClone's tours keep their old numbers. */
+.sk[data-many='true'] .sk-lead, .sk[data-many='true'] .sk-s2, .sk[data-many='true'] .sk-s3, .sk[data-many='true'] .sk-pl, .sk[data-many='true'] .sk-turn,
+.sk[data-many='true'] .sk-irows, .sk[data-many='true'] .sk-close, .sk[data-many='true'] .sk-arows { left: var(--g-c1); width: var(--g-cw); }
+.sk[data-many='true'] .sk-s1 { left: var(--g-c1); width: var(--g-cw); }
+.sk[data-many='true'] .sk-sheet, .sk[data-many='true'] .sk-guard, .sk[data-many='true'] .sk-control,
+.sk[data-many='true'] .sk-panel[data-tab="intelligence"][data-tall="true"] .sk-close { left: var(--g-c2); width: var(--g-cw); }
+.sk[data-many='true'] .sk-groups { left: var(--g-c2); width: var(--g-cw); }
+.sk[data-many='true'] .sk-illus, .sk[data-many='true'] .sk-gchips { top: 270px; }
+.sk[data-many='true'] .sk-sheet { top: 270px; }
+/* the label over a role's "day with" sentence names the product: a long product name makes it two lines, so it gets a real line height and the sentence below keeps its gap */
+.sk[data-many='true'] .sk-use em { line-height: 1.3; }

@@ -33,6 +33,7 @@ const clipSummary = (t: string, max: number) => (max && t.length > max ? `${t.sl
 function Hub({ plan, beat, beats, entry, reduced, nav }: P) {
   const ref = useRef<HTMLDivElement>(null)
   const { PRODUCT_NAV, productOf } = useAtlas()
+  const many = PRODUCT_NAV.length > 5
   useBeatTimeline(ref, (tl, { q }) => {
     tl.fromTo(q('.at-dots'), { autoAlpha: 0 }, { autoAlpha: 1, duration: 1.2 }, 0)
     tl.fromTo(q('.at-kicker'), { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.6 }, 0.1)
@@ -43,10 +44,10 @@ function Hub({ plan, beat, beats, entry, reduced, nav }: P) {
       tl.to(q(`${col} .at-vrule`), { scaleY: 1, duration: 0.8, ease: 'power2.inOut' }, at)
       tl.fromTo(q(`${col} > *:not(.at-vrule)`), { autoAlpha: 0, y: 26 }, { autoAlpha: 1, y: 0, duration: 0.6, stagger: 0.07, ease: 'power3.out' }, at + 0.1)
     })
-    tl.addLabel('b0', 3.2)
+    tl.addLabel('b0', Math.max(3.2, tl.duration()))   // seven cards take longer to come in than five: the resting state is after the last one has landed (3.2 s, as before, for five)
   }, { beat, beats, entry, reduced })
   return (
-    <div ref={ref} className="cp-scene at" data-theme="ink" style={themeVars('ink')}>
+    <div ref={ref} className="cp-scene at" data-theme="ink" data-many={many ? 'true' : undefined} style={themeVars('ink')}>
       <div className="at-glow" /><div className="at-dots" />
       <Rail nav={nav} />
       <div className="at-kicker">{plan.kicker}</div>
@@ -62,10 +63,10 @@ function Hub({ plan, beat, beats, entry, reduced, nav }: P) {
               <span className="at-idx">{pad2(i + 1)}</span>
               <span className="at-prod">{p.product}</span>
               <span className="at-mod">{p.k12_module}</span>
-              <span className="at-sum">{clipSummary(p.family?.summary ?? p.subs[0]?.summary ?? '', PRODUCT_NAV.length > 5 ? 108 : 0)}</span>
+              <span className="at-sum">{clipSummary(p.family?.summary ?? p.subs[0]?.summary ?? '', many ? 92 : 0)}</span>
               <span className="at-num">{p.subs.length}</span>
               <span className="at-numl">sub-modules</span>
-              <span className="at-cnt">{p.subs.length} sub-modules</span>
+              <span className="at-cnt">{`${p.subs.length} sub-modules`}</span>
               <span className="at-open">Open ›</span>
             </button>
           )
@@ -78,9 +79,11 @@ function Hub({ plan, beat, beats, entry, reduced, nav }: P) {
 /* the opener of a product */
 function Opener({ plan, beat, beats, entry, reduced, nav }: P) {
   const ref = useRef<HTMLDivElement>(null)
-  const { productOf } = useAtlas()
+  const { PRODUCT_NAV, productOf } = useAtlas()
+  const many = PRODUCT_NAV.length > 5   // G2G's seven products: the grid rules in atlas.css (data-many) apply; ScholarClone keeps its own layout
   const p = productOf(plan.family ?? '') as AtlasProduct
   const f = p.family
+  const col2 = many ? {} : { left: 980, width: 760 }   // G2G: the right column is 980..1780 and the left 140..940, both 800 wide, set by the .at-c2 and .at-r rules
   useBeatTimeline(ref, (tl, { q }) => {
     tl.fromTo(q('.at-dots'), { autoAlpha: 0 }, { autoAlpha: 1, duration: 1.2 }, 0)
     tl.fromTo(q('.at-kicker, .at-top'), { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.7, stagger: 0.08 }, 0.1)
@@ -89,19 +92,19 @@ function Opener({ plan, beat, beats, entry, reduced, nav }: P) {
     tl.addLabel('b0', 3.6)
   }, { beat, beats, entry, reduced })
   return (
-    <div ref={ref} className="cp-scene at" data-theme="ink" style={themeVars('ink')}>
+    <div ref={ref} className="cp-scene at" data-theme="ink" data-many={many ? 'true' : undefined} style={themeVars('ink')}>
       <div className="at-glow" /><div className="at-dots" />
       <Rail current={p.key} nav={nav} />
       <div className="at-kicker">{p.product}</div>
       <div className="at-top">{p.k12_module} · {p.subs.length} sub-modules</div>
       <section className="at-intro" aria-label={`${p.product} overview`} style={{ opacity: 1, visibility: 'visible' }}>
-        <h2 className="at-intro-name" style={{ opacity: 0 }}>{p.product.split(' ').map((w, i, a) => (i === a.length - 1 ? <b key={i}>{w}</b> : <span key={i}>{w} </span>))}</h2>
+        <h2 className="at-intro-name" data-len={many && p.product.length > 24 ? 'l' : undefined} style={{ opacity: 0 }}>{p.product.split(' ').map((w, i, a) => (i === a.length - 1 ? <b key={i}>{w}</b> : <span key={i}>{w} </span>))}</h2>
         {f && <>
           <div className="at-r" style={{ top: 440, opacity: 0 }}><div className="at-lab">What it is</div><div className="at-txt">{f.summary}</div></div>
           <div className="at-r" style={{ top: 625, opacity: 0 }}><div className="at-lab">The problem it removes</div><div className="at-txt">{f.problem}</div></div>
           <div className="at-r" style={{ top: 800, opacity: 0 }}><div className="at-lab">Technology</div><div className="at-txt">{f.technology.join(' · ')}</div></div>
-          <div className="at-r" style={{ top: 440, left: 980, width: 760, opacity: 0 }}><div className="at-lab">What could become easier</div><div className="at-txt">{f.benefit}</div></div>
-          <div className="at-r" style={{ top: 625, left: 980, width: 760, opacity: 0 }}><div className="at-lab">{f.ai.length ? 'Where AI and intelligence help' : 'How it is built'}</div><div className="at-txt">{f.ai.length ? f.ai.join(' · ') : (f.research ?? f.technology.join(' · '))}</div></div>
+          <div className="at-r at-c2" style={{ top: 440, ...col2, opacity: 0 }}><div className="at-lab">What could become easier</div><div className="at-txt">{f.benefit}</div></div>
+          <div className="at-r at-c2" style={{ top: 625, ...col2, opacity: 0 }}><div className="at-lab">{f.ai.length ? 'Where AI and intelligence help' : 'How it is built'}</div><div className="at-txt">{f.ai.length ? f.ai.join(' · ') : (f.research ?? f.technology.join(' · '))}</div></div>
         </>}
       </section>
     </div>

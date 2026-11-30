@@ -26,7 +26,9 @@ test('the G2G order has no repeated scene, the five-slide version is part of the
   assert.equal(G2G_ORDERS.short.length, 5)
   assert.equal(full[full.length - 1], DECK_INFO.g2g.endKey)
   assert.equal(G2G_ORDERS.short[G2G_ORDERS.short.length - 1], DECK_INFO.g2g.endKey)
-  // story slides s1..s9 are each in the full order; the atlas slides sit between s6 and s7
+  // story slides s1..s10 are each in the full order (the film, s10, is played sixth and is not in the short version); the atlas slides sit between s6 and s7
+  assert.equal(full.indexOf('s10'), 5)
+  assert.equal(G2G_ORDERS.short.includes('s10'), false)
   for (let n = 1; n <= DECK_INFO.g2g.story; n++) assert.ok(full.includes(`s${n}`), `s${n}`)
   assert.equal(full.indexOf('s7') - full.indexOf('s6') - 1, DECK_INFO.g2g.atlas.ATLAS_KEYS.length)
 })
@@ -52,14 +54,15 @@ test('the start address names slides of the right deck only', () => {
   const q = (slide: string) => ({ get: (k: string) => (k === 'slide' ? slide : null) })
   const g = deckLimits('g2g'); const sc = deckLimits('scholarclone')
   assert.equal(deckStart(q('9'), g).initialSlide, 9)
-  assert.equal(deckStart(q('10'), g).initialSlide, undefined)
+  assert.equal(deckStart(q('10'), g).initialSlide, 10)
+  assert.equal(deckStart(q('11'), g).initialSlide, undefined)
   assert.equal(deckStart(q('12'), sc).initialSlide, 12)
   assert.equal(deckStart(q('201'), g).initialSlide, g.atlas > 0 ? 201 : undefined)
 })
 
 test('the G2G deck: story slides, the five-slide version, and no presenter notes in the public copy', () => {
   const pub = DECKS.g2g; const full = PRESENTER_DECKS.g2g
-  assert.equal(pub.slides.filter((s) => s.n < 200).length, 9)
+  assert.equal(pub.slides.filter((s) => s.n < 200).length, 10)
   assert.equal(pub.short.length, 5)
   for (const s of pub.slides.filter((x) => x.n < 200)) assert.deepEqual([s.say, s.ask, s.transition, s.limits, s.slots], ['', '', '', [], []], `slide ${s.n}`)   // the atlas slides (201 and up) carry a plain navigation line, as in ScholarClone's deck
   const notes = full.slides.filter((s) => s.n < 200).flatMap((s) => [s.say, s.ask, s.transition, ...s.limits]).filter((t) => t.trim().length > 12)

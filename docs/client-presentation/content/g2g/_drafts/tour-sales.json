@@ -5,7 +5,8 @@
   "labels": {
     "draft": "Signal card",
     "apply": "Reviewed",
-    "discard": "Not relevant"
+    "discard": "Not relevant",
+    "hub": "Your records"
   },
   "summary": {
     "lines": [

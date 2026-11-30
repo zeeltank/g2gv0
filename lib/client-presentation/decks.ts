@@ -19,9 +19,9 @@ export interface DeckInfo {
   creditsNote: string
 }
 
-/** G2G: story scenes s1 to s6, then the Product Atlas (the hub, seven openers, seven tours), then s7 to s9. The five-slide version skips the atlas. */
+/** G2G: story scenes s1 to s5, the 59-second film (s10, the sixth slide), s6, then the Product Atlas (the hub, seven openers, seven tours), then s7 to s9. The five-slide version skips the atlas and the film. */
 export const G2G_ORDERS: Orders = {
-  full: ['s1', 's2', 's3', 's4', 's5', 's6', ...G2G_ATLAS.ATLAS_KEYS, 's7', 's8', 's9'],
+  full: ['s1', 's2', 's3', 's4', 's5', 's10', 's6', ...G2G_ATLAS.ATLAS_KEYS, 's7', 's8', 's9'],
   short: ['s1', 's4', 's6', 's8', 's9'],
 }
 
@@ -38,7 +38,7 @@ export const DECK_INFO: Record<string, DeckInfo> = {
     key: 'g2g',
     atlas: G2G_ATLAS,
     orders: G2G_ORDERS,
-    story: 9,
+    story: 10,
     endKey: 's9',
     creditsNote: 'Photographs and drawings are illustrative. They do not show G2G customers.',
   },

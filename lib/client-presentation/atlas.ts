@@ -145,7 +145,8 @@ export interface AtlasRuntime {
   openerKeyOf: (family: string) => string
 }
 
-export function createAtlas(a: Atlas): AtlasRuntime {
+/** `shortNames` overrides the rail label of a product by its key (the default strips "Scholar "; G2G's long names need shorter ones to fit one line). */
+export function createAtlas(a: Atlas, shortNames?: Record<string, string>): AtlasRuntime {
   const ATLAS_PLAN = buildAtlasPlan(a)
   const HUB_KEY = ATLAS_PLAN[0]?.key ?? ''
   const productOf = (key: string): AtlasProduct | undefined => a.products.find((p) => p.key === key)
@@ -160,7 +161,7 @@ export function createAtlas(a: Atlas): AtlasRuntime {
     ATLAS_KEYS: ATLAS_PLAN.map((s) => s.key),
     HUB_KEY,
     // the products that have slides, in order, with the key of their opener and a short name for the rail
-    PRODUCT_NAV: a.products.filter((p) => p.subs.length).map((p) => ({ key: p.key, product: p.product, short: p.product.replace(/^Scholar /, ''), opener: openerKeyOf(p.key) })),
+    PRODUCT_NAV: a.products.filter((p) => p.subs.length).map((p) => ({ key: p.key, product: p.product, short: shortNames?.[p.key] ?? p.product.replace(/^Scholar /, ''), opener: openerKeyOf(p.key) })),
     atlasByN: (n) => ATLAS_PLAN.find((s) => s.n === n),
     tourOf,
     productOf,

@@ -202,7 +202,7 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
         <div className="cp-ui-pill">
           <button type="button" onClick={() => dispatch({ t: 'prev' })} aria-label="Previous">‹ Back</button>
           <span style={{ padding: '0 8px', opacity: 0.8 }}>{state.mode === 'short' ? `Short ${state.pos + 1}/5` : `${state.pos + 1}/${orderOf(state.mode, rt.info.orders).length}`}</span>
-          <button type="button" onClick={() => dispatch({ t: 'next' })} aria-label="Next" disabled={atEnd || lastOfShort && state.beat >= beatsOf('s15')}>Next ›</button>
+          <button type="button" onClick={() => dispatch({ t: 'next' })} aria-label="Next" disabled={atEnd || lastOfShort && state.beat >= beatsOf(rt.info.endKey)}>Next ›</button>
           <span className="cp-sep" />
           {state.back && <button type="button" onClick={() => dispatch({ t: 'return' })}>↩ Return to journey</button>}
           <button type="button" onClick={() => dispatch({ t: 'mode', mode: state.mode === 'full' ? 'short' : 'full' })} title="M">{state.mode === 'full' ? 'Five-slide version' : 'Full deck'}</button>

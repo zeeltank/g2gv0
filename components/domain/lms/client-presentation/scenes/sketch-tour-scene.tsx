@@ -281,7 +281,8 @@ const Img = ({ im, className }: { im?: TourArtImage; className?: string }) => (i
 
 export function SketchTourScene({ plan, beat, beats, entry, reduced, nav }: P) {
   const ref = useRef<HTMLDivElement>(null)
-  const { productOf } = useAtlas()
+  const { PRODUCT_NAV, productOf } = useAtlas()
+  const many = PRODUCT_NAV.length > 5   // G2G (seven products): the one-grid rules of sketch-tour.css and atlas.css (data-many) apply; ScholarClone's tours are unchanged
   const p = productOf(plan.family ?? '') as AtlasProduct
   const tour = p.tour as AtlasTour
   const tabs = tourTabs(tour)
@@ -296,7 +297,7 @@ export function SketchTourScene({ plan, beat, beats, entry, reduced, nav }: P) {
   useBeatTimeline(ref, (tl, { q }) => buildTour(tl, q, tour, p.subs.length), { beat, beats, entry, reduced, maxTween: tour.motion === 'rich' ? 7 : 4.5 })
 
   return (
-    <div ref={ref} className="cp-scene at sk" data-theme="paper" data-style="sketchbook">
+    <div ref={ref} className="cp-scene at sk" data-theme="paper" data-style="sketchbook" data-many={many ? 'true' : undefined}>
       <div className="sk-grain" />
       <Rail current={p.key} nav={nav} />
       <div className="at-kicker">{p.product}</div>

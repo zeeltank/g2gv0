@@ -451,6 +451,30 @@
     "No price, trial, date or promise. Cost and rollout answers are written by the owner and shared in a personal conversation."
    ],
    "slots": []
+  },
+  {
+   "n": 10,
+   "id": "film",
+   "section": "The answer",
+   "lines": [
+    {
+     "role": "headline",
+     "text": "Gaps to Growth in 59 seconds",
+     "kind": "concept"
+    },
+    {
+     "role": "note",
+     "text": "Illustrative motion graphics with made-up company data.",
+     "kind": "concept"
+    }
+   ],
+   "say": "Let it play. It starts by itself, silent, with captions, and runs 59 seconds: the question, the gap, the loop from a gap to a plan, the seven modules and the next step. When it ends, open the module that matches the buyer's problem.",
+   "ask": "Which part of the film sounded like a problem you have today?",
+   "transition": "Open the module the buyer chose.",
+   "limits": [
+    "The film is illustrative motion graphics, not the live product. Real screens appear only on the Features step of each tour."
+   ],
+   "slots": []
   }
  ],
  "appendix": []
