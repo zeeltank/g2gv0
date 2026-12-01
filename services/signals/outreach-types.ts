@@ -276,6 +276,8 @@ export interface ConvertToLeadResponse {
 export interface PersonMessage {
   id: number
   subject: string
+  /** The text of the message, so a saved draft can be opened in the send box. Absent from older answers. */
+  body?: string
   status: string
   created_at: string | null
   sent_at: string | null

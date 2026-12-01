@@ -286,7 +286,7 @@ export function OutreachCompanyPage({ id, service = outreachService, messageDeps
         />
       </TabPanel>
 
-      <OutreachSendDialog request={sending} onClose={() => setSending(null)} onDone={(text) => { setNotice({ tone: 'success', text }); setSending(null) }} />
+      <OutreachSendDialog service={service} request={sending} onClose={() => setSending(null)} onDone={(text) => { setNotice({ tone: 'success', text }); setSending(null) }} />
       <WriteMessageDialog people={detail.people} open={writeOpen} onOpenChange={setWriteOpen} service={service} {...messageDeps} />
       <AddCompanyDialog open={editOpen} onOpenChange={setEditOpen} service={service} company={detail} onSaved={() => { setNotice({ tone: 'success', text: 'The details were saved.' }); void load(true) }} />
       <AssignOwnerDialog open={ownerOpen} onOpenChange={setOwnerOpen} target={{ company_ids: [detail.id] }} subject={detail.name} service={service} onAssigned={() => { setNotice({ tone: 'success', text: 'The owner was changed.' }); void load(true) }} />

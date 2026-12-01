@@ -13,7 +13,9 @@ import { crmService } from '@/services/crm'
 interface Props {
   context: LaravelContext
   channel: MessageChannel
-  relatedType: 'lead' | 'organization' | 'contact'
+  relatedType: 'lead' | 'organization' | 'contact' | 'communication'
+  /** Only for `communication`: who the ids are, with a few lines about them. */
+  recipients?: Array<{ id: string; name?: string; context?: string }>
   /** Records to draft for. Records with no contact for the channel are left out by the caller. */
   ids: string[]
   /** Text already in the composer, keyed by record id, so Regenerate improves it instead of starting over. */
@@ -27,7 +29,7 @@ interface Props {
  * "Generate with AI" for the message composer. It only ever asks for drafts: the result goes back
  * to the composer for the person to read and edit, and nothing is sent from here.
  */
-export function MessageDraftPanel({ context, channel, relatedType, ids, existing, hasDrafts, disabled, onDrafts }: Props) {
+export function MessageDraftPanel({ context, channel, relatedType, recipients, ids, existing, hasDrafts, disabled, onDrafts }: Props) {
   const [purpose, setPurpose] = useState<string>(MESSAGE_PURPOSES[0].value)
   const [instruction, setInstruction] = useState('')
   const [busy, setBusy] = useState(false)
@@ -41,6 +43,7 @@ export function MessageDraftPanel({ context, channel, relatedType, ids, existing
         channel,
         relatedType,
         ids,
+        recipients: recipients?.filter((r) => ids.includes(String(r.id))),
         purpose,
         instruction: instruction.trim() || undefined,
         existingDrafts: existing,
