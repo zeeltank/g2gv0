@@ -21,6 +21,7 @@ import { AssignOwnerDialog } from './assign-owner-dialog'
 import { OutreachCompanyPeople } from './outreach-company-people'
 import { dayText, errorText, lastContactedText, NoticeBar, webHref, type OutreachNotice } from './outreach-parts'
 import { ReachChip } from './reach-chip'
+import { OutreachSendDialog, SendMessageMenu, sendRefusal, type SendRequest } from './outreach-send'
 import { WriteMessageDialog, type MessageDeps } from './write-message-dialog'
 
 type Phase = { kind: 'loading' } | { kind: 'error'; message: string; missing: boolean } | { kind: 'ready'; detail: OutreachCompanyDetail }
@@ -52,6 +53,7 @@ export function OutreachCompanyPage({ id, service = outreachService, messageDeps
   const [finding, setFinding] = useState(false)
   const [searchedOnce, setSearchedOnce] = useState(false)
   const [writeOpen, setWriteOpen] = useState(false)
+  const [sending, setSending] = useState<SendRequest | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [ownerOpen, setOwnerOpen] = useState(false)
   // Read once, when the page opens: the person a link named stays the open person until another is chosen.
@@ -184,6 +186,14 @@ export function OutreachCompanyPage({ id, service = outreachService, messageDeps
 
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Actions">
           <Button size="sm" onClick={() => setWriteOpen(true)}><Mail className="mr-1.5 size-4" aria-hidden="true" />Write message</Button>
+          <SendMessageMenu
+            disabled={detail.people.length === 0}
+            onPick={(channel) => {
+              const refusal = sendRefusal(detail.people, channel)
+              if (refusal) setNotice({ tone: 'error', text: refusal })
+              else setSending({ people: detail.people, channel })
+            }}
+          />
           <Button
             size="sm"
             variant="outline"
@@ -276,6 +286,7 @@ export function OutreachCompanyPage({ id, service = outreachService, messageDeps
         />
       </TabPanel>
 
+      <OutreachSendDialog request={sending} onClose={() => setSending(null)} onDone={(text) => { setNotice({ tone: 'success', text }); setSending(null) }} />
       <WriteMessageDialog people={detail.people} open={writeOpen} onOpenChange={setWriteOpen} service={service} {...messageDeps} />
       <AddCompanyDialog open={editOpen} onOpenChange={setEditOpen} service={service} company={detail} onSaved={() => { setNotice({ tone: 'success', text: 'The details were saved.' }); void load(true) }} />
       <AssignOwnerDialog open={ownerOpen} onOpenChange={setOwnerOpen} target={{ company_ids: [detail.id] }} subject={detail.name} service={service} onAssigned={() => { setNotice({ tone: 'success', text: 'The owner was changed.' }); void load(true) }} />

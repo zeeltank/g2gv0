@@ -5,18 +5,22 @@ import { Loader2, Mail, UserCog, UserPlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import type { AssignableEmployee } from '@/components/domain/crm/lead-employees'
+import type { MessageChannel } from '@/components/domain/crm/bulk-send-message-dialog'
+import { SendMessageMenu } from './outreach-send'
 
 /**
  * The bar at the bottom of a list while rows are ticked: Write message, Convert to lead (companies only) and Assign owner. It is drawn like the bar the CRM lists use, but it is
  * its own, because that bar always offers Delete and a Send Message menu with SMS and WhatsApp, and none of those belongs here: nothing is deleted or sent from this tab's lists.
  * `convertHint` says, in words next to the disabled button, why Convert to lead is off (it makes one lead from one company, so two ticked companies cannot use it).
  */
-export function OutreachBulkBar({ count, noun, nounPlural, busy, onWrite, onConvert, convertHint, employees, onAssign, onClear }: {
+export function OutreachBulkBar({ count, noun, nounPlural, busy, onWrite, onSend, onConvert, convertHint, employees, onAssign, onClear }: {
   count: number
   noun: string
   nounPlural: string
   busy: boolean
   onWrite: () => void
+  /** Send now by Email, SMS or WhatsApp, the same way the Leads bar does. The menu is drawn only when this is given. */
+  onSend?: (channel: MessageChannel) => void
   /** Companies only; the people list has no such button. */
   onConvert?: () => void
   convertHint?: string | null
@@ -39,6 +43,8 @@ export function OutreachBulkBar({ count, noun, nounPlural, busy, onWrite, onConv
       <Button size="sm" disabled={busy} onClick={onWrite}>
         <Mail className="mr-2 size-4" aria-hidden="true" />Write message
       </Button>
+
+      {onSend && <SendMessageMenu disabled={busy} onPick={onSend} />}
 
       {onConvert && (
         <div className="flex flex-wrap items-center gap-2">

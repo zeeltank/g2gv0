@@ -41,7 +41,8 @@ interface Props {
   isOpen: boolean
   onClose: () => void
   onSent: (message: string) => void
-  relatedType: 'lead' | 'organization' | 'contact'
+  /** `communication` = recipients that are not CRM records (Outreach people): their email and phone come in `recipients`. */
+  relatedType: 'lead' | 'organization' | 'contact' | 'communication'
   ids: string[]
   recipients?: RecipientInfo[]
   initialChannel?: MessageChannel
@@ -349,7 +350,7 @@ export function BulkSendMessageDialog({
           </div>
 
           {/* AI drafting: produces text for review, never sends */}
-          {isLaravelContextReady(context) && !recipientSummary.missingContact && (
+          {isLaravelContextReady(context) && !recipientSummary.missingContact && relatedType !== 'communication' && (
             <MessageDraftPanel
               context={context}
               channel={channel}

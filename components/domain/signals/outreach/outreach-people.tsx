@@ -17,6 +17,7 @@ import type { OutreachPerson } from '@/services/signals/outreach-types'
 import { useAssignableEmployees } from '@/components/domain/crm/lead-employees'
 import { AddPersonDialog } from './add-person-dialog'
 import { OutreachBulkBar } from './outreach-bulk-bar'
+import { OutreachSendDialog, sendRefusal, type SendRequest } from './outreach-send'
 import { OutreachFilterBar } from './outreach-filter-bar'
 import { errorText, lastContactedText, NoticeBar, OutreachChips, Pager, SearchBox, SortHead, type OutreachNotice } from './outreach-parts'
 import { OutreachPersonPanel } from './outreach-person-panel'
@@ -70,6 +71,7 @@ export function OutreachPeople({ service = outreachService, listState, actionsHo
   const [busy, setBusy] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [writing, setWriting] = useState<OutreachPerson[] | null>(null)
+  const [sending, setSending] = useState<SendRequest | null>(null)
   // The person last clicked, kept so the drawer still has them if the list is read again and they are not on the new page.
   const [clicked, setClicked] = useState<OutreachPerson | null>(null)
   // A person named in the address who is on no page we have read (a shared link): asked for by id.
@@ -225,12 +227,23 @@ export function OutreachPeople({ service = outreachService, listState, actionsHo
 
       <WriteMessageDialog people={writing ?? []} open={writing !== null} onOpenChange={(next) => { if (!next) setWriting(null) }} service={service} {...messageDeps} />
 
+      <OutreachSendDialog
+        request={sending}
+        onClose={() => setSending(null)}
+        onDone={(text) => { setNotice({ tone: 'success', text }); setSending(null); clear(); list.reload() }}
+      />
+
       <OutreachBulkBar
         count={selected.length}
         noun="person"
         nounPlural="people"
         busy={busy}
         onWrite={() => setWriting(selected)}
+        onSend={(channel) => {
+          const refusal = sendRefusal(selected, channel)
+          if (refusal) setNotice({ tone: 'error', text: refusal })
+          else setSending({ people: selected, channel })
+        }}
         employees={employees}
         onAssign={(userId) => void assign(userId)}
         onClear={clear}
