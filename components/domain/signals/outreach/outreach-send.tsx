@@ -73,12 +73,24 @@ export interface SendRequest { people: OutreachPerson[]; channel: MessageChannel
 
 /** Opens a send for these people, or says why not when every one of them is left out on this channel. Returns the refusal sentence, or null when the dialog opens. */
 export function sendRefusal(people: OutreachPerson[], channel: MessageChannel): string | null {
-  if (people.length > 0 && splitForSend(people, channel).allowed.length === 0) {
+  if (people.length === 0) return `${'These companies have'} no people yet. Open it and use Find contacts, or add a person by hand.`
+  const { allowed } = splitForSend(people, channel)
+  if (allowed.length === 0) {
     return `${people.length === 1 ? 'This person cannot' : 'None of these people can'} be sent to: ${people.length === 1 ? sendBlockReason(people[0], channel) : 'they opted out, were suppressed or asked not to be contacted'}.`
+  }
+  const reachable = allowed.filter((person) => {
+    const recipient = toRecipient(person)
+    return channel === 'email' ? EMAIL.test(recipient.email ?? '') : (recipient.phone ?? '').replace(/\D/g, '').length >= 10
+  })
+  if (reachable.length === 0) {
+    const what = channel === 'email' ? 'an email address' : 'a mobile number'
+    return `${people.length === 1 ? 'This person has' : 'None of these people have'} ${what} yet. Open the company and use Find contacts, or add ${what} by hand.`
   }
 
   return null
 }
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** The Leads send dialog, opened for the people of a SendRequest. `onDone` gets the route's own summary, plus how many were left out for opting out. */
 export function OutreachSendDialog({ request, onClose, onDone }: { request: SendRequest | null; onClose: () => void; onDone: (message: string) => void }) {
