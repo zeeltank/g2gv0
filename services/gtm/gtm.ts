@@ -462,4 +462,8 @@ export const outreachService = {
   reject: (id: number, note: string) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/reject`, { note }),
   cancel: (id: number) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/cancel`, {}),
   send: (id: number) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/send`, {}),
+  /** Direct send from the Outreach send box, step 1: saves the text on screen and claims the message (`sending`). Sends nothing; refused (409) when it is sent, cancelled or already being sent. */
+  directStart: (id: number, input: { channel: 'email' | 'sms' | 'whatsapp'; subject?: string; body: string }) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/direct-start`, input),
+  /** Step 2: how the channel answered. `ok` marks the message sent; otherwise failed, with the reason, and it can be sent again. */
+  directFinish: (id: number, input: { channel: 'email' | 'sms' | 'whatsapp'; ok: boolean; detail?: string }) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/direct-finish`, input),
 }

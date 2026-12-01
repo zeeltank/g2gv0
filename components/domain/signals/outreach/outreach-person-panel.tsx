@@ -255,7 +255,7 @@ function PanelBody({ person: given, service = outreachService, onChanged, onClos
         <OutreachPersonMessages service={service} personId={person.id} version={messagesVersion} />
       </TabPanel>
 
-      <OutreachSendDialog request={sending} onClose={() => setSending(null)} onDone={(text) => { setNotice({ tone: 'success', text }); setSending(null) }} />
+      <OutreachSendDialog service={service} request={sending} onClose={() => setSending(null)} onDone={(text) => { setNotice({ tone: 'success', text }); setSending(null) }} />
       <WriteMessageDialog people={[person]} open={writeOpen} onOpenChange={setWriteOpen} service={service} onSaved={() => setMessagesVersion((current) => current + 1)} {...messageDeps} />
       <AddPersonDialog open={editOpen} onOpenChange={setEditOpen} service={service} person={person} onSaved={(next) => { take(next); setNotice({ tone: 'success', text: 'The details were saved.' }) }} />
       <ConsentDialog open={consentOpen} onOpenChange={setConsentOpen} person={person} service={service} onSaved={(next) => { take(next); setNotice({ tone: 'success', text: 'What they agreed to was saved.' }) }} />

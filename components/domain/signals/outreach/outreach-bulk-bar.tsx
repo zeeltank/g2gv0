@@ -10,7 +10,8 @@ import { SendMessageMenu } from './outreach-send'
 
 /**
  * The bar at the bottom of a list while rows are ticked: Write message, Convert to lead (companies only) and Assign owner. It is drawn like the bar the CRM lists use, but it is
- * its own, because that bar always offers Delete and a Send Message menu with SMS and WhatsApp, and none of those belongs here: nothing is deleted or sent from this tab's lists.
+ * its own, because that bar always offers Delete, which does not belong here: nothing is deleted from this tab's lists. It does offer the same Send message menu (Email, SMS, WhatsApp),
+ * when the list passes `onSend`; that opens the send box (outreach-send.tsx), which skips people who opted out.
  * `convertHint` says, in words next to the disabled button, why Convert to lead is off (it makes one lead from one company, so two ticked companies cannot use it).
  */
 export function OutreachBulkBar({ count, noun, nounPlural, busy, onWrite, onSend, onConvert, convertHint, employees, onAssign, onClear }: {

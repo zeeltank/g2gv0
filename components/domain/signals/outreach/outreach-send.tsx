@@ -1,11 +1,13 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, Mail, MessageCircle, MessageSquare, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { BulkSendMessageDialog, type MessageChannel, type RecipientInfo } from '@/components/domain/crm/bulk-send-message-dialog'
-import { personLabel } from '@/lib/signals/outreach-model'
+import { BulkSendMessageDialog, type MessageChannel, type RecipientInfo, type SavedDraft, type SavedDraftHooks } from '@/components/domain/crm/bulk-send-message-dialog'
+import { draftSummary, personLabel } from '@/lib/signals/outreach-model'
+import { outreachService as gtmOutreach } from '@/services/gtm/gtm'
+import { outreachService, type OutreachApi } from '@/services/signals/outreach'
 import type { OutreachPerson } from '@/services/signals/outreach-types'
 
 /**
@@ -37,11 +39,29 @@ export function splitForSend(people: OutreachPerson[], channel: MessageChannel) 
   return { allowed, blocked }
 }
 
+/** What the AI is told about a person: only what Outreach already holds, no more. */
+function describePerson(person: OutreachPerson): string {
+  return ([
+    ['Name', person.full_name],
+    ['Company', person.company_name],
+    ['Designation', person.designation],
+    ['Department', person.department],
+    ['Role in the company', person.contact_role],
+    ['Location', person.location],
+    ['Website', person.website],
+    ['Notes', person.description],
+  ] as const)
+    .filter(([, value]) => (value ?? '').toString().trim() !== '')
+    .map(([label, value]) => `- ${label}: ${String(value).trim().slice(0, 500)}`)
+    .join('\n')
+}
+
 export const toRecipient = (person: OutreachPerson): RecipientInfo => ({
   id: String(person.id),
   name: personLabel(person),
   email: (person.email || person.secondary_email || '').trim() || null,
   phone: (person.mobile || person.phone || '').trim() || null,
+  context: describePerson(person),
 })
 
 /** The "Send message" dropdown: Email, SMS, WhatsApp. It only says which channel; the dialog does the rest. */
@@ -93,17 +113,71 @@ export function sendRefusal(people: OutreachPerson[], channel: MessageChannel): 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** The Leads send dialog, opened for the people of a SendRequest. `onDone` gets the route's own summary, plus how many were left out for opting out. */
-export function OutreachSendDialog({ request, onClose, onDone }: { request: SendRequest | null; onClose: () => void; onDone: (message: string) => void }) {
+/** The drafts a person's messages hold that may still be sent from the send box: not sent, being sent or cancelled. */
+const SENDABLE_DRAFT_STATUSES = ['draft', 'rejected', 'pending_approval', 'approved', 'failed']
+/** Drafts are read per person; beyond this many people the picker is left out rather than fanning out dozens of reads. */
+const DRAFT_LOOKUP_LIMIT = 20
+
+/** What the send box does with the Outreach Messages queue: claim, then record. The real GTM calls by default; a test hands in fakes. */
+export type DirectSendApi = Pick<typeof gtmOutreach, 'directStart' | 'directFinish' | 'update'>
+
+export function OutreachSendDialog({ request, onClose, onDone, service = outreachService, gtm = gtmOutreach }: { request: SendRequest | null; onClose: () => void; onDone: (message: string) => void; service?: OutreachApi; gtm?: DirectSendApi }) {
   const split = useMemo(() => (request ? splitForSend(request.people, request.channel) : null), [request])
   const recipients = useMemo(() => (split ? split.allowed.map(toRecipient) : []), [split])
   const ids = useMemo(() => recipients.map((recipient) => recipient.id), [recipients])
   const left = split?.blocked.length ?? 0
+  // The drafts are kept with the send they were read for, so a later send never shows an earlier one's.
+  const [loaded, setLoaded] = useState<{ for: unknown; drafts: SavedDraft[] }>({ for: null, drafts: [] })
+  const savedDrafts = loaded.for === split ? loaded.drafts : []
+
+  // The saved drafts of the people in this send, read when it opens. A failed read just leaves the picker out: sending a new message never depends on it.
+  useEffect(() => {
+    if (!split || split.allowed.length === 0 || split.allowed.length > DRAFT_LOOKUP_LIMIT) return
+    let live = true
+    Promise.all(split.allowed.map((person) => service.personMessages(person.id).then((answer) => answer.data.map((message) => ({ person, message })))))
+      .then((groups) => {
+        if (!live) return
+        setLoaded({ for: split, drafts: groups.flat()
+          .filter(({ message }) => SENDABLE_DRAFT_STATUSES.includes(message.status) && (message.body ?? '').trim() !== '')
+          .map(({ person, message }) => ({ id: message.id, recipientId: String(person.id), label: personLabel(person), subject: message.subject, body: message.body ?? '', status: message.status })) })
+      })
+      .catch(() => { /* no picker */ })
+    return () => { live = false }
+  }, [split, service])
+
+  const hooks = useMemo<SavedDraftHooks>(() => ({
+    start: async ({ draftId, channel, subject, body }) => { await gtm.directStart(draftId, { channel, subject, body }) },
+    finish: async ({ draftId, channel, ok, detail }) => { await gtm.directFinish(draftId, { channel, ok, detail }) },
+  }), [gtm])
 
   return (
     <BulkSendMessageDialog
       isOpen={request !== null && recipients.length > 0}
       onClose={onClose}
       onSent={(message) => onDone(left > 0 ? `${message} ${left} ${left === 1 ? 'person was' : 'people were'} left out (opted out, suppressed or do not contact).` : message)}
+      savedDrafts={savedDrafts}
+      savedDraftHooks={hooks}
+      onSaveDraft={async ({ ids: chosen, subject, body, messages, draftId }) => {
+        // A saved draft that is open is updated in place, never saved a second time.
+        if (draftId !== undefined) {
+          await gtm.update(draftId, { subject, body })
+          return 'The saved draft was updated. Nothing was sent. Submit it for approval in Messages.'
+        }
+        // The same call "Write message" makes: one draft per person, nothing sent, to be checked and submitted for approval in Messages.
+        // Reviewed per-person AI text is saved one person at a time, because each has their own subject and body.
+        const calls = messages
+          ? chosen.map((id) => ({ person_ids: [Number(id)], subject: messages[id]?.subject || subject, body: messages[id]?.body || body }))
+          : [{ person_ids: chosen.map(Number), subject, body }]
+        let drafted = 0
+        let refused = 0
+        for (const call of calls) {
+          const response = await service.writeMessages(call)
+          drafted += response.data.drafted
+          refused += response.data.refused
+        }
+
+        return `${draftSummary(drafted, refused)} Nothing was sent. Check and submit them for approval in Messages.`
+      }}
       relatedType="communication"
       ids={ids}
       recipients={recipients}

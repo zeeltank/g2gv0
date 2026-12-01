@@ -267,6 +267,7 @@ export function OutreachCompanies({ service = outreachService, listState, action
       <WriteMessageDialog people={writing ?? []} open={writing !== null} onOpenChange={(next) => { if (!next) setWriting(null) }} service={service} {...messageDeps} />
 
       <OutreachSendDialog
+        service={service}
         request={sending}
         onClose={() => setSending(null)}
         onDone={(text) => { setNotice({ tone: 'success', text }); setSending(null); clear(); list.reload() }}
