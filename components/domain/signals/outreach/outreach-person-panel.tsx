@@ -21,6 +21,7 @@ import { ConsentDialog } from './consent-dialog'
 import { NoticeBar, dayText, errorText, lastContactedText, webHref, type OutreachNotice } from './outreach-parts'
 import { OutreachPersonMessages } from './outreach-person-messages'
 import { ConsentChip, ReachChip } from './reach-chip'
+import { OutreachSendDialog, SendMessageMenu, sendRefusal, type SendRequest } from './outreach-send'
 import { WriteMessageDialog, type MessageDeps } from './write-message-dialog'
 
 export interface OutreachPersonPanelProps {
@@ -69,6 +70,7 @@ function PanelBody({ person: given, service = outreachService, onChanged, onClos
   const [notice, setNotice] = useState<OutreachNotice | null>(null)
   const [busy, setBusy] = useState(false)
   const [writeOpen, setWriteOpen] = useState(false)
+  const [sending, setSending] = useState<SendRequest | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [consentOpen, setConsentOpen] = useState(false)
   const [doNotContactOpen, setDoNotContactOpen] = useState(false)
@@ -158,6 +160,13 @@ function PanelBody({ person: given, service = outreachService, onChanged, onClos
 
         <div className="flex flex-wrap gap-2 px-4 pb-4" role="group" aria-label="Actions">
           <Button size="sm" onClick={() => setWriteOpen(true)}><Mail className="mr-1.5 size-4" aria-hidden="true" />Write message</Button>
+          <SendMessageMenu
+            onPick={(channel) => {
+              const refusal = sendRefusal([person], channel)
+              if (refusal) setNotice({ tone: 'error', text: refusal })
+              else setSending({ people: [person], channel })
+            }}
+          />
           <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}><Pencil className="mr-1.5 size-4" aria-hidden="true" />Edit</Button>
           <Button size="sm" variant="outline" onClick={() => setConsentOpen(true)}><ShieldCheck className="mr-1.5 size-4" aria-hidden="true" />What they agreed to</Button>
           {person.lead_id ? (
@@ -246,6 +255,7 @@ function PanelBody({ person: given, service = outreachService, onChanged, onClos
         <OutreachPersonMessages service={service} personId={person.id} version={messagesVersion} />
       </TabPanel>
 
+      <OutreachSendDialog request={sending} onClose={() => setSending(null)} onDone={(text) => { setNotice({ tone: 'success', text }); setSending(null) }} />
       <WriteMessageDialog people={[person]} open={writeOpen} onOpenChange={setWriteOpen} service={service} onSaved={() => setMessagesVersion((current) => current + 1)} {...messageDeps} />
       <AddPersonDialog open={editOpen} onOpenChange={setEditOpen} service={service} person={person} onSaved={(next) => { take(next); setNotice({ tone: 'success', text: 'The details were saved.' }) }} />
       <ConsentDialog open={consentOpen} onOpenChange={setConsentOpen} person={person} service={service} onSaved={(next) => { take(next); setNotice({ tone: 'success', text: 'What they agreed to was saved.' }) }} />
