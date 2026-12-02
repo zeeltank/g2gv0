@@ -15,6 +15,7 @@ import { SelectInput } from '../components'
 import type { Department } from '@/lib/gtg-org-data'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { organizationService, type LaravelDepartmentEmployee } from '@/services/organization'
+import { centerService, type Center } from '@/services/organization/centers'
 
 /**
  * Edit an existing department's name, code, description, parent, status and
@@ -50,9 +51,11 @@ export function EditDepartmentDialog({
   const [code, setCode] = useState('')
   const [description, setDescription] = useState('')
   const [parentInput, setParentInput] = useState('')
+  const [locationInput, setLocationInput] = useState('')
   const [statusInput, setStatusInput] = useState<'1' | '0'>('1')
   const [headInput, setHeadInput] = useState('')
   const [headCandidates, setHeadCandidates] = useState<LaravelDepartmentEmployee[]>([])
+  const [centers, setCenters] = useState<Center[]>([])
 
   // Seeded from the row every time a different department opens, so an edit
   // round-trips instead of showing the previous department's draft.
@@ -62,6 +65,7 @@ export function EditDepartmentDialog({
     setCode(department.code ?? '')
     setDescription(department.description ?? '')
     setParentInput(department.parentId ?? '')
+    setLocationInput(department.locationId ?? '')
     setStatusInput(department.status === 'Active' ? '1' : '0')
     setHeadInput(department.hodId ?? '')
     setError('')
@@ -78,11 +82,37 @@ export function EditDepartmentDialog({
       .catch(() => {
         if (!cancelled) setHeadCandidates([])
       })
+    void centerService
+      .list(context)
+      .then((response) => {
+        if (!cancelled) setCenters((response?.data ?? []).filter((c) => c.status === 1))
+      })
+      .catch(() => {
+        if (!cancelled) setCenters([])
+      })
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen])
+
+  const hasEmployees = (department?.employees ?? 0) > 0
+  const hasChildren = Boolean(department && departments.some((d) => d.parentId === department.id))
+  const isCenterLocked = hasEmployees || hasChildren
+
+  const centerOptions = useMemo(() => {
+    const active = centers.map((c) => ({ value: String(c.id), label: c.name }))
+    if (
+      department?.locationId &&
+      !active.some((option) => option.value === department.locationId)
+    ) {
+      active.push({
+        value: department.locationId,
+        label: department.locationName ? `${department.locationName} (Inactive)` : `Center #${department.locationId}`,
+      })
+    }
+    return [{ value: '', label: 'Institute-wide' }, ...active]
+  }, [centers, department])
 
   /**
    * Valid parents: excludes the department itself and everything beneath
@@ -112,9 +142,18 @@ export function EditDepartmentDialog({
 
     return departments
       .filter((item) => !blocked.has(item.id))
+      .filter((item) => {
+        if (locationInput !== '') {
+          return !item.locationId || item.locationId === locationInput
+        }
+        if (isCenterLocked) {
+          return !item.locationId
+        }
+        return true
+      })
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name))
-  }, [department, departments])
+  }, [department, departments, locationInput, isCenterLocked])
 
   const headCandidateOptions = useMemo(
     () =>
@@ -150,6 +189,7 @@ export function EditDepartmentDialog({
       nextCode === (department.code ?? '') &&
       nextDescription === (department.description ?? '') &&
       parentInput === (department.parentId ?? '') &&
+      locationInput === (department.locationId ?? '') &&
       nextStatus === (department.status === 'Active' ? 1 : 0) &&
       headInput === (department.hodId ?? '')
 
@@ -175,6 +215,9 @@ export function EditDepartmentDialog({
         description: nextDescription,
         status: nextStatus,
         ...(parentInput !== (department.parentId ?? '') ? { parent_id: Number(parentInput) || 0 } : {}),
+        ...(locationInput !== (department.locationId ?? '')
+          ? { location_id: locationInput ? Number(locationInput) : null }
+          : {}),
       })
 
       onSaved(`${department.parent ? 'Sub-department' : 'Department'} updated successfully.`)
@@ -231,6 +274,41 @@ export function EditDepartmentDialog({
             />
           </div>
 
+          <div className="space-y-2">
+            <label htmlFor="edit-department-center" className="text-sm font-medium text-foreground">
+              Center
+            </label>
+            <SelectInput
+              id="edit-department-center"
+              aria-label="Center"
+              value={locationInput}
+              disabled={isSaving || isCenterLocked}
+              onChange={(nextLocation) => {
+                setLocationInput(nextLocation)
+                const currentParent = departments.find((d) => d.id === parentInput)
+                if (currentParent?.locationId && currentParent.locationId !== nextLocation) {
+                  setParentInput('')
+                }
+              }}
+              className="h-10"
+              options={centerOptions}
+            />
+            {isCenterLocked && (
+              <p className="text-xs text-muted-foreground">
+                Center cannot be changed while this department still has{' '}
+                {[
+                  hasEmployees
+                    ? `${department?.employees} employee${department?.employees === 1 ? '' : 's'}`
+                    : '',
+                  hasChildren ? 'sub-departments' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' and ')}
+                . Transfer the employees first (or move the sub-departments).
+              </p>
+            )}
+          </div>
+
           <div className="grid gap-4 @md:grid-cols-2">
             <div className="space-y-2">
               <label htmlFor="edit-department-parent" className="text-sm font-medium text-foreground">
@@ -239,11 +317,22 @@ export function EditDepartmentDialog({
               <SelectInput
                 id="edit-department-parent"
                 value={parentInput}
-                onChange={setParentInput}
+                onChange={(nextParentId) => {
+                  setParentInput(nextParentId)
+                  if (nextParentId && !isCenterLocked && locationInput === '') {
+                    const chosen = departments.find((d) => d.id === nextParentId)
+                    if (chosen?.locationId) {
+                      setLocationInput(chosen.locationId)
+                    }
+                  }
+                }}
                 className="h-10"
                 options={[
                   { value: '', label: 'None (top level)' },
-                  ...parentCandidates.map((d) => ({ value: d.id, label: d.name })),
+                  ...parentCandidates.map((d) => ({
+                    value: d.id,
+                    label: d.locationName ? `${d.name} (${d.locationName})` : d.name,
+                  })),
                 ]}
               />
             </div>

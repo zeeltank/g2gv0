@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  Copy,
   Download,
   Eye,
   Filter,
@@ -52,12 +53,14 @@ import { HodPickerDialog, ParentPickerDialog } from './department-pickers'
 import { EditDepartmentDialog } from './edit-department-dialog'
 import { DepartmentCreateWizard } from './department-create-wizard'
 import { DepartmentDeleteMergeDialog } from './department-delete-merge-dialog'
+import { DuplicateDepartmentDialog } from './duplicate-department-dialog'
 import { getAccess, roleLabel, type Access, type Role } from '@/lib/gtg-roles'
 import { useAuth } from '@/components/auth/gtg-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { organizationService, type LaravelDepartment } from '@/services/organization'
+import { centerService, type Center } from '@/services/organization/centers'
 
-type SortKey = 'name' | 'code' | 'parent' | 'hod' | 'employees' | 'status'
+type SortKey = 'name' | 'code' | 'location' | 'parent' | 'hod' | 'employees' | 'status'
 
 const PAGE_SIZE = 10
 
@@ -148,6 +151,8 @@ export function mapDepartments(main: LaravelDepartment[], grouped: Record<string
     parent: department.parent_id && Number(department.parent_id) !== 0
       ? names.get(String(department.parent_id)) ?? null
       : null,
+    locationId: department.location_id ? String(department.location_id) : null,
+    locationName: department.location_name ?? null,
     // These three lines were `hod: null`, `employees: 0` and a status that
     // could only ever be 'Active'. That was the whole reason four of the
     // table's columns showed the same value on every row: not a rendering
@@ -218,6 +223,8 @@ function buildSafeHierarchy(depts: Department[]): DeptNode[] {
       id: department.id,
       name: department.name,
       code: department.code ?? null,
+      locationId: department.locationId ?? null,
+      locationName: department.locationName ?? null,
       hod: department.hod,
       employees: department.employees,
       status: department.status,
@@ -288,6 +295,9 @@ export function DepartmentList({ role }: { role?: Role }) {
   const [treeQuery, setTreeQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [parentFilter, setParentFilter] = useState('all')
+  const [locationFilter, setLocationFilter] = useState<'all' | 'none' | string>('all')
+  const [centers, setCenters] = useState<Center[]>([])
+  const [duplicateTarget, setDuplicateTarget] = useState<Department | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>('name')
   const [sortAsc, setSortAsc] = useState(true)
   const [page, setPage] = useState(1)
@@ -323,8 +333,12 @@ export function DepartmentList({ role }: { role?: Role }) {
   const loadDepartments = useCallback(async (options?: { clearNotice?: boolean }) => {
     setIsLoading(true)
     try {
-      const response = await organizationService.getDepartmentsManagement(context)
+      const [response, centersResponse] = await Promise.all([
+        organizationService.getDepartmentsManagement(context),
+        centerService.list(context).catch(() => ({ data: [] as Center[] })),
+      ])
       setDepartments(mapDepartments(response.main_departments, response.sub_departments))
+      setCenters((centersResponse?.data ?? []).filter((c) => c.status === 1))
       if (options?.clearNotice !== false) setNotice('')
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Failed to load departments.')
@@ -374,6 +388,9 @@ export function DepartmentList({ role }: { role?: Role }) {
         (d.hod ?? '').toLowerCase().includes(q)
       const matchesStatus = statusFilter === 'all' || d.status === statusFilter
       const matchesParent = parentFilter === 'all' || (d.parent ?? 'Root') === parentFilter
+      const matchesLocation =
+        locationFilter === 'all' ||
+        (locationFilter === 'none' ? !d.locationId : d.locationId === locationFilter)
       const matchesHierarchy = !selectedHierarchyIds || selectedHierarchyIds.has(d.id)
       const matchesHod =
         hodFilter === 'all' ||
@@ -382,7 +399,7 @@ export function DepartmentList({ role }: { role?: Role }) {
         staffedFilter === 'all' ||
         (staffedFilter === 'staffed' ? d.employees > 0 : d.employees === 0)
 
-      return matchesQuery && matchesStatus && matchesParent && matchesHierarchy && matchesHod && matchesStaffed
+      return matchesQuery && matchesStatus && matchesParent && matchesLocation && matchesHierarchy && matchesHod && matchesStaffed
     })
 
     rows.sort((a, b) => {
@@ -393,6 +410,10 @@ export function DepartmentList({ role }: { role?: Role }) {
         case 'code':
           av = departmentCode(a)
           bv = departmentCode(b)
+          break
+        case 'location':
+          av = a.locationName ?? ''
+          bv = b.locationName ?? ''
           break
         case 'employees':
           av = a.employees
@@ -421,7 +442,7 @@ export function DepartmentList({ role }: { role?: Role }) {
     })
 
     return rows
-  }, [scopedDepts, query, statusFilter, parentFilter, hodFilter, staffedFilter, selectedHierarchyIds, sortKey, sortAsc])
+  }, [scopedDepts, query, statusFilter, parentFilter, locationFilter, hodFilter, staffedFilter, selectedHierarchyIds, sortKey, sortAsc])
 
   /**
    * How many filters are narrowing the list, for the Filters button's badge.
@@ -435,11 +456,12 @@ export function DepartmentList({ role }: { role?: Role }) {
       [
         statusFilter !== 'all',
         parentFilter !== 'all',
+        locationFilter !== 'all',
         hodFilter !== 'all',
         staffedFilter !== 'all',
         hierarchyFilter !== null,
       ].filter(Boolean).length,
-    [statusFilter, parentFilter, hodFilter, staffedFilter, hierarchyFilter],
+    [statusFilter, parentFilter, locationFilter, hodFilter, staffedFilter, hierarchyFilter],
   )
 
   /**
@@ -635,6 +657,7 @@ export function DepartmentList({ role }: { role?: Role }) {
   function resetFilters() {
     setStatusFilter('all')
     setParentFilter('all')
+    setLocationFilter('all')
     setHodFilter('all')
     setStaffedFilter('all')
     setQuery('')
@@ -791,7 +814,7 @@ export function DepartmentList({ role }: { role?: Role }) {
               ) : null
             }
           />
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] gap-2 border-b border-border px-4 pb-4 @5xl/deptlist:grid-cols-[minmax(150px,240px)_minmax(120px,1fr)_minmax(150px,1.15fr)_auto_auto] @5xl/deptlist:items-center">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto] gap-2 border-b border-border px-4 pb-4 @5xl/deptlist:grid-cols-[minmax(140px,210px)_minmax(110px,1fr)_minmax(120px,1fr)_minmax(130px,1fr)_auto_auto] @5xl/deptlist:items-center">
             <SearchField
               value={query}
               onChange={(value) => {
@@ -799,7 +822,21 @@ export function DepartmentList({ role }: { role?: Role }) {
                 setPage(1)
               }}
               placeholder="Search department..."
-              className="col-span-4 min-w-0 @5xl/deptlist:col-span-1"
+              className="col-span-5 min-w-0 @5xl/deptlist:col-span-1"
+            />
+            <SelectInput
+              aria-label="Center"
+              value={locationFilter}
+              onChange={(value) => {
+                setLocationFilter(value)
+                setPage(1)
+              }}
+              className="h-10 min-w-0"
+              options={[
+                { value: 'all', label: 'All centers' },
+                { value: 'none', label: 'Institute-wide' },
+                ...centers.map((center) => ({ value: String(center.id), label: center.name })),
+              ]}
             />
             <SelectInput
               value={statusFilter}
@@ -905,19 +942,20 @@ export function DepartmentList({ role }: { role?: Role }) {
             <Table className="w-full table-fixed">
               <TableHeader className="sticky top-0 z-10 bg-surface-muted">
                 <TableRow className="hover:bg-surface-muted">
-                  <SortHead label="Department" sortKey="name" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="w-[42%] px-2 @md/deptlist:w-[30%] @md/deptlist:px-4" />
-                  <SortHead label="Code" sortKey="code" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="hidden w-[12%] px-2 @md/deptlist:table-cell @md/deptlist:px-4" />
-                  <SortHead label="Parent" sortKey="parent" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="hidden w-[18%] px-2 @3xl/deptlist:table-cell @md/deptlist:px-4" />
-                  <SortHead label="Head" sortKey="hod" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="w-[34%] px-2 @md/deptlist:w-[28%] @md/deptlist:px-4 @3xl/deptlist:w-[20%]" />
+                  <SortHead label="Department" sortKey="name" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="w-[38%] px-2 @md/deptlist:w-[24%] @md/deptlist:px-4" />
+                  <SortHead label="Code" sortKey="code" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="hidden w-[10%] px-2 @md/deptlist:table-cell @md/deptlist:px-4" />
+                  <SortHead label="Center" sortKey="location" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="hidden w-[14%] px-2 @lg/deptlist:table-cell @md/deptlist:px-4" />
+                  <SortHead label="Parent" sortKey="parent" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="hidden w-[14%] px-2 @3xl/deptlist:table-cell @md/deptlist:px-4" />
+                  <SortHead label="Head" sortKey="hod" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="w-[34%] px-2 @md/deptlist:w-[24%] @md/deptlist:px-4 @3xl/deptlist:w-[16%]" />
                   <SortHead label="Employees" sortKey="employees" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="hidden w-[10%] px-2 text-center @xl/deptlist:table-cell @md/deptlist:px-4" />
-                  <SortHead label="Status" sortKey="status" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="hidden w-[12%] px-2 @lg/deptlist:table-cell @md/deptlist:px-4" />
+                  <SortHead label="Status" sortKey="status" activeKey={sortKey} asc={sortAsc} onSort={toggleSort} className="hidden w-[10%] px-2 @lg/deptlist:table-cell @md/deptlist:px-4" />
                   <TableHead className="w-[24%] px-2 text-center normal-case @md/deptlist:w-[12%] @md/deptlist:px-4">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {pageRows.length === 0 && (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={7} className="h-24 px-4 text-center text-sm text-muted-foreground">
+                    <TableCell colSpan={8} className="h-24 px-4 text-center text-sm text-muted-foreground">
                       {/*
                         * "No results" and "you are scoped to nothing" are
                         * different facts, and a scoped user who heads no
@@ -965,6 +1003,9 @@ export function DepartmentList({ role }: { role?: Role }) {
                       <TableCell className="hidden px-2 font-medium text-foreground @md/deptlist:table-cell @md/deptlist:px-4">
                         {departmentCode(department)}
                       </TableCell>
+                      <TableCell className="hidden px-2 text-muted-foreground @lg/deptlist:table-cell @md/deptlist:px-4">
+                        <span className="block truncate">{department.locationName || 'Institute-wide'}</span>
+                      </TableCell>
                       <TableCell className="hidden px-2 text-muted-foreground @3xl/deptlist:table-cell @md/deptlist:px-4">
                         {department.parent ?? '-'}
                       </TableCell>
@@ -977,7 +1018,10 @@ export function DepartmentList({ role }: { role?: Role }) {
                       <TableCell className="hidden px-2 @lg/deptlist:table-cell @md/deptlist:px-4">
                         <StatusBadge status={department.status} size="sm" />
                       </TableCell>
-                      <TableCell className="px-2 @md/deptlist:px-4">
+                      <TableCell
+                        className="px-2 @md/deptlist:px-4"
+                        onClick={(event) => event.stopPropagation()}
+                      >
                         {/*
                           * gap-1 (4px) put five 32px buttons shoulder to
                           * shoulder, so the icons read as one block and were
@@ -1016,6 +1060,7 @@ export function DepartmentList({ role }: { role?: Role }) {
                                 isSubDepartment={Boolean(department.parent)}
                                 onEdit={() => openEditDialog(department)}
                                 onAddSubDepartment={() => openAddDialog(department)}
+                                onDuplicate={() => setDuplicateTarget(department)}
                                 onDelete={() => setDeleteDepartment(department)}
                                 onViewDetails={() => openDetails(department)}
                                 onAssignHod={() => setHodTarget(department)}
@@ -1146,6 +1191,18 @@ export function DepartmentList({ role }: { role?: Role }) {
         onDelete={() => void confirmDeleteDepartment()}
         onMerge={(targetId) => void confirmMergeDepartment(targetId)}
       />
+
+      <DuplicateDepartmentDialog
+        key={duplicateTarget?.id ?? 'closed'}
+        department={duplicateTarget}
+        centers={centers}
+        context={context}
+        onCancel={() => setDuplicateTarget(null)}
+        onDuplicated={(message) => {
+          void loadDepartments({ clearNotice: false })
+          setNotice(message)
+        }}
+      />
     </div>
   )
 }
@@ -1211,22 +1268,57 @@ function HierarchyTree({
   showCounts: boolean
   expandSignal: ExpandSignal
 }) {
+  const groups = useMemo(() => {
+    const byKey = new Map<string, { key: string; label: string; isInstituteWide: boolean; nodes: DeptNode[] }>()
+    for (const node of nodes) {
+      const key = node.locationId || '__institute_wide__'
+      const isInstituteWide = !node.locationId
+      const label = node.locationName || 'Institute-wide'
+      const existing = byKey.get(key)
+      if (existing) {
+        existing.nodes.push(node)
+      } else {
+        byKey.set(key, { key, label, isInstituteWide, nodes: [node] })
+      }
+    }
+
+    const q = query.trim().toLowerCase()
+    return Array.from(byKey.values())
+      .filter((group) => !q || group.nodes.some((node) => hierarchyMatches(node, q)))
+      .sort((a, b) => {
+        if (a.isInstituteWide !== b.isInstituteWide) return a.isInstituteWide ? 1 : -1
+        return a.label.localeCompare(b.label)
+      })
+  }, [nodes, query])
+
   return (
-    <ul className="space-y-1">
-      {nodes.map((node) => (
-        <HierarchyNode
-          key={node.id}
-          node={node}
-          depth={0}
-          selectedId={selectedId}
-          query={query}
-          onSelect={onSelect}
-          showCodes={showCodes}
-          showCounts={showCounts}
-          expandSignal={expandSignal}
-        />
-      ))}
-    </ul>
+    <div className="space-y-4">
+      {groups.map((group) => {
+        const count = group.nodes.reduce((sum, node) => sum + 1 + descendantCount(node), 0)
+        return (
+          <div key={group.key} className="space-y-1">
+            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {group.label} ({count})
+            </div>
+            <ul className="space-y-1">
+              {group.nodes.map((node) => (
+                <HierarchyNode
+                  key={node.id}
+                  node={node}
+                  depth={0}
+                  selectedId={selectedId}
+                  query={query}
+                  onSelect={onSelect}
+                  showCodes={showCodes}
+                  showCounts={showCounts}
+                  expandSignal={expandSignal}
+                />
+              ))}
+            </ul>
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -1449,6 +1541,7 @@ function RowMenu({
   isSubDepartment,
   onEdit,
   onAddSubDepartment,
+  onDuplicate,
   onDelete,
   onViewDetails,
   onAssignHod,
@@ -1457,6 +1550,7 @@ function RowMenu({
   isSubDepartment: boolean
   onEdit: () => void
   onAddSubDepartment: () => void
+  onDuplicate: () => void
   onDelete: () => void
   // "View Details" and "Assign / Change HOD" were rendered as
   // <DropdownMenuItem> with no onClick - the menu opened, the item highlighted
@@ -1474,7 +1568,11 @@ function RowMenu({
       >
         <MoreVertical className="size-4" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[220px] rounded-lg">
+      <DropdownMenuContent
+        align="end"
+        onClick={(event) => event.stopPropagation()}
+        className="min-w-[220px] rounded-lg"
+      >
         <DropdownMenuItem onClick={onViewDetails}>
           <Eye className="size-4" />
           View Details
@@ -1494,6 +1592,10 @@ function RowMenu({
         <DropdownMenuItem onClick={onChangeParent}>
           <Folder className="size-4" />
           Change Parent
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onDuplicate}>
+          <Copy className="size-4" />
+          Duplicate to centers
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={onDelete}>

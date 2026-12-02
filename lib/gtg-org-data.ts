@@ -75,6 +75,8 @@ export type Department = {
   description?: string | null
   parentId?: string | null
   parent: string | null
+  locationId?: string | null
+  locationName?: string | null
   hod: string | null
   hodId?: string | null
   employees: number
@@ -99,6 +101,8 @@ export type DeptNode = {
   id: string
   name: string
   code?: string | null
+  locationId?: string | null
+  locationName?: string | null
   hod: string | null
   employees: number
   status: 'Active' | 'Inactive' | 'Draft'
