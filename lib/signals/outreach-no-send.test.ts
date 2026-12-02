@@ -4,6 +4,10 @@ import path from 'node:path'
 import { describe, it } from 'node:test'
 
 /**
+ * AMENDED (Dec 2026, at the owner's request): the Outreach tab now has a SEND BOX (outreach-send.tsx) that sends by Email, SMS or WhatsApp through the shared Leads dialog. It is the ONE
+ * file allowed to, and it is pinned harder below: it may not approve or schedule, it may call only three GTM message methods (directStart, directFinish, update), and it reaches the
+ * channels only through the shared dialog. Every other file keeps the rule exactly as written next.
+ *
  * THE OWNER'S STANDING RULE for the Outreach tab's new screens (Companies, All people, the company page, the Write message dialog): nothing here sends an email or an SMS, approves a
  * message or schedules one. The only thing these screens may do with a message is SAVE A DRAFT (through the Outreach API) and SUBMIT it for approval (the one existing GTM call,
  * `submit`); approving and sending stay in the Messages panel behind its own switches. These scans read the source of every file in components/domain/signals/outreach/ except the
@@ -26,8 +30,12 @@ function code(source: string): string {
   }).join('\n')
 }
 
+/** The one file allowed to send. The screens that open it call its refusal check (a question, not a send) and nothing else of that name. */
+const SEND_BOX = 'outreach-send.tsx'
+const OPENS_SEND_BOX = /\bsendRefusal\(/g
+
 const OWN_FILES = readdirSync(path.resolve(DIR)).filter((name) => /\.tsx?$/.test(name) && !name.startsWith('messages-')).sort()
-const sources = Object.fromEntries(OWN_FILES.map((name) => [name, code(read(`${DIR}/${name}`))]))
+const sources = Object.fromEntries(OWN_FILES.map((name) => [name, code(read(`${DIR}/${name}`)).replace(OPENS_SEND_BOX, '')]))
 
 /** A path that names a sending, approving or scheduling route. */
 const ROUTES = /['"`][^'"`\n]*\/(send|approve|schedule|unschedule|dispatch)\b/i
@@ -53,7 +61,7 @@ describe('the Outreach screens cannot send, approve or schedule anything', () =>
     for (const name of OWN_FILES) assert.ok(sources[name].length > 50, `${name} has code to scan`)
   })
 
-  for (const name of OWN_FILES) {
+  for (const name of OWN_FILES.filter((file) => file !== SEND_BOX)) {
     describe(name, () => {
       it('names no sending, approving or scheduling route, and calls nothing of that name', () => {
         assert.equal(ROUTES.test(sources[name]), false, 'a path to send, approve, schedule or dispatch')
@@ -68,6 +76,8 @@ describe('the Outreach screens cannot send, approve or schedule anything', () =>
         assert.equal(DIRECT_NETWORK.test(sources[name]), false)
         const services = [...sources[name].matchAll(/from '(@\/services\/[^']+)'/g)].map((match) => match[1])
         const allowed = ['@/services/signals/outreach', '@/services/signals/outreach-types', '@/services/outreach/gate-service', '@/services/gtm/gtm', '@/services/core']
+        // The place filter reads the shared, read-only location data (countries, states, cities) through the opportunities service, and nothing else of it.
+        if (name === 'outreach-location-filter.tsx') allowed.push('@/services/signals/opportunities')
         assert.deepEqual(services.filter((service) => !allowed.includes(service)), [], 'a service this screen has no business with')
       })
 
@@ -78,9 +88,9 @@ describe('the Outreach screens cannot send, approve or schedule anything', () =>
     })
   }
 
-  it('imports the GTM service in one file only, for one call, and that call is submit', () => {
+  it('imports the GTM service in two files only: the draft dialog (submit) and the send box (its three calls, pinned below)', () => {
     const importers = OWN_FILES.filter((name) => /services\/gtm\/gtm/.test(sources[name]))
-    assert.deepEqual(importers, ['write-message-dialog.tsx'])
+    assert.deepEqual(importers, [SEND_BOX, 'write-message-dialog.tsx'])
     const source = sources['write-message-dialog.tsx']
     assert.match(source, /import \{ outreachService as gtmOutreach \} from '@\/services\/gtm\/gtm'/)
     const members = [...source.matchAll(/\bgtmOutreach\.([A-Za-z]+)/g)].map((match) => match[1])
@@ -108,9 +118,35 @@ describe('the Outreach screens cannot send, approve or schedule anything', () =>
     assert.match(source, /href=\{outreachHref\('messages'\)\}/)
   })
 
-  it('never turns a saved draft into anything else: the Outreach API\'s message call is writeMessages, once, in the dialog', () => {
+  it('saves drafts through writeMessages in two places only: the draft dialog and the send box\'s Save as draft', () => {
     const calls = OWN_FILES.flatMap((name) => [...sources[name].matchAll(/\.writeMessages\(/g)].map(() => name))
-    assert.deepEqual(calls, ['write-message-dialog.tsx'])
+    assert.deepEqual(calls, [SEND_BOX, 'write-message-dialog.tsx'])
+  })
+
+  describe('the send box (the one place that sends)', () => {
+    const source = sources[SEND_BOX]
+
+    it('may not approve or schedule anything, and calls no send route of its own', () => {
+      assert.equal(/\b(approve|unschedule|schedule)[A-Za-z]*\s*\(/i.test(source), false)
+      assert.equal(/['"`][^'"`\n]*\/(send|approve|schedule|unschedule|dispatch)\b/i.test(source), false)
+      assert.equal(/\b(Approve|Schedule|Unschedule)\b/.test(source), false, 'no control that approves or schedules')
+    })
+
+    it('calls only three methods on the GTM message service: directStart, directFinish and update (never its send or approve)', () => {
+      const members = [...source.matchAll(/\bgtm\.([A-Za-z]+)/g)].map((match) => match[1])
+      assert.deepEqual([...new Set(members)].sort(), ['directFinish', 'directStart', 'update'])
+    })
+
+    it('reaches the channels only through the shared send dialog, never by a network call of its own', () => {
+      assert.equal(DIRECT_NETWORK.test(source), false)
+      assert.match(source, /<BulkSendMessageDialog/)
+      assert.match(source, /relatedType="communication"/)
+    })
+
+    it('never sends to someone who opted out, was suppressed or asked for no email or calls', () => {
+      assert.match(source, /export function sendBlockReason/)
+      for (const reason of ['opted_out', 'suppressed', 'email_opt_out', 'do_not_call']) assert.ok(source.includes(reason), reason)
+    })
   })
 
   it('catches what it is meant to catch (each rule run on text it must flag)', () => {

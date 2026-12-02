@@ -224,7 +224,32 @@ export interface ContactPerson {
   researched_at?: string | null
 }
 
+/** Where a signal came from, kept apart from the Market Context it belongs to. */
+export type SignalSourceType = 'web_search' | 'llm' | 'connector' | 'ingestion' | 'manual' | 'import' | 'unknown'
+
+/** The Market Context of a signal: `assigned` (it has a customer type) or `unassigned` (Needs Classification). */
+export interface SignalMarketContext {
+  status: 'assigned' | 'unassigned'
+  /** A stable reference of the context (the same context always has the same id). Null when unassigned. */
+  id: string | null
+  product_key: string | null
+  offer_id: string | null
+  customer_model: 'b2b' | 'b2c' | 'b2g' | null
+  regions: { country: string; state?: string | null; city?: string | null }[] | null
+  classified_by?: number | null
+  classified_at?: string | null
+}
+
 export interface Opportunity {
+  /** Source identity: type + provider + the original reference (never the same thing as the Market Context). */
+  source_type?: SignalSourceType
+  source_provider?: string | null
+  /** "Web Search · Tavily", "LLM · Claude", "Connector · LinkedIn", "Ingestion · Document", "Manual · User", "Import · CSV"; null when the source is not known. */
+  source_label?: string | null
+  source_ref?: string | null
+  context?: SignalMarketContext
+  /** Another signal of this organisation that looks alike but was NOT merged (shown so a person can look). */
+  possible_duplicate_of?: number | null
   /** Added by a person, not found by research: it has no run, and is listed under the day it was saved. */
   entered_manually?: boolean
   /** Set when the signal was found by a connector (YouTube, LinkedIn, ...) or an analysed page or document, not by a research run. */
@@ -526,6 +551,30 @@ export interface RunDatesResponse {
   }
 }
 
+/** The Market Context a website or document is submitted with. A customer type is what makes it a context; without one its signals are saved Unassigned. */
+export interface IngestContext {
+  customerModel?: 'b2b' | 'b2c' | 'b2g'
+  offerId?: string
+  regions?: { country: string; state?: string; city?: string }[]
+}
+
+export interface ClassifyContextBody {
+  customer_model: 'b2b' | 'b2c' | 'b2g'
+  /** A product key; omitted = All Products. */
+  product?: string
+  offer_id?: string
+  regions?: { country: string; state?: string }[]
+}
+
+export interface ClassifiedContextDetails {
+  id: string | null
+  product_key: string | null
+  product_label: string
+  offer_id: string | null
+  customer_model: 'b2b' | 'b2c' | 'b2g'
+  regions: { country: string; state?: string | null; city?: string | null }[] | null
+}
+
 export interface OpportunityQuery {
   /** Only the signals saved by this research run (exact run, not just its day). */
   runId?: number
@@ -575,7 +624,12 @@ export interface OpportunityQuery {
   /** The sub-product, ICP type and places above are FILTERS of the list (each narrows only when sent; a place matches the places inside it), not one exact run scope. */
   scopeFilter?: boolean
   /** Filter by origin, applied by the server before paging: 'all' (default), 'generated' (research runs), 'connectors' (connectors, pages, AI sources) or 'manual' (everything else with no run). */
-  source?: 'all' | 'generated' | 'connectors' | 'manual'
+  source?: 'all' | 'generated' | 'web_search' | 'llm' | 'connectors' | 'ingestion' | 'manual'
+  /** Market Context status: assigned, unassigned (Needs Classification) or needs_review (a possible duplicate that was not merged). Default: all. */
+  contextStatus?: 'all' | 'assigned' | 'unassigned' | 'needs_review'
+  /** The signal's own published / event date range (never the import date). A signal with no date is not in a range. */
+  eventFrom?: string
+  eventTo?: string
   /** The ICP type is still the screen's untouched default: signals with no customer model (Unclassified) stay in the list. An explicit choice is strict. */
   includeUnclassified?: boolean
   /** The places are still the screen's untouched default: signals with no stored region stay in the list. */
@@ -1064,6 +1118,9 @@ export const opportunitiesService = {
     if (q.allSignals) params.all_signals = '1'
     if (q.scopeFilter) params.scope_filter = '1'
     if (q.source && q.source !== 'all') params.source = q.source
+    if (q.contextStatus && q.contextStatus !== 'all') params.context = q.contextStatus
+    if (q.eventFrom) params.event_from = q.eventFrom
+    if (q.eventTo) params.event_to = q.eventTo
     if (q.includeUnclassified) params.include_unclassified = '1'
     if (q.includeUnscoped) params.include_unscoped = '1'
     return apiClient.get<OpportunityListResponse>('/signals/opportunities', params)
@@ -1205,11 +1262,17 @@ export const opportunitiesService = {
     return apiClient.put<{ status: number; data: DataConnectorInfo }>(`/signals/ingestion/connectors/${id}/monitoring?${qs(c)}`, body)
   },
 
-  syncConnector: async (c: LaravelContext, id: number, options?: { interactive?: boolean }) => {
+  /**
+   * `options.context`: the Market Context of THIS sync (a customer type, with optional sub-product and places). The posts it reads are saved under it; a sync
+   * with none uses the connector's configured context, and one that does not validate saves its signals Unassigned (the response says why).
+   */
+  syncConnector: async (c: LaravelContext, id: number, options?: { interactive?: boolean; context?: IngestContext }) => {
     if (isDataConnectorMockModeEnabled()) {
       return dataConnectorMockApi.sync(c, id, { interactive: options?.interactive ?? true })
     }
-    return apiClient.post<DataConnectorResponse>(`/signals/ingestion/connectors/${id}/sync?${qs(c)}`, {})
+    return apiClient.post<DataConnectorResponse>(`/signals/ingestion/connectors/${id}/sync?${qs(c)}`, options?.context?.customerModel
+      ? { context: { customer_model: options.context.customerModel, ...(options.context.offerId ? { offer_id: options.context.offerId } : {}), ...(options.context.regions && options.context.regions.length > 0 ? { regions: options.context.regions } : {}) } }
+      : {})
   },
 
   deleteConnector: async (c: LaravelContext, id: number) => {
@@ -1244,15 +1307,34 @@ export const opportunitiesService = {
     }
   },
 
-  upload: (c: LaravelContext, file: File, product?: string) => {
+  upload: (c: LaravelContext, file: File, product?: string, context?: IngestContext) => {
     const form = new FormData()
     form.append('file', file)
     if (product) form.append('product', product)
+    if (context?.customerModel) form.append('customer_model', context.customerModel)
+    if (context?.offerId) form.append('offer_id', context.offerId)
+    if (context?.regions && context.regions.length > 0) form.append('regions', JSON.stringify(context.regions))
     return apiClient.postForm<IngestResponse>(`/signals/ingestion/upload?${qs(c)}`, form)
   },
 
-  addUrl: (c: LaravelContext, url: string, product?: string) =>
-    apiClient.post<IngestResponse>(`/signals/ingestion/url?${qs(c)}`, { url, ...(product ? { product } : {}) }),
+  addUrl: (c: LaravelContext, url: string, product?: string, context?: IngestContext) =>
+    apiClient.post<IngestResponse>(`/signals/ingestion/url?${qs(c)}`, {
+      url, ...(product ? { product } : {}),
+      ...(context?.customerModel ? { customer_model: context.customerModel } : {}),
+      ...(context?.offerId ? { offer_id: context.offerId } : {}),
+      ...(context?.regions && context.regions.length > 0 ? { regions: context.regions } : {}),
+    }),
+
+  /**
+   * Assign a Market Context to a signal that has none (a person's decision; nothing is ever assigned automatically). `dryRun` only describes the context that
+   * would be saved, so it can be shown before it is. A refusal arrives as an ApiError: 422 (`errors`/`problems`: the context is not valid for this organisation),
+   * 409 (the signal already has a context), 403 (not allowed), 404 (not in this organisation).
+   */
+  classifyContext: (c: LaravelContext, id: number, body: ClassifyContextBody, dryRun = false) =>
+    apiClient.post<{ status: number; dry_run?: boolean; data: Opportunity | { context: ClassifiedContextDetails }; context?: ClassifiedContextDetails }>(
+      `/signals/opportunities/${id}/context?${qs(c)}`,
+      { ...body, ...(dryRun ? { dry_run: 1 } : {}) },
+    ),
 
   listSignals: (c: LaravelContext, q: { sourceId?: number; kind?: string; search?: string; product?: string; page?: number; geo?: Record<string, string> } = {}) => {
     const params: Record<string, string> = { ...base(c), page: String(q.page ?? 1), per_page: '12' }

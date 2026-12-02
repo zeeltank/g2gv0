@@ -21,10 +21,12 @@ import { formatRunDate } from '@/lib/run-dates'
 import { ApiError } from '@/services/core'
 import {
   opportunitiesService,
+  type ClassifiedContextDetails,
   type Opportunity,
   type OpportunityListResponse,
   type OpportunityQuery,
 } from '@/services/signals/opportunities'
+import type { ContextClassifier } from '@/components/domain/signals/signal-context'
 import { SignalCard } from '@/components/domain/signals/scholar-signals-view'
 import { FallbackSignals } from '@/components/domain/signals/fallback-signals'
 import { ExportCsvButton, ScreenNoticeBanner, type ScreenNotice } from '@/components/domain/signals/signal-export-button'
@@ -50,6 +52,24 @@ export interface SignalListControls {
   setFilters?: (filters: Record<string, string>) => void
 }
 
+/** The source tabs. Each value is what the server's `source` filter takes; the older `generated` is the Web Search tab's former name. */
+const SOURCE_TABS: readonly { value: NonNullable<OpportunityQuery['source']>; label: string }[] = [
+  { value: 'all', label: 'All Sources' },
+  { value: 'web_search', label: 'Web Search' },
+  { value: 'llm', label: 'LLM Models' },
+  { value: 'connectors', label: 'Connectors' },
+  { value: 'ingestion', label: 'Website / Documents' },
+  { value: 'manual', label: 'Manually Added' },
+]
+
+/** Which signals by Market Context status: assigned to a context, waiting to be classified, or flagged for a look. */
+const CONTEXT_TABS: readonly { value: NonNullable<OpportunityQuery['contextStatus']>; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'assigned', label: 'Assigned' },
+  { value: 'unassigned', label: 'Unassigned' },
+  { value: 'needs_review', label: 'Needs review' },
+]
+
 /** What each of the four counts means, under its number. */
 const TILE_HINTS = [
   { icon: Layers, hint: 'Matching the search and filters' },
@@ -60,7 +80,7 @@ const TILE_HINTS = [
 
 /**
  * Unified Signals List and Dashboard:
- * Four counts from the server, the source tabs (All, Web search, Connectors, Manually Added; the value behind "Web search" is still `generated`), search, Export CSV, and the signals as cards. It reads stored
+ * Four counts from the server, the source tabs (All Sources, Web Search, LLM Models, Connectors, Website / Documents, Manually Added), the Market Context status tabs (All, Assigned, Unassigned, Needs review), search, Export CSV, and the signals as cards. It reads stored
  * rows only; choosing filters or pagination never starts research. The list is filtered by the screen's own selectors (sub-product, ICP type, places:
  * `scope_filter`, each one narrowing only when it is set), not by boxes of its own. The search and the page live in the address (`controls`), so a
  * refresh, the Back button and a pasted link open the same view.
@@ -121,7 +141,8 @@ export function SignalList({
   const { zone: geoZone, state: geoState, city: geoCity } = geoFilterToRecord(geoFilterFromRecord(query.filters))
   const geoFilter = useMemo(() => geoFilterFromRecord({ zone: geoZone, state: geoState, city: geoCity }), [geoZone, geoState, geoCity])
 
-  const [sourceTab, setSourceTab] = useState<'all' | 'generated' | 'connectors' | 'manual'>('all')
+  const [sourceTab, setSourceTab] = useState<NonNullable<OpportunityQuery['source']>>('all')
+  const [contextTab, setContextTab] = useState<NonNullable<OpportunityQuery['contextStatus']>>('all')
   const [data, setData] = useState<OpportunityListResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -163,9 +184,10 @@ export function SignalList({
     expired: 'include',
     // The server narrows by tab before paging, so the totals and pages are those of the tab.
     source: sourceTab,
+    ...(contextTab !== 'all' ? { contextStatus: contextTab } : {}),
     includeUnclassified: keepUnclassified && customerModel !== null ? true : undefined,
     includeUnscoped: keepUnscoped && regions.length > 0 ? true : undefined,
-  }), [productKey, productMasterId, offerId, customerModel, regions, allDates, dateFrom, runDate, dateTo, runId, q, sort, page, status, freshness, fit, sourceTab, keepUnclassified, keepUnscoped, geoFilter])
+  }), [productKey, productMasterId, offerId, customerModel, regions, allDates, dateFrom, runDate, dateTo, runId, q, sort, page, status, freshness, fit, sourceTab, contextTab, keepUnclassified, keepUnscoped, geoFilter])
 
   const load = useCallback(async () => {
     if (!allDates && !runDate && !dateFrom) {
@@ -210,6 +232,17 @@ export function SignalList({
   // The server already applied the source tab (before paging), so what it sent is what is shown.
   const items = useMemo(() => data?.data ?? [], [data])
 
+  // "Assign Market Context" on an unassigned card: preview first (nothing is saved), then save. The organisation and the person come from the session.
+  const productOptions = data?.filters?.products
+  const classifier = useMemo<ContextClassifier>(() => ({
+    products: productOptions ?? [],
+    preview: async (id, body) => {
+      const res = await opportunitiesService.classifyContext(context, id, body, true)
+      return (res.data as { context: ClassifiedContextDetails }).context
+    },
+    save: async (id, body) => (await opportunitiesService.classifyContext(context, id, body)).data as Opportunity,
+  }), [context, productOptions])
+
   const resetPage = () => { if (page > 1) setPage(1) }
 
   if (!allDates && !runDate && !dateFrom) {
@@ -229,7 +262,7 @@ export function SignalList({
   // "No signals yet" for an organisation that has none, "No signals match these filters" (with a way out) for a search, a facet, a status or a source
   // tab that matched nothing. The product is the scope of the screen, not a filter of it.
   const emptyKind = opportunityListState({ loaded: data !== null, error: '', rows: items.length, summaryTotal: data?.summary.total ?? 0, query })
-  const filtered = emptyKind === 'filtered-empty' || isNarrowedHere(query) || sourceTab !== 'all'
+  const filtered = emptyKind === 'filtered-empty' || isNarrowedHere(query) || sourceTab !== 'all' || contextTab !== 'all'
   const reasons = data?.filters?.review_reasons ?? []
   const statusWord = reviewStatusOf(status) ?? ''
 
@@ -260,59 +293,44 @@ export function SignalList({
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Source Tabs */}
-          <div role="tablist" aria-label="Signal source tabs" className="inline-flex rounded-xl bg-muted/60 p-1 text-xs font-medium">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sourceTab === 'all'}
-              onClick={() => { setSourceTab('all'); resetPage() }}
-              className={`rounded-lg px-3 py-1.5 transition-all ${
-                sourceTab === 'all'
-                  ? 'bg-card text-foreground font-semibold shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sourceTab === 'generated'}
-              onClick={() => { setSourceTab('generated'); resetPage() }}
-              className={`rounded-lg px-3 py-1.5 transition-all ${
-                sourceTab === 'generated'
-                  ? 'bg-card text-foreground font-semibold shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Web search
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sourceTab === 'connectors'}
-              onClick={() => { setSourceTab('connectors'); resetPage() }}
-              className={`rounded-lg px-3 py-1.5 transition-all ${
-                sourceTab === 'connectors'
-                  ? 'bg-card text-foreground font-semibold shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Connectors
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sourceTab === 'manual'}
-              onClick={() => { setSourceTab('manual'); resetPage() }}
-              className={`rounded-lg px-3 py-1.5 transition-all ${
-                sourceTab === 'manual'
-                  ? 'bg-card text-foreground font-semibold shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Manually Added
-            </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <div role="tablist" aria-label="Signal source tabs" className="inline-flex flex-wrap rounded-xl bg-muted/60 p-1 text-xs font-medium">
+              {SOURCE_TABS.map((tab) => (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={sourceTab === tab.value}
+                  onClick={() => { setSourceTab(tab.value); resetPage() }}
+                  className={`rounded-lg px-3 py-1.5 transition-all ${
+                    sourceTab === tab.value
+                      ? 'bg-card text-foreground font-semibold shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            {/* Market Context status: kept apart from the source. Unassigned signals are never drawn as assigned. */}
+            <div role="tablist" aria-label="Market Context status tabs" className="inline-flex flex-wrap rounded-xl bg-muted/60 p-1 text-xs font-medium">
+              {CONTEXT_TABS.map((tab) => (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={contextTab === tab.value}
+                  onClick={() => { setContextTab(tab.value); resetPage() }}
+                  className={`rounded-lg px-3 py-1.5 transition-all ${
+                    contextTab === tab.value
+                      ? 'bg-card text-foreground font-semibold shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <Button
@@ -395,7 +413,7 @@ export function SignalList({
         <div className="space-y-4">
           {items.map((o, i) => (
             <div key={o.id} className="premium-rise" style={{ '--i': Math.min(i, 8) } as React.CSSProperties}>
-              <SignalCard o={o} reasons={reasons} products={data.filters?.products} onChanged={changed} runDateLabel={o.report_date ? formatRunDate(o.report_date) : null} />
+              <SignalCard o={o} reasons={reasons} products={data.filters?.products} classifier={classifier} onChanged={changed} runDateLabel={o.report_date ? formatRunDate(o.report_date) : null} />
             </div>
           ))}
 

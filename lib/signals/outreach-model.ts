@@ -1,4 +1,3 @@
-import { changeGeo, geoFilterFromParams, geoFilterFromRecord, geoFilterToRecord, GEO_LEVELS, parseGeoList, type GeoFilter, type GeoLevel } from '@/lib/geo/geo-model'
 import type {
   ConsentStatus, NewCompanyBody, NewPersonBody, OutreachFacets, OutreachFilterQuery, OutreachFilters, OutreachListQuery, OutreachPerson, OutreachReach, OutreachReachFilter,
   OutreachSource, OutreachSummary,
@@ -106,32 +105,31 @@ export const CONSENT_TONE: Readonly<Record<ConsentStatus, Tone>> = { unknown: 'n
 export const NOT_RECORDED = 'none'
 export const NOT_RECORDED_LABEL = 'Not recorded'
 
-export const FILTER_KEYS = ['product', 'subProduct', 'icp', 'region'] as const
+/** The three filters that are a list of counted options, and the three levels of the place filter (Country > State / Province > City, top first). */
+export const SELECT_FILTER_KEYS = ['product', 'subProduct', 'icp'] as const
+export const LOCATION_KEYS = ['country', 'state', 'city'] as const
+export const FILTER_KEYS = [...SELECT_FILTER_KEYS, ...LOCATION_KEYS] as const
 export type FilterKey = (typeof FILTER_KEYS)[number]
+export type SelectFilterKey = (typeof SELECT_FILTER_KEYS)[number]
+export type LocationKey = (typeof LOCATION_KEYS)[number]
 
 /** The name of each filter in the address. */
-export const FILTER_PARAM: Readonly<Record<FilterKey, string>> = { product: 'product', subProduct: 'subProduct', icp: 'icp', region: 'region' }
+export const FILTER_PARAM: Readonly<Record<FilterKey, string>> = { product: 'product', subProduct: 'subProduct', icp: 'icp', country: 'country', state: 'state', city: 'city' }
 /** The name of each filter in the request the server reads. */
-export const FILTER_QUERY_NAME: Readonly<Record<FilterKey, keyof OutreachFilterQuery>> = { product: 'product', subProduct: 'sub_product', icp: 'icp', region: 'region' }
-export const FILTER_LABEL: Readonly<Record<FilterKey, string>> = { product: 'Product', subProduct: 'Sub-product', icp: 'ICP', region: 'Region' }
-export const FILTER_ALL_LABEL: Readonly<Record<FilterKey, string>> = { product: 'All products', subProduct: 'All sub-products', icp: 'All ICPs', region: 'All regions' }
+export const FILTER_QUERY_NAME: Readonly<Record<FilterKey, keyof OutreachFilterQuery>> = { product: 'product', subProduct: 'sub_product', icp: 'icp', country: 'region_country', state: 'region_state', city: 'region_city' }
+export const FILTER_LABEL: Readonly<Record<FilterKey, string>> = { product: 'Product', subProduct: 'Sub-product', icp: 'ICP', country: 'Country', state: 'State / Province', city: 'City' }
+export const FILTER_ALL_LABEL: Readonly<Record<FilterKey, string>> = { product: 'All products', subProduct: 'All sub-products', icp: 'All ICPs', country: 'All countries', state: 'All states', city: 'All cities' }
 /** The one line that explains why some rows sit under Not recorded, so nobody reads a short list as a broken filter. */
-export const FILTER_NOTE = 'Some signals have no product, sub-product, ICP or region recorded: they appear under Not recorded.'
+export const FILTER_NOTE = 'Some signals have no product, sub-product or ICP recorded: they appear under Not recorded. A place filter shows everything recorded under it: a state includes its cities and companies with no city.'
 
 export const ICP_LABEL: Readonly<Record<string, string>> = { b2b: 'B2B: Private organisations', b2c: 'B2C: Consumers', b2g: 'B2G: Government and tenders' }
 
 /** An address value longer than this is not a value the server could have offered; it is dropped instead of being sent. */
 const FILTER_VALUE_MAX = 120
 
-/**
- * The place filter (Region, State, City) is three more values of the same address, `?zone=&state=&city=`, kept with the four above and shared by the same three views. It is not one of the four
- * selects (`FILTER_KEYS`): the bar draws it as its own three selects when the server sends place options, and falls back to the older text Region when it does not.
- */
-export type FilterPatch = Partial<Record<FilterKey | GeoLevel, string>>
-
 type ParamReader = { get(name: string): string | null }
 
-/** The filters the address holds. A missing, empty or absurdly long value is no filter; the ICP is lower-cased because the server's values are. The place values are read as the server reads them (a stale or foreign value is dropped). */
+/** The four filters the address holds. A missing, empty or absurdly long value is no filter; the ICP is lower-cased because the server's values are. */
 export function readFilters(params: ParamReader): OutreachFilters {
   const filters: OutreachFilters = {}
   for (const key of FILTER_KEYS) {
@@ -139,17 +137,12 @@ export function readFilters(params: ParamReader): OutreachFilters {
     if (raw === '' || raw.length > FILTER_VALUE_MAX) continue
     filters[key] = key === 'icp' ? raw.toLowerCase() : raw
   }
-  const place = geoFilterToRecord(geoFilterFromParams(params))
-  for (const level of GEO_LEVELS) if (place[level]) filters[level] = place[level]
+  // An address typed by hand may hold a state without a country or a city without a state: a level never stands without the one above it.
+  if (!filters.country) { delete filters.state; delete filters.city }
+  if (!filters.state) delete filters.city
 
   return filters
 }
-
-/** The place filter inside a set of filters, as the geo model holds it. */
-export const geoOf = (filters: OutreachFilters): GeoFilter => geoFilterFromRecord(filters)
-
-/** What a place chosen in the geo bar changes: all three levels, '' clearing one. The cascade was applied by the bar. */
-export const geoPatch = (next: GeoFilter): FilterPatch => geoFilterToRecord(next)
 
 /** `base` with the four filters set to `filters`: a filter that is not set is removed, every other parameter (view, section, person, tab) is kept. */
 export function writeFilters(base: URLSearchParams, filters: OutreachFilters): URLSearchParams {
@@ -159,19 +152,14 @@ export function writeFilters(base: URLSearchParams, filters: OutreachFilters): U
     if (value) out.set(FILTER_PARAM[key], value)
     else out.delete(FILTER_PARAM[key])
   }
-  for (const level of GEO_LEVELS) {
-    const value = filters[level]
-    if (value) out.set(level, value)
-    else out.delete(level)
-  }
 
   return out
 }
 
-export const filtersActive = (filters: OutreachFilters): boolean => FILTER_KEYS.some((key) => Boolean(filters[key])) || GEO_LEVELS.some((level) => Boolean(filters[level]))
+export const filtersActive = (filters: OutreachFilters): boolean => FILTER_KEYS.some((key) => Boolean(filters[key]))
 
 /** One string for a set of filters: two sets are the same filters exactly when their keys are equal. */
-export const filtersKey = (filters: OutreachFilters): string => [...FILTER_KEYS, ...GEO_LEVELS].map((key) => `${key}=${filters[key] ?? ''}`).join('&')
+export const filtersKey = (filters: OutreachFilters): string => FILTER_KEYS.map((key) => `${key}=${filters[key] ?? ''}`).join('&')
 
 /** The filters as the request the server reads; only the ones that are set. */
 export function filterQuery(filters: OutreachFilters): OutreachFilterQuery {
@@ -180,15 +168,11 @@ export function filterQuery(filters: OutreachFilters): OutreachFilterQuery {
     const value = filters[key]
     if (value) query[FILTER_QUERY_NAME[key]] = value
   }
-  for (const level of GEO_LEVELS) {
-    const value = filters[level]
-    if (value) query[level] = value
-  }
 
   return query
 }
 
-const NOT_RECORDED_COUNT: Readonly<Record<FilterKey, keyof OutreachFacets['notRecorded']>> = { product: 'products', subProduct: 'subProducts', icp: 'icps', region: 'regions' }
+const NOT_RECORDED_COUNT: Readonly<Record<SelectFilterKey, keyof OutreachFacets['notRecorded']>> = { product: 'products', subProduct: 'subProducts', icp: 'icps' }
 const same = (a: string | number | null | undefined, b: string | number | null | undefined): boolean => a !== null && a !== undefined && b !== null && b !== undefined && String(a) === String(b)
 
 /** A real product is one a person can have picked from the list: not "all" and not "Not recorded". */
@@ -211,7 +195,7 @@ function subProductBelongs(subProduct: string, product: string | undefined, face
  * The filters after one change. `patch` names the filter or filters that changed (an empty string clears one). THE CASCADE: choosing another product clears a sub-product that does
  * not belong to it, so the list never sits on a pair that cannot match. A patch that names the sub-product itself is taken as it is.
  */
-export function changeFilters(current: OutreachFilters, patch: FilterPatch, facets: OutreachFacets | null | undefined): OutreachFilters {
+export function changeFilters(current: OutreachFilters, patch: Partial<Record<FilterKey, string>>, facets: OutreachFacets | null | undefined): OutreachFilters {
   const next: OutreachFilters = { ...current }
   for (const key of FILTER_KEYS) {
     if (!(key in patch)) continue
@@ -219,16 +203,14 @@ export function changeFilters(current: OutreachFilters, patch: FilterPatch, face
     if (value) next[key] = value
     else delete next[key]
   }
-  // The place filter has its own cascade (a region clears its state and city, a state its city): apply it, then write the three levels back as the address holds them.
-  if (GEO_LEVELS.some((level) => level in patch)) {
-    const asked: Partial<GeoFilter> = {}
-    for (const level of GEO_LEVELS) if (level in patch) asked[level] = parseGeoList(level, patch[level])
-    const place = geoFilterToRecord(changeGeo(geoFilterFromRecord(current), asked))
-    for (const level of GEO_LEVELS) {
-      if (place[level]) next[level] = place[level]
-      else delete next[level]
-    }
+  // THE PLACE CASCADE: another country clears the state and city under it, another state clears the city, and a level never stands without the one above it.
+  if ('country' in patch && (patch.country || undefined) !== current.country) {
+    if (!('state' in patch)) delete next.state
+    if (!('city' in patch)) delete next.city
   }
+  if ('state' in patch && (patch.state || undefined) !== current.state && !('city' in patch)) delete next.city
+  if (!next.country) { delete next.state; delete next.city }
+  if (!next.state) delete next.city
   const productChanged = 'product' in patch && (patch.product || undefined) !== current.product
   if (productChanged && !('subProduct' in patch) && next.subProduct && !subProductBelongs(next.subProduct, next.product, facets)) delete next.subProduct
 
@@ -244,7 +226,7 @@ export interface FilterOption {
 export const optionText = (label: string, count: number): string => `${label} (${count})`
 
 /** What a chosen value is called when the server did not list it (an address typed by hand, or the options not read yet), so the box never shows a blank. */
-function unlistedLabel(key: FilterKey, value: string): string {
+function unlistedLabel(key: SelectFilterKey, value: string): string {
   if (key === 'icp') return ICP_LABEL[value] ?? value
   if (key === 'subProduct') return value.startsWith('offer:') ? value.slice('offer:'.length) : 'Unknown sub-product'
   if (key === 'product') return 'Unknown product'
@@ -257,9 +239,9 @@ function unlistedLabel(key: FilterKey, value: string): string {
  * unless it is the chosen one, which always stays so a person can see (and undo) what is applied. The Sub-product options are the ones of the chosen product when a real product is
  * chosen. The server's order is kept: names for Product and Sub-product, B2B then B2C then B2G, the most common first for Region.
  */
-export function filterOptions(key: FilterKey, facets: OutreachFacets | null | undefined, filters: OutreachFilters): FilterOption[] {
+export function filterOptions(key: SelectFilterKey, facets: OutreachFacets | null | undefined, filters: OutreachFilters): FilterOption[] {
   const chosen = filters[key] ?? ''
-  const listed = !facets ? [] : key === 'product' ? facets.products : key === 'icp' ? facets.icps : key === 'region' ? facets.regions : facets.subProducts
+  const listed = !facets ? [] : key === 'product' ? facets.products : key === 'icp' ? facets.icps : facets.subProducts
   const own = key === 'subProduct' && isRealProduct(filters.product)
     ? facets?.subProducts.filter((option) => same(option.productId, filters.product) || same(option.value, chosen)) ?? []
     : listed

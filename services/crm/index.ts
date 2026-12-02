@@ -1128,8 +1128,10 @@ export const crmService = {
     context: LaravelContext,
     payload: {
       channel: MessageChannel
-      relatedType: 'lead' | 'organization' | 'contact'
+      relatedType: 'lead' | 'organization' | 'contact' | 'communication'
       ids: string[]
+      /** Only for `communication`: who each id is, with a few lines about them. */
+      recipients?: Array<{ id: string; name?: string; context?: string }>
       purpose: string
       instruction?: string
       existingDrafts?: Record<string, string>

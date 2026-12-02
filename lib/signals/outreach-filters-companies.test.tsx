@@ -10,7 +10,7 @@ import { companies } from './outreach-fixtures'
 import { cleanup, outreachKit } from './outreach-screen-kit'
 
 /**
- * The four filters (Product, Sub-product, ICP, Region) on the Companies view: the real component, a router that keeps the address, and the fake Outreach API, which FILTERS the three
+ * The filters (Product, Sub-product, ICP and the place filter) on the Companies view: the real component, a router that keeps the address, and the fake Outreach API, which FILTERS the three
  * fixture companies for real and counts the options with the other three filters applied (lib/signals/outreach-facet-engine.ts, held to the server's contract by its own test).
  *
  *   Riverdale Public School (1)  School ERP + Scholar Core; Fees and accounts, Timetable, Exam portal; B2B; Gujarat, Ahmedabad
@@ -24,21 +24,23 @@ async function open(options: Parameters<typeof outreachKit>[0] = {}) {
   await s.mount(s.k.h(OutreachCompanies, { service: s.service, messageDeps: s.messageDeps }))
   const ids = () => s.k.all('tbody tr[data-company]').map((row) => Number(row.getAttribute('data-company')))
   const last = () => s.calls.companies[s.calls.companies.length - 1]
-  const filterParams = (query: OutreachListQuery) => Object.fromEntries((['product', 'sub_product', 'icp', 'region'] as const).filter((key) => query[key] !== undefined).map((key) => [key, query[key]]))
+  const filterParams = (query: OutreachListQuery) => Object.fromEntries((['product', 'sub_product', 'icp', 'region_country', 'region_state', 'region_city'] as const).filter((key) => query[key] !== undefined).map((key) => [key, query[key]]))
   return { ...s, ids, last, filterParams }
 }
 
-const FILTERS = ['Product', 'Sub-product', 'ICP', 'Region']
+const FILTERS = ['Product', 'Sub-product', 'ICP']
+const PLACE_IDS = ['outreach-filter-country', 'outreach-filter-state', 'outreach-filter-city']
 
 describe('Companies: the filter bar', () => {
   afterEach(cleanup)
 
-  it('draws Product, Sub-product, ICP and Region as four named selects, each starting at its "All" word, with no Clear filters until one is used', async () => {
+  it('draws Product, Sub-product and ICP as named selects, and Country, State and City as place selects, each starting at its "All" word, with no Clear filters until one is used', async () => {
     const s = await open()
-    assert.deepEqual(FILTERS.map((name) => s.shown(name)), ['All products', 'All sub-products', 'All ICPs', 'All regions'])
-    const group = s.k.one('[role="group"][aria-label="Filter by product, sub-product, ICP and region"]')
-    assert.ok(group, 'the four are one named group')
-    assert.equal(group.querySelectorAll('[role="combobox"]').length, 4)
+    assert.deepEqual(FILTERS.map((name) => s.shown(name)), ['All products', 'All sub-products', 'All ICPs'])
+    assert.deepEqual(PLACE_IDS.map((id) => s.k.one(`[role="combobox"]#${id}`)?.textContent?.trim()), ['All countries', 'All states', 'All cities'])
+    const group = s.k.one('[role="group"][aria-label="Filter by product, sub-product, ICP and place"]')
+    assert.ok(group, 'the six are one named group')
+    assert.equal(group.querySelectorAll('[role="combobox"]').length, 6, 'three counted selects and three place selects')
     assert.equal(s.button('Clear filters'), undefined)
     assert.deepEqual(s.ids(), [1, 2, 3], 'nothing is narrowed')
     assert.deepEqual(s.filterParams(s.last()), {}, 'no filter is sent')
@@ -46,7 +48,7 @@ describe('Companies: the filter bar', () => {
 
   it('says in one line why some rows sit under Not recorded', async () => {
     const s = await open()
-    says(s.k.bodyText(), 'Some signals have no product, sub-product, ICP or region recorded: they appear under Not recorded.')
+    says(s.k.bodyText(), 'Some signals have no product, sub-product or ICP recorded: they appear under Not recorded.')
   })
 
   it('lists each option as "Name (count)" with the rows it picks, Not recorded last, and the server\'s order', async () => {
@@ -54,28 +56,27 @@ describe('Companies: the filter bar', () => {
     assert.deepEqual(await s.optionsOf('Product'), ['All products', 'Scholar Core (2)', 'School ERP (1)', 'Not recorded (1)'])
     assert.deepEqual(await s.optionsOf('Sub-product'), ['All sub-products', 'Exam portal (2)', 'Fees and accounts (1)', 'Legacy bundle (1)', 'Timetable (1)', 'Not recorded (1)'])
     assert.deepEqual(await s.optionsOf('ICP'), ['All ICPs', 'B2B: Private organisations (1)', 'B2C: Consumers (1)', 'Not recorded (1)'])
-    assert.deepEqual(await s.optionsOf('Region'), ['All regions', 'Gujarat (2)', 'Ahmedabad (1)', 'Maharashtra (1)', 'Nagpur (1)', 'Surat (1)'], 'the most common first, and no Not recorded when every row has one')
   })
 
   it('sits above the search box and the chips, so it reads as the first thing that narrows the list', async () => {
     const s = await open()
-    const group = s.k.one('[role="group"][aria-label="Filter by product, sub-product, ICP and region"]')!
+    const group = s.k.one('[role="group"][aria-label="Filter by product, sub-product, ICP and place"]')!
     const search = s.k.one('input[aria-label="Search companies"]')!
     assert.ok((group.compareDocumentPosition(search) & s.k.w.Node.DOCUMENT_POSITION_FOLLOWING) !== 0, 'the search box follows the bar')
   })
 
-  it('offers a search box on a long list (the Region list can be long) and none on a short one', async () => {
+  it('offers a search box on a long list (the Product list can be long) and none on a short one', async () => {
     const places = Array.from({ length: 12 }, (_, i) => ({ value: `place-${i}`, label: `Place ${String(i).padStart(2, '0')}`, count: 12 - i }))
-    const s = await open({ overrides: { companies: async (query) => { const answer = companiesAnswer(query); return { ...answer, facets: { ...answer.facets!, regions: places } } } } })
-    await s.press(s.k.one('[role="combobox"][aria-label="Region"]'))
+    const s = await open({ overrides: { companies: async (query) => { const answer = companiesAnswer(query); return { ...answer, facets: { ...answer.facets!, products: places } } } } })
+    await s.press(s.k.one('[role="combobox"][aria-label="Product"]'))
     const search = s.k.one('input[aria-label="Search options"]') as HTMLInputElement
     assert.ok(search, 'a search box opens with the long list')
     await s.type(search, 'place 07')
-    const list = s.k.all('[role="listbox"]').find((el) => el.getAttribute('aria-label') === 'Region')!
+    const list = s.k.all('[role="listbox"]').find((el) => el.getAttribute('aria-label') === 'Product')!
     assert.deepEqual(Array.from(list.querySelectorAll('[role="option"]')).map((option) => option.textContent?.trim()), ['Place 07 (5)'])
-    await s.k.press('Escape', s.k.one('[role="combobox"][aria-label="Region"]')!)
+    await s.k.press('Escape', s.k.one('[role="combobox"][aria-label="Product"]')!)
     await s.settle(200)
-    await s.press(s.k.one('[role="combobox"][aria-label="Product"]'))
+    await s.press(s.k.one('[role="combobox"][aria-label="ICP"]'))
     absent(s.k.one('input[aria-label="Search options"]'), 'a short list has no search box')
   })
 })
@@ -87,7 +88,6 @@ describe('Companies: each filter narrows the rows', () => {
     { name: 'Product', option: 'School ERP (1)', param: 'product', value: '11', rows: [1], address: 'product=11' },
     { name: 'Sub-product', option: 'Exam portal (2)', param: 'sub_product', value: '23', rows: [1, 2], address: 'subProduct=23' },
     { name: 'ICP', option: 'B2C: Consumers (1)', param: 'icp', value: 'b2c', rows: [2], address: 'icp=b2c' },
-    { name: 'Region', option: 'Gujarat (2)', param: 'region', value: 'gujarat', rows: [1, 3], address: 'region=gujarat' },
   ]
 
   for (const c of cases) {
@@ -111,9 +111,9 @@ describe('Companies: each filter narrows the rows', () => {
 
   it('goes back to every company when a select is set to its "All" word, and takes the filter out of the address', async () => {
     const s = await open()
-    await s.pick('Region', 'Gujarat (2)')
-    assert.deepEqual(s.ids(), [1, 3])
-    await s.pick('Region', 'All regions')
+    await s.pick('ICP', 'B2B: Private organisations (1)')
+    assert.deepEqual(s.ids(), [1])
+    await s.pick('ICP', 'All ICPs')
     assert.deepEqual(s.ids(), [1, 2, 3])
     assert.equal(s.router.lastSearch(), '')
     assert.deepEqual(s.filterParams(s.last()), {})
@@ -125,37 +125,37 @@ describe('Companies: filters together, and what they count', () => {
 
   it('narrows further with a second filter (they are ANDed), and sends both', async () => {
     const s = await open()
-    await s.pick('Region', 'Gujarat (2)')
-    assert.deepEqual(s.ids(), [1, 3])
-    await s.pick('Product', 'School ERP (1)')
-    assert.deepEqual(s.ids(), [1])
-    assert.deepEqual(s.filterParams(s.last()), { product: '11', region: 'gujarat' })
-    assert.match(s.router.lastSearch(), /(^|&)product=11(&|$)/)
-    assert.match(s.router.lastSearch(), /(^|&)region=gujarat(&|$)/)
+    await s.pick('Product', 'Scholar Core (2)')
+    assert.deepEqual(s.ids(), [1, 2])
+    await s.pick('ICP', 'B2C: Consumers (1)')
+    assert.deepEqual(s.ids(), [2])
+    assert.deepEqual(s.filterParams(s.last()), { product: '12', icp: 'b2c' })
+    assert.match(s.router.lastSearch(), /(^|&)product=12(&|$)/)
+    assert.match(s.router.lastSearch(), /(^|&)icp=b2c(&|$)/)
   })
 
-  it('counts each select with the OTHER three filters applied: Region Gujarat takes Scholar Core down from 2 to 1, and Maharashtra leaves only Scholar Core', async () => {
+  it('counts each select with the OTHER filters applied: ICP B2B takes Scholar Core down from 2 to 1, and B2C leaves only Scholar Core', async () => {
     const s = await open()
     assert.deepEqual(await s.optionsOf('Product'), ['All products', 'Scholar Core (2)', 'School ERP (1)', 'Not recorded (1)'], 'the plain count')
-    await s.pick('Region', 'Gujarat (2)')
-    assert.deepEqual(await s.optionsOf('Product'), ['All products', 'Scholar Core (1)', 'School ERP (1)', 'Not recorded (1)'])
-    await s.pick('Region', 'All regions')
-    await s.pick('Region', 'Maharashtra (1)')
+    await s.pick('ICP', 'B2B: Private organisations (1)')
+    assert.deepEqual(await s.optionsOf('Product'), ['All products', 'Scholar Core (1)', 'School ERP (1)'])
+    await s.pick('ICP', 'All ICPs')
+    await s.pick('ICP', 'B2C: Consumers (1)')
     assert.deepEqual(await s.optionsOf('Product'), ['All products', 'Scholar Core (1)'], 'School ERP and Not recorded would show no company, so they are not offered')
-    assert.deepEqual(await s.optionsOf('ICP'), ['All ICPs', 'B2C: Consumers (1)'])
+    assert.deepEqual(await s.optionsOf('Sub-product'), ['All sub-products', 'Exam portal (1)', 'Legacy bundle (1)'])
   })
 
-  it('counts a select without its own filter, so the other choices stay on offer: Region still lists every place while one is chosen', async () => {
+  it('counts a select without its own filter, so the other choices stay on offer: ICP still lists every ICP while one is chosen', async () => {
     const s = await open()
-    await s.pick('Region', 'Gujarat (2)')
-    assert.deepEqual(await s.optionsOf('Region'), ['All regions', 'Gujarat (2)', 'Ahmedabad (1)', 'Maharashtra (1)', 'Nagpur (1)', 'Surat (1)'])
+    await s.pick('ICP', 'B2B: Private organisations (1)')
+    assert.deepEqual(await s.optionsOf('ICP'), ['All ICPs', 'B2B: Private organisations (1)', 'B2C: Consumers (1)', 'Not recorded (1)'])
   })
 
-  it('shows the count of the chosen option under the OTHER filters too: Gujarat reads (1) once Product is School ERP', async () => {
+  it('shows the count of the chosen option under the OTHER filters too: Scholar Core reads (1) once ICP is B2B', async () => {
     const s = await open()
-    await s.pick('Region', 'Gujarat (2)')
-    await s.pick('Product', 'School ERP (1)')
-    assert.equal(s.shown('Region'), 'Gujarat (1)')
+    await s.pick('Product', 'Scholar Core (2)')
+    await s.pick('ICP', 'B2B: Private organisations (1)')
+    assert.equal(s.shown('Product'), 'Scholar Core (1)')
   })
 })
 
@@ -175,9 +175,9 @@ describe('Companies: Not recorded', () => {
     const s = await open()
     await s.pick('ICP', 'Not recorded (1)')
     assert.deepEqual(s.ids(), [3])
-    await s.pick('Region', 'Gujarat (1)')
+    await s.pick('Product', 'Not recorded (1)')
     assert.deepEqual(s.ids(), [3])
-    assert.deepEqual(s.filterParams(s.last()), { icp: 'none', region: 'gujarat' })
+    assert.deepEqual(s.filterParams(s.last()), { icp: 'none', product: 'none' })
   })
 
   it('stays on offer, at zero, when it is the chosen one and no company is left', async () => {
@@ -234,8 +234,8 @@ describe('Companies: the chips and the page follow the filters', () => {
   it('prints on the chips the counts of the companies the filters leave, not of every company', async () => {
     const s = await open()
     assert.equal(s.chip('All')!.getAttribute('aria-label'), 'All 3')
-    await s.pick('Region', 'Gujarat (2)')
-    const wanted: Record<string, string> = { All: 'All 2', 'Ready to contact': 'Ready to contact 2', 'Needs details': 'Needs details 0', 'Found from signals': 'Found from signals 1', 'Added by hand': 'Added by hand 1' }
+    await s.pick('Product', 'Scholar Core (2)')
+    const wanted: Record<string, string> = { All: 'All 2', 'Ready to contact': 'Ready to contact 1', 'Needs details': 'Needs details 1', 'Found from signals': 'Found from signals 2', 'Added by hand': 'Added by hand 0' }
     for (const [label, name] of Object.entries(wanted)) assert.equal(s.chip(label)!.getAttribute('aria-label'), name, label)
   })
 
@@ -274,19 +274,19 @@ describe('Companies: the chips and the page follow the filters', () => {
     await s.press(s.button('Next'))
     assert.equal(s.last().page, 2)
     says(s.k.bodyText(), 'Page 2 of 3')
-    await s.pick('Region', 'Gujarat (2)')
+    await s.pick('ICP', 'B2B: Private organisations (1)')
     assert.equal(s.last().page, 1, 'the new filter is asked for from the first page')
-    assert.equal(s.last().region, 'gujarat')
+    assert.equal(s.last().icp, 'b2b')
     says(s.k.bodyText(), 'Page 1 of 3')
-    assert.equal(s.calls.companies.filter((query) => query.region === 'gujarat' && query.page === 2).length, 0, 'page 2 of the new filter was never asked for')
+    assert.equal(s.calls.companies.filter((query) => query.icp === 'b2b' && query.page === 2).length, 0, 'page 2 of the new filter was never asked for')
   })
 
   it('pages within the filtered list afterwards, keeping the filter', async () => {
     const s = await open({ overrides: { companies: async (query) => ({ ...companiesAnswer(query), meta: { page: query.page ?? 1, per_page: 20, total: 45, last_page: 3 } }) } })
-    await s.pick('Region', 'Gujarat (2)')
+    await s.pick('ICP', 'B2B: Private organisations (1)')
     await s.press(s.button('Next'))
     assert.equal(s.last().page, 2)
-    assert.equal(s.last().region, 'gujarat')
+    assert.equal(s.last().icp, 'b2b')
     says(s.k.bodyText(), 'Page 2 of 3')
   })
 
@@ -294,17 +294,17 @@ describe('Companies: the chips and the page follow the filters', () => {
     const s = await open()
     await s.press(s.k.one('input[aria-label="Select Sunrise Academy"]'))
     says(s.k.one('[aria-label="Actions for the selected rows"]')!.textContent, '1 company selected')
-    await s.pick('Region', 'Gujarat (2)')
+    await s.pick('ICP', 'B2B: Private organisations (1)')
     absent(s.k.one('[aria-label="Actions for the selected rows"]'), 'the bar went with the selection')
   })
 
   it('acts on what is shown: "select all on this page" ticks only the companies the filters leave, and Write message reads only their people', async () => {
     const s = await open()
-    await s.pick('Region', 'Gujarat (2)')
+    await s.pick('Product', 'Scholar Core (2)')
     await s.press(s.k.one('input[aria-label="Select all companies on this page"]'))
     says(s.k.one('[aria-label="Actions for the selected rows"]')!.textContent, '2 companies selected')
     await s.press(s.button('Write message', s.k.one('[aria-label="Actions for the selected rows"]')!), 40)
-    assert.deepEqual(s.calls.people.map((query) => query.company_id).sort(), [1, 3])
+    assert.deepEqual(s.calls.people.map((query) => query.company_id).sort(), [1, 2])
   })
 })
 
@@ -327,14 +327,14 @@ describe('Companies: nothing matches, and getting back', () => {
     assert.deepEqual(s.ids(), [])
     await s.press(s.button('Clear filters', s.k.one('tbody td')!), 40)
     assert.deepEqual(s.ids(), [1, 2, 3])
-    assert.equal(s.router.lastSearch(), 'view=companies', 'only the four filters were taken out of the address')
-    assert.deepEqual(FILTERS.map((name) => s.shown(name)), ['All products', 'All sub-products', 'All ICPs', 'All regions'])
+    assert.equal(s.router.lastSearch(), 'view=companies', 'only the filters were taken out of the address')
+    assert.deepEqual(FILTERS.map((name) => s.shown(name)), ['All products', 'All sub-products', 'All ICPs'])
     assert.equal(s.button('Clear filters'), undefined, 'and the button is gone')
   })
 
   it('clears every filter at once from the bar', async () => {
     const s = await open()
-    await s.pick('Region', 'Gujarat (2)')
+    await s.pick('ICP', 'B2B: Private organisations (1)')
     await s.pick('Product', 'School ERP (1)')
     await s.press(s.button('Clear filters'), 40)
     assert.equal(s.router.lastSearch(), '')
@@ -350,9 +350,9 @@ describe('Companies: nothing matches, and getting back', () => {
   })
 
   it('shows a filter nobody offered, from the address, as a chosen option that can be undone (no error, no blank box)', async () => {
-    const s = await open({ search: 'region=atlantis' })
+    const s = await open({ search: 'product=atlantis' })
     assert.deepEqual(s.ids(), [])
-    assert.equal(s.shown('Region'), 'atlantis (0)')
+    assert.equal(s.shown('Product'), 'atlantis (0)')
     says(s.k.bodyText(), 'No companies match these filters.')
     assert.equal(s.k.all('[role="alert"]').length, 0, 'it is not a failure')
     await s.press(s.button('Clear filters'), 40)
@@ -364,13 +364,13 @@ describe('Companies: filters from the address', () => {
   afterEach(cleanup)
 
   it('opens already narrowed: the first request carries the filters of a pasted or reloaded address, and the selects show them', async () => {
-    const s = await open({ search: 'product=11&region=gujarat' })
+    const s = await open({ search: 'product=11&icp=b2b' })
     assert.equal(s.calls.companies.length, 1, 'one request, already narrowed')
-    assert.deepEqual(s.filterParams(s.last()), { product: '11', region: 'gujarat' })
+    assert.deepEqual(s.filterParams(s.last()), { product: '11', icp: 'b2b' })
     assert.deepEqual(s.ids(), [1])
     assert.equal(s.shown('Product'), 'School ERP (1)')
-    assert.equal(s.shown('Region'), 'Gujarat (1)')
-    assert.equal(s.shown('ICP'), 'All ICPs')
+    assert.equal(s.shown('ICP'), 'B2B: Private organisations (1)')
+    assert.equal(s.shown('Sub-product'), 'All sub-products')
     assert.ok(s.button('Clear filters'))
   })
 
@@ -418,6 +418,30 @@ describe('Companies: the filters by keyboard, and for a screen reader', () => {
   it('names every select, and has nothing for the accessibility rules to find', async () => {
     const s = await open({ search: 'product=11' })
     for (const name of FILTERS) assert.ok(s.k.one(`[role="combobox"][aria-label="${name}"]`), name)
-    assert.deepEqual(await axeViolations(s.k.one('[role="group"][aria-label="Filter by product, sub-product, ICP and region"]')!.parentElement!), [])
+    for (const id of PLACE_IDS) assert.ok(s.k.one(`label[for="${id}"]`)?.textContent, `${id} is named by a label`)
+    assert.deepEqual(await axeViolations(s.k.one('[role="group"][aria-label="Filter by product, sub-product, ICP and place"]')!.parentElement!), [])
+  })
+})
+
+describe('Companies: the place filter', () => {
+  afterEach(cleanup)
+
+  it('reads Country and State from the address, asks the server with region_country and region_state and no region_city, and shows them', async () => {
+    const s = await open({ search: 'country=India&state=Gujarat' })
+    assert.equal(s.calls.companies.length, 1, 'one request, already narrowed')
+    const asked = s.last() as unknown as Record<string, unknown>
+    assert.equal(asked.region_country, 'India')
+    assert.equal(asked.region_state, 'Gujarat')
+    assert.equal(asked.region_city, undefined)
+    assert.equal(asked.region, undefined)
+    assert.equal(s.k.one('[role="combobox"]#outreach-filter-country')?.textContent?.includes('India'), true)
+    assert.equal(s.k.one('[role="combobox"]#outreach-filter-state')?.textContent?.includes('Gujarat'), true)
+    assert.ok(s.button('Clear filters'), 'a place counts as a filter')
+  })
+
+  it('ignores the old ?region= value: nothing is sent and no Clear filters is offered', async () => {
+    const s = await open({ search: 'region=gujarat' })
+    assert.deepEqual(s.filterParams(s.last()), {})
+    assert.equal(s.button('Clear filters'), undefined)
   })
 })

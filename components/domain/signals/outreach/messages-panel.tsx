@@ -17,8 +17,7 @@ import {
 } from '@/services/gtm/gtm'
 import { errMsg, fmtDate, useGtmCanWrite, useGtmReady } from '@/components/domain/gtm/gtm-shared'
 import { attemptNote, gateRefusalMessage, isCheckable, messageProductId, messageSignature } from '@/lib/outreach/model'
-import { pickGeoFacets, type GeoFacets } from '@/lib/geo/geo-model'
-import { filterQuery, MESSAGE_SECTION_IDS, MESSAGE_SECTION_PARAM, type FilterPatch, type MessageSection } from '@/lib/signals/outreach-model'
+import { filterQuery, MESSAGE_SECTION_IDS, MESSAGE_SECTION_PARAM, type FilterKey, type MessageSection } from '@/lib/signals/outreach-model'
 import type { OutreachFacets } from '@/services/signals/outreach-types'
 import { OutreachChecks, type GateRefusal } from '@/components/domain/gtm/outreach-checks'
 import { SmsLogSection } from './messages-sms-log'
@@ -84,9 +83,7 @@ function MessageQueue() {
   const [creating, setCreating] = useState(false)
   const { filters, active: filtersOn, set: setFilters, clear: clearFilters } = useOutreachFilters()
   const [facets, setFacets] = useState<OutreachFacets | null>(null)
-  // The options of Region, State and City: in the queue's answer they sit inside `data` (the answer's `data` is an object here), beside `facets`.
-  const [geoFacets, setGeoFacets] = useState<GeoFacets | null>(null)
-  const query = useMemo(() => ({ ...filterQuery(filters), geo_facets: '1' }), [filters])
+  const query = useMemo(() => filterQuery(filters), [filters])
   // Only the answer to the latest question is kept: the filters can change faster than the server answers, and an older answer must not replace a newer one.
   const asked = useRef(0)
 
@@ -98,7 +95,6 @@ function MessageQueue() {
       setItems(l.data.items)
       setCounts(l.data.counts)
       setFacets(l.data.facets ?? null)
-      setGeoFacets(pickGeoFacets(l))
       setReadiness((prev) => ({ ...r.data, smtp: prev?.smtp ?? null }))
       setError(null)
     } catch (e) {
@@ -148,7 +144,7 @@ function MessageQueue() {
       )}
 
       <div className="mb-4">
-        <OutreachFilterBar filters={filters} facets={facets} geoFacets={geoFacets} onChange={(patch: FilterPatch) => setFilters(patch, facets)} onClear={clearFilters} />
+        <OutreachFilterBar filters={filters} facets={facets} onChange={(patch: Partial<Record<FilterKey, string>>) => setFilters(patch, facets)} onClear={clearFilters} />
       </div>
 
       {/* The statuses filter the queue. They are drawn as chips so they do not read as a second row of sections under the section tabs. */}

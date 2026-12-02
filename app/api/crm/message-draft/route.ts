@@ -18,11 +18,15 @@ const MAX_RECIPIENTS = 50
 const PARALLEL_CALLS = 4
 
 type RelatedType = 'lead' | 'contact' | 'organization'
+/** `communication`: recipients that are not CRM records (Outreach people). Their description arrives in the request, so nothing is read from the CRM. */
+type RequestType = RelatedType | 'communication'
 
 interface DraftPayload {
   channel: MessageChannel
-  relatedType: RelatedType
+  relatedType: RequestType
   ids: (string | number)[]
+  /** Only for `communication`: who each id is, with a few lines about them. */
+  recipients?: Array<{ id: string | number; name?: string; context?: string }>
   purpose: string
   instruction?: string
   /** Per-recipient text already in the composer, so "regenerate" can improve rather than restart. */
@@ -176,7 +180,7 @@ export async function POST(request: NextRequest) {
   }
 
   const { channel, relatedType = 'lead' } = payload
-  if (!(channel in CHANNEL_LIMITS) || !(relatedType in ENDPOINTS)) {
+  if (!(channel in CHANNEL_LIMITS) || !(relatedType in ENDPOINTS || relatedType === 'communication')) {
     return NextResponse.json({ success: false, message: 'Unknown channel or record type.' }, { status: 422 })
   }
   if (!MESSAGE_PURPOSES.some((p) => p.value === payload.purpose)) {
@@ -205,17 +209,28 @@ export async function POST(request: NextRequest) {
   const instruction = (payload.instruction || '').trim().slice(0, 1000)
   const purposeLabel = MESSAGE_PURPOSES.find((p) => p.value === payload.purpose)!.label
 
-  const draftFor = async (id: number): Promise<MessageDraft> => {
-    const row = await fetchRecord(apiBase, authorization, relatedType, id)
-    if (!row) return { id: String(id), name: `Record #${id}`, body: '', error: 'Record not found.' }
+  const given = new Map((payload.recipients || []).map((r) => [String(r.id), r]))
 
-    const name = recipientName(relatedType, row, id)
+  const draftFor = async (id: number): Promise<MessageDraft> => {
+    let name: string
+    let context: string
+    if (relatedType === 'communication') {
+      const who = given.get(String(id))
+      if (!who) return { id: String(id), name: `Recipient #${id}`, body: '', error: 'Recipient details were not sent.' }
+      name = String(who.name || '').trim() || `Recipient #${id}`
+      context = String(who.context || '').slice(0, 2000) || `- Name: ${name}`
+    } else {
+      const row = await fetchRecord(apiBase, authorization, relatedType, id)
+      if (!row) return { id: String(id), name: `Record #${id}`, body: '', error: 'Record not found.' }
+      name = recipientName(relatedType, row, id)
+      context = describeRecord(relatedType, row) || `- Name: ${name}`
+    }
     try {
       const text = await generate(aiBase, authorization, {
         channel,
         purpose: purposeLabel,
         max_length: String(limit),
-        recipient_context: describeRecord(relatedType, row) || `- Name: ${name}`,
+        recipient_context: context,
         sender_context: senderName ? `- Sender name: ${senderName}` : '',
         user_instruction: instruction,
         existing_draft: (payload.existingDrafts?.[String(id)] || '').slice(0, 5000),

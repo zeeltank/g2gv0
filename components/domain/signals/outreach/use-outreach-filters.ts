@@ -2,11 +2,11 @@
 
 import { useCallback, useMemo } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { changeFilters, filtersActive, readFilters, writeFilters, type FilterPatch } from '@/lib/signals/outreach-model'
+import { changeFilters, filtersActive, readFilters, writeFilters, type FilterKey } from '@/lib/signals/outreach-model'
 import type { OutreachFacets, OutreachFilters } from '@/services/signals/outreach-types'
 
 /**
- * The filters (Product, Sub-product, ICP, Region, and the place filter Region/State/City) as the address holds them, shared by Companies, All people and Messages: whichever of the three is open reads the same
+ * The four filters (Product, Sub-product, ICP, Region) as the address holds them, shared by Companies, All people and Messages: whichever of the three is open reads the same
  * `?product=&subProduct=&icp=&region=`, so switching between them keeps the narrowing, and a link or a reload opens the same narrowed list. Setting them writes the address and keeps
  * every other parameter in it (the open view and section, a person, a tab). The address is the only place they are kept: nothing is held here.
  *
@@ -26,7 +26,7 @@ export function useOutreachFilters() {
     router.replace(text ? `${pathname}?${text}` : pathname, { scroll: false })
   }, [router, pathname, searchParams])
 
-  const set = useCallback((patch: FilterPatch, facets: OutreachFacets | null | undefined) => write(changeFilters(filters, patch, facets)), [filters, write])
+  const set = useCallback((patch: Partial<Record<FilterKey, string>>, facets: OutreachFacets | null | undefined) => write(changeFilters(filters, patch, facets)), [filters, write])
   const clear = useCallback(() => write({}), [write])
 
   return { filters, active: filtersActive(filters), set, clear }

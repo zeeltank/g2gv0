@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { pickGeoFacets, type GeoFacets } from '@/lib/geo/geo-model'
 import type { OutreachFacets, OutreachListQuery, OutreachListResponse, OutreachSummary } from '@/services/signals/outreach-types'
 import { errorText } from './outreach-parts'
 
@@ -10,8 +9,6 @@ interface ListState<T> {
   summary: OutreachSummary | null
   /** The options of the four filters, counted by the server for the rows of this list; null until the first answer (or when the server sends none). */
   facets: OutreachFacets | null
-  /** The options of Region, State and City, counted by the server for the rows of this list; null until the first answer, and when the server sends none. */
-  geoFacets: GeoFacets | null
   total: number
   lastPage: number
   loading: boolean
@@ -29,7 +26,7 @@ export function useOutreachList<T>(load: (query: OutreachListQuery) => Promise<O
   const loadRef = useRef(load)
   useEffect(() => { loadRef.current = load })
   const [version, setVersion] = useState(0)
-  const [state, setState] = useState<ListState<T>>({ rows: [], summary: null, facets: null, geoFacets: null, total: 0, lastPage: 1, loading: true, error: '' })
+  const [state, setState] = useState<ListState<T>>({ rows: [], summary: null, facets: null, total: 0, lastPage: 1, loading: true, error: '' })
   const asked = useRef(0)
 
   const run = useCallback(async () => {
@@ -38,7 +35,7 @@ export function useOutreachList<T>(load: (query: OutreachListQuery) => Promise<O
     try {
       const response = await loadRef.current(JSON.parse(key) as OutreachListQuery)
       if (mine !== asked.current) return
-      setState({ rows: response.data, summary: response.summary, facets: response.facets ?? null, geoFacets: pickGeoFacets(response), total: response.meta.total, lastPage: Math.max(1, response.meta.last_page), loading: false, error: '' })
+      setState({ rows: response.data, summary: response.summary, facets: response.facets ?? null, total: response.meta.total, lastPage: Math.max(1, response.meta.last_page), loading: false, error: '' })
     } catch (cause) {
       if (mine === asked.current) setState((current) => ({ ...current, rows: [], total: 0, lastPage: 1, loading: false, error: errorText(cause, failure) }))
     }

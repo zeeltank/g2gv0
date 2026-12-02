@@ -63,9 +63,9 @@ describe('the filter bar and its hook', () => {
     }
   })
 
-  it('stacks the four selects in ONE column to begin with and widens to two and four by the width of the bar\'s own box, not by a fixed size', () => {
+  it('stacks the six selects (three counted, three place) in ONE column to begin with and widens to two, three and six by the width of the bar\'s own box, not by a fixed size', () => {
     const text = code(BAR)
-    assert.match(text, /grid grid-cols-1 gap-3 @lg\/filters:grid-cols-2 @3xl\/filters:grid-cols-4/)
+    assert.match(text, /grid grid-cols-1 gap-3 @lg\/filters:grid-cols-2 @3xl\/filters:grid-cols-3 @5xl\/filters:grid-cols-6/)
     assert.match(text, /@container\/filters/)
     assert.equal(/whitespace-nowrap|\bnowrap\b/.test(text), false, 'nothing is kept from wrapping')
     assert.match(text, /min-w-0/, 'a long option name can shrink instead of widening the column')
@@ -74,17 +74,16 @@ describe('the filter bar and its hook', () => {
   it('names every select, and the group, in words', () => {
     const text = code(BAR)
     assert.match(text, /aria-label=\{FILTER_LABEL\[key\]\}/)
-    assert.match(text, /role="group" aria-label="Filter by product, sub-product, ICP and region"/)
+    assert.match(text, /role="group" aria-label="Filter by product, sub-product, ICP and place"/)
     assert.match(text, /aria-describedby=\{noteId\}/)
   })
 
-  it('offers only the four selects and a Clear filters button: nothing that sends, approves or schedules', () => {
+  it('offers only the selects and a Clear filters button: nothing that sends, approves or schedules', () => {
     const text = code(BAR)
     assert.equal(/\b(send|approve|schedule|dispatch)/i.test(text), false)
     assert.equal(/\bfetch\s*\(|\bapiClient\b|services\//.test(text.replace(/@\/services\/signals\/outreach-types/g, '')), false, 'the bar reaches no network')
-    // CHANGED ON PURPOSE (2 Dec 2026): the bar also draws the shared place bar (Region, State, City) when the server sends place options; both are pure views, they reach no network.
     assert.deepEqual([...text.matchAll(/from '([^']+)'/g)].map((match) => match[1]).sort(), [
-      '@/components/domain/geo/geo-filter-bar', '@/components/ui/button', '@/components/ui/select', '@/lib/geo/geo-model', '@/lib/signals/outreach-model', '@/services/signals/outreach-types', 'lucide-react', 'react',
+      './outreach-location-filter', '@/components/ui/button', '@/components/ui/select', '@/lib/signals/outreach-model', '@/services/signals/outreach-types', 'lucide-react', 'react',
     ])
   })
 

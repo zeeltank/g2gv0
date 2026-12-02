@@ -432,7 +432,7 @@ export const outreachService = {
    * answer then holds the filtered rows, status `counts` that follow them, and `facets` (the options of the four filters, with counts) beside them.
    */
   list: (status?: string, filters: OutreachFilterQuery = {}) =>
-    apiClient.get<Env<{ items: OutreachMessage[]; counts: Record<string, number>; facets?: OutreachFacets; geo_facets?: unknown }>>('/gtm/outreach', {
+    apiClient.get<Env<{ items: OutreachMessage[]; counts: Record<string, number>; facets?: OutreachFacets }>>('/gtm/outreach', {
       ...(status ? { status } : {}),
       ...Object.fromEntries(Object.entries(filters).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '')),
     }),
@@ -462,4 +462,8 @@ export const outreachService = {
   reject: (id: number, note: string) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/reject`, { note }),
   cancel: (id: number) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/cancel`, {}),
   send: (id: number) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/send`, {}),
+  /** Direct send from the Outreach send box, step 1: saves the text on screen and claims the message (`sending`). Sends nothing; refused (409) when it is sent, cancelled or already being sent. */
+  directStart: (id: number, input: { channel: 'email' | 'sms' | 'whatsapp'; subject?: string; body: string }) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/direct-start`, input),
+  /** Step 2: how the channel answered. `ok` marks the message sent; otherwise failed, with the reason, and it can be sent again. */
+  directFinish: (id: number, input: { channel: 'email' | 'sms' | 'whatsapp'; ok: boolean; detail?: string }) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/direct-finish`, input),
 }

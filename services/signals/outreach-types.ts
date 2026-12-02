@@ -132,12 +132,8 @@ export interface OutreachFilters {
   product?: string
   subProduct?: string
   icp?: string
-  region?: string
-  /**
-   * The place filter (29 Nov 2026 - 2 Dec 2026, GEO-CONTRACT 2.2): Region (a zone code), State and City (our ids), each a comma list that may hold `none` = Not recorded. They sit in the address under
-   * their own names beside the four above, and are read and written with them. `region` above is the older text filter; the screens use it only when the server sends no place options.
-   */
-  zone?: string
+  /** The place filter: Country > State / Province > City, by name. Each is optional; a level is only ever set when the one above it is. */
+  country?: string
   state?: string
   city?: string
 }
@@ -176,8 +172,6 @@ export interface OutreachListResponse<T> {
    * the rows the search leaves and before the chip. Absent on a server that does not know the filters yet, and on the company page's own people call; the screens draw no options then.
    */
   facets?: OutreachFacets
-  /** The place options and their counts (Region, State, City), a top-level key beside `facets`; sent only when the request asked with `geo_facets=1`. Read it with pickGeoFacets. */
-  geo_facets?: unknown
 }
 
 export interface OutreachOneResponse<T> {
@@ -205,15 +199,10 @@ export interface OutreachListQuery {
   sub_product?: string
   icp?: string
   region?: string
-  /** The place filter, and `geo_facets=1` (ask for the place options and their counts in the same answer). */
-  zone?: string
-  state?: string
-  city?: string
-  geo_facets?: string
 }
 
 /** Just the four filters of a query: what the Messages queue's read takes besides its status. */
-export type OutreachFilterQuery = Pick<OutreachListQuery, 'product' | 'sub_product' | 'icp' | 'region' | 'zone' | 'state' | 'city' | 'geo_facets'>
+export type OutreachFilterQuery = Pick<OutreachListQuery, 'product' | 'sub_product' | 'icp' | 'region'>
 
 export interface NewCompanyBody {
   name: string
@@ -290,6 +279,8 @@ export interface ConvertToLeadResponse {
 export interface PersonMessage {
   id: number
   subject: string
+  /** The text of the message, so a saved draft can be opened in the send box. Absent from older answers. */
+  body?: string
   status: string
   created_at: string | null
   sent_at: string | null

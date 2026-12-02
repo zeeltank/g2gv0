@@ -4,9 +4,8 @@ import { useId } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
-import { GeoFilterBar } from '@/components/domain/geo/geo-filter-bar'
-import type { GeoFacets } from '@/lib/geo/geo-model'
-import { FILTER_KEYS, FILTER_LABEL, FILTER_NOTE, filterOptions, filtersActive, geoOf, geoPatch, type FilterPatch } from '@/lib/signals/outreach-model'
+import { FILTER_LABEL, FILTER_NOTE, filterOptions, filtersActive, SELECT_FILTER_KEYS, type FilterKey } from '@/lib/signals/outreach-model'
+import { OutreachLocationFilter } from './outreach-location-filter'
 import type { OutreachFacets, OutreachFilters } from '@/services/signals/outreach-types'
 
 /**
@@ -19,26 +18,19 @@ import type { OutreachFacets, OutreachFilters } from '@/services/signals/outreac
  * On a phone the four stack in one column; they widen to two and then four as the page does (the container decides, not the screen).
  *
  * `facets` are the options the server counted for the list that is on screen; without them (not read yet) the selects offer only "All ...". `onChange` gets the filter that changed.
- *
- * Region, State and City (2 Dec 2026): when the server sends place options (`geoFacets`, `available`), the one text Region select is replaced by the three place selects of the shared bar, drawn under
- * the other three; the older Region select (read from `facets.regions`) is the fallback for a server that sends none. The place bar's choices go through the same `onChange`, as the place values
- * of the filters, so the address, the three views and the page number follow them like any other filter.
  */
-export function OutreachFilterBar({ filters, facets, geoFacets, onChange, onClear }: {
+export function OutreachFilterBar({ filters, facets, onChange, onClear }: {
   filters: OutreachFilters
   facets: OutreachFacets | null | undefined
-  geoFacets?: GeoFacets | null
-  onChange: (patch: FilterPatch) => void
+  onChange: (patch: Partial<Record<FilterKey, string>>) => void
   onClear: () => void
 }) {
   const noteId = useId()
-  const placeBar = Boolean(geoFacets?.available)
-  const selects = placeBar ? FILTER_KEYS.filter((key) => key !== 'region') : FILTER_KEYS
 
   return (
     <div className="@container/filters space-y-2">
-      <div role="group" aria-label="Filter by product, sub-product, ICP and region" aria-describedby={noteId} data-outreach-filters className={placeBar ? 'grid grid-cols-1 gap-3 @lg/filters:grid-cols-2 @3xl/filters:grid-cols-3' : 'grid grid-cols-1 gap-3 @lg/filters:grid-cols-2 @3xl/filters:grid-cols-4'}>
-        {selects.map((key) => (
+      <div role="group" aria-label="Filter by product, sub-product, ICP and place" aria-describedby={noteId} data-outreach-filters className="grid grid-cols-1 gap-3 @lg/filters:grid-cols-2 @3xl/filters:grid-cols-3 @5xl/filters:grid-cols-6">
+        {SELECT_FILTER_KEYS.map((key) => (
           <div key={key} className="min-w-0 space-y-1">
             {/* The select's own name is the same word; this copy is for the eye, so a screen reader does not hear it twice. */}
             <span aria-hidden="true" className="block text-xs font-medium text-muted-foreground">{FILTER_LABEL[key]}</span>
@@ -50,8 +42,8 @@ export function OutreachFilterBar({ filters, facets, geoFacets, onChange, onClea
             />
           </div>
         ))}
+        <OutreachLocationFilter filters={filters} onChange={onChange} />
       </div>
-      {placeBar && <GeoFilterBar value={geoOf(filters)} facets={geoFacets} onChange={(next) => onChange(geoPatch(next))} />}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <p id={noteId} className="text-xs text-muted-foreground">{FILTER_NOTE}</p>
         {filtersActive(filters) && (

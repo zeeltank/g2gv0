@@ -10,13 +10,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useBulkSelection } from '@/hooks/use-bulk-selection'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { CHIP_BASE, CHIP_TONE } from '@/lib/org-accounts/tones'
-import { filtersKey, INITIAL_OUTREACH_STATE, listPage, NO_VALUE, outreachCompanyHref, outreachQuery, personLabel, SOURCE_LABEL, titleLine, withChange, type FilterPatch, type OutreachListState, type OutreachSortKey } from '@/lib/signals/outreach-model'
+import { filtersKey, INITIAL_OUTREACH_STATE, listPage, NO_VALUE, outreachCompanyHref, outreachQuery, personLabel, SOURCE_LABEL, titleLine, withChange, type FilterKey, type OutreachListState, type OutreachSortKey } from '@/lib/signals/outreach-model'
 import { cn } from '@/lib/utils'
 import { outreachService, type OutreachApi } from '@/services/signals/outreach'
 import type { OutreachPerson } from '@/services/signals/outreach-types'
 import { useAssignableEmployees } from '@/components/domain/crm/lead-employees'
 import { AddPersonDialog } from './add-person-dialog'
 import { OutreachBulkBar } from './outreach-bulk-bar'
+import { OutreachSendDialog, sendRefusal, type SendRequest } from './outreach-send'
 import { OutreachFilterBar } from './outreach-filter-bar'
 import { errorText, lastContactedText, NoticeBar, OutreachChips, Pager, SearchBox, SortHead, type OutreachNotice } from './outreach-parts'
 import { OutreachPersonPanel } from './outreach-person-panel'
@@ -60,7 +61,7 @@ export function OutreachPeople({ service = outreachService, listState, actionsHo
   const [state, setState] = listState ?? ownState
   const { filters, active: filtersOn, set: setFilters, clear: clearFilters } = useOutreachFilters()
   const query = useMemo(() => outreachQuery(state, {}, filters), [state, filters])
-  const list = useOutreachList<OutreachPerson>((asked) => service.people({ ...asked, geo_facets: '1' }), query, 'The people could not be loaded.')
+  const list = useOutreachList<OutreachPerson>((asked) => service.people(asked), query, 'The people could not be loaded.')
   const selectable = useMemo(() => list.rows.map((row) => ({ id: String(row.id) })), [list.rows])
   const { selectedIds, toggle, toggleAll, clear, allSelected } = useBulkSelection(selectable)
   const selected = list.rows.filter((row) => selectedIds.has(String(row.id)))
@@ -70,6 +71,7 @@ export function OutreachPeople({ service = outreachService, listState, actionsHo
   const [busy, setBusy] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [writing, setWriting] = useState<OutreachPerson[] | null>(null)
+  const [sending, setSending] = useState<SendRequest | null>(null)
   // The person last clicked, kept so the drawer still has them if the list is read again and they are not on the new page.
   const [clicked, setClicked] = useState<OutreachPerson | null>(null)
   // A person named in the address who is on no page we have read (a shared link): asked for by id.
@@ -88,7 +90,7 @@ export function OutreachPeople({ service = outreachService, listState, actionsHo
 
   const change = (patch: Partial<OutreachListState>) => { setState((current) => withChange(current, patch, filtersKey(filters))); clear() }
   // The four filters are in the address (shared with the other two views); the page goes back to one on its own, because a page chosen under other filters is no longer this one's.
-  const onFilter = (patch: FilterPatch) => { setFilters(patch, list.facets); clear() }
+  const onFilter = (patch: Partial<Record<FilterKey, string>>) => { setFilters(patch, list.facets); clear() }
   const onClearFilters = () => { clearFilters(); clear() }
   const onSort = (key: OutreachSortKey) => change(key === state.sortKey ? { sortAsc: !state.sortAsc } : { sortKey: key, sortAsc: true })
 
@@ -129,7 +131,7 @@ export function OutreachPeople({ service = outreachService, listState, actionsHo
       {actionsHost === undefined && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
       {actionsHost ? createPortal(actions, actionsHost) : null}
 
-      <OutreachFilterBar filters={filters} facets={list.facets} geoFacets={list.geoFacets} onChange={onFilter} onClear={onClearFilters} />
+      <OutreachFilterBar filters={filters} facets={list.facets} onChange={onFilter} onClear={onClearFilters} />
 
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox value={state.search} onCommit={(search) => change({ search })} label="Search all people" placeholder="Search name, email, phone, job title or company" />
@@ -225,12 +227,24 @@ export function OutreachPeople({ service = outreachService, listState, actionsHo
 
       <WriteMessageDialog people={writing ?? []} open={writing !== null} onOpenChange={(next) => { if (!next) setWriting(null) }} service={service} {...messageDeps} />
 
+      <OutreachSendDialog
+        service={service}
+        request={sending}
+        onClose={() => setSending(null)}
+        onDone={(text) => { setNotice({ tone: 'success', text }); setSending(null); clear(); list.reload() }}
+      />
+
       <OutreachBulkBar
         count={selected.length}
         noun="person"
         nounPlural="people"
         busy={busy}
         onWrite={() => setWriting(selected)}
+        onSend={(channel) => {
+          const refusal = sendRefusal(selected, channel)
+          if (refusal) setNotice({ tone: 'error', text: refusal })
+          else setSending({ people: selected, channel })
+        }}
         employees={employees}
         onAssign={(userId) => void assign(userId)}
         onClear={clear}
