@@ -1,5 +1,6 @@
 'use client'
 
+import { CenterDepartmentFields, type CenterOption } from '../center-department-fields';
 import React, { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,10 +28,12 @@ interface PersonalInfoTabProps {
   employeesList?: any[];
   /** Active shifts from Shift Master, for the Shift picker. */
   shifts?: { id: number; name: string; start_time: string; end_time: string }[];
+  /** Active centers of this institute (Centers screen). Empty hides the Center picker. */
+  locations?: CenterOption[];
   onSave: (data: any) => Promise<void> | void;
 }
 
-export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles = [], employeesList = [], shifts = [], onSave }: PersonalInfoTabProps) {
+export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles = [], employeesList = [], shifts = [], locations = [], onSave }: PersonalInfoTabProps) {
   const [activeSection, setActiveSection] = useState('personal');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -44,6 +47,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
     mobile: '',
     birthdate: '',
     gender: 'M',
+    location_id: '',
     department_id: '',
     allocated_standards: '',
     user_profile_id: '',
@@ -83,6 +87,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
         // negative-offset timezone - on a person's identity record.
         birthdate: toDateOnly(employee.birthdate),
         gender: employee.gender || 'M',
+        location_id: String(employee.location_id || ''),
         department_id: String(employee.department_id || ''),
         allocated_standards: String(employee.allocated_standards || employee.jobrole_id || ''),
         user_profile_id: String(employee.user_profile_id || ''),
@@ -140,7 +145,11 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
     setIsSubmitting(true);
     setSaveError('');
     try {
-      await onSave({ ...formData, schedule });
+      // The center is sent ONLY when the person changed it. This form always carries the whole record, and a center this screen could not read (an older
+      // backend, a row loaded before centers) must never be saved back as "no center".
+      const { location_id: chosenCenter, ...rest } = formData;
+      const centerChanged = chosenCenter !== String(employee?.location_id || '');
+      await onSave({ ...rest, ...(centerChanged ? { location_id: chosenCenter } : {}), schedule });
 
       /*
        * The custom fields go to their own endpoint, AFTER the profile.
@@ -251,18 +260,19 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                   <Input type="tel" value={formData.mobile} onChange={(e) => handleChange('mobile', e.target.value)} placeholder="Mobile Number" />
                 </div>
 
-                <div className="space-y-2">
-                  <Label>Department</Label>
-                  <Select 
-                    value={formData.department_id}
-                    onChange={(val) => handleChange('department_id', val)}
-                    placeholder="Select Department"
-                    options={departments?.map((d: any) => ({
-                      label: d.department || d.name || String(d), 
-                      value: String(d.id || d)
-                    })) || []} 
-                  />
-                </div>
+                <CenterDepartmentFields
+                  locations={locations}
+                  departments={(departments ?? []).map((d: any) => ({
+                    id: Number(d.id || d),
+                    name: d.department || d.name || String(d),
+                    location_id: d.location_id ?? null,
+                  }))}
+                  center={formData.location_id}
+                  department={formData.department_id}
+                  onCenterChange={(val) => handleChange('location_id', val)}
+                  onDepartmentChange={(val) => handleChange('department_id', val)}
+                  allowNoCenter
+                />
 
                 <div className="space-y-2">
                   <Label>Job Role</Label>

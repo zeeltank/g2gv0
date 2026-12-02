@@ -95,6 +95,8 @@ function toEmployee(row: DirectoryEmployee): Employee {
     reporting_manager_id: row.reporting_manager_id,
     shift_id: row.shift_id,
     shift_name: row.shift_name,
+    location_id: row.location_id ?? null,
+    location_name: row.location_name ?? null,
   }
 }
 

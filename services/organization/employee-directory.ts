@@ -56,6 +56,9 @@ export type DirectoryEmployee = {
   /** Shift Master shift (hrms_shifts.id) and its name. */
   shift_id: number | null
   shift_name: string | null
+  /** The center this person works at (Centers screen). Null until one is assigned; absent on a backend that has not got centers yet. */
+  location_id?: number | null
+  location_name?: string | null
   profile_name: string | null
   department_name: string | null
   jobrole: string | null
@@ -97,7 +100,12 @@ export type ScheduleEntry = {
 export type ReferenceData = {
   /** Active Shift Master shifts, for the Shift picker. Times are "HH:mm". */
   shifts: { id: number; name: string; start_time: string; end_time: string }[]
-  departments: { id: number; name: string; parent_id: number | null }[]
+  /** `location_id` is the department's center: null/absent means institute-wide. */
+  departments: { id: number; name: string; parent_id: number | null; location_id?: number | null }[]
+  /** Active centers of this institute, for the Center picker. Empty when it has none; absent on a backend that has not got centers yet. */
+  locations?: { id: number; name: string; code: string | null }[]
+  /** True once the institute has at least one active center: a NEW employee must then be given one. */
+  centers_required?: boolean
   job_roles: { id: number; name: string; department_id: number | null; category: string | null }[]
   user_profiles: { id: number; name: string }[]
   levels_of_responsibility: { id: number; level: number; guiding_phrase: string | null }[]

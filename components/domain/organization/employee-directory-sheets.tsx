@@ -767,7 +767,7 @@ function EmployeeOverviewSheet({
               />
               <div>
                 <h2 className="text-xl font-bold text-foreground">{mergedEmployee.full_name}</h2>
-                <p className="text-sm font-medium text-muted-foreground">{mergedEmployee.jobRole} {mergedEmployee.department_name ? `• ${mergedEmployee.department_name}` : ''}</p>
+                <p className="text-sm font-medium text-muted-foreground">{mergedEmployee.jobRole} {mergedEmployee.department_name ? `• ${mergedEmployee.department_name}` : ''}{mergedEmployee.location_name ? ` • ${mergedEmployee.location_name}` : ''}</p>
                 <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Clock className="h-3.5 w-3.5" />
                   {shiftLabel}
@@ -820,11 +820,14 @@ function EmployeeOverviewSheet({
               <Suspense fallback={tabFallback}>
                 <PersonalInfoTab
                   employee={mergedEmployee}
-                  departments={profileData?.departments || []}
+                  // The legacy profile load can fail for an employee with no job role ("Attempt to read property jobrole on null") and then has no departments;
+                  // the directory's own reference data carries the same list, with each department's center, so the form stays usable.
+                  departments={profileData?.departments?.length ? profileData.departments : (referenceData?.departments ?? [])}
                   jobRoles={profileData?.jobroleList || []}
                   userProfiles={profileData?.user_profiles || []}
                   employeesList={profileData?.employees || []}
                   shifts={referenceData?.shifts ?? []}
+                  locations={referenceData?.locations ?? []}
                   onSave={handleSavePersonalInfo}
                 />
               </Suspense>

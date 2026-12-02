@@ -39,4 +39,7 @@ export interface Employee {
   reporting_manager_id?: number | null;
   shift_id?: number | null;
   shift_name?: string | null;
+  /** The center this person works at; null until one is assigned. */
+  location_id?: number | null;
+  location_name?: string | null;
 }
