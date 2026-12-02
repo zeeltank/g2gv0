@@ -45,7 +45,9 @@ describe('A chosen country is used when Generate Signals is pressed, even withou
 
   it('the form keeps typed state and city when the country changes, and the draft is cleared after Add place', () => {
     const picker = read('components/domain/signals/location-picker.tsx')
-    assert.match(picker, /onDraft\(\{ country: chosen\.name, state: draft\.state, city: draft\.city, countryCode: chosen\.code \}\)/, 'a new country keeps the typed state and city')
+    // CHANGED ON PURPOSE (2 Dec 2026, GEO-CONTRACT 9.2): a new country still keeps the TYPED state and city, but drops a state or region CHOSEN from the place lists (they belonged to the old country).
+    assert.match(picker, /\{ country: chosen\.name, state: draft\.state, city: draft\.city, countryCode: chosen\.code \}/, 'a new country keeps the typed state and city')
+    assert.match(picker, /\{ country: chosen\.name, state: '', city: '', countryCode: chosen\.code \}/, 'and drops what was chosen from the lists')
     const src = read('components/domain/signals/region-selector.tsx')
     assert.match(src, /onDraft\(emptyDraft\(\)\)/, 'the draft is cleared after Add place')
     const screen = read('components/domain/signals/company-opportunities.tsx')

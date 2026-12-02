@@ -432,7 +432,7 @@ export const outreachService = {
    * answer then holds the filtered rows, status `counts` that follow them, and `facets` (the options of the four filters, with counts) beside them.
    */
   list: (status?: string, filters: OutreachFilterQuery = {}) =>
-    apiClient.get<Env<{ items: OutreachMessage[]; counts: Record<string, number>; facets?: OutreachFacets }>>('/gtm/outreach', {
+    apiClient.get<Env<{ items: OutreachMessage[]; counts: Record<string, number>; facets?: OutreachFacets; geo_facets?: unknown }>>('/gtm/outreach', {
       ...(status ? { status } : {}),
       ...Object.fromEntries(Object.entries(filters).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '')),
     }),

@@ -27,6 +27,9 @@ import { CrmExportButton } from './crm-export-button'
 import { CrmImportDialog } from './crm-import-dialog'
 import { CrmRecycleBinLink } from './crm-recycle-bin-link'
 import { CrmSavedViews } from './crm-saved-views'
+import { GeoFilterBar } from '@/components/domain/geo/geo-filter-bar'
+import { useGeoAddress } from '@/components/domain/geo/use-geo-address'
+import { geoExportParams, geoFromView, geoViewConditions, pickGeoFacets, type GeoFacets } from '@/lib/geo/geo-model'
 import { employeeName, useAssignableEmployees } from './lead-employees'
 import { usePeopleRights } from './people/people-rights'
 import { PersonDrawer } from './person-drawer'
@@ -97,6 +100,9 @@ export function PeopleTable({ actionsHost, onTotalChange, listState }: {
   const [modalOpen, setModalOpen] = useState(false)
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  // The place filter (Region, State, City) is in the address, shared with the Companies list; its options come back with this list (`geo_facets`).
+  const geo = useGeoAddress()
+  const [geoFacets, setGeoFacets] = useState<GeoFacets | null>(null)
   const [picklists, setPicklists] = useState<{ salutation: CrmPicklistValue[]; leadSource: CrmPicklistValue[]; contactRole: CrmPicklistValue[] }>({ salutation: [], leadSource: [], contactRole: [] })
   const latest = useRef(0)
 
@@ -107,8 +113,9 @@ export function PeopleTable({ actionsHost, onTotalChange, listState }: {
     setError('')
     clearSelection()
     try {
-      const response = await contactsService.list(context, peopleQuery(state, context.userId))
+      const response = await contactsService.list(context, { ...peopleQuery(state, context.userId), geo: geo.request })
       if (mine !== latest.current) return
+      setGeoFacets(pickGeoFacets(response))
       setPeople(response.data.items as PersonRow[])
       setTotal(response.data.pagination.total)
     } catch (reason) {
@@ -116,7 +123,7 @@ export function PeopleTable({ actionsHost, onTotalChange, listState }: {
     } finally {
       if (mine === latest.current) setIsLoading(false)
     }
-  }, [context, state, clearSelection])
+  }, [context, state, clearSelection, geo.request])
 
   useEffect(() => {
     queueMicrotask(() => { void load() })
@@ -188,7 +195,7 @@ export function PeopleTable({ actionsHost, onTotalChange, listState }: {
   const actions = (
     <>
       <CrmRecycleBinLink />
-      <CrmExportButton href={contactsService.exportUrl(context, { search: state.search.trim() || undefined })} />
+      <CrmExportButton href={contactsService.exportUrl(context, { search: state.search.trim() || undefined, geo: geoExportParams(geo.filter) })} />
       <Button variant="outline" onClick={() => setImportOpen(true)}>
         <FileUp className="mr-1.5 size-4" aria-hidden="true" />
         Import
@@ -204,7 +211,11 @@ export function PeopleTable({ actionsHost, onTotalChange, listState }: {
     </>
   )
 
-  const noMatch = state.search.trim() !== '' || state.filter !== 'all'
+  const noMatch = state.search.trim() !== '' || state.filter !== 'all' || geo.active
+  const changePlace = (next: Parameters<typeof geo.set>[0]) => {
+    patch({ page: 1 })
+    geo.set(next)
+  }
   const hasMine = context.userId !== ''
   // The company's own page: this table lives on the Organizations list, so the list's own address is the base (it is the Support list under Support).
   const companyBase = pathname.replace(/\/+$/, '')
@@ -227,8 +238,12 @@ export function PeopleTable({ actionsHost, onTotalChange, listState }: {
         </div>
         <CrmSavedViews
           module="contacts"
-          currentConditions={viewConditions(state)}
-          onApply={(conditions) => setState((current) => applyViewConditions(conditions, current))}
+          currentConditions={{ ...viewConditions(state), ...geoViewConditions(geo.filter) }}
+          onApply={(conditions) => {
+            setState((current) => applyViewConditions(conditions, current))
+            const savedPlace = geoFromView(conditions)
+            if (savedPlace) geo.set(savedPlace)
+          }}
         />
         <div role="group" aria-label="Show" className="flex flex-wrap items-center gap-1.5">
           {PEOPLE_FILTERS.map((chip) => (
@@ -248,6 +263,8 @@ export function PeopleTable({ actionsHost, onTotalChange, listState }: {
           ))}
         </div>
       </div>
+
+      <GeoFilterBar value={geo.filter} facets={geoFacets} onChange={changePlace} onClear={geo.clear} loading={isLoading} />
 
       {notice && <div role="status" className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{notice}</div>}
       {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}

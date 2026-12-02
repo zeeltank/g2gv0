@@ -1,3 +1,4 @@
+import { changeGeo, geoFilterFromParams, geoFilterFromRecord, geoFilterToRecord, GEO_LEVELS, parseGeoList, type GeoFilter, type GeoLevel } from '@/lib/geo/geo-model'
 import type {
   ConsentStatus, NewCompanyBody, NewPersonBody, OutreachFacets, OutreachFilterQuery, OutreachFilters, OutreachListQuery, OutreachPerson, OutreachReach, OutreachReachFilter,
   OutreachSource, OutreachSummary,
@@ -122,9 +123,15 @@ export const ICP_LABEL: Readonly<Record<string, string>> = { b2b: 'B2B: Private 
 /** An address value longer than this is not a value the server could have offered; it is dropped instead of being sent. */
 const FILTER_VALUE_MAX = 120
 
+/**
+ * The place filter (Region, State, City) is three more values of the same address, `?zone=&state=&city=`, kept with the four above and shared by the same three views. It is not one of the four
+ * selects (`FILTER_KEYS`): the bar draws it as its own three selects when the server sends place options, and falls back to the older text Region when it does not.
+ */
+export type FilterPatch = Partial<Record<FilterKey | GeoLevel, string>>
+
 type ParamReader = { get(name: string): string | null }
 
-/** The four filters the address holds. A missing, empty or absurdly long value is no filter; the ICP is lower-cased because the server's values are. */
+/** The filters the address holds. A missing, empty or absurdly long value is no filter; the ICP is lower-cased because the server's values are. The place values are read as the server reads them (a stale or foreign value is dropped). */
 export function readFilters(params: ParamReader): OutreachFilters {
   const filters: OutreachFilters = {}
   for (const key of FILTER_KEYS) {
@@ -132,9 +139,17 @@ export function readFilters(params: ParamReader): OutreachFilters {
     if (raw === '' || raw.length > FILTER_VALUE_MAX) continue
     filters[key] = key === 'icp' ? raw.toLowerCase() : raw
   }
+  const place = geoFilterToRecord(geoFilterFromParams(params))
+  for (const level of GEO_LEVELS) if (place[level]) filters[level] = place[level]
 
   return filters
 }
+
+/** The place filter inside a set of filters, as the geo model holds it. */
+export const geoOf = (filters: OutreachFilters): GeoFilter => geoFilterFromRecord(filters)
+
+/** What a place chosen in the geo bar changes: all three levels, '' clearing one. The cascade was applied by the bar. */
+export const geoPatch = (next: GeoFilter): FilterPatch => geoFilterToRecord(next)
 
 /** `base` with the four filters set to `filters`: a filter that is not set is removed, every other parameter (view, section, person, tab) is kept. */
 export function writeFilters(base: URLSearchParams, filters: OutreachFilters): URLSearchParams {
@@ -144,14 +159,19 @@ export function writeFilters(base: URLSearchParams, filters: OutreachFilters): U
     if (value) out.set(FILTER_PARAM[key], value)
     else out.delete(FILTER_PARAM[key])
   }
+  for (const level of GEO_LEVELS) {
+    const value = filters[level]
+    if (value) out.set(level, value)
+    else out.delete(level)
+  }
 
   return out
 }
 
-export const filtersActive = (filters: OutreachFilters): boolean => FILTER_KEYS.some((key) => Boolean(filters[key]))
+export const filtersActive = (filters: OutreachFilters): boolean => FILTER_KEYS.some((key) => Boolean(filters[key])) || GEO_LEVELS.some((level) => Boolean(filters[level]))
 
 /** One string for a set of filters: two sets are the same filters exactly when their keys are equal. */
-export const filtersKey = (filters: OutreachFilters): string => FILTER_KEYS.map((key) => `${key}=${filters[key] ?? ''}`).join('&')
+export const filtersKey = (filters: OutreachFilters): string => [...FILTER_KEYS, ...GEO_LEVELS].map((key) => `${key}=${filters[key] ?? ''}`).join('&')
 
 /** The filters as the request the server reads; only the ones that are set. */
 export function filterQuery(filters: OutreachFilters): OutreachFilterQuery {
@@ -159,6 +179,10 @@ export function filterQuery(filters: OutreachFilters): OutreachFilterQuery {
   for (const key of FILTER_KEYS) {
     const value = filters[key]
     if (value) query[FILTER_QUERY_NAME[key]] = value
+  }
+  for (const level of GEO_LEVELS) {
+    const value = filters[level]
+    if (value) query[level] = value
   }
 
   return query
@@ -187,13 +211,23 @@ function subProductBelongs(subProduct: string, product: string | undefined, face
  * The filters after one change. `patch` names the filter or filters that changed (an empty string clears one). THE CASCADE: choosing another product clears a sub-product that does
  * not belong to it, so the list never sits on a pair that cannot match. A patch that names the sub-product itself is taken as it is.
  */
-export function changeFilters(current: OutreachFilters, patch: Partial<Record<FilterKey, string>>, facets: OutreachFacets | null | undefined): OutreachFilters {
+export function changeFilters(current: OutreachFilters, patch: FilterPatch, facets: OutreachFacets | null | undefined): OutreachFilters {
   const next: OutreachFilters = { ...current }
   for (const key of FILTER_KEYS) {
     if (!(key in patch)) continue
     const value = patch[key]
     if (value) next[key] = value
     else delete next[key]
+  }
+  // The place filter has its own cascade (a region clears its state and city, a state its city): apply it, then write the three levels back as the address holds them.
+  if (GEO_LEVELS.some((level) => level in patch)) {
+    const asked: Partial<GeoFilter> = {}
+    for (const level of GEO_LEVELS) if (level in patch) asked[level] = parseGeoList(level, patch[level])
+    const place = geoFilterToRecord(changeGeo(geoFilterFromRecord(current), asked))
+    for (const level of GEO_LEVELS) {
+      if (place[level]) next[level] = place[level]
+      else delete next[level]
+    }
   }
   const productChanged = 'product' in patch && (patch.product || undefined) !== current.product
   if (productChanged && !('subProduct' in patch) && next.subProduct && !subProductBelongs(next.subProduct, next.product, facets)) delete next.subProduct

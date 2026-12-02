@@ -293,6 +293,13 @@ export interface Opportunity {
   review_notes?: string | null
   sources?: OpportunitySource[]
   reviewed_at?: string | null
+  /** The place the source itself names (Region > State > City, GEO-CONTRACT 2.3): our ids, the country, and the words ("Ahmedabad, Gujarat"). Null / absent when it names none or the server predates it. */
+  state_id?: number | null
+  city_id?: number | null
+  country_code?: string | null
+  place?: string | null
+  place_state?: string | null
+  place_city?: string | null
 
   // ── Imported (demand-side) signals. Null / absent on researched rows. ──
   pipeline_status?: PipelineStatus
@@ -363,6 +370,8 @@ export interface MarketImportResult {
 export interface OpportunityListResponse {
   status: number
   data: Opportunity[]
+  /** The place options and their counts (GEO-CONTRACT 2.2); sent only when the request asked with `geo_facets=1`. Read it with pickGeoFacets. */
+  geo_facets?: unknown
   /** `resolved_run_date`: with `latestSaved`, the research day the rows came from (null when the product has none). */
   meta: { page: number; per_page: number; total: number; last_page: number; resolved_run_date?: string | null }
   summary: {
@@ -557,7 +566,9 @@ export interface OpportunityQuery {
   product?: string
   offerId?: string | null
   customerModel?: 'b2b' | 'b2c' | 'b2g'
-  regions?: { country: string; state?: string; city?: string }[]
+  regions?: RegionPlace[]
+  /** The place filter (Region, State, City; comma lists, `none` = Not recorded) and `geoFacets`: ask for the options and their counts in the same answer. */
+  geo?: Record<string, string>
   needCode?: string
   /** Genuine All Signals inbox mode: aggregates across sub-products, customer models, and regions. */
   allSignals?: boolean
@@ -673,7 +684,15 @@ export interface IngestionRun {
 
 export type ProcessingStatus = 'uploaded' | 'generating' | 'completed' | 'completed_no_signals' | 'completed_with_warnings' | 'failed'
 
-export interface IngestionSourceInfo {
+/** What a source or finding of the Ingestion Engine says about place (GEO-CONTRACT 2.2, 2 Dec 2026): the words, and our ids only when the source has exactly ONE place. A source with signals in two states is listed under both. */
+export interface IngestionPlaceFields {
+  place?: string | null
+  places?: string[]
+  state_id?: number | null
+  city_id?: number | null
+}
+
+export interface IngestionSourceInfo extends IngestionPlaceFields {
   id: number
   /** The product this document or link was added for (null = added before products were recorded). */
   product_key?: string | null
@@ -702,7 +721,7 @@ export interface IngestionSourceInfo {
   latest_analysis: IngestionRun | null
 }
 
-export interface IngestionFindingInfo {
+export interface IngestionFindingInfo extends IngestionPlaceFields {
   id: number
   analysis_id: number
   kind: string
@@ -730,6 +749,8 @@ export interface IngestionSignalListResponse {
   data: IngestionSignal[]
   meta: { page: number; per_page: number; total: number; last_page: number }
   kind_counts: Record<string, number>
+  /** The place options and counts (top level), sent only when the request asked with `geo_facets=1`. Their counts can add up to more than `meta.total`: a source in two states is under both. */
+  geo_facets?: unknown
 }
 
 export interface IngestResponse {
@@ -842,7 +863,8 @@ export interface DataConnectorInfo {
   product_key: string
   offer_id: string | null
   customer_model: 'b2b' | 'b2c' | 'b2g'
-  regions: { country: string; state: string | null; city: string | null }[] | null
+  /** The places the connector looks in. A whole zone of India has `zone` (and no state or city); a place chosen from the lists also has the dataset's codes. */
+  regions: { country: string; state: string | null; city: string | null; zone?: string | null; country_code?: string | null; state_code?: string | null; city_id?: number | null }[] | null
   connection_status: ConnectorStatus
   sync_enabled: boolean
   schedule_enabled: boolean
@@ -908,12 +930,16 @@ function base(context: LaravelContext): Record<string, string> {
 }
 
 const qs = (context: LaravelContext) => new URLSearchParams(base(context)).toString()
-const regionQuery = (regions: { country: string; state?: string; city?: string }[]) => {
+/** A place of a run or a list: names, and `zone` (a zone code) for "the whole zone of India". Our own place ids are never part of it. */
+export type RegionPlace = { country: string; state?: string; city?: string; zone?: string }
+
+const regionQuery = (regions: RegionPlace[]) => {
   const out: Record<string, string> = {}
   regions.forEach((region, i) => {
     if (region.country) out[`regions[${i}][country]`] = region.country
     if (region.state) out[`regions[${i}][state]`] = region.state
     if (region.city) out[`regions[${i}][city]`] = region.city
+    if (region.zone) out[`regions[${i}][zone]`] = region.zone
   })
   return out
 }
@@ -957,11 +983,11 @@ export const opportunitiesService = {
   saveProfile: (c: LaravelContext, profile: Partial<ProductProfile>) =>
     apiClient.put<ProfileResponse>(`/signals/product-profile?${qs(c)}`, profile),
 
-  getStatus: (c: LaravelContext, product?: string, customerModel?: 'b2b' | 'b2c' | 'b2g', offerId?: string | null, regions: { country: string; state?: string; city?: string }[] = []) =>
+  getStatus: (c: LaravelContext, product?: string, customerModel?: 'b2b' | 'b2c' | 'b2g', offerId?: string | null, regions: RegionPlace[] = []) =>
     apiClient.get<ResearchStatusResponse>('/signals/research/status', { ...base(c), ...(product && product !== 'all' ? { product } : {}), ...(customerModel ? { customer_model: customerModel } : {}), ...(offerId ? { offer_id: offerId } : {}), ...regionQuery(regions) }),
 
   /** The days on which the product has a successful research run (newest first). Reads stored runs only. */
-  getRunDates: (c: LaravelContext, product: string, customerModel: 'b2b' | 'b2c' | 'b2g' = 'b2b', offerId?: string | null, regions: { country: string; state?: string; city?: string }[] = [], allSignals?: boolean) =>
+  getRunDates: (c: LaravelContext, product: string, customerModel: 'b2b' | 'b2c' | 'b2g' = 'b2b', offerId?: string | null, regions: RegionPlace[] = [], allSignals?: boolean) =>
     apiClient.get<RunDatesResponse>('/signals/research/dates', { ...base(c), product, customer_model: customerModel, ...(offerId ? { offer_id: offerId } : {}), ...regionQuery(regions), ...(allSignals ? { all_signals: '1' } : {}) }),
 
   getRuns: (c: LaravelContext) => apiClient.get<{ status: number; data: ResearchRun[] }>('/signals/research/runs', base(c)),
@@ -979,7 +1005,7 @@ export const opportunitiesService = {
 
   // Not apiClient.post: its error keeps only message/errors/detail, and a refusal's `code`, its `missing` list and how long to wait (a 429) would be thrown away.
   // A refusal is thrown as a RunRefusalError (services/signals/run-refusal.ts); the address, the token and the JSON are the shared client's.
-  runResearch: (c: LaravelContext, customParams?: { topic?: string; company?: string; industry?: string; geography?: string; signal_type?: string; recency_days?: number }, product?: string, regions?: { country: string; state?: string; city?: string }[], offerId?: string | null, customerModel?: 'b2b' | 'b2c' | 'b2g') =>
+  runResearch: (c: LaravelContext, customParams?: { topic?: string; company?: string; industry?: string; geography?: string; signal_type?: string; recency_days?: number }, product?: string, regions?: RegionPlace[], offerId?: string | null, customerModel?: 'b2b' | 'b2c' | 'b2g') =>
     postRefusing<{ status: number; message: string; data?: { run_id: number; run: ResearchRun; icp_sync?: IcpRegionSync | null } }>(`/signals/research/run?${qs(c)}`, { ...(customParams ?? {}), ...(product ? { product } : {}), ...(regions && regions.length > 0 ? { regions } : {}), ...(offerId ? { offer_id: offerId } : {}), ...(customerModel ? { customer_model: customerModel, icp_type: customerModel } : {}) }),
 
   /** Adds an opportunity by hand. The server stamps when it was saved; the source post's own date can be sent separately. No research is run. */
@@ -1025,6 +1051,7 @@ export const opportunitiesService = {
     if (q.customerModel) params.customer_model = q.customerModel
     if (q.offerId) params.offer_id = q.offerId
     Object.assign(params, regionQuery(q.regions ?? []))
+    if (q.geo) Object.assign(params, q.geo)
     if (q.from) params.from = q.from
     if (q.to) params.to = q.to
     if (q.runDate) params.run_date = q.runDate
@@ -1193,13 +1220,15 @@ export const opportunitiesService = {
   },
 
   /** `product` lists only the documents added for that product (ones added before products were recorded count as ScholarClone's). */
-  listSources: async (c: LaravelContext, product?: string) => {
-    const local = dataConnectorMockApi.getPersistedSources(c, product)
+  listSources: async (c: LaravelContext, product?: string, geo?: Record<string, string>): Promise<{ status: number; data: IngestionSourceInfo[]; geo_facets?: unknown }> => {
+    // With a place chosen only what the server answered is listed: a source kept in this browser has no place to be filtered by.
+    const placed = Boolean(geo && (geo.zone || geo.state || geo.city))
+    const local = placed ? [] : dataConnectorMockApi.getPersistedSources(c, product)
     try {
-      const res = await apiClient.get<{ status: number; data: IngestionSourceInfo[] }>('/signals/ingestion/sources', product ? { ...base(c), product } : base(c))
+      const res = await apiClient.get<{ status: number; data: IngestionSourceInfo[]; geo_facets?: unknown }>('/signals/ingestion/sources', { ...base(c), ...(product ? { product } : {}), ...(geo ?? {}) })
       const remoteIds = new Set((res.data || []).map((s) => s.id))
       const combined = [...(res.data || []), ...local.filter((l) => !remoteIds.has(l.id))]
-      return { status: 1, data: combined }
+      return { status: 1, data: combined, geo_facets: res.geo_facets }
     } catch {
       return { status: 1, data: local }
     }
@@ -1225,8 +1254,9 @@ export const opportunitiesService = {
   addUrl: (c: LaravelContext, url: string, product?: string) =>
     apiClient.post<IngestResponse>(`/signals/ingestion/url?${qs(c)}`, { url, ...(product ? { product } : {}) }),
 
-  listSignals: (c: LaravelContext, q: { sourceId?: number; kind?: string; search?: string; product?: string; page?: number } = {}) => {
+  listSignals: (c: LaravelContext, q: { sourceId?: number; kind?: string; search?: string; product?: string; page?: number; geo?: Record<string, string> } = {}) => {
     const params: Record<string, string> = { ...base(c), page: String(q.page ?? 1), per_page: '12' }
+    if (q.geo) Object.assign(params, q.geo)
     if (q.sourceId) params.source_id = String(q.sourceId)
     if (q.product) params.product = q.product
     if (q.kind) params.kind = q.kind

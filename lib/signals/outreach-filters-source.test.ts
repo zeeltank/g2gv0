@@ -82,8 +82,9 @@ describe('the filter bar and its hook', () => {
     const text = code(BAR)
     assert.equal(/\b(send|approve|schedule|dispatch)/i.test(text), false)
     assert.equal(/\bfetch\s*\(|\bapiClient\b|services\//.test(text.replace(/@\/services\/signals\/outreach-types/g, '')), false, 'the bar reaches no network')
+    // CHANGED ON PURPOSE (2 Dec 2026): the bar also draws the shared place bar (Region, State, City) when the server sends place options; both are pure views, they reach no network.
     assert.deepEqual([...text.matchAll(/from '([^']+)'/g)].map((match) => match[1]).sort(), [
-      '@/components/ui/button', '@/components/ui/select', '@/lib/signals/outreach-model', '@/services/signals/outreach-types', 'lucide-react', 'react',
+      '@/components/domain/geo/geo-filter-bar', '@/components/ui/button', '@/components/ui/select', '@/lib/geo/geo-model', '@/lib/signals/outreach-model', '@/services/signals/outreach-types', 'lucide-react', 'react',
     ])
   })
 

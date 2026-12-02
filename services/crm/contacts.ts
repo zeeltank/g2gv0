@@ -79,6 +79,7 @@ export const contactsService = {
       ...(query.consent ? { consent: query.consent } : {}),
       ...(query.doNotCall ? { do_not_call: '1' } : {}),
       ...(query.noCompany ? { no_company: '1' } : {}),
+      ...(query.geo ?? {}),
     }).then((response) => ({ ...response, data: { ...response.data, items: response.data.items.map(withContactExtras) } })),
 
   get: (context: LaravelContext, id: string) =>
@@ -134,9 +135,10 @@ export const contactsService = {
     }),
 
   /** The export of the people of one company (`organizationId`) or, without it, of everyone. */
-  exportUrl: (context: LaravelContext, options: { search?: string; organizationId?: string } = {}) =>
+  exportUrl: (context: LaravelContext, options: { search?: string; organizationId?: string; geo?: Record<string, string> } = {}) =>
     buildApiUrl('/crm/contacts/export', {
       ...baseParams(context),
+      ...(options.geo ?? {}),
       ...(options.search ? { search: options.search } : {}),
       ...(options.organizationId ? { organization_id: options.organizationId } : {}),
     }),

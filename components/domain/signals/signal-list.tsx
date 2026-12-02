@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import type { ListQuery } from '@/components/shared/scaffolds/list-query'
+import { GeoFilterBar } from '@/components/domain/geo/geo-filter-bar'
+import { geoFilterFromRecord, geoFilterToRecord, geoRequest, pickGeoFacets } from '@/lib/geo/geo-model'
 import { ListSearch } from '@/components/shared/scaffolds/list-search'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { formatRunDate } from '@/lib/run-dates'
@@ -44,6 +46,8 @@ export interface SignalListControls {
   setPage: (page: number) => void
   /** Clears the search and the facets (not the product). */
   clearFilters: () => void
+  /** Replaces some of the address's filters (the Region, State and City ones). Without it the place filter bar is not drawn. */
+  setFilters?: (filters: Record<string, string>) => void
 }
 
 /** What each of the four counts means, under its number. */
@@ -113,6 +117,9 @@ export function SignalList({
   const status = query.filters.status ?? 'all'
   const freshness = query.filters.freshness ?? 'all'
   const fit = query.filters.fit ?? 'all'
+  // The place filter (Region, State, City) lives in the address too. Read out as text so the request below is rebuilt only when the place really changes.
+  const { zone: geoZone, state: geoState, city: geoCity } = geoFilterToRecord(geoFilterFromRecord(query.filters))
+  const geoFilter = useMemo(() => geoFilterFromRecord({ zone: geoZone, state: geoState, city: geoCity }), [geoZone, geoState, geoCity])
 
   const [sourceTab, setSourceTab] = useState<'all' | 'generated' | 'connectors' | 'manual'>('all')
   const [data, setData] = useState<OpportunityListResponse | null>(null)
@@ -146,6 +153,8 @@ export function SignalList({
     customerModel: customerModel ?? undefined,
     regions: regions.length > 0 ? regions : undefined,
     scopeFilter: true,
+    // The place filter, on top of the generation scope above (the two both apply), and `geo_facets=1` so the answer carries the options and their counts.
+    geo: geoRequest(geoFilter),
     runDate: allDates || dateFrom ? undefined : (runDate ?? undefined),
     from: dateFrom ?? undefined,
     to: dateTo ?? undefined,
@@ -156,7 +165,7 @@ export function SignalList({
     source: sourceTab,
     includeUnclassified: keepUnclassified && customerModel !== null ? true : undefined,
     includeUnscoped: keepUnscoped && regions.length > 0 ? true : undefined,
-  }), [productKey, productMasterId, offerId, customerModel, regions, allDates, dateFrom, runDate, dateTo, runId, q, sort, page, status, freshness, fit, sourceTab, keepUnclassified, keepUnscoped])
+  }), [productKey, productMasterId, offerId, customerModel, regions, allDates, dateFrom, runDate, dateTo, runId, q, sort, page, status, freshness, fit, sourceTab, keepUnclassified, keepUnscoped, geoFilter])
 
   const load = useCallback(async () => {
     if (!allDates && !runDate && !dateFrom) {
@@ -325,9 +334,11 @@ export function SignalList({
           <div className="w-full sm:max-w-sm sm:flex-1">
             <ListSearch value={q} onSearch={controls.setSearch} placeholder="Search by company or summary…" label="Search signals" />
           </div>
-          {/* Every page of what the list asks for (the filters above are in it), up to the file's cap; works in every scope. */}
-          <ExportCsvButton label="Export CSV" read={(exportPage, size) => opportunitiesService.list(context, { ...request, page: exportPage, perPage: size })} onNotice={setExportNotice} />
+          {/* Every page of what the list asks for (the filters above are in it, the place too), up to the file's cap; works in every scope. The options are not asked for again on each page. */}
+          <ExportCsvButton label="Export CSV" read={(exportPage, size) => opportunitiesService.list(context, { ...request, geo: geoRequest(geoFilter, { facets: false }), page: exportPage, perPage: size })} onNotice={setExportNotice} />
         </div>
+        {/* Region, State and City: the options come with the list itself (`geo_facets`), so each says how many signals it picks; nothing is drawn until the server says it can filter by place. */}
+        {controls.setFilters && <GeoFilterBar value={geoFilter} facets={pickGeoFacets(data)} onChange={(next) => controls.setFilters?.(geoFilterToRecord(next))} loading={loading} />}
         {exportNotice && <ScreenNoticeBanner notice={exportNotice} onDismiss={() => setExportNotice(null)} />}
       </div>
 

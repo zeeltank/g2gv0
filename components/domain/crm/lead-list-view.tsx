@@ -17,6 +17,9 @@ import {
   NOTHING_SEEN, noteSeen, productChoices, productFilterValue, showProductFilter, SOURCE_CHOICES, viewConditions, visibleColumns,
 } from '@/lib/leads/model'
 import { crmService } from '@/services/crm'
+import { GeoFilterBar } from '@/components/domain/geo/geo-filter-bar'
+import { useGeoListFilter } from '@/components/domain/geo/use-geo-list-filter'
+import { geoExportParams, geoFilterToRecord, geoFromView, geoViewConditions, pickGeoFacets, type GeoFacets } from '@/lib/geo/geo-model'
 import { useProductChoices } from '@/lib/product-picker/use-product-choices'
 import type { CrmPicklistValue, Lead } from '@/types/crm'
 import { BulkSendMessageDialog, type MessageChannel } from './bulk-send-message-dialog'
@@ -112,7 +115,10 @@ export function LeadListView() {
   const { query: addressQuery, setFilter, setQuery } = useListQuery(LEAD_LIST_QUERY)
   const { productId, consent, hasSignal } = leadFilters(addressQuery.filters)
   const filters = useMemo(() => ({ productId, consent, hasSignal }), [productId, consent, hasSignal])
-  const filtered = hasActiveFilters(filters)
+  // The place filter (Region, State, City) is three more filters of the same address. Its options come back with the list (`geo_facets`); the bar is drawn once the server says it can filter by place.
+  const geo = useGeoListFilter({ query: addressQuery, setQuery })
+  const [geoFacets, setGeoFacets] = useState<GeoFacets | null>(null)
+  const filtered = hasActiveFilters(filters) || geo.active
   // The Product column shows once any lead has had a product, and keeps its place while paging.
   const [seen, setSeen] = useState(NOTHING_SEEN)
   const columns = visibleColumns(seen, filters)
@@ -130,7 +136,9 @@ export function LeadListView() {
         page, perPage: PAGE_SIZE, search: search || undefined,
         sortBy: sortKey, sortDir: sortAsc ? 'asc' : 'desc',
         ...filterRequest(filters),
+        geo: geo.request,
       })
+      setGeoFacets(pickGeoFacets(response))
       setLeads(response.data.items)
       setSeen((previous) => noteSeen(previous, response.data.items))
       setTotal(response.data.pagination.total)
@@ -139,7 +147,7 @@ export function LeadListView() {
     } finally {
       setIsLoading(false)
     }
-  }, [context, page, search, sortKey, sortAsc, clearSelection, filters])
+  }, [context, page, search, sortKey, sortAsc, clearSelection, filters, geo.request])
 
   useEffect(() => {
     // Deferred so the load's first setState lands after this render.
@@ -169,7 +177,11 @@ export function LeadListView() {
   }
   const clearFilters = () => {
     setPage(1)
-    setQuery({ filters: { product_id: '', consent: '', has_signal: '' } })
+    setQuery({ filters: { product_id: '', consent: '', has_signal: '', zone: '', state: '', city: '' } })
+  }
+  const changePlace = (next: Parameters<typeof geo.set>[0]) => {
+    setPage(1)
+    geo.set(next)
   }
 
   const onSort = (key: SortKey) => {
@@ -182,8 +194,11 @@ export function LeadListView() {
     if (typeof conditions.search === 'string') setSearch(conditions.search)
     if (typeof conditions.sortKey === 'string') setSortKey(conditions.sortKey as SortKey)
     if (typeof conditions.sortAsc === 'boolean') setSortAsc(conditions.sortAsc)
+    // One write for the address: the view's own filters and its place (a view saved before the place filter existed leaves the person's place alone).
     const savedFilters = filtersFromView(conditions)
-    if (savedFilters) setQuery({ filters: savedFilters })
+    const savedPlace = geoFromView(conditions)
+    const merged = { ...(savedFilters ?? {}), ...(savedPlace ? geoFilterToRecord(savedPlace) : {}) }
+    if (Object.keys(merged).length > 0) setQuery({ filters: merged })
     setPage(1)
   }
 
@@ -230,7 +245,7 @@ export function LeadListView() {
         </div>
         <div className="flex items-center gap-2">
           <CrmRecycleBinLink />
-          <CrmExportButton href={crmService.leadsExportUrl(context, search || undefined, filters)} />
+          <CrmExportButton href={crmService.leadsExportUrl(context, search || undefined, filters, geoExportParams(geo.filter))} />
           <Button variant="outline" onClick={() => setImportOpen(true)}>
             <FileUp className="mr-1.5 size-4" aria-hidden="true" />
             Import
@@ -256,7 +271,7 @@ export function LeadListView() {
             className="pl-9"
           />
         </div>
-        <CrmSavedViews module="leads" currentConditions={{ search, sortKey, sortAsc, ...viewConditions(filters) }} onApply={handleApplyView} />
+        <CrmSavedViews module="leads" currentConditions={{ search, sortKey, sortAsc, ...viewConditions(filters), ...geoViewConditions(geo.filter) }} onApply={handleApplyView} />
       </div>
 
       <div className="flex flex-wrap items-end gap-3" role="group" aria-label="Filters" data-lead-filters>
@@ -267,6 +282,8 @@ export function LeadListView() {
         <LeadFacet label="Origin" value={filters.hasSignal ? '1' : ''} choices={SOURCE_CHOICES} onChange={(value) => changeFilter('has_signal', value)} />
         {filtered && <Button variant="outline" size="sm" onClick={clearFilters}>Clear filters</Button>}
       </div>
+
+      <GeoFilterBar value={geo.filter} facets={geoFacets} onChange={changePlace} loading={isLoading} />
 
       {notice && <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{notice}</div>}
       {error && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}

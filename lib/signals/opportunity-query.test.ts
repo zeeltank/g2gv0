@@ -18,7 +18,8 @@ describe('the address of Company Opportunities', () => {
   // CHANGED ON PURPOSE (S17, 25 Nov 2026): the page-size box is gone, so `per` is not in the address any more; five is the only page size.
   it('opens as it always did: a bare address is every status, the usual order, five per page, and no product named', () => {
     const query = read('')
-    assert.deepEqual(query.filters, { product: '', status: 'all', freshness: 'all', fit: 'all' })
+    // CHANGED ON PURPOSE (2 Dec 2026): Region, State and City are three more filters of this list, '' = not set.
+    assert.deepEqual(query.filters, { product: '', status: 'all', freshness: 'all', fit: 'all', zone: '', state: '', city: '' })
     assert.equal(query.sort, 'default')
     assert.equal(query.page, 1)
     assert.equal(query.q, '')
@@ -27,7 +28,7 @@ describe('the address of Company Opportunities', () => {
 
   it('reads a link made for the Signal Review with the Review\'s own names', () => {
     const query = read('product=4&status=contacted&freshness=last_30_days&fit=g2g&sort=priority&page=2&q=fee')
-    assert.deepEqual(query.filters, { product: '4', status: 'contacted', freshness: 'last_30_days', fit: 'g2g' })
+    assert.deepEqual(query.filters, { product: '4', status: 'contacted', freshness: 'last_30_days', fit: 'g2g', zone: '', state: '', city: '' })
     assert.equal(query.sort, 'priority')
     assert.equal(query.page, 2)
     assert.equal(query.q, 'fee')
@@ -41,7 +42,8 @@ describe('the address of Company Opportunities', () => {
 
   it('turns a word that is not allowed back into the default, so nothing odd reaches the server', () => {
     const query = read('status=bogus&freshness=bogus&sort=bogus&page=0')
-    assert.deepEqual(query.filters, { product: '', status: 'all', freshness: 'all', fit: 'all' })
+    // CHANGED ON PURPOSE (2 Dec 2026): Region, State and City are three more filters of this list, '' = not set.
+    assert.deepEqual(query.filters, { product: '', status: 'all', freshness: 'all', fit: 'all', zone: '', state: '', city: '' })
     assert.equal(query.sort, 'default')
     assert.equal(query.page, 1)
   })
@@ -175,7 +177,8 @@ describe('what an empty list means', () => {
   it('"Clear filters" clears the search and the facets and keeps the product', () => {
     const cleared = patchListQuery(read('product=g2g&q=fee&status=new&freshness=older&fit=eb&page=3'), clearOpportunityFiltersPatch(), OPPORTUNITIES_QUERY)
     assert.equal(cleared.q, '')
-    assert.deepEqual(cleared.filters, { product: 'g2g', status: 'all', freshness: 'all', fit: 'all' })
+    // CHANGED ON PURPOSE (2 Dec 2026): the three place filters are filters of this list now, so "Clear filters" clears them too.
+    assert.deepEqual(cleared.filters, { product: 'g2g', status: 'all', freshness: 'all', fit: 'all', zone: '', state: '', city: '' })
     assert.equal(cleared.page, 1)
     assert.equal(listQueryString(cleared, OPPORTUNITIES_QUERY), 'product=g2g')
   })

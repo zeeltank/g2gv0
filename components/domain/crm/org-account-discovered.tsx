@@ -8,6 +8,9 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ListSearch } from '@/components/shared/scaffolds/list-search'
+import { GeoFilterBar } from '@/components/domain/geo/geo-filter-bar'
+import { useGeoListFilter } from '@/components/domain/geo/use-geo-list-filter'
+import { pickGeoFacets, type GeoFacets } from '@/lib/geo/geo-model'
 import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
 import { useListQuery } from '@/components/shared/scaffolds/use-list-query'
 import { isLaravelContextReady, type LaravelContext } from '@/lib/laravel-context'
@@ -46,7 +49,10 @@ export function OrgDiscoveredPanel({ context, service = orgAccountsService, link
   onChanged: () => void
 }) {
   const { query, setSearch, setFilter, setQuery, setPage } = useListQuery(DISCOVERED_QUERY)
-  const params = useMemo(() => discoveredParams(query), [query])
+  // The place filter is in the address with the search and the Lifecycle choice; its options come back with the list (`geo_facets`) and the bar is drawn when the server can filter by place.
+  const geo = useGeoListFilter({ query, setQuery })
+  const params = useMemo(() => ({ ...discoveredParams(query), ...geo.request }), [query, geo.request])
+  const [geoFacets, setGeoFacets] = useState<GeoFacets | null>(null)
   const { confirm, confirmDialog } = useConfirm()
 
   const [data, setData] = useState<OrgListResponse | null>(null)
@@ -76,6 +82,7 @@ export function OrgDiscoveredPanel({ context, service = orgAccountsService, link
       const response = await service.list(params)
       if (mine !== latest.current) return
       setData(response)
+      setGeoFacets(pickGeoFacets(response))
       setError('')
       setForbidden(false)
       setUnavailable(false)
@@ -172,6 +179,8 @@ export function OrgDiscoveredPanel({ context, service = orgAccountsService, link
         </div>
         <Facet label="Lifecycle" value={query.filters.lifecycle} choices={LIFECYCLE_CHOICES} onChange={(v) => setFilter('lifecycle', v)} />
       </div>
+
+      <GeoFilterBar value={geo.filter} facets={geoFacets} onChange={geo.set} loading={refreshing} />
 
       {notice && (
         <NoticeBar ref={noticeBar} notice={notice} onDismiss={() => { setNotice(null); setNoticeTarget(null) }}>

@@ -288,7 +288,7 @@ describe('Company Opportunities: the address, with no filter boxes of its own', 
     const first = await setup({ search: link })
     assert.deepEqual(
       { ...first.listCalls[0], regions: undefined },
-      { product: 'all', reviewStatus: 'Dismissed', freshness: 'undated', businessFit: 'eb', sort: 'priority', perPage: 5, page: 2, search: 'fee', expired: 'include', scopeFilter: true, source: 'all', includeUnclassified: true, includeUnscoped: true, regions: undefined, offerId: undefined, customerModel: 'b2b', productMasterId: undefined, runDate: undefined, from: undefined, to: undefined, runId: undefined },
+      { product: 'all', reviewStatus: 'Dismissed', freshness: 'undated', businessFit: 'eb', sort: 'priority', perPage: 5, page: 2, search: 'fee', expired: 'include', scopeFilter: true, geo: { geo_facets: '1' }, source: 'all', includeUnclassified: true, includeUnscoped: true, regions: undefined, offerId: undefined, customerModel: 'b2b', productMasterId: undefined, runDate: undefined, from: undefined, to: undefined, runId: undefined },
     )
     assert.equal((first.k.one('input[aria-label="Search signals"]') as HTMLInputElement).value, 'fee')
     assert.equal(first.listCalls.length, 1, 'opening on page two does not send the list back to page one')
