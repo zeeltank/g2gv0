@@ -12,7 +12,7 @@ import {
   READINESS_GATES_ACCESS_LINK,
 } from '@/lib/gtg-navigation'
 
-const OrganizationInformation = createLazyComponent(() => import('@/domain/organization/organization-information').then((m) => ({ default: m.OrganizationInformation })))
+const OrganizationProfileTabs = createLazyComponent(() => import('@/domain/organization/organization-profile-tabs').then((m) => ({ default: m.OrganizationProfileTabs })))
 const DepartmentList = createLazyComponent(() => import('@/domain/organization/department-management/department-list').then((m) => ({ default: m.DepartmentList })))
 const ShiftMaster = createLazyComponent(() => import('@/domain/organization/shift-master').then((m) => ({ default: m.ShiftMaster })))
 const CenterMaster = createLazyComponent(() => import('@/domain/organization/center-master').then((m) => ({ default: m.CenterMaster })))
@@ -27,7 +27,7 @@ const OrganizationReadiness = createLazyComponent(() => import('@/domain/organiz
 // Management, module id 1); submenuId is kept only as a fallback in case a
 // row's access_link is ever missing/blank.
 export const M1_CONTENT: ContentRoute[] = [
-  { accessLink: ORG_PROFILE_ACCESS_LINK,  component: OrganizationInformation }, // Organization Profile
+  { accessLink: ORG_PROFILE_ACCESS_LINK,  component: OrganizationProfileTabs }, // Organization Profile
   { accessLink: DEPT_MANAGEMENT_ACCESS_LINK,  component: DepartmentList }, // Department Management
   { accessLink: SHIFT_MASTER_ACCESS_LINK,  component: ShiftMaster }, // Shift Master
   { accessLink: CENTERS_ACCESS_LINK,  component: CenterMaster }, // Centers
