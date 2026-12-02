@@ -104,7 +104,8 @@ export function RegionSelector({
             <ChevronDown className="ml-auto size-4 shrink-0 text-foreground" strokeWidth={2.25} aria-hidden />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-88 sm:w-96 space-y-3.5 p-4 shadow-lg rounded-2xl border border-border/80">
+        {/* Opens toward the free side (the Region box is the last one in its row, so the panel grows to the LEFT), is never wider than the screen, and keeps 16px from every edge; Radix flips it above the box when there is more room there. */}
+        <PopoverContent align="end" collisionPadding={16} className="w-[min(34rem,calc(100vw-2rem))] space-y-3 p-4 shadow-lg rounded-2xl border border-border/80">
           <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
             <div>
               <p className="text-sm font-bold text-foreground">Where to look</p>
@@ -192,7 +193,7 @@ export function RegionSelector({
           <p className="text-[11px] text-muted-foreground">
             {single
               ? 'Accounts and contacts you add or import are saved under this place, and only the list of this place is shown. A country shows all of its states; a state shows only itself.'
-              : 'A chosen location is used when you press Generate Signals. For one sub-product it is also saved to that sub-product’s ICP; for Whole Product it is used for this run only. A city or state must be named in the source itself for a signal to qualify.'}
+              : 'Used when you press Generate Signals (for one sub-product it is also saved to its ICP). The source must name the city or state for a signal to qualify.'}
           </p>
         </PopoverContent>
       </Popover>
