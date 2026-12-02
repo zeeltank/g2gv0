@@ -132,7 +132,10 @@ export interface OutreachFilters {
   product?: string
   subProduct?: string
   icp?: string
-  region?: string
+  /** The place filter: Country > State / Province > City, by name. Each is optional; a level is only ever set when the one above it is. */
+  country?: string
+  state?: string
+  city?: string
 }
 
 export interface OutreachFacetOption {

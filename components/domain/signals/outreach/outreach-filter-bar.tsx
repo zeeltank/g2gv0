@@ -4,7 +4,8 @@ import { useId } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
-import { FILTER_KEYS, FILTER_LABEL, FILTER_NOTE, filterOptions, filtersActive, type FilterKey } from '@/lib/signals/outreach-model'
+import { FILTER_LABEL, FILTER_NOTE, filterOptions, filtersActive, SELECT_FILTER_KEYS, type FilterKey } from '@/lib/signals/outreach-model'
+import { OutreachLocationFilter } from './outreach-location-filter'
 import type { OutreachFacets, OutreachFilters } from '@/services/signals/outreach-types'
 
 /**
@@ -28,8 +29,8 @@ export function OutreachFilterBar({ filters, facets, onChange, onClear }: {
 
   return (
     <div className="@container/filters space-y-2">
-      <div role="group" aria-label="Filter by product, sub-product, ICP and region" aria-describedby={noteId} data-outreach-filters className="grid grid-cols-1 gap-3 @lg/filters:grid-cols-2 @3xl/filters:grid-cols-4">
-        {FILTER_KEYS.map((key) => (
+      <div role="group" aria-label="Filter by product, sub-product, ICP and place" aria-describedby={noteId} data-outreach-filters className="grid grid-cols-1 gap-3 @lg/filters:grid-cols-2 @3xl/filters:grid-cols-3 @5xl/filters:grid-cols-6">
+        {SELECT_FILTER_KEYS.map((key) => (
           <div key={key} className="min-w-0 space-y-1">
             {/* The select's own name is the same word; this copy is for the eye, so a screen reader does not hear it twice. */}
             <span aria-hidden="true" className="block text-xs font-medium text-muted-foreground">{FILTER_LABEL[key]}</span>
@@ -41,6 +42,7 @@ export function OutreachFilterBar({ filters, facets, onChange, onClear }: {
             />
           </div>
         ))}
+        <OutreachLocationFilter filters={filters} onChange={onChange} />
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <p id={noteId} className="text-xs text-muted-foreground">{FILTER_NOTE}</p>
