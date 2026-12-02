@@ -132,7 +132,6 @@ export function EmployeeTransferDialog({
                 setToDepartmentId(value)
                 setFieldErrors((prev) => ({ ...prev, to_department_id: '' }))
               }}
-              allowNoCenter
               centerError={fieldErrors.to_location_id}
               departmentError={fieldErrors.to_department_id}
             />
