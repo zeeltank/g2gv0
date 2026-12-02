@@ -46,11 +46,12 @@ export const hrDashboardService = {
    * as tenant, and the endpoint answers 422 without it rather than silently
    * mixing years. withLaravelParams already carries it from the session.
    */
-  summary: (context: LaravelContext, filters?: { department_id?: string }) =>
+  summary: (context: LaravelContext, filters?: { department_id?: string; location_id?: string }) =>
     apiClient.get<HrDashboardEnvelope<HrDashboardSummary>>(
       '/dashboard/hr/summary',
       withLaravelParams(context, {
         ...(filters?.department_id ? { department_id: filters.department_id } : {}),
+        ...(filters?.location_id ? { location_id: filters.location_id } : {}),
       }),
     ),
 

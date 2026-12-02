@@ -71,7 +71,11 @@ export interface HrDashboardSummary {
   departments: HrDepartmentSplit
   activity: HrActivityRow[]
   /** Rows excluded from every count above because they belong to no tenant. */
-  diagnostics: { employees_without_tenant: number; tasks_without_tenant: number }
+  diagnostics: {
+    employees_without_tenant: number
+    tasks_without_tenant: number
+    employees_without_center?: number | null
+  }
 }
 
 export interface HrDashboardFilters {
@@ -87,6 +91,9 @@ export interface HrDashboardFilters {
   locations: { value: string; label: string }[]
   locations_available: boolean
   locations_reason: string | null
+  centers?: { value: string; label: string }[]
+  centers_available?: boolean
+  centers_reason?: string | null
   business_units: { value: string; label: string }[]
   business_units_available: boolean
   business_units_reason: string | null
