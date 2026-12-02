@@ -76,6 +76,8 @@ describe('the Outreach screens cannot send, approve or schedule anything', () =>
         assert.equal(DIRECT_NETWORK.test(sources[name]), false)
         const services = [...sources[name].matchAll(/from '(@\/services\/[^']+)'/g)].map((match) => match[1])
         const allowed = ['@/services/signals/outreach', '@/services/signals/outreach-types', '@/services/outreach/gate-service', '@/services/gtm/gtm', '@/services/core']
+        // The place filter reads the shared, read-only location data (countries, states, cities) through the opportunities service, and nothing else of it.
+        if (name === 'outreach-location-filter.tsx') allowed.push('@/services/signals/opportunities')
         assert.deepEqual(services.filter((service) => !allowed.includes(service)), [], 'a service this screen has no business with')
       })
 
