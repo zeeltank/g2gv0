@@ -51,6 +51,7 @@ export function SelectInput({
   options,
   disabled,
   className,
+  'aria-label': ariaLabel,
 }: {
   id?: string
   defaultValue?: string
@@ -59,6 +60,7 @@ export function SelectInput({
   options: { value: string; label: string }[]
   disabled?: boolean
   className?: string
+  'aria-label'?: string
 }) {
   return (
     <Select
@@ -69,6 +71,7 @@ export function SelectInput({
       options={options}
       disabled={disabled}
       className={className}
+      aria-label={ariaLabel}
     />
   )
 }

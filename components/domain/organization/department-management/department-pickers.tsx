@@ -232,6 +232,7 @@ export function ParentPickerDialog({
     const q = search.trim().toLowerCase()
     return departments
       .filter((item) => !blocked.has(item.id))
+      .filter((item) => !item.locationId || (department.locationId ? item.locationId === department.locationId : false))
       .filter((item) => !q || item.name.toLowerCase().includes(q) || (item.code ?? '').toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [department, departments, search])
@@ -288,7 +289,11 @@ export function ParentPickerDialog({
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-foreground">{item.name}</span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  {[item.code, item.parent ? `under ${item.parent}` : 'root department'].filter(Boolean).join(' · ')}
+                  {[
+                    item.code,
+                    item.locationName || 'Institute-wide',
+                    item.parent ? `under ${item.parent}` : 'root department',
+                  ].filter(Boolean).join(' · ')}
                 </span>
               </span>
               {item.id === department?.parentId && (

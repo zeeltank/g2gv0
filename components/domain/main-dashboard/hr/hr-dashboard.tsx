@@ -248,12 +248,13 @@ export function HrDashboard() {
   const router = useRouter()
   const { resolveAccessLink } = useSidebarNavigation()
   const [departmentId, setDepartmentId] = useState<string>('')
+  const [locationId, setLocationId] = useState<string>('')
   const {
     filters, summary, summaryLoading, summaryError,
     summaryEmptyIsExpected, summaryEmptyReason, meta, refresh,
     workforce, workforceLoading, workforceNote,
     events, eventsLoading, eventsEmptyReason,
-  } = useHrDashboard(departmentId || undefined)
+  } = useHrDashboard(departmentId || undefined, locationId || undefined)
 
   // segments + unassigned = the Total Employees tile. The static design had no
   // slice for people with no department; without one the pie would silently
@@ -335,13 +336,19 @@ export function HrDashboard() {
             />
           </div>
 
-          <div className="w-36 shrink-0">
+          <div
+            className="w-40 shrink-0"
+            title={filters?.centers_available === false ? (filters.centers_reason ?? undefined) : undefined}
+          >
             <Select
-              value="all-locations"
-              onChange={() => undefined}
-              disabled
-              aria-label={filters?.locations_reason ?? 'Location unavailable'}
-              options={[{ label: 'All Locations — n/a', value: 'all-locations' }]}
+              value={locationId}
+              onChange={setLocationId}
+              disabled={filters ? !filters.centers_available : false}
+              aria-label="Center"
+              options={[
+                { label: filters?.centers_available === false ? 'All centers — none' : 'All centers', value: '' },
+                ...(filters?.centers ?? []),
+              ]}
             />
           </div>
 
@@ -356,6 +363,12 @@ export function HrDashboard() {
           </Button>
         </div>
       </header>
+
+      {locationId && (summary?.diagnostics?.employees_without_center ?? 0) > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {summary?.diagnostics?.employees_without_center} people have no center
+        </p>
+      )}
 
       <section className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         {summaryLoading

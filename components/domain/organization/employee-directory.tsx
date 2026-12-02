@@ -18,6 +18,7 @@ import {
   List,
   LayoutGrid,
   Network,
+  ArrowRightLeft,
 } from 'lucide-react'
 import { DataTable, type Column } from '@/components/ui/data-table'
 import { FilterBar, type Filter } from '@/components/ui/filter-bar'
@@ -38,6 +39,7 @@ import { cn } from '@/lib/utils'
 import { ImportEmployeesDialog } from './employee-directory-parts/import-employees-dialog'
 import { BulkActionsBar } from './employee-directory-parts/bulk-actions-bar'
 import { EmployeeNetworkView } from './employee-directory-parts/network-view'
+import { EmployeeTransferDialog } from './employee-transfer-dialog'
 
 const LazyEmployeeDirectorySheets = lazy(() =>
   import('@/domain/organization/employee-directory-sheets').then((module) => ({
@@ -95,6 +97,8 @@ function toEmployee(row: DirectoryEmployee): Employee {
     reporting_manager_id: row.reporting_manager_id,
     shift_id: row.shift_id,
     shift_name: row.shift_name,
+    location_id: row.location_id ?? null,
+    location_name: row.location_name ?? null,
   }
 }
 
@@ -102,6 +106,7 @@ export function EmployeeDirectory() {
   const context = React.useMemo(() => getLaravelContext(), [])
 
   const [searchQuery, setSearchQuery] = React.useState('')
+  const [locationFilter, setLocationFilter] = React.useState('')
   const [departmentFilter, setDepartmentFilter] = React.useState('')
   const [jobRoleFilter, setJobRoleFilter] = React.useState('')
   const [statusFilter, setStatusFilter] = React.useState('')
@@ -109,6 +114,7 @@ export function EmployeeDirectory() {
   const [isAddSheetOpen, setIsAddSheetOpen] = React.useState(false)
   const [isImportOpen, setIsImportOpen] = React.useState(false)
   const [activeEmployee, setActiveEmployee] = React.useState<Employee | null>(null)
+  const [transferEmployee, setTransferEmployee] = React.useState<Employee | null>(null)
   const [viewMode, setViewMode] = React.useState<'list' | 'grid' | 'hierarchy'>('list')
 
   React.useEffect(() => {
@@ -147,16 +153,19 @@ export function EmployeeDirectory() {
       try {
         const response = await employeeDirectoryService.list(context, {
           q: searchQuery.trim() || undefined,
+          locationId: locationFilter || undefined,
           departmentId: departmentFilter || undefined,
           jobroleId: jobRoleFilter || undefined,
           status: statusFilter || undefined,
         })
         // Active people first, then inactive. Array.sort is stable, so each group
         // keeps the order the server returned (by name).
-        setEmployees(
-          (response?.data ?? [])
-            .map(toEmployee)
-            .sort((a, b) => Number(b.status_code === 1) - Number(a.status_code === 1)),
+        const mapped = (response?.data ?? [])
+          .map(toEmployee)
+          .sort((a, b) => Number(b.status_code === 1) - Number(a.status_code === 1))
+        setEmployees(mapped)
+        setActiveEmployee((prev) =>
+          prev ? (mapped.find((e) => String(e.id) === String(prev.id)) ?? prev) : null,
         )
         setMeta(response?.meta ?? null)
       } catch (cause) {
@@ -167,7 +176,7 @@ export function EmployeeDirectory() {
         setLoading(false)
       }
     },
-    [context, searchQuery, departmentFilter, jobRoleFilter, statusFilter],
+    [context, searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter],
   )
 
   React.useEffect(() => {
@@ -199,6 +208,21 @@ export function EmployeeDirectory() {
       type: 'search',
       value: searchQuery,
       onChange: (value) => setSearchQuery(value as string),
+    },
+    {
+      id: 'location',
+      label: 'Center',
+      type: 'select',
+      value: locationFilter,
+      onChange: (value) => setLocationFilter(value as string),
+      options: [
+        { id: 'none', label: 'No center', value: 'none' },
+        ...(reference?.locations ?? []).map((l) => ({
+          id: String(l.id),
+          label: l.name,
+          value: String(l.id),
+        })),
+      ],
     },
     {
       id: 'department',
@@ -235,7 +259,7 @@ export function EmployeeDirectory() {
         { id: 'inactive', label: 'Inactive', value: '0' },
       ],
     },
-  ], [searchQuery, departmentFilter, jobRoleFilter, statusFilter, reference])
+  ], [searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter, reference])
 
   /**
    * Headline counts.
@@ -301,10 +325,10 @@ export function EmployeeDirectory() {
 
   /** A CSV of exactly what is on screen, built from the rows already loaded. */
   function exportCsv(rows: Employee[]) {
-    const headers = ['Employee No', 'Name', 'Email', 'Mobile', 'Department', 'Job Role', 'Status', 'Joined']
+    const headers = ['Employee No', 'Name', 'Email', 'Mobile', 'Center', 'Department', 'Job Role', 'Status', 'Joined']
     const escape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
     const body = rows.map((e) =>
-      [e.employee_no, e.full_name, e.email, e.mobile, e.department_name, e.jobRole, e.status, e.join_Date]
+      [e.employee_no, e.full_name, e.email, e.mobile, e.location_name || 'No center', e.department_name, e.jobRole, e.status, e.join_Date]
         .map(escape)
         .join(','),
     )
@@ -334,6 +358,9 @@ export function EmployeeDirectory() {
           <DropdownMenuContent className="absolute right-0 mt-1 w-48">
             <DropdownMenuItem onClick={() => setActiveEmployee(row)} className="cursor-pointer">
               <User className="mr-2 h-4 w-4" /> View Profile
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setTransferEmployee(row)} className="cursor-pointer">
+              <ArrowRightLeft className="mr-2 h-4 w-4" /> Transfer
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             {row.status_code === 1 ? (
@@ -366,6 +393,15 @@ export function EmployeeDirectory() {
             <span className="text-xs text-muted-foreground">{row.email || '—'}</span>
           </div>
         </div>
+      ),
+    },
+    {
+      id: 'location_name',
+      header: 'Center',
+      render: (_, row) => (
+        <span className={cn('text-sm font-medium', !row.location_name && 'text-muted-foreground')}>
+          {row.location_name || 'No center'}
+        </span>
       ),
     },
     {
@@ -405,7 +441,7 @@ export function EmployeeDirectory() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [])
 
-  const hasFilters = Boolean(searchQuery || departmentFilter || jobRoleFilter || statusFilter)
+  const hasFilters = Boolean(searchQuery || locationFilter || departmentFilter || jobRoleFilter || statusFilter)
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 space-y-6 duration-500 ease-out">
@@ -514,6 +550,7 @@ export function EmployeeDirectory() {
           context={context}
           selected={selectedEmployees}
           departments={reference?.departments ?? []}
+          locations={reference?.locations ?? []}
           shifts={reference?.shifts ?? []}
           onClear={() => setSelectedIds([])}
           onExport={() => exportCsv(selectedEmployees)}
@@ -529,6 +566,7 @@ export function EmployeeDirectory() {
         <div className="border-b border-border/40 bg-surface-muted/30 p-4">
           <FilterBar filters={filters} onReset={() => {
             setSearchQuery('')
+            setLocationFilter('')
             setDepartmentFilter('')
             setJobRoleFilter('')
             setStatusFilter('')
@@ -582,6 +620,9 @@ export function EmployeeDirectory() {
                         <p className="truncate text-[11px] text-muted-foreground">{row.email || '—'}</p>
                       </div>
                       <div className="w-full min-w-0 space-y-0.5 text-xs">
+                        <p className={cn('truncate text-[11px]', row.location_name ? 'text-muted-foreground' : 'text-muted-foreground/70')}>
+                          {row.location_name || 'No center'}
+                        </p>
                         <p className={cn('truncate font-medium', !row.department_name && 'text-muted-foreground')}>
                           {row.department_name || 'Unassigned'}
                         </p>
@@ -655,6 +696,20 @@ export function EmployeeDirectory() {
           }}
         />
       </Suspense>
+
+      <EmployeeTransferDialog
+        key={transferEmployee ? String(transferEmployee.id) : 'closed'}
+        employee={transferEmployee}
+        locations={reference?.locations ?? []}
+        departments={reference?.departments ?? []}
+        context={context}
+        onCancel={() => setTransferEmployee(null)}
+        onTransferred={async (message) => {
+          setTransferEmployee(null)
+          await load({ clearNotice: false })
+          setNotice(message)
+        }}
+      />
     </div>
   )
 }
