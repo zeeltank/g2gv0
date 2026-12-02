@@ -2,7 +2,7 @@
 
 import { EmployeeAvatar } from '@/components/domain/organization/employee-avatar'
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react'
-import { Briefcase, Clock, Loader2 } from 'lucide-react'
+import { ArrowRightLeft, Briefcase, Clock, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
@@ -28,6 +28,8 @@ import {
 } from '@/services/competency/task-readiness'
 import { kasbaRatingService } from '@/services/competency/kasba-rating'
 import { AddEmployeeSheet } from './employee-directory-parts/add-employee-sheet'
+import { EmployeeTransferDialog } from './employee-transfer-dialog'
+import { EmployeeTransferHistory } from './employee-transfer-history'
 import { useRouter } from 'next/navigation'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { useAuth } from '@/hooks/use-auth'
@@ -149,6 +151,7 @@ const TOP_TABS = [
    */
   { id: 'capability-progress', label: 'Capability Progress' },
   { id: 'certificates', label: 'Certificates' },
+  { id: 'transfers', label: 'Transfer History' },
 ] as const
 
 type EmployeeDirectorySheetsProps = {
@@ -291,6 +294,8 @@ function EmployeeOverviewSheet({
   const openCapabilityLibrary = () => router.push(resolveAccessLink(CAPABILITY_LIBRARY_ACCESS_LINK))
 
   const [activeTopTab, setActiveTopTab] = useState<(typeof TOP_TABS)[number]['id']>('personal-info')
+  const [isTransferOpen, setIsTransferOpen] = useState(false)
+  const [transferRefreshKey, setTransferRefreshKey] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [notice, setNotice] = useState('')
@@ -753,33 +758,45 @@ function EmployeeOverviewSheet({
       : mergedEmployee.shift_name || 'Shift assigned'
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex h-full w-[95vw] flex-col gap-0 border-l border-border/80 p-0 sm:max-w-4xl">
-        <div className="flex h-full flex-col bg-background">
-          <div className="flex items-center justify-between border-b bg-surface px-6 py-5">
-            <div className="flex items-center gap-4">
-              {/* The same control the list row uses, so the drawer and the row
-                  that opened it can never disagree about somebody's photo. */}
-              <EmployeeAvatar
-                src={mergedEmployee.image}
-                name={mergedEmployee.full_name}
-                className="size-14 border-2 border-background text-sm shadow-sm"
-              />
-              <div>
-                <h2 className="text-xl font-bold text-foreground">{mergedEmployee.full_name}</h2>
-                <p className="text-sm font-medium text-muted-foreground">{mergedEmployee.jobRole} {mergedEmployee.department_name ? `• ${mergedEmployee.department_name}` : ''}{mergedEmployee.location_name ? ` • ${mergedEmployee.location_name}` : ''}</p>
-                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Clock className="h-3.5 w-3.5" />
-                  {shiftLabel}
-                </p>
+    <>
+      <Sheet open={open} onOpenChange={(nextOpen) => { if (nextOpen || !isTransferOpen) onOpenChange(nextOpen) }}>
+        <SheetContent side="right" className="flex h-full w-[95vw] flex-col gap-0 border-l border-border/80 p-0 sm:max-w-4xl">
+          <div className="flex h-full flex-col bg-background">
+            <div className="flex items-center justify-between border-b bg-surface px-6 py-5">
+              <div className="flex items-center gap-4">
+                {/* The same control the list row uses, so the drawer and the row
+                    that opened it can never disagree about somebody's photo. */}
+                <EmployeeAvatar
+                  src={mergedEmployee.image}
+                  name={mergedEmployee.full_name}
+                  className="size-14 border-2 border-background text-sm shadow-sm"
+                />
+                <div>
+                  <h2 className="text-xl font-bold text-foreground">{mergedEmployee.full_name}</h2>
+                  <p className="text-sm font-medium text-muted-foreground">{mergedEmployee.jobRole} {mergedEmployee.department_name ? `• ${mergedEmployee.department_name}` : ''}{mergedEmployee.location_name ? ` • ${mergedEmployee.location_name}` : ''}</p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Clock className="h-3.5 w-3.5" />
+                    {shiftLabel}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                {isLoading && (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin text-primary" /> Loading live API data...
+                  </div>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsTransferOpen(true)}
+                >
+                  <ArrowRightLeft className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  Transfer
+                </Button>
               </div>
             </div>
-            {isLoading && (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin text-primary" /> Loading live API data...
-              </div>
-            )}
-          </div>
 
           <div className="scrollbar-hide overflow-x-auto border-b bg-surface-muted/30 px-6">
             <div className="flex space-x-1 py-2">
@@ -1020,7 +1037,14 @@ function EmployeeOverviewSheet({
                 </div>
               </Suspense>
             )}
-            {activeTopTab !== 'personal-info' && activeTopTab !== 'attendance' && activeTopTab !== 'upload-docs' && activeTopTab !== 'jobrole-skill' && activeTopTab !== 'jobrole-tasks' && activeTopTab !== 'responsibility' && activeTopTab !== 'competency' && activeTopTab !== 'capability-progress' && activeTopTab !== 'certificates' && (
+            {activeTopTab === 'transfers' && (
+              <EmployeeTransferHistory
+                employeeId={mergedEmployee.id}
+                context={context}
+                refreshKey={transferRefreshKey}
+              />
+            )}
+            {activeTopTab !== 'personal-info' && activeTopTab !== 'attendance' && activeTopTab !== 'upload-docs' && activeTopTab !== 'jobrole-skill' && activeTopTab !== 'jobrole-tasks' && activeTopTab !== 'responsibility' && activeTopTab !== 'competency' && activeTopTab !== 'capability-progress' && activeTopTab !== 'certificates' && activeTopTab !== 'transfers' && (
               <div className="flex h-full flex-col items-center justify-center space-y-4 text-muted-foreground">
                 <div className="rounded-full bg-muted/50 p-4">
                   <Briefcase className="size-8 opacity-50" />
@@ -1031,7 +1055,23 @@ function EmployeeOverviewSheet({
           </div>
         </div>
       </SheetContent>
-    </Sheet>
+      </Sheet>
+      <EmployeeTransferDialog
+        key={isTransferOpen ? `${employee.id}-${transferRefreshKey}` : 'closed'}
+        employee={isTransferOpen ? employee : null}
+        locations={referenceData?.locations ?? []}
+        departments={referenceData?.departments ?? []}
+        context={context}
+        onCancel={() => setIsTransferOpen(false)}
+        onTransferred={async (message) => {
+          setIsTransferOpen(false)
+          setTransferRefreshKey((k) => k + 1)
+          await loadData()
+          await onEmployeeChanged(message)
+          setNotice(message)
+        }}
+      />
+    </>
   )
 }
 

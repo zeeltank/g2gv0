@@ -160,8 +160,53 @@ export type EmployeeFilters = {
   q?: string
   departmentId?: string
   jobroleId?: string
+  locationId?: string
   /** '0' | '1' | '' - kept as a string so '0' survives the truthiness check. */
   status?: string
+}
+
+export type EmployeeTransferRow = {
+  id: number
+  effective_date: string | null
+  status: string | null
+  remarks: string | null
+  created_at: string | null
+  from_department_id: number | null
+  to_department_id: number | null
+  from_department: string | null
+  to_department: string | null
+  from_location_id?: number | null
+  to_location_id?: number | null
+  from_location?: string | null
+  to_location?: string | null
+  created_by_name: string | null
+}
+
+export type TransferPayload = {
+  to_location_id?: number | null
+  to_department_id?: number | null
+  effective_date?: string
+  reason: string
+}
+
+export type TransferResponse = {
+  status: number
+  message: string
+  data: {
+    id: number
+    location_id: number | null
+    department_id: number | null
+    history_id: number | null
+  }
+}
+
+export type BulkCenterResponse = {
+  status: number
+  message: string
+  data: {
+    updated: number
+    skipped: Array<{ id: number; reason: string }>
+  }
 }
 
 type StatusResponse = { status?: number | string; status_code?: number | string; message?: string }
@@ -197,6 +242,7 @@ function listParams(context: LaravelContext, filters: EmployeeFilters = {}) {
     ...(filters.q ? { q: filters.q } : {}),
     ...(filters.departmentId ? { department_id: filters.departmentId } : {}),
     ...(filters.jobroleId ? { jobrole_id: filters.jobroleId } : {}),
+    ...(filters.locationId ? { location_id: filters.locationId } : {}),
     ...(filters.status ? { status: filters.status } : {}),
   }
 }
@@ -270,6 +316,30 @@ export const employeeDirectoryService = {
       apiClient.post<StatusResponse>(
         `/employees-management/${id}/invite`,
         {},
+        { params: baseParams(context) },
+      ),
+    ),
+
+  transfer: (context: LaravelContext, id: number | string, payload: TransferPayload) =>
+    ensureSuccess(
+      apiClient.post<TransferResponse>(
+        `/employees-management/${id}/transfer`,
+        payload,
+        { params: baseParams(context) },
+      ),
+    ),
+
+  transfers: (context: LaravelContext, id: number | string) =>
+    apiClient.get<{ status: number; data: EmployeeTransferRow[] }>(
+      `/employees-management/${id}/transfers`,
+      baseParams(context),
+    ),
+
+  bulkCenter: (context: LaravelContext, userIds: number[], locationId: number | null) =>
+    ensureSuccess(
+      apiClient.post<BulkCenterResponse>(
+        '/employees-management/bulk-center',
+        { user_ids: userIds, location_id: locationId },
         { params: baseParams(context) },
       ),
     ),
