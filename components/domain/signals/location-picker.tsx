@@ -180,8 +180,9 @@ export function LocationPicker({
     </>
   )
 
+  // Two columns from the small breakpoint up (Country | Region, State | City): the form is half as tall, so the panel fits on the screen without scrolling.
   return (
-    <div className="space-y-3">
+    <div className="grid grid-cols-1 gap-x-3 gap-y-3 sm:grid-cols-2" data-region-form>
       <SearchableSelect
         id="region-country"
         label="Country"
@@ -197,7 +198,7 @@ export function LocationPicker({
         disabled={disabled}
       />
       {countriesLoad.status === 'error' && (
-        <button type="button" onClick={() => setRetry((n) => n + 1)} className="text-[11px] text-primary hover:underline">
+        <button type="button" onClick={() => setRetry((n) => n + 1)} className="text-left text-[11px] text-primary hover:underline sm:col-span-2">
           Could not load countries. Try again
         </button>
       )}
@@ -273,7 +274,8 @@ function PlaceLists({ geo, code, zones, draft, onDraft, base, disabled, plain }:
   )
 
   return (
-    <div className="space-y-3" data-geo-place={answer ? 'ready' : 'loading'}>
+    // `contents`: the lists are cells of the form's own grid, not a second stack under it.
+    <div className="contents" data-geo-place={answer ? 'ready' : 'loading'}>
       {india && zones.length > 0 && (
         <GeoCombobox
           id="region-zone"
@@ -333,7 +335,7 @@ function PlaceLists({ geo, code, zones, draft, onDraft, base, disabled, plain }:
         />
       )}
 
-      <p className="text-[11px] text-muted-foreground" data-geo-credit>{GEO_CREDIT}</p>
+      <p className="text-[11px] text-muted-foreground sm:col-span-2" data-geo-credit>{GEO_CREDIT}</p>
     </div>
   )
 }

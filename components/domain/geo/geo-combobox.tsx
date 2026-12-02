@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react'
 import { filterByQuery } from '@/lib/location-api'
+import { fieldWantsDropUp } from '@/lib/geo/drop-up'
 
 export interface GeoComboOption {
   value: string
@@ -63,6 +64,8 @@ export function GeoCombobox({
   const listId = `${uid}-list`
   const noteId = `${id}-note`
   const [openState, setOpen] = useState(false)
+  // Opens above the field when the screen has no room below it (a field low on the page must not push its list off the screen).
+  const [dropUp, setDropUp] = useState(false)
   // A list that is switched off while open is closed with it (derived, not set in an effect).
   const open = openState && !disabled
   const [query, setQuery] = useState('')
@@ -75,6 +78,11 @@ export function GeoCombobox({
     const found = onQuery ? options : filterByQuery(options, query, (o) => o.label, (o) => o.hint)
     return pinned ? [...found, pinned] : found
   }, [options, query, onQuery, pinned])
+
+  const openList = () => {
+    setDropUp(fieldWantsDropUp(trigger.current))
+    setOpen(true)
+  }
 
   const close = useCallback((refocus: boolean) => {
     setOpen(false)
@@ -145,7 +153,7 @@ export function GeoCombobox({
   const onTriggerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault()
-      setOpen(true)
+      openList()
     }
   }
 
@@ -179,7 +187,7 @@ export function GeoCombobox({
         aria-invalid={error ? true : undefined}
         aria-busy={loading || undefined}
         disabled={disabled}
-        onClick={() => setOpen(!open)}
+        onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onTriggerKey}
         className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-background px-2.5 text-left text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
       >
@@ -191,7 +199,7 @@ export function GeoCombobox({
       {error && <p id={`${id}-error`} role="alert" className="text-[11px] text-foreground">{error}</p>}
 
       {open && (
-        <div className="absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+        <div className={`absolute left-0 right-0 z-50 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg ${dropUp ? 'bottom-full mb-1' : 'mt-1'}`} data-drop={dropUp ? 'up' : 'down'}>
           <div className="relative border-b border-border/60 p-1.5">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <input
