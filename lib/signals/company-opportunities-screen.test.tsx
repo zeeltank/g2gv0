@@ -207,18 +207,35 @@ describe('Company Opportunities: what stays as it was for one product', () => {
     assert.equal(router.lastSearch(), 'product=g2g&status=reviewed')
   })
 
-  it('the source tabs (All, Web search, Connectors, Manually Added) still narrow the list, and go back to page one', async () => {
+  it('the source tabs (All Sources, Web Search, LLM Models, Connectors, Website / Documents, Manually Added) narrow the list, and go back to page one', async () => {
     const { k, listCalls, router } = await setup({ search: 'product=all&page=2' })
     assert.equal(listCalls.at(-1)?.source, 'all')
     const tabNames = k.all('[role="tab"]').map((t) => t.textContent)
-    assert.deepEqual(tabNames, ['All', 'Web search', 'Connectors', 'Manually Added'], 'the second source tab reads Web search, not Generated')
-    await k.click(k.all('[role="tab"]').find((t) => t.textContent === 'Web search')!)
+    // CHANGED ON PURPOSE (Unified Market Signals): every source has its own tab, and a second group of tabs says whether a signal has a Market Context.
+    assert.deepEqual(tabNames, ['All Sources', 'Web Search', 'LLM Models', 'Connectors', 'Website / Documents', 'Manually Added', 'All', 'Assigned', 'Unassigned', 'Needs review'])
+    await k.click(k.all('[role="tab"]').find((t) => t.textContent === 'Web Search')!)
     await k.tick(20)
-    assert.equal(listCalls.at(-1)?.source, 'generated', 'the value behind Web search is still generated')
+    assert.equal(listCalls.at(-1)?.source, 'web_search')
     assert.equal(router.lastSearch(), 'product=all', 'the page went back to one')
-    await k.click(k.all('[role="tab"]').find((t) => t.textContent === 'Manually Added')!)
+    for (const [label, value] of [['LLM Models', 'llm'], ['Connectors', 'connectors'], ['Website / Documents', 'ingestion'], ['Manually Added', 'manual']] as const) {
+      await k.click(k.all('[role="tab"]').find((t) => t.textContent === label)!)
+      await k.tick(20)
+      assert.equal(listCalls.at(-1)?.source, value, `${label} asks for ${value}`)
+    }
+  })
+
+  it('the Market Context status tabs ask for assigned, unassigned or needs_review, and "All" asks for no filter', async () => {
+    const { k, listCalls } = await setup({ search: 'product=all' })
+    assert.equal(listCalls.at(-1)?.contextStatus, undefined, 'untouched: no context filter is sent')
+    const contextTab = (label: string) => k.all('[role="tablist"][aria-label="Market Context status tabs"] [role="tab"]').find((t) => t.textContent === label)!
+    for (const [label, value] of [['Assigned', 'assigned'], ['Unassigned', 'unassigned'], ['Needs review', 'needs_review']] as const) {
+      await k.click(contextTab(label))
+      await k.tick(20)
+      assert.equal(listCalls.at(-1)?.contextStatus, value, label)
+    }
+    await k.click(contextTab('All'))
     await k.tick(20)
-    assert.equal(listCalls.at(-1)?.source, 'manual')
+    assert.equal(listCalls.at(-1)?.contextStatus, undefined)
   })
 })
 

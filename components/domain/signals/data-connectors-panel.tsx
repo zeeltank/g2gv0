@@ -164,6 +164,8 @@ export function DataConnectorsPanel({
   requestTimeoutMs,
 }: DataConnectorsPanelProps) {
   const timed = <T,>(request: Promise<T>) => withTimeout(request, requestTimeoutMs)
+  // The Market Context of the next sync (a customer type). Empty = the connector's own configured context; a connector is never locked to one market.
+  const [syncModel, setSyncModel] = useState<'' | 'b2b' | 'b2c' | 'b2g'>('')
   const [connectors, setConnectors] = useState<DataConnectorInfo[]>([])
   const [catalog, setCatalog] = useState<DataConnectorsResponse['available']>([])
   const [tablesMigrated, setTablesMigrated] = useState(true)
@@ -274,7 +276,7 @@ export function DataConnectorsPanel({
     setError(null)
     setNotice(null)
     try {
-      const res = await timed(opportunitiesService.syncConnector(context, connector.id, { interactive: true }))
+      const res = await timed(opportunitiesService.syncConnector(context, connector.id, { interactive: true, context: syncModel ? { customerModel: syncModel } : undefined }))
       // The server answers 202 "queued": say that, never "synced". The card then follows the sync until it ends.
       setNotice(syncRequestedMessage(res.message, connector.name))
       await load(true)
@@ -453,6 +455,20 @@ export function DataConnectorsPanel({
               <p className="text-xs text-muted-foreground">
                 Connect a platform or page once, then click Sync now to find buying signals.
               </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                <label htmlFor="sync-customer-type" className="font-medium text-foreground">Market for the next sync</label>
+                <select
+                  id="sync-customer-type"
+                  value={syncModel}
+                  onChange={(e) => setSyncModel(e.target.value as typeof syncModel)}
+                  className="h-7 rounded-md border border-input bg-background px-2 text-xs"
+                >
+                  <option value="">The connector&apos;s own setting</option>
+                  <option value="b2b">B2B Customer Acquisition</option>
+                  <option value="b2c">B2B Partner Acquisition</option>
+                  <option value="b2g">B2G - Government</option>
+                </select>
+              </div>
             </div>
           </div>
 

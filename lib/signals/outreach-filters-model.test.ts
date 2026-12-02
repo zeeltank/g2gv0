@@ -30,36 +30,42 @@ function facets(over: Partial<OutreachFacets> = {}): OutreachFacets {
   }
 }
 
-const labels = (key: (typeof FILTER_KEYS)[number], f: OutreachFacets | null | undefined, filters = {}) => filterOptions(key, f, filters).map((option) => option.label)
+const labels = (key: Parameters<typeof filterOptions>[0], f: OutreachFacets | null | undefined, filters = {}) => filterOptions(key, f, filters).map((option) => option.label)
 
 describe('the four filters in the address', () => {
-  it('names them Product, Sub-product, ICP and Region, each starting at an "All" word', () => {
-    assert.deepEqual(FILTER_KEYS.map((key) => FILTER_LABEL[key]), ['Product', 'Sub-product', 'ICP', 'Region'])
-    assert.deepEqual(FILTER_KEYS.map((key) => FILTER_ALL_LABEL[key]), ['All products', 'All sub-products', 'All ICPs', 'All regions'])
+  it('names them Product, Sub-product, ICP, Country, State / Province and City, each starting at an "All" word', () => {
+    assert.deepEqual(FILTER_KEYS.map((key) => FILTER_LABEL[key]), ['Product', 'Sub-product', 'ICP', 'Country', 'State / Province', 'City'])
+    assert.deepEqual(FILTER_KEYS.map((key) => FILTER_ALL_LABEL[key]), ['All products', 'All sub-products', 'All ICPs', 'All countries', 'All states', 'All cities'])
   })
 
-  it('reads ?product=&subProduct=&icp=&region= and nothing else', () => {
-    const filters = readFilters(new URLSearchParams('view=people&product=11&subProduct=21&icp=b2b&region=gujarat&person=7'))
-    assert.deepEqual(filters, { product: '11', subProduct: '21', icp: 'b2b', region: 'gujarat' })
+  it('reads ?product=&subProduct=&icp=&country=&state=&city= and nothing else (the old ?region= is ignored)', () => {
+    const filters = readFilters(new URLSearchParams('view=people&product=11&subProduct=21&icp=b2b&country=India&state=Gujarat&city=Surat&region=gujarat&person=7'))
+    assert.deepEqual(filters, { product: '11', subProduct: '21', icp: 'b2b', country: 'India', state: 'Gujarat', city: 'Surat' })
   })
 
   it('treats a missing, empty or blank value as no filter, trims, and lower-cases the ICP the way the server spells it', () => {
     assert.deepEqual(readFilters(new URLSearchParams('')), {})
-    assert.deepEqual(readFilters(new URLSearchParams('product=&subProduct=%20%20&region=')), {})
+    assert.deepEqual(readFilters(new URLSearchParams('product=&subProduct=%20%20&country=')), {})
     assert.deepEqual(readFilters(new URLSearchParams('product=%2011%20&icp=B2G')), { product: '11', icp: 'b2g' })
   })
 
   it('drops a value too long to be one the server offered, instead of sending it', () => {
-    assert.deepEqual(readFilters(new URLSearchParams(`region=${'x'.repeat(121)}`)), {})
-    assert.deepEqual(readFilters(new URLSearchParams(`region=${'x'.repeat(120)}`)), { region: 'x'.repeat(120) })
+    assert.deepEqual(readFilters(new URLSearchParams(`country=${'x'.repeat(121)}`)), {})
+    assert.deepEqual(readFilters(new URLSearchParams(`country=${'x'.repeat(120)}`)), { country: 'x'.repeat(120) })
   })
 
   it('reads the Not recorded value and a value nobody offered exactly as they are (the server decides what they match)', () => {
-    assert.deepEqual(readFilters(new URLSearchParams('product=none&region=atlantis')), { product: NOT_RECORDED, region: 'atlantis' })
+    assert.deepEqual(readFilters(new URLSearchParams('product=none&country=atlantis')), { product: NOT_RECORDED, country: 'atlantis' })
+  })
+
+  it('never reads a state without a country, or a city without a state (a hand-typed address)', () => {
+    assert.deepEqual(readFilters(new URLSearchParams('state=Gujarat&city=Surat')), {})
+    assert.deepEqual(readFilters(new URLSearchParams('country=India&city=Surat')), { country: 'India' })
+    assert.deepEqual(readFilters(new URLSearchParams('country=India&state=Gujarat')), { country: 'India', state: 'Gujarat' })
   })
 
   it('writes them back, round trip, and keeps every other parameter the address holds', () => {
-    const filters = { product: '12', subProduct: '23', icp: 'b2c', region: 'nagpur' }
+    const filters = { product: '12', subProduct: '23', icp: 'b2c', country: 'India', state: 'Maharashtra', city: 'Nagpur' }
     const written = writeFilters(new URLSearchParams('view=messages&section=queue&person=4'), filters)
     assert.equal(written.get('view'), 'messages')
     assert.equal(written.get('section'), 'queue')
@@ -68,14 +74,14 @@ describe('the four filters in the address', () => {
   })
 
   it('removes a filter that is no longer set, and leaves the rest of the address alone', () => {
-    const written = writeFilters(new URLSearchParams('view=people&product=11&icp=b2b&region=gujarat'), { icp: 'b2b' })
+    const written = writeFilters(new URLSearchParams('view=people&product=11&icp=b2b&country=India&state=Gujarat'), { icp: 'b2b' })
     assert.equal(written.toString(), 'view=people&icp=b2b')
     assert.equal(writeFilters(new URLSearchParams('view=people&product=11'), {}).toString(), 'view=people')
   })
 
   it('says whether any is set, and gives each set of filters its own key', () => {
     assert.equal(filtersActive({}), false)
-    assert.equal(filtersActive({ region: 'gujarat' }), true)
+    assert.equal(filtersActive({ country: 'India' }), true)
     assert.equal(filtersKey({ product: '1' }), filtersKey({ product: '1' }))
     assert.notEqual(filtersKey({ product: '1' }), filtersKey({ subProduct: '1' }), 'the same value under another filter is another set')
     assert.notEqual(filtersKey({}), filtersKey({ icp: 'b2b' }))
@@ -84,21 +90,23 @@ describe('the four filters in the address', () => {
 
 describe('the request the four filters become', () => {
   it('uses the names the server reads (sub_product), and only for the filters that are set', () => {
-    assert.deepEqual(filterQuery({ product: '11', subProduct: '21', icp: 'b2b', region: 'gujarat' }), { product: '11', sub_product: '21', icp: 'b2b', region: 'gujarat' })
+    assert.deepEqual(filterQuery({ product: '11', subProduct: '21', icp: 'b2b', country: 'India', state: 'Gujarat' }), { product: '11', sub_product: '21', icp: 'b2b', region_country: 'India', region_state: 'Gujarat' })
     assert.deepEqual(filterQuery({ icp: 'b2c' }), { icp: 'b2c' })
     assert.deepEqual(filterQuery({}), {})
   })
 
   it('goes into the list request beside the chip, the search and the sort, and an unset filter never reaches the server', () => {
     const state = { ...INITIAL_OUTREACH_STATE, search: 'sun', chip: 'reachable' as const }
-    const query = outreachQuery(state, {}, { product: '11', region: 'gujarat' })
+    const query = outreachQuery(state, {}, { product: '11', country: 'India', state: 'Gujarat' })
     assert.equal(query.reach, 'reachable')
     assert.equal(query.search, 'sun')
     assert.equal(query.product, '11')
-    assert.equal(query.region, 'gujarat')
+    assert.equal(query.region_country, 'India')
+    assert.equal(query.region_state, 'Gujarat')
+    assert.equal('region_city' in query, false, 'a level that is not chosen is not sent')
     assert.equal('sub_product' in query, false)
     assert.equal('icp' in query, false)
-    assert.deepEqual(outreachQueryParams(query), { page: '1', per_page: '20', sort: 'name', dir: 'asc', reach: 'reachable', search: 'sun', product: '11', region: 'gujarat' })
+    assert.deepEqual(outreachQueryParams(query), { page: '1', per_page: '20', sort: 'name', dir: 'asc', reach: 'reachable', search: 'sun', product: '11', region_country: 'India', region_state: 'Gujarat' })
   })
 
   it('sends Not recorded as `none`, and drops an empty filter from the transport', () => {
@@ -139,8 +147,46 @@ describe('the cascade: the Sub-product follows the Product', () => {
   })
 
   it('leaves the other two filters as they were, and clears one that is set to an empty string', () => {
-    assert.deepEqual(changeFilters({ product: '11', icp: 'b2b', region: 'gujarat' }, { icp: '' }, f), { product: '11', region: 'gujarat' })
+    assert.deepEqual(changeFilters({ product: '11', icp: 'b2b', country: 'India' }, { icp: '' }, f), { product: '11', country: 'India' })
     assert.deepEqual(changeFilters({ product: '11', subProduct: '21', icp: 'b2b' }, { product: '12' }, f), { product: '12', icp: 'b2b' })
+  })
+})
+
+describe('the place cascade (Country > State / Province > City)', () => {
+  const none = undefined
+  const gj = { country: 'India', state: 'Gujarat', city: 'Surat' }
+
+  it('changing the country clears the state and the city under it', () => {
+    assert.deepEqual(changeFilters(gj, { country: 'United States' }, none), { country: 'United States' })
+  })
+
+  it('changing the state clears the city and keeps the country', () => {
+    assert.deepEqual(changeFilters(gj, { state: 'Maharashtra' }, none), { country: 'India', state: 'Maharashtra' })
+  })
+
+  it('clearing the city keeps the state, and clearing the state keeps the country', () => {
+    assert.deepEqual(changeFilters(gj, { city: '' }, none), { country: 'India', state: 'Gujarat' })
+    assert.deepEqual(changeFilters(gj, { state: '' }, none), { country: 'India' })
+  })
+
+  it('clearing the country clears every level, which restores the unrestricted list', () => {
+    const next = changeFilters({ ...gj, icp: 'b2b' }, { country: '' }, none)
+    assert.deepEqual(next, { icp: 'b2b' })
+    assert.deepEqual(filterQuery(next), { icp: 'b2b' })
+  })
+
+  it('choosing the same country again keeps its state and city', () => {
+    assert.deepEqual(changeFilters(gj, { country: 'India' }, none), gj)
+  })
+
+  it('India > Gujarat with no city is a valid, complete choice and is sent as it is', () => {
+    const next = changeFilters({}, { country: 'India' }, none)
+    assert.deepEqual(filterQuery(changeFilters(next, { state: 'Gujarat' }, none)), { region_country: 'India', region_state: 'Gujarat' })
+  })
+
+  it('a state or city chosen with no parent is not kept', () => {
+    assert.deepEqual(changeFilters({}, { state: 'Gujarat' }, none), {})
+    assert.deepEqual(changeFilters({ country: 'India' }, { city: 'Surat' }, none), { country: 'India' })
   })
 })
 
@@ -154,18 +200,17 @@ describe('the words of each option', () => {
   })
 
   it('leaves out Not recorded when no row is without a value, and an option no row picks', () => {
-    assert.deepEqual(labels('region', f), ['All regions', 'Gujarat (5)', 'Nagpur (2)'])
-    assert.deepEqual(labels('region', facets({ regions: [{ value: 'gujarat', label: 'Gujarat', count: 5 }, { value: 'goa', label: 'Goa', count: 0 }] })), ['All regions', 'Gujarat (5)'])
+    assert.deepEqual(labels('icp', facets({ notRecorded: { products: 0, subProducts: 0, icps: 0, regions: 0 } })), ['All ICPs', 'B2B: Private organisations (4)', 'B2C: Consumers (2)'])
+    assert.deepEqual(labels('icp', facets({ icps: [{ value: 'b2b', label: 'B2B: Private organisations', count: 4 }, { value: 'b2c', label: 'B2C: Consumers', count: 0 }] })), ['All ICPs', 'B2B: Private organisations (4)', 'Not recorded (5)'])
   })
 
   it('keeps the CHOSEN option listed even at zero, so a person can see and undo what is applied', () => {
-    const empty = facets({ regions: [{ value: 'goa', label: 'Goa', count: 0 }], notRecorded: { products: 0, subProducts: 0, icps: 0, regions: 0 } })
-    assert.deepEqual(labels('region', empty, { region: 'goa' }), ['All regions', 'Goa (0)'])
-    assert.deepEqual(labels('region', empty, { region: NOT_RECORDED }), ['All regions', 'Not recorded (0)'], 'an option with no rows that is not the chosen one stays out; Not recorded is the chosen one')
+    const empty = facets({ icps: [{ value: 'b2c', label: 'B2C: Consumers', count: 0 }], notRecorded: { products: 0, subProducts: 0, icps: 0, regions: 0 } })
+    assert.deepEqual(labels('icp', empty, { icp: 'b2c' }), ['All ICPs', 'B2C: Consumers (0)'])
+    assert.deepEqual(labels('icp', empty, { icp: NOT_RECORDED }), ['All ICPs', 'Not recorded (0)'], 'an option with no rows that is not the chosen one stays out; Not recorded is the chosen one')
   })
 
   it('names a chosen value the server did not list (a typed address), never a blank', () => {
-    assert.deepEqual(labels('region', f, { region: 'atlantis' }), ['All regions', 'Gujarat (5)', 'Nagpur (2)', 'atlantis (0)'])
     assert.deepEqual(labels('icp', f, { icp: 'b2g' }), ['All ICPs', 'B2B: Private organisations (4)', 'B2C: Consumers (2)', 'B2G: Government and tenders (0)', 'Not recorded (5)'])
     assert.deepEqual(labels('product', f, { product: '99' }).slice(-2), ['Unknown product (0)', 'Not recorded (3)'])
     assert.deepEqual(labels('subProduct', f, { subProduct: 'offer:ZZ-1' }).includes('ZZ-1 (0)'), true)
@@ -193,11 +238,11 @@ describe('the words of each option', () => {
 
   it('offers only "All ..." before the server has answered, and Not recorded alone when it is the chosen one', () => {
     assert.deepEqual(labels('product', null), ['All products'])
-    assert.deepEqual(labels('region', undefined, { region: NOT_RECORDED }), ['All regions', 'Not recorded (0)'])
+    assert.deepEqual(labels('icp', undefined, { icp: NOT_RECORDED }), ['All ICPs', 'Not recorded (0)'])
   })
 
   it('says in one plain line why some rows sit under Not recorded', () => {
-    assert.equal(FILTER_NOTE, 'Some signals have no product, sub-product, ICP or region recorded: they appear under Not recorded.')
+    assert.equal(FILTER_NOTE, 'Some signals have no product, sub-product or ICP recorded: they appear under Not recorded. A place filter shows everything recorded under it: a state includes its cities and companies with no city.')
   })
 })
 

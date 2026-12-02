@@ -1,5 +1,6 @@
 'use client'
 
+import { ClassifyContextAction, SourceAndContextBadges, type ContextClassifier } from './signal-context'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
@@ -387,7 +388,7 @@ function publishedDay(o: Opportunity): string | null {
  * line with nothing behind it is not drawn. Deciding on a signal (a reason, a note, "someone decided first") and turning it into a lead (asked first, made
  * once) are the Signal Review's own, shared through signal-card-actions. The card never changes itself: a change is handed to `onChanged` as the signal's new version.
  */
-export function SignalCard({ o, runDateLabel, reasons = [], products, service = signalReviewService, onChanged }: {
+export function SignalCard({ o, runDateLabel, reasons = [], products, service = signalReviewService, onChanged, classifier }: {
   o: Opportunity
   runDateLabel?: string | null
   /** The reasons a person can give for "Not relevant" (the list's `filters.review_reasons`). */
@@ -396,6 +397,8 @@ export function SignalCard({ o, runDateLabel, reasons = [], products, service = 
   products?: readonly ProductFilterOption[]
   service?: SignalCardService
   onChanged: (next: Opportunity) => void
+  /** When given, an unassigned signal offers "Assign Market Context" (a person's decision; nothing is assigned automatically). */
+  classifier?: ContextClassifier
 }) {
   const c = o.card
   const a = o.assessment
@@ -408,6 +411,7 @@ export function SignalCard({ o, runDateLabel, reasons = [], products, service = 
   return (
     <article className="premium-card min-w-0 space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
       <div className="flex flex-wrap items-center gap-2" data-testid="card-pills">
+        <SourceAndContextBadges o={o} products={products} />
         {strength && (
           <Badge variant="outline" className={`gap-1 ${strength.className}`}>
             {o.strength === 'hot' && <Flame className="size-3" />}
@@ -447,6 +451,7 @@ export function SignalCard({ o, runDateLabel, reasons = [], products, service = 
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <SignalCardActions card={card} signal={o} reasons={reasons} />
+        {classifier && <ClassifyContextAction o={o} classifier={classifier} onChanged={onChanged} />}
         <SignalCardMessages card={card} reasons={reasons} />
       </div>
     </article>

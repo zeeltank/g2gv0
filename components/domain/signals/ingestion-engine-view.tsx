@@ -59,6 +59,8 @@ export function IngestionEngineView() {
   const [section, setSection] = useState<'connectors' | 'document'>('connectors')
   const [urlInput, setUrlInput] = useState('')
   const [fileInput, setFileInput] = useState<File | null>(null)
+  // The Market Context the page or document is submitted with. Without a customer type its signals are saved Unassigned (and can be classified later).
+  const [customerModel, setCustomerModel] = useState<'' | 'b2b' | 'b2c' | 'b2g'>('')
   const [dragging, setDragging] = useState(false)
   // Same limits the server enforces (PDF, DOCX, TXT, XLSX, 20MB); the server stays the authority.
   const pickFile = (f?: File | null) => {
@@ -165,7 +167,7 @@ export function IngestionEngineView() {
     setSubmitting(true)
     setSubmitError(null)
     try {
-      const res = await opportunitiesService.addUrl(context, targetUrl, product)
+      const res = await opportunitiesService.addUrl(context, targetUrl, product, customerModel ? { customerModel } : undefined)
       setUrlInput('')
       await loadSources()
       setActiveSourceId(res.data.id)
@@ -188,7 +190,7 @@ export function IngestionEngineView() {
     setSubmitting(true)
     setSubmitError(null)
     try {
-      const res = await opportunitiesService.upload(context, fileInput, product)
+      const res = await opportunitiesService.upload(context, fileInput, product, customerModel ? { customerModel } : undefined)
       setFileInput(null)
       await loadSources()
       setActiveSourceId(res.data.id)
@@ -286,6 +288,22 @@ export function IngestionEngineView() {
         <div>
           <h2 className="text-sm font-bold text-foreground">Analyse page or document</h2>
           <p className="text-xs text-muted-foreground">Paste a website, article or tender link, or attach a file (PDF, DOCX, TXT, XLSX up to 20MB). The signals appear below.</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <label htmlFor="ingest-customer-type" className="font-medium text-foreground">Customer type</label>
+          <select
+            id="ingest-customer-type"
+            value={customerModel}
+            disabled={submitting}
+            onChange={(e) => setCustomerModel(e.target.value as typeof customerModel)}
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+          >
+            <option value="">Not chosen (signals are saved Unassigned)</option>
+            <option value="b2b">B2B Customer Acquisition</option>
+            <option value="b2c">B2B Partner Acquisition</option>
+            <option value="b2g">B2G - Government</option>
+          </select>
         </div>
 
         <form

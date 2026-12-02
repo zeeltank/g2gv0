@@ -38,6 +38,7 @@ export function SearchableSelect({
   searchPlaceholder = 'Search…',
   disabled = false,
   clearable = false,
+  variant = 'form',
 }: {
   id: string
   label: string
@@ -58,7 +59,10 @@ export function SearchableSelect({
   searchPlaceholder?: string
   disabled?: boolean
   clearable?: boolean
+  /** `filter`: the look of the Outreach filter bar's selects (taller, rounder, the name kept for screen readers only). Default: the Region form. */
+  variant?: 'form' | 'filter'
 }) {
+  const filter = variant === 'filter'
   const uid = useId()
   const listId = `${uid}-list`
   const [open, setOpen] = useState(false)
@@ -149,13 +153,13 @@ export function SearchableSelect({
   const describedBy = [helper ? `${id}-help` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined
 
   return (
-    <div ref={root} className="relative space-y-1.5">
-      <div className="flex items-center justify-between">
+    <div ref={root} className={filter ? 'relative' : 'relative space-y-1.5'}>
+      <div className={filter ? 'sr-only' : 'flex items-center justify-between'}>
         <label htmlFor={id} className="text-xs font-medium text-foreground">
           {label}
           {required && <span aria-hidden className="ml-0.5 text-destructive">*</span>}
         </label>
-        {clearable && value && !disabled && (
+        {clearable && !filter && value && !disabled && (
           <button
             type="button"
             aria-label={`Clear ${label}`}
@@ -181,7 +185,9 @@ export function SearchableSelect({
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onTriggerKey}
-        className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-background px-2.5 text-left text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+        className={filter
+          ? 'flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-transparent px-3 py-1.5 text-left text-sm text-foreground outline-none transition-all duration-200 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50'
+          : 'flex h-9 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-background px-2.5 text-left text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50'}
       >
         {value ? (
           <span className="flex min-w-0 items-center gap-1.5 truncate">

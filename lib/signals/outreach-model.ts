@@ -105,17 +105,22 @@ export const CONSENT_TONE: Readonly<Record<ConsentStatus, Tone>> = { unknown: 'n
 export const NOT_RECORDED = 'none'
 export const NOT_RECORDED_LABEL = 'Not recorded'
 
-export const FILTER_KEYS = ['product', 'subProduct', 'icp', 'region'] as const
+/** The three filters that are a list of counted options, and the three levels of the place filter (Country > State / Province > City, top first). */
+export const SELECT_FILTER_KEYS = ['product', 'subProduct', 'icp'] as const
+export const LOCATION_KEYS = ['country', 'state', 'city'] as const
+export const FILTER_KEYS = [...SELECT_FILTER_KEYS, ...LOCATION_KEYS] as const
 export type FilterKey = (typeof FILTER_KEYS)[number]
+export type SelectFilterKey = (typeof SELECT_FILTER_KEYS)[number]
+export type LocationKey = (typeof LOCATION_KEYS)[number]
 
 /** The name of each filter in the address. */
-export const FILTER_PARAM: Readonly<Record<FilterKey, string>> = { product: 'product', subProduct: 'subProduct', icp: 'icp', region: 'region' }
+export const FILTER_PARAM: Readonly<Record<FilterKey, string>> = { product: 'product', subProduct: 'subProduct', icp: 'icp', country: 'country', state: 'state', city: 'city' }
 /** The name of each filter in the request the server reads. */
-export const FILTER_QUERY_NAME: Readonly<Record<FilterKey, keyof OutreachFilterQuery>> = { product: 'product', subProduct: 'sub_product', icp: 'icp', region: 'region' }
-export const FILTER_LABEL: Readonly<Record<FilterKey, string>> = { product: 'Product', subProduct: 'Sub-product', icp: 'ICP', region: 'Region' }
-export const FILTER_ALL_LABEL: Readonly<Record<FilterKey, string>> = { product: 'All products', subProduct: 'All sub-products', icp: 'All ICPs', region: 'All regions' }
+export const FILTER_QUERY_NAME: Readonly<Record<FilterKey, keyof OutreachFilterQuery>> = { product: 'product', subProduct: 'sub_product', icp: 'icp', country: 'region_country', state: 'region_state', city: 'region_city' }
+export const FILTER_LABEL: Readonly<Record<FilterKey, string>> = { product: 'Product', subProduct: 'Sub-product', icp: 'ICP', country: 'Country', state: 'State / Province', city: 'City' }
+export const FILTER_ALL_LABEL: Readonly<Record<FilterKey, string>> = { product: 'All products', subProduct: 'All sub-products', icp: 'All ICPs', country: 'All countries', state: 'All states', city: 'All cities' }
 /** The one line that explains why some rows sit under Not recorded, so nobody reads a short list as a broken filter. */
-export const FILTER_NOTE = 'Some signals have no product, sub-product, ICP or region recorded: they appear under Not recorded.'
+export const FILTER_NOTE = 'Some signals have no product, sub-product or ICP recorded: they appear under Not recorded. A place filter shows everything recorded under it: a state includes its cities and companies with no city.'
 
 export const ICP_LABEL: Readonly<Record<string, string>> = { b2b: 'B2B: Private organisations', b2c: 'B2C: Consumers', b2g: 'B2G: Government and tenders' }
 
@@ -132,6 +137,9 @@ export function readFilters(params: ParamReader): OutreachFilters {
     if (raw === '' || raw.length > FILTER_VALUE_MAX) continue
     filters[key] = key === 'icp' ? raw.toLowerCase() : raw
   }
+  // An address typed by hand may hold a state without a country or a city without a state: a level never stands without the one above it.
+  if (!filters.country) { delete filters.state; delete filters.city }
+  if (!filters.state) delete filters.city
 
   return filters
 }
@@ -164,7 +172,7 @@ export function filterQuery(filters: OutreachFilters): OutreachFilterQuery {
   return query
 }
 
-const NOT_RECORDED_COUNT: Readonly<Record<FilterKey, keyof OutreachFacets['notRecorded']>> = { product: 'products', subProduct: 'subProducts', icp: 'icps', region: 'regions' }
+const NOT_RECORDED_COUNT: Readonly<Record<SelectFilterKey, keyof OutreachFacets['notRecorded']>> = { product: 'products', subProduct: 'subProducts', icp: 'icps' }
 const same = (a: string | number | null | undefined, b: string | number | null | undefined): boolean => a !== null && a !== undefined && b !== null && b !== undefined && String(a) === String(b)
 
 /** A real product is one a person can have picked from the list: not "all" and not "Not recorded". */
@@ -195,6 +203,14 @@ export function changeFilters(current: OutreachFilters, patch: Partial<Record<Fi
     if (value) next[key] = value
     else delete next[key]
   }
+  // THE PLACE CASCADE: another country clears the state and city under it, another state clears the city, and a level never stands without the one above it.
+  if ('country' in patch && (patch.country || undefined) !== current.country) {
+    if (!('state' in patch)) delete next.state
+    if (!('city' in patch)) delete next.city
+  }
+  if ('state' in patch && (patch.state || undefined) !== current.state && !('city' in patch)) delete next.city
+  if (!next.country) { delete next.state; delete next.city }
+  if (!next.state) delete next.city
   const productChanged = 'product' in patch && (patch.product || undefined) !== current.product
   if (productChanged && !('subProduct' in patch) && next.subProduct && !subProductBelongs(next.subProduct, next.product, facets)) delete next.subProduct
 
@@ -210,7 +226,7 @@ export interface FilterOption {
 export const optionText = (label: string, count: number): string => `${label} (${count})`
 
 /** What a chosen value is called when the server did not list it (an address typed by hand, or the options not read yet), so the box never shows a blank. */
-function unlistedLabel(key: FilterKey, value: string): string {
+function unlistedLabel(key: SelectFilterKey, value: string): string {
   if (key === 'icp') return ICP_LABEL[value] ?? value
   if (key === 'subProduct') return value.startsWith('offer:') ? value.slice('offer:'.length) : 'Unknown sub-product'
   if (key === 'product') return 'Unknown product'
@@ -223,9 +239,9 @@ function unlistedLabel(key: FilterKey, value: string): string {
  * unless it is the chosen one, which always stays so a person can see (and undo) what is applied. The Sub-product options are the ones of the chosen product when a real product is
  * chosen. The server's order is kept: names for Product and Sub-product, B2B then B2C then B2G, the most common first for Region.
  */
-export function filterOptions(key: FilterKey, facets: OutreachFacets | null | undefined, filters: OutreachFilters): FilterOption[] {
+export function filterOptions(key: SelectFilterKey, facets: OutreachFacets | null | undefined, filters: OutreachFilters): FilterOption[] {
   const chosen = filters[key] ?? ''
-  const listed = !facets ? [] : key === 'product' ? facets.products : key === 'icp' ? facets.icps : key === 'region' ? facets.regions : facets.subProducts
+  const listed = !facets ? [] : key === 'product' ? facets.products : key === 'icp' ? facets.icps : facets.subProducts
   const own = key === 'subProduct' && isRealProduct(filters.product)
     ? facets?.subProducts.filter((option) => same(option.productId, filters.product) || same(option.value, chosen)) ?? []
     : listed
