@@ -32,8 +32,9 @@ export function showsRunProgress(running: boolean, activeRun: { status: string }
 }
 
 /** The places a request is limited to, as text that is the same for the same places whatever the array identity or order. */
-export function regionSignature(regions: { country: string; state?: string | null; city?: string | null }[] | null | undefined): string {
-  return JSON.stringify([...(regions ?? [])].map((r) => [r.country, r.state ?? null, r.city ?? null]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))))
+export function regionSignature(regions: { country: string; state?: string | null; city?: string | null; zone?: string | null }[] | null | undefined): string {
+  // A zone place ("the whole West zone") is told from India as a whole and from another zone by its code; a place without one is signed exactly as it always was.
+  return JSON.stringify([...(regions ?? [])].map((r) => (r.zone ? [r.country, r.state ?? null, r.city ?? null, r.zone] : [r.country, r.state ?? null, r.city ?? null])).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))))
 }
 
 /**

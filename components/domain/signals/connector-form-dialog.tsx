@@ -9,7 +9,6 @@ import {
   Clock,
   Sparkles,
   Layers,
-  MapPin,
   Building,
 } from 'lucide-react'
 import {
@@ -31,6 +30,9 @@ import {
   type ConnectorProviderInfo,
   type DataConnectorInfo,
 } from '@/services/signals/opportunities'
+import { commitPending, emptyDraft, type RegionDraft, type RegionSelection } from '@/lib/region-scope'
+import type { GeoApi } from '@/services/geo/geo'
+import { ConnectorRegionScope, connectorRegions, selectionsOf } from './connector-region-scope'
 import { ConnectorSetupGuide } from './connector-setup-guide'
 
 export interface ConnectorFormDialogProps {
@@ -50,6 +52,8 @@ export interface ConnectorFormDialogProps {
   onCredentialsSaved?: () => void
   onClose: () => void
   onSaved: (saved: DataConnectorInfo) => void
+  /** The place data for Target Region Scope. Tests give a fake; the app uses the shared one that remembers answers. */
+  geo?: GeoApi
 }
 
 const PLATFORMS: {
@@ -114,28 +118,6 @@ const PLATFORMS: {
   },
 ]
 
-const REGION_PRESETS = [
-  { label: 'Pan-India', value: 'India' },
-  { label: 'Delhi NCR', value: 'India | Delhi' },
-  { label: 'Maharashtra / Mumbai', value: 'India | Maharashtra' },
-  { label: 'Karnataka / Bangalore', value: 'India | Karnataka' },
-  { label: 'All Global', value: 'Global' },
-]
-
-function parseRegions(value: string): DataConnectorInfo['regions'] {
-  const trimmed = value.trim()
-  if (!trimmed) return [{ country: 'India', state: null, city: null }]
-  return trimmed.split(';').flatMap((chunk) => {
-    const [country, state, city] = chunk.split('|').map((p) => p.trim())
-    return country ? [{ country, state: state || null, city: city || null }] : []
-  })
-}
-
-function stringifyRegions(regions: DataConnectorInfo['regions']): string {
-  if (!regions || regions.length === 0) return 'India'
-  return regions.map((r) => [r.country, r.state, r.city].filter(Boolean).join(' | ')).join('; ')
-}
-
 /**
  * The Radix Dialog and its content stay mounted while `open` changes, so the close animation plays. The form lives
  * INSIDE DialogContent, which Radix mounts when the dialog opens and unmounts only after the exit animation ends.
@@ -164,6 +146,7 @@ function ConnectorFormBody({
   onCredentialsSaved,
   onClose,
   onSaved,
+  geo,
 }: ConnectorFormDialogProps) {
   // Frozen at mount: the parent clears its selected connector the moment the dialog starts closing, and the
   // fading-out form must not change title or fields while it animates away.
@@ -179,7 +162,10 @@ function ConnectorFormBody({
   const [productKey, setProductKey] = useState(initialProduct)
   const [offerId, setOfferId] = useState(editing?.offer_id ?? '')
   const [customerModel, setCustomerModel] = useState<DataConnectorInfo['customer_model']>(editing?.customer_model ?? 'b2b')
-  const [regionText, setRegionText] = useState(editing ? stringifyRegions(editing.regions) : 'India')
+  // The places the connector looks in (up to five), chosen from the Region > State > City lists; a connector with none looks in India as a whole. What is picked but not added yet is added on save.
+  const [places, setPlaces] = useState<RegionSelection[]>(() => (editing ? selectionsOf(editing.regions) : [{ country: 'India' }]))
+  const [placeDraft, setPlaceDraft] = useState<RegionDraft>(emptyDraft())
+  const [placeProblems, setPlaceProblems] = useState<string[]>([])
   const [syncEnabled, setSyncEnabled] = useState(editing?.sync_enabled ?? true)
   const [scheduleEnabled, setScheduleEnabled] = useState(editing?.schedule_enabled ?? true)
   const [intervalMinutes, setIntervalMinutes] = useState(editing?.schedule_interval_minutes || 60)
@@ -245,11 +231,18 @@ function ConnectorFormBody({
       }
     }
 
+    const committed = commitPending(places, placeDraft)
+    if (committed.problems.length > 0) {
+      setPlaceProblems(committed.problems)
+      return
+    }
+    setPlaceProblems([])
+
     setSaving(true)
     setError(null)
 
     try {
-      const regions = parseRegions(regionText)
+      const regions = connectorRegions(committed.list)
       const chosenOfferId = offerId.trim() || null
 
       if (isEdit && connector) {
@@ -534,37 +527,9 @@ function ConnectorFormBody({
                 </div>
               </div>
 
-              {/* Region scope */}
+              {/* Region scope: the same Region > State > City lists as Generate Signals */}
               <div className="space-y-1.5 sm:col-span-2">
-                <label className="text-xs font-medium text-foreground flex items-center justify-between">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="size-3 text-muted-foreground" />
-                    Target Region Scope
-                  </span>
-                  <span className="text-[11px] text-muted-foreground">Format: Country | State | City</span>
-                </label>
-                <div className="flex flex-wrap gap-1.5 mb-1.5">
-                  {REGION_PRESETS.map((preset) => (
-                    <button
-                      key={preset.value}
-                      type="button"
-                      onClick={() => setRegionText(preset.value)}
-                      className={`text-[11px] px-2 py-0.5 rounded-md border transition-colors ${
-                        regionText === preset.value
-                          ? 'border-primary bg-primary/10 text-primary font-semibold'
-                          : 'border-border/80 text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-                <Input
-                  value={regionText}
-                  onChange={(e) => setRegionText(e.target.value)}
-                  placeholder="e.g. India | Maharashtra | Mumbai"
-                  className="bg-background"
-                />
+                <ConnectorRegionScope context={context} places={places} onPlaces={setPlaces} draft={placeDraft} onDraft={setPlaceDraft} problems={placeProblems} geo={geo} />
               </div>
             </div>
           </div>

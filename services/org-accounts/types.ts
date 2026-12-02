@@ -62,6 +62,8 @@ export interface OrgListResponse {
   data: OrgAccountItem[]
   meta: OrgListMeta
   summary: OrgAccountSummary
+  /** The place options and counts, a top-level key beside `data`, sent only when the request asked with `geo_facets=1`. Read it with pickGeoFacets. */
+  geo_facets?: unknown
 }
 
 export interface OrgMeta {

@@ -1,4 +1,5 @@
 import type { ListQuery, ListQueryConfig, ListQueryPatch } from '@/components/shared/scaffolds/list-query'
+import { geoActive, geoFilterFromRecord, GEO_FILTER_SPECS } from '@/lib/geo/geo-model'
 import { resolveSelection } from '@/lib/product-selection'
 import type { OpportunityQuery } from '@/services/signals/opportunities'
 import { FRESHNESS_CHOICES, isNarrowed, listScreenState, reviewStatusOf, STATUS_CHOICES, type Choice, type ListScreenState } from './list-model'
@@ -40,6 +41,8 @@ export const OPPORTUNITIES_QUERY: ListQueryConfig = {
     status: { default: 'all', allowed: STATUS_CHOICES.map((choice) => choice.value) },
     freshness: { default: 'all', allowed: FRESHNESS_CHOICES.map((choice) => choice.value) },
     fit: { default: 'all' },
+    // Region, State and City (GEO-CONTRACT 9.3): comma lists in the address, `none` = Not recorded. They narrow the list on top of the generation scope above, never instead of it.
+    ...GEO_FILTER_SPECS,
   },
 }
 
@@ -54,9 +57,9 @@ export function asksTheList(params: { get(name: string): string | null }): boole
 /** What the server accepts for `search` (`max:100`). A longer text from a link is cut to it, so a long title finds its signal instead of failing with a 422. */
 export const SEARCH_MAX = 100
 
-/** "Clear filters": no search, every status, any age, any fit. The product stays: it says which signals the screen is about, it is not a filter of them. */
+/** "Clear filters": no search, every status, any age, any fit, any place. The product stays: it says which signals the screen is about, it is not a filter of them. */
 export function clearOpportunityFiltersPatch(): ListQueryPatch {
-  return { q: '', filters: { status: 'all', freshness: 'all', fit: 'all' } }
+  return { q: '', filters: { status: 'all', freshness: 'all', fit: 'all', zone: '', state: '', city: '' } }
 }
 
 /** What the address says, as the list request's own fields. A facet left on "All" sends nothing, so the server applies no filter for it. */
@@ -85,7 +88,7 @@ export function opportunityListState(input: { loaded: boolean; error: string; ro
 
 /** True when the search or a facet narrows the list (the product is not counted, see above). */
 export function isNarrowedHere(query: ListQuery): boolean {
-  return isNarrowed({ ...query, filters: { ...query.filters, product: 'all' } }) || (query.filters.status ?? 'all') !== 'all'
+  return isNarrowed({ ...query, filters: { ...query.filters, product: 'all' } }) || (query.filters.status ?? 'all') !== 'all' || geoActive(geoFilterFromRecord(query.filters))
 }
 
 // ── Which product the screen is about ───────────────────────────────────────────────────────────────────────────────────────────────

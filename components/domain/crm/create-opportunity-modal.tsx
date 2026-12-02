@@ -1,6 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { GeoPlacePicker } from '@/components/domain/geo/geo-place-picker'
+import { placeOf, type GeoPlace } from '@/lib/geo/geo-model'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -67,9 +69,15 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
   const [productValue, setProductValue] = useState('')
   const [lossCode, setLossCode] = useState('')
   const [reasonError, setReasonError] = useState('')
+  // The place of the deal (State, City): it comes from the organisation, lead or signal it was made from; here it can be set or changed from the lists. An opportunity keeps ids only, so there are no
+  // typed words to offer, and the picker is not drawn at all where the place data is not set up. The ids go with the save only when the person changed them.
+  const [placeNow, setPlaceNow] = useState<GeoPlace>(placeOf({}))
+  const [placeTouched, setPlaceTouched] = useState(false)
 
   if (isOpen && seededFrom !== opportunity) {
     setSeededFrom(opportunity)
+    setPlaceTouched(false)
+    setPlaceNow(placeOf({ stateId: opportunity?.stateId, cityId: opportunity?.cityId, state: '', city: '' }))
     setProductValue(opportunity?.product ? String(opportunity.product.id) : '')
     setLossCode(opportunity?.lossReason?.code ?? '')
     setReasonError('')
@@ -117,6 +125,7 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
         ...form,
         ...productPayload(opportunity?.product?.id ?? null, chosenProduct(productValue), opportunity !== null),
         ...lossReasonPayload(form.salesStage, lossCode, opportunity?.lossReason?.code ?? null, opportunity !== null),
+        ...(placeTouched ? { stateId: placeNow.stateId, cityId: placeNow.cityId } : {}),
       }
       const response = opportunity
         ? await crmService.updateOpportunity(context, opportunity.id, payload)
@@ -266,6 +275,14 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
               placeholder="Choose an employee…"
             />
           </div>
+
+          <GeoPlacePicker
+            value={placeNow}
+            onChange={(next) => { setPlaceTouched(true); setPlaceNow(next) }}
+            idPrefix="opp"
+            allowOther={false}
+            fallback={<></>}
+          />
 
           <div className="space-y-1.5">
             <Label htmlFor="opp-description">Description</Label>

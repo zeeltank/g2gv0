@@ -1,4 +1,5 @@
 import type { ListQueryConfig } from '@/components/shared/scaffolds/list-query'
+import { GEO_FILTER_SPECS } from '@/lib/geo/geo-model'
 import { fitLabel } from '@/lib/signals/list-model'
 import { formatDay, safeHttpUrl } from '@/lib/signals/signal-display'
 import type { Fact } from '@/services/facts/types'
@@ -128,6 +129,8 @@ export const LEAD_LIST_QUERY: ListQueryConfig = {
     product_id: { default: '' },
     consent: { default: '', allowed: ['', 'allowed', 'blocked'] },
     has_signal: { default: '', allowed: ['', '1'] },
+    // Region, State and City (GEO-CONTRACT 9.3): comma lists in the address, `none` = Not recorded. The place filter is read by useGeoListFilter, not by leadFilters below.
+    ...GEO_FILTER_SPECS,
   },
 }
 

@@ -11,6 +11,9 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { CustomFieldsSection } from '@/domain/organization/edit-employee/custom-fields-section'
+import { GeoPlacePicker } from '@/components/domain/geo/geo-place-picker'
+import { geoCountryCode } from '@/lib/geo/geo-country'
+import { placeIds, placeOf, type GeoPlace } from '@/lib/geo/geo-model'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { describePlatformError } from '@/lib/platform/client'
 import { saveCustomFieldValues } from '@/lib/platform/custom-field-values'
@@ -110,8 +113,10 @@ function TextField({ id, label, value, onChange, type = 'text', required }: {
   )
 }
 
-function AddressFields({ prefix, form, set }: {
+function AddressFields({ prefix, form, set, place, onPlace }: {
   prefix: 'mailing' | 'other'; form: Form; set: <K extends keyof ContactPayload>(key: K, value: ContactPayload[K]) => void
+  /** The State and City as the lists hold them (ids and words), and what a change of either does. Without them State and City are the plain boxes. */
+  place?: GeoPlace; onPlace?: (next: GeoPlace) => void
 }) {
   const k = (suffix: 'Street' | 'City' | 'State' | 'Code' | 'Country' | 'PoBox') => `${prefix}${suffix}` as keyof ContactPayload
   const field = (suffix: 'Street' | 'City' | 'State' | 'Code' | 'Country' | 'PoBox', label: string) => (
@@ -125,8 +130,28 @@ function AddressFields({ prefix, form, set }: {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {field('Street', 'Street')}
-      {field('City', 'City')}
-      {field('State', 'State')}
+      {place && onPlace ? (
+        <div className="sm:col-span-2">
+          <GeoPlacePicker
+            value={place}
+            onChange={onPlace}
+            country={geoCountryCode(form[k('Country')] as string | null | undefined)}
+            idPrefix={`person-${prefix}`}
+            maxLength={50}
+            fallback={(
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <TextField id={`person-${prefix}-City`} label="City" value={form[k('City')] as string | null | undefined} onChange={(value) => onPlace({ ...place, cityId: null, city: value })} />
+                <TextField id={`person-${prefix}-State`} label="State" value={form[k('State')] as string | null | undefined} onChange={(value) => onPlace({ ...place, stateId: null, cityId: null, state: value })} />
+              </div>
+            )}
+          />
+        </div>
+      ) : (
+        <>
+          {field('City', 'City')}
+          {field('State', 'State')}
+        </>
+      )}
       {field('Code', 'Postal code')}
       {field('Country', 'Country')}
       {field('PoBox', 'PO box')}
@@ -142,6 +167,9 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
 
   const [seededFrom, setSeededFrom] = useState<Contact | null | 'unset'>('unset')
   const [form, setForm] = useState<Form>(EMPTY)
+  // The ids of the mailing place the person has now, and whether they changed it: only a place changed through the lists sends ids with the save (an untouched one is sent as the words it always was).
+  const [placeIdsNow, setPlaceIdsNow] = useState<{ stateId: number | null; cityId: number | null }>({ stateId: null, cityId: null })
+  const [placeTouched, setPlaceTouched] = useState(false)
   const [primary, setPrimary] = useState(false)
   const [customValues, setCustomValues] = useState<Record<number, string | null>>({})
   const [hasCustomFields, setHasCustomFields] = useState(false)
@@ -152,6 +180,8 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
 
   if (isOpen && seededFrom !== contact) {
     setSeededFrom(contact)
+    setPlaceTouched(false)
+    setPlaceIdsNow({ stateId: contact?.mailingStateId ?? null, cityId: contact?.mailingCityId ?? null })
     setForm(formFrom(contact, lockedId))
     setPrimary(Boolean(contact?.isPrimary))
     setCustomValues({})
@@ -200,6 +230,13 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
   if (form.reportsToId && !peerOptions.some((o) => o.value === form.reportsToId)) peerOptions.push({ label: contact?.reportsToName || `Person #${form.reportsToId}`, value: String(form.reportsToId) })
 
   const set = <K extends keyof ContactPayload>(key: K, value: ContactPayload[K]) => setForm((f) => ({ ...f, [key]: value }))
+  const place = placeOf({ stateId: placeIdsNow.stateId, cityId: placeIdsNow.cityId, state: form.mailingState, city: form.mailingCity })
+  const changePlace = (next: GeoPlace) => {
+    setPlaceTouched(true)
+    setPlaceIdsNow({ stateId: next.stateId, cityId: next.cityId })
+    // A state chosen from the lists with the Country still empty: the lists are India's, so say so (the person can still change it).
+    setForm((f) => ({ ...f, mailingState: next.state, mailingCity: next.city, ...(next.stateId !== null && !(f.mailingCountry ?? '').trim() ? { mailingCountry: 'India' } : {}) }))
+  }
 
   const companyOptions = organizations.map((o) => ({ value: o.id, label: o.name }))
   if (contact?.organizationId && !companyOptions.some((o) => o.value === contact.organizationId)) companyOptions.push({ value: contact.organizationId, label: contact.organizationName || `Company #${contact.organizationId}` })
@@ -226,6 +263,11 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
     setError('')
     try {
       const body = personPayload(form)
+      // The ids of the mailing place go only for a place chosen from the lists (contract 2.3); otherwise the words alone go, and the server reads them.
+      if (placeTouched) {
+        const ids = placeIds(place)
+        if (ids.stateId !== undefined) { body.mailingStateId = ids.stateId; body.mailingCityId = ids.cityId ?? null }
+      }
       const response = contact
         ? await contactsService.update(context, contact.id, body)
         : await contactsService.create(context, body)
@@ -347,7 +389,7 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
           </Group>
 
           <Group title="Address">
-            <AddressFields prefix="mailing" form={form} set={set} />
+            <AddressFields prefix="mailing" form={form} set={set} place={place} onPlace={changePlace} />
           </Group>
 
           <Group title="Personal">

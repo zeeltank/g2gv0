@@ -147,7 +147,12 @@ describe('Export CSV: what it asks for and what it saves', () => {
       await press(k)
       const asked = listCalls.slice(before)
       assert.deepEqual(asked.map((q) => q.page), [1, 2])
-      for (const q of asked) assert.deepEqual({ ...q, page: 0, perPage: 0 }, { ...own, page: 0, perPage: 0 }, 'the same scope, filters and order as the list')
+      // CHANGED ON PURPOSE (2 Dec 2026): the list asks for the place options (geo_facets=1) with each page; an export page does not need them, so that one field differs.
+      assert.deepEqual(own.geo, { geo_facets: '1' })
+      for (const q of asked) {
+        assert.deepEqual(q.geo, {}, 'an export page does not ask for the place options again')
+        assert.deepEqual({ ...q, geo: undefined, page: 0, perPage: 0 }, { ...own, geo: undefined, page: 0, perPage: 0 }, 'the same scope, filters and order as the list')
+      }
     } finally { files.restore() }
   })
 

@@ -86,6 +86,9 @@ export interface Lead {
   country: string | null
   postalCode: string | null
   poBox: string | null
+  /** OUR ids of the place the server holds (Region > State > City, GEO-CONTRACT 2.3); null when not recorded, absent on a server that predates them. Send them only for a place chosen from the lists. */
+  stateId?: number | null
+  cityId?: number | null
   converted: boolean
   convertedOrganizationId: string | null
   convertedContactId: string | null
@@ -181,6 +184,8 @@ export interface LeadListResponse {
     items: Lead[]
     pagination: CrmPagination
   }
+  /** The place options and counts, a top-level key beside `data`, sent only when the request asked with `geo_facets=1`. Read it with pickGeoFacets. */
+  geo_facets?: unknown
 }
 
 export interface LeadResponse {
@@ -297,6 +302,8 @@ export interface LeadListQuery {
   consent?: LeadConsentFilter
   /** True = only leads made from a signal. Sent as `has_signal=1`. */
   hasSignal?: boolean
+  /** The place filter and `geo_facets=1` (zone, state, city: comma lists, `none` = Not recorded), under the names the server reads. See lib/geo/geo-model.ts `geoRequest`. */
+  geo?: Record<string, string>
 }
 
 export type LeadConsentFilter = 'allowed' | 'blocked'
@@ -376,6 +383,9 @@ export interface Organization {
   billingCode: string | null
   billingCountry: string | null
   billingPoBox: string | null
+  /** OUR ids of the place the server holds (Region > State > City, GEO-CONTRACT 2.3); null when not recorded, absent on a server that predates them. Send them only for a place chosen from the lists. */
+  billingStateId?: number | null
+  billingCityId?: number | null
   shippingStreet: string | null
   shippingCity: string | null
   shippingState: string | null
@@ -395,6 +405,7 @@ export interface OrganizationListResponse {
   status: number
   message: string
   data: { items: Organization[]; pagination: CrmPagination }
+  geo_facets?: unknown
 }
 
 export interface OrganizationResponse {
@@ -410,6 +421,8 @@ export interface OrganizationListQuery {
   sortBy?: string
   sortDir?: 'asc' | 'desc'
   accountType?: string
+  /** The place filter and `geo_facets=1`, under the names the server reads. */
+  geo?: Record<string, string>
 }
 
 export interface OrganizationHierarchyNode {
@@ -457,6 +470,9 @@ export interface Contact {
   mailingCode: string | null
   mailingCountry: string | null
   mailingPoBox: string | null
+  /** OUR ids of the place the server holds (Region > State > City, GEO-CONTRACT 2.3); null when not recorded, absent on a server that predates them. Send them only for a place chosen from the lists. */
+  mailingStateId?: number | null
+  mailingCityId?: number | null
   otherStreet: string | null
   otherCity: string | null
   otherState: string | null
@@ -491,6 +507,7 @@ export interface ContactListResponse {
   status: number
   message: string
   data: { items: Contact[]; pagination: CrmPagination }
+  geo_facets?: unknown
 }
 
 export interface ContactResponse {
@@ -515,6 +532,8 @@ export interface ContactListQuery {
   doNotCall?: boolean
   /** Only people with no company. */
   noCompany?: boolean
+  /** The place filter and `geo_facets=1`, under the names the server reads. */
+  geo?: Record<string, string>
 }
 
 /** A row of the company-wide lists (`include=people`): which person it belongs to; `personName` is null for a row of the company itself, absent when the list was not asked for people. */
@@ -1018,6 +1037,9 @@ export interface CrmOpportunity {
   createdBy: string | null
   createdAt: string | null
   updatedAt: string | null
+  /** OUR ids of the place the server holds (Region > State > City, GEO-CONTRACT 2.3); null when not recorded, absent on a server that predates them. Send them only for a place chosen from the lists. */
+  stateId?: number | null
+  cityId?: number | null
   /**
    * Agentic CRM slice 11 (hp_erp docs/agentic-crm/slices/S11-pipeline-and-forecast.md, "Contract"). Both fields are OPTIONAL: a server that does not send them
    * (an older one) leaves the key out and the screens render without them. `null` means "none"; a missing key means "this server does not say".
@@ -1065,6 +1087,7 @@ export interface CrmOpportunityListResponse {
   status: number
   message: string
   data: { items: CrmOpportunity[]; pagination: CrmPagination }
+  geo_facets?: unknown
 }
 
 export interface CrmOpportunityResponse {
@@ -1082,6 +1105,8 @@ export interface CrmOpportunityListQuery {
   salesStage?: string
   organizationId?: string
   contactId?: string
+  /** The place filter and `geo_facets=1`, under the names the server reads. */
+  geo?: Record<string, string>
 }
 
 /** Stage-bucketed counts/values for the kanban board - mirrors GTM's own DealController::pipeline() shape. */

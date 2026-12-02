@@ -12,6 +12,9 @@ import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { noteProductSeen, opportunityColumnCount } from '@/lib/opportunities/model'
 import { crmService } from '@/services/crm'
+import { GeoFilterBar } from '@/components/domain/geo/geo-filter-bar'
+import { useGeoAddress } from '@/components/domain/geo/use-geo-address'
+import { geoExportParams, geoFromView, geoViewConditions, pickGeoFacets, type GeoFacets } from '@/lib/geo/geo-model'
 import type { CrmOpportunity, CrmPicklistValue } from '@/types/crm'
 import { CreateOpportunityModal } from './create-opportunity-modal'
 import { CrmBulkActionBar } from './crm-bulk-action-bar'
@@ -86,6 +89,9 @@ export function OpportunityListView() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingOpportunity, setEditingOpportunity] = useState<CrmOpportunity | null>(null)
   const [importOpen, setImportOpen] = useState(false)
+  // The place filter (Region, State, City) is in the address; its options come back with the list (`geo_facets`). It filters the Table; the Board is the whole pipeline by stage.
+  const geo = useGeoAddress()
+  const [geoFacets, setGeoFacets] = useState<GeoFacets | null>(null)
   const [picklists, setPicklists] = useState<{ salesStage: CrmPicklistValue[]; leadSource: CrmPicklistValue[]; potentialType: CrmPicklistValue[]; forecastCategory: CrmPicklistValue[] }>({ salesStage: [], leadSource: [], potentialType: [], forecastCategory: [] })
 
   const load = useCallback(async () => {
@@ -98,7 +104,9 @@ export function OpportunityListView() {
       const response = await crmService.getOpportunities(context, {
         page, perPage: PAGE_SIZE, search: search || undefined,
         sortBy: sortKey, sortDir: sortAsc ? 'asc' : 'desc',
+        geo: geo.request,
       })
+      setGeoFacets(pickGeoFacets(response))
       setOpportunities(response.data.items)
       setProductSeen((seen) => noteProductSeen(seen, response.data.items))
       setTotal(response.data.pagination.total)
@@ -107,7 +115,7 @@ export function OpportunityListView() {
     } finally {
       setIsLoading(false)
     }
-  }, [context, view, page, search, sortKey, sortAsc, clearSelection])
+  }, [context, view, page, search, sortKey, sortAsc, clearSelection, geo.request])
 
   useEffect(() => {
     queueMicrotask(() => { void load() })
@@ -136,7 +144,13 @@ export function OpportunityListView() {
     if (typeof conditions.search === 'string') setSearch(conditions.search)
     if (typeof conditions.sortKey === 'string') setSortKey(conditions.sortKey as SortKey)
     if (typeof conditions.sortAsc === 'boolean') setSortAsc(conditions.sortAsc)
+    const savedPlace = geoFromView(conditions)
+    if (savedPlace) geo.set(savedPlace)
     setPage(1)
+  }
+  const changePlace = (next: Parameters<typeof geo.set>[0]) => {
+    setPage(1)
+    geo.set(next)
   }
 
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -190,7 +204,7 @@ export function OpportunityListView() {
             </Button>
           </div>
           <CrmRecycleBinLink />
-          <CrmExportButton href={crmService.opportunitiesExportUrl(context, search || undefined)} />
+          <CrmExportButton href={crmService.opportunitiesExportUrl(context, search || undefined, geoExportParams(geo.filter))} />
           <Button variant="outline" onClick={() => setImportOpen(true)}>
             <FileUp className="mr-1.5 size-4" aria-hidden="true" />
             Import
@@ -214,8 +228,10 @@ export function OpportunityListView() {
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input value={search} onChange={(e) => { setPage(1); setSearch(e.target.value) }} placeholder="Search name…" className="pl-9" />
             </div>
-            <CrmSavedViews module="opportunities" currentConditions={{ search, sortKey, sortAsc }} onApply={handleApplyView} />
+            <CrmSavedViews module="opportunities" currentConditions={{ search, sortKey, sortAsc, ...geoViewConditions(geo.filter) }} onApply={handleApplyView} />
           </div>
+
+          <GeoFilterBar value={geo.filter} facets={geoFacets} onChange={changePlace} onClear={geo.clear} loading={isLoading} />
 
           <div className="@container/opportunities overflow-x-auto rounded-lg border border-border">
             <Table>

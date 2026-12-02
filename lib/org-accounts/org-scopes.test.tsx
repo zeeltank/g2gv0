@@ -105,7 +105,7 @@ describe('the Discovered scope', () => {
   it('lists the organisations that have no CRM organisation, with their lifecycle in words and where each is known', async () => {
     const { k, calls, openScope, rowOf } = await setup()
     await openScope('Discovered')
-    assert.deepEqual(calls.list.at(-1), { has_crm: 0, page: 1, per_page: 20 }, 'always asks for the ones without a CRM organisation')
+    assert.deepEqual(calls.list.at(-1), { has_crm: 0, page: 1, per_page: 20, geo_facets: '1' }, 'always asks for the ones without a CRM organisation')
     assert.deepEqual(k.all('tbody tr td:first-child .font-semibold').map((n) => n.textContent), ['Hillcrest Academy', 'Lakeview School', 'Old Town School'])
     assert.ok(rowOf('Hillcrest Academy')!.textContent!.includes('Discovered'), "rowOf('Hillcrest Academy')!.textContent!.includes('Discovered')")
     assert.ok(rowOf('Hillcrest Academy')!.textContent!.includes('1 open signal'), "rowOf('Hillcrest Academy')!.textContent!.includes('1 open signal')")
@@ -122,7 +122,7 @@ describe('the Discovered scope', () => {
     await k.act(async () => { set.call(select, 'target'); select.dispatchEvent(new k.w.Event('change', { bubbles: true })) })
     await k.tick(20); await k.tick(20)
     assert.ok(/lifecycle=target/.test(router.lastSearch()), "/lifecycle=target/.test(router.lastSearch())")
-    assert.deepEqual(calls.list.at(-1), { has_crm: 0, page: 1, per_page: 20, lifecycle: 'target' })
+    assert.deepEqual(calls.list.at(-1), { has_crm: 0, page: 1, per_page: 20, lifecycle: 'target', geo_facets: '1' })
   })
 
   it('says so when there is nothing left to discover, and when a filter leaves nothing, with a way to clear it', async () => {
