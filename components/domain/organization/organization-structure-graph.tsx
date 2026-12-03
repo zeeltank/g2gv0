@@ -15,8 +15,7 @@ import { Input } from '@/components/ui/input'
 import { useAuth } from '@/components/auth/gtg-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { cn } from '@/lib/utils'
-import { employeeDirectoryService, type DirectoryEmployee } from '@/services/organization/employee-directory'
-import { type OrgStructureData, type OrgStructureDepartment } from '@/services/organization/structure'
+import { type OrgStructureData, type OrgStructureDepartment, type OrgStructureEmployee, orgStructureService } from '@/services/organization/structure'
 
 type Kind = 'organization' | 'institute' | 'center' | 'department' | 'employee'
 type Data = { kind: Kind; label: string; subtitle?: string; count?: number; status?: number; current?: boolean; imageUrl?: string | null; role?: string | null; onSelect?: (id: string) => void; selected?: boolean }
@@ -53,7 +52,7 @@ function departmentTree(items: OrgStructureDepartment[]) {
   return { roots, children }
 }
 
-function addDepartments(scope: string, items: OrgStructureDepartment[], parent: string, expanded: Set<string>, employees: Map<number, DirectoryEmployee[]>, onSelect: (id: string) => void, nodes: GraphNode[], edges: Edge[]) {
+function addDepartments(scope: string, items: OrgStructureDepartment[], parent: string, expanded: Set<string>, employees: Map<number, OrgStructureEmployee[]>, onSelect: (id: string) => void, nodes: GraphNode[], edges: Edge[]) {
   const tree = departmentTree(items)
   const visit = (department: OrgStructureDepartment, parentId: string) => {
     const id = `department:${department.id}`
@@ -62,7 +61,7 @@ function addDepartments(scope: string, items: OrgStructureDepartment[], parent: 
     if (expanded.has(id)) {
       for (const person of employees.get(department.id) ?? []) {
         const employeeId = `employee:${person.id}`
-        nodes.push({ id: employeeId, type: 'graph', data: { kind: 'employee', label: person.full_name || [person.first_name, person.last_name].filter(Boolean).join(' ') || 'Unnamed employee', subtitle: person.employee_no || undefined, role: person.jobrole || person.profile_name, imageUrl: person.image_url, onSelect }, position: { x: 0, y: 0 } })
+        nodes.push({ id: employeeId, type: 'graph', data: { kind: 'employee', label: person.full_name || 'Unnamed employee', subtitle: person.employee_no || undefined, role: person.jobrole, onSelect }, position: { x: 0, y: 0 } })
         edges.push({ id: `${id}->${employeeId}`, source: id, target: employeeId, type: 'smoothstep' })
       }
     }
@@ -71,7 +70,7 @@ function addDepartments(scope: string, items: OrgStructureDepartment[], parent: 
   for (const root of tree.roots) visit(root, parent)
 }
 
-function makeGraph(data: OrgStructureData, expanded: Set<string>, employees: Map<number, DirectoryEmployee[]>, onSelect: (id: string) => void) {
+function makeGraph(data: OrgStructureData, expanded: Set<string>, employees: Map<number, OrgStructureEmployee[]>, onSelect: (id: string) => void) {
   const nodes: GraphNode[] = []
   const edges: Edge[] = []
   const organization = `organization:${data.organization?.id ?? 'root'}`
@@ -122,14 +121,14 @@ function GraphCanvas({ data }: { data: OrgStructureData }) {
   const context = useMemo(() => getLaravelContext(user), [user])
   const { fitView } = useReactFlow()
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  const [employeeMap, setEmployeeMap] = useState<Map<number, DirectoryEmployee[]>>(new Map())
+  const [employeeMap, setEmployeeMap] = useState<Map<number, OrgStructureEmployee[]>>(new Map())
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [nodes, setNodes, onNodesChange] = useNodesState<GraphNode>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
   const selected = selectedId?.split(':')
   const selectedDepartment = selected?.[0] === 'department' ? Number(selected[1]) : null
-  const employeeQuery = useQuery({ queryKey: ['organization-structure-employees', context.token, context.subInstituteId, selectedDepartment], queryFn: () => employeeDirectoryService.list(context, { departmentId: String(selectedDepartment), status: '1' }), enabled: !!selectedDepartment && expanded.has(selectedId ?? '') && !employeeMap.has(selectedDepartment), staleTime: 60_000 })
+  const employeeQuery = useQuery({ queryKey: ['organization-structure-employees', context.token, context.subInstituteId, selectedDepartment], queryFn: () => orgStructureService.employees(context, selectedDepartment as number), enabled: !!selectedDepartment && expanded.has(selectedId ?? '') && !employeeMap.has(selectedDepartment), staleTime: 60_000 })
 
   const renderedEmployees = useMemo(() => {
     if (!selectedDepartment || !employeeQuery.data?.data) return employeeMap

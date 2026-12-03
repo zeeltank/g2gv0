@@ -43,10 +43,27 @@ export type OrgStructureData = {
   institutes: OrgStructureInstitute[]
 }
 
+export type OrgStructureEmployee = {
+  id: number
+  full_name: string
+  employee_no: string | null
+  status: number
+  department_id: number | null
+  location_id: number | null
+  location_name: string | null
+  jobrole: string | null
+  institute_id: number
+}
+
 export const orgStructureService = {
   get: (context: LaravelContext) =>
     apiClient.get<{ status: number; data: OrgStructureData }>(
       '/organization/structure',
+      withLaravelParams(context),
+    ),
+  employees: (context: LaravelContext, departmentId: number) =>
+    apiClient.get<{ status: number; data: OrgStructureEmployee[] }>(
+      `/organization/structure/departments/${departmentId}/employees`,
       withLaravelParams(context),
     ),
 }
