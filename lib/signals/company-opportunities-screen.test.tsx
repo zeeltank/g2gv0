@@ -1093,4 +1093,61 @@ describe('Company Opportunities: the four selectors filter the list', () => {
     await k.tick(20)
     assert.equal(listCalls.at(-1)?.source, 'connectors')
   })
+
+  it('a saved non-default region keeps unscoped signals on load, and Website / Documents shows Ingestion · Document cards including Unassigned ones', async () => {
+    const k = await kit()
+    k.w.localStorage.setItem('g2g.signals.regions.v1', JSON.stringify([{ country: 'India', state: 'Gujarat' }]))
+    const router = await routerHarness('product=scholarclone', '/signals')
+    const { opportunitiesService } = await import('../../services/signals/opportunities')
+    const { portfolioService } = await import('../../services/portfolio/portfolio-service')
+    const { signalReviewService } = await import('../../services/signal-review/signal-review-service')
+    const { CompanyOpportunities } = await import('../../components/domain/signals/company-opportunities')
+
+    k.w.localStorage.setItem('userData', JSON.stringify({ token: 'test-token', sub_institute_id: 1, user_id: 2 }))
+    Object.defineProperty(globalThis, 'self', { value: k.w, configurable: true, writable: true })
+
+    const listCalls: OpportunityQuery[] = []
+    const docCard = opportunity({
+      id: 91,
+      title: 'Uploaded RFP note for Ahmedabad school',
+      source_type: 'ingestion',
+      source_provider: 'document',
+      source_label: 'Ingestion · Document',
+      source_ref: 'ingestion:12',
+      ingestion_source_id: 12,
+      customer_model: null,
+      context: { id: null, status: 'unassigned', product_key: 'scholarclone', offer_id: null, customer_model: null, regions: null, classified_by: null, classified_at: null },
+    })
+
+    Object.assign(opportunitiesService, {
+      list: async (_c: unknown, q: OpportunityQuery) => { listCalls.push(q); return opportunityList([docCard]) },
+      getRunDates: async () => ({ status: 1, data: { product: 'scholarclone', timezone: 'Asia/Kolkata', dates: [] } }),
+      getStatus: async () => ({ status: 1, data: { requirements: { profile_complete: true, profile_missing: [], search_configured: true, search_driver: 'x', ai_configured: true, research_enabled: true }, running: false, latest_run: null, last_successful_run: null, next_scheduled_at: null, timezone: 'Asia/Kolkata' } }),
+      runResearch: async () => ({ status: 1, message: 'ok' }),
+    })
+    Object.assign(portfolioService, { getProducts: async () => portfolioProducts() })
+    Object.assign(signalReviewService, {
+      decide: async () => ({ status: 1, data: docCard, review: historyEntry({ id: 99 }) }),
+      history: async () => ({ status: 1, data: [] }),
+      promote: async () => ({ status: 1, data: { lead_id: '501', created: true } }),
+      get: async () => ({ status: 1, data: docCard as never }),
+      productOptions: async () => ({ status: 1, data: [{ id: 4, key: 'scholarclone', name: 'ScholarClone', kind: 'product', parentId: null, label: 'ScholarClone' }] }),
+    })
+
+    await k.render(router.wrap(k.h(CompanyOpportunities, { context: CONTEXT })))
+    await k.tick(20)
+
+    assert.equal(listCalls.at(-1)?.includeUnscoped, true, 'saved Gujarat region still keeps unscoped uploaded-file signals on load')
+    assert.ok(k.bodyText().includes('Ingestion · Document'))
+
+    await k.click(k.all('[role="tab"]').find((t) => t.textContent === 'Website / Documents')!)
+    await k.tick(20)
+    assert.equal(listCalls.at(-1)?.source, 'ingestion')
+    assert.ok(k.bodyText().includes('Ingestion · Document'))
+
+    await k.click(k.all('[role="tablist"][aria-label="Market Context status tabs"] [role="tab"]').find((t) => t.textContent === 'Unassigned')!)
+    await k.tick(20)
+    assert.equal(listCalls.at(-1)?.contextStatus, 'unassigned')
+    assert.ok(k.bodyText().includes('Unassigned · Needs classification'))
+  })
 })
