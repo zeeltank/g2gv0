@@ -35,6 +35,12 @@ import { DataConnectorsPanel } from '@/components/domain/signals/data-connectors
 import { AiSignalConnectors } from '@/components/domain/signals/ai-signal-connectors'
 import { ProductSelector, ProductSetupNotice, useProducts, useSelectedProduct } from '@/components/domain/signals/product-selector'
 import {
+  INGESTION_FILE_ACCEPT,
+  INGESTION_MAX_FILE_MB,
+  INGESTION_SUPPORTED_SUMMARY,
+  validateIngestionFile,
+} from '@/lib/signals/ingestion-files'
+import {
   opportunitiesService,
   type IngestionSourceDetail,
   type IngestionSourceInfo,
@@ -62,12 +68,14 @@ export function IngestionEngineView() {
   // The Market Context the page or document is submitted with. Without a customer type its signals are saved Unassigned (and can be classified later).
   const [customerModel, setCustomerModel] = useState<'' | 'b2b' | 'b2c' | 'b2g'>('')
   const [dragging, setDragging] = useState(false)
-  // Same limits the server enforces (PDF, DOCX, TXT, XLSX, 20MB); the server stays the authority.
+  // Same limits the server enforces; the server stays the authority.
   const pickFile = (f?: File | null) => {
     if (!f) return
-    const ext = f.name.split('.').pop()?.toLowerCase() ?? ''
-    if (!['pdf', 'docx', 'txt', 'xlsx'].includes(ext)) { setSubmitError('Unsupported file type. Use PDF, DOCX, TXT or XLSX.'); return }
-    if (f.size > 20 * 1024 * 1024) { setSubmitError('That file is larger than 20MB.'); return }
+    const problem = validateIngestionFile(f)
+    if (problem) {
+      setSubmitError(problem)
+      return
+    }
     setSubmitError(null)
     setFileInput(f)
   }
@@ -287,7 +295,7 @@ export function IngestionEngineView() {
       <div className="rounded-2xl border border-border bg-card p-4 shadow-sm space-y-3">
         <div>
           <h2 className="text-sm font-bold text-foreground">Analyse page or document</h2>
-          <p className="text-xs text-muted-foreground">Paste a website, article or tender link, or attach a file (PDF, DOCX, TXT, XLSX up to 20MB). The signals appear below.</p>
+          <p className="text-xs text-muted-foreground">Paste a website, article or tender link, or attach a file ({INGESTION_SUPPORTED_SUMMARY} up to {INGESTION_MAX_FILE_MB}MB). The signals appear below.</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -345,7 +353,7 @@ export function IngestionEngineView() {
                   <span className="sr-only">Attach a document</span>
                   <input
                     type="file"
-                    accept=".pdf,.docx,.txt,.xlsx"
+                    accept={INGESTION_FILE_ACCEPT}
                     onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = '' }}
                     className="sr-only"
                     disabled={submitting}
@@ -369,10 +377,10 @@ export function IngestionEngineView() {
           >
             <UploadCloud className="size-9 text-primary" />
             <span className="text-sm font-medium text-foreground">Drag and drop your file here, or click to select</span>
-            <span className="text-[11px] text-muted-foreground">PDF, DOCX, TXT or XLSX, up to 20MB</span>
+            <span className="text-[11px] text-muted-foreground">{INGESTION_SUPPORTED_SUMMARY}, up to {INGESTION_MAX_FILE_MB}MB</span>
             <input
               type="file"
-              accept=".pdf,.docx,.txt,.xlsx"
+              accept={INGESTION_FILE_ACCEPT}
               onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = '' }}
               className="sr-only"
               disabled={submitting}
