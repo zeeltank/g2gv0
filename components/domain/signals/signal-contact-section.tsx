@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { contactTrustExplanation } from '@/lib/signals/contact-trust'
 import { consentText, istDateTime } from '@/lib/signals/signal-card-model'
 import type { ContactPerson, SignalContact } from '@/services/signals/opportunities'
 
@@ -43,6 +44,7 @@ function FoundPerson({ p, hideEmpty }: { p: ContactPerson; hideEmpty: boolean })
         <p className="text-sm font-semibold text-foreground">{p.name ?? 'Organisation contact'}</p>
         <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal text-muted-foreground" data-testid="found-verification">{verificationLabel(p.verification)}</Badge>
       </div>
+      {(p.email || p.phone) && <p className="text-[11px] text-muted-foreground" data-testid="found-trust">{contactTrustExplanation(p)}</p>}
       {p.designation && <p className="text-[11px] text-muted-foreground">{p.designation}</p>}
       {(p.department || p.contact_source) && (
         <p className="text-[11px] text-muted-foreground" data-testid="found-meta">

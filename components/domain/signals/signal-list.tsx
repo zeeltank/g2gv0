@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import {
   CheckCircle2,
   Clock,
@@ -47,6 +48,14 @@ export interface SignalListControls {
   /** Clears the search and the facets (not the product). */
   clearFilters: () => void
 }
+
+/** Providers a source can be narrowed to. The server matches them against the stored source_provider (or the connector platform of an older row). */
+const SOURCE_PROVIDERS = [
+  { value: 'all', label: 'All providers' }, { value: 'linkedin', label: 'LinkedIn' }, { value: 'facebook', label: 'Facebook' }, { value: 'instagram', label: 'Instagram' },
+  { value: 'youtube', label: 'YouTube' }, { value: 'x', label: 'X' }, { value: 'reddit', label: 'Reddit' }, { value: 'pinterest', label: 'Pinterest' },
+  { value: 'telegram', label: 'Telegram' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'claude', label: 'Claude' }, { value: 'gpt', label: 'ChatGPT' },
+  { value: 'deepseek', label: 'DeepSeek' }, { value: 'gemini', label: 'Gemini' },
+] as const
 
 /** The source tabs. Each value is what the server's `source` filter takes; the older `generated` is the Web Search tab's former name. */
 const SOURCE_TABS: readonly { value: NonNullable<OpportunityQuery['source']>; label: string }[] = [
@@ -128,6 +137,7 @@ export function SignalList({
   controls: SignalListControls
 }) {
   const { query } = controls
+  const searchParams = useSearchParams()
   // Status, freshness, fit and order are no longer boxes on the screen; a link made for the Signal Review can still carry them, and they still apply.
   const { q, sort, page } = query
   const status = query.filters.status ?? 'all'
@@ -135,6 +145,15 @@ export function SignalList({
   const fit = query.filters.fit ?? 'all'
 
   const [sourceTab, setSourceTab] = useState<NonNullable<OpportunityQuery['source']>>('all')
+  useEffect(() => {
+    const requestedSource = searchParams?.get('signalSource')
+    if (requestedSource === 'llm') {
+      setSourceTab('llm')
+      return
+    }
+    if (!requestedSource) setSourceTab('all')
+  }, [searchParams])
+  const [sourceProvider, setSourceProvider] = useState('all')
   const [contextTab, setContextTab] = useState<NonNullable<OpportunityQuery['contextStatus']>>('all')
   const [data, setData] = useState<OpportunityListResponse | null>(null)
   const [loading, setLoading] = useState(false)
@@ -175,10 +194,11 @@ export function SignalList({
     expired: 'include',
     // The server narrows by tab before paging, so the totals and pages are those of the tab.
     source: sourceTab,
+    ...(sourceProvider !== 'all' ? { sourceProvider } : {}),
     ...(contextTab !== 'all' ? { contextStatus: contextTab } : {}),
     includeUnclassified: keepUnclassified && customerModel !== null ? true : undefined,
     includeUnscoped: keepUnscoped && regions.length > 0 ? true : undefined,
-  }), [productKey, productMasterId, offerId, customerModel, regions, allDates, dateFrom, runDate, dateTo, runId, q, sort, page, status, freshness, fit, sourceTab, contextTab, keepUnclassified, keepUnscoped])
+  }), [productKey, productMasterId, offerId, customerModel, regions, allDates, dateFrom, runDate, dateTo, runId, q, sort, page, status, freshness, fit, sourceTab, sourceProvider, contextTab, keepUnclassified, keepUnscoped])
 
   const load = useCallback(async () => {
     if (!allDates && !runDate && !dateFrom) {
@@ -253,7 +273,7 @@ export function SignalList({
   // "No signals yet" for an organisation that has none, "No signals match these filters" (with a way out) for a search, a facet, a status or a source
   // tab that matched nothing. The product is the scope of the screen, not a filter of it.
   const emptyKind = opportunityListState({ loaded: data !== null, error: '', rows: items.length, summaryTotal: data?.summary.total ?? 0, query })
-  const filtered = emptyKind === 'filtered-empty' || isNarrowedHere(query) || sourceTab !== 'all' || contextTab !== 'all'
+  const filtered = emptyKind === 'filtered-empty' || isNarrowedHere(query) || sourceTab !== 'all' || sourceProvider !== 'all' || contextTab !== 'all'
   const reasons = data?.filters?.review_reasons ?? []
   const statusWord = reviewStatusOf(status) ?? ''
 
@@ -292,7 +312,7 @@ export function SignalList({
                   type="button"
                   role="tab"
                   aria-selected={sourceTab === tab.value}
-                  onClick={() => { setSourceTab(tab.value); resetPage() }}
+                  onClick={() => { setSourceTab(tab.value); setSourceProvider('all'); resetPage() }}
                   className={`rounded-lg px-3 py-1.5 transition-all ${
                     sourceTab === tab.value
                       ? 'bg-card text-foreground font-semibold shadow-xs'
@@ -303,6 +323,10 @@ export function SignalList({
                 </button>
               ))}
             </div>
+            {/* Provider inside the source (LinkedIn, X, Claude ...). Additive: "All providers" is the old behaviour. */}
+            {(sourceTab === 'llm' || sourceTab === 'connectors') && <select aria-label="Filter by source provider" value={sourceProvider} onChange={(e) => { setSourceProvider(e.target.value); resetPage() }} className="h-8 rounded-xl border border-border bg-card px-2 text-xs font-medium text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid="signal-source-provider">
+              {SOURCE_PROVIDERS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+            </select>}
             {/* Market Context status: kept apart from the source. Unassigned signals are never drawn as assigned. */}
             <div role="tablist" aria-label="Market Context status tabs" className="inline-flex flex-wrap rounded-xl bg-muted/60 p-1 text-xs font-medium">
               {CONTEXT_TABS.map((tab) => (

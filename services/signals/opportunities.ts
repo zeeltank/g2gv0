@@ -212,6 +212,8 @@ export interface ContactPerson {
   location?: string | null
   /** The stored verification state (never assumed): 'unverified' unless someone verified it. */
   verification: string
+  /** Optional honest reasons for the tier (domain association, mailbox not checked), when the server supplies them. */
+  verification_reasons?: string[] | null
   /** The contact's department, when one is stored. */
   department?: string | null
   /** How the contact was added: found by the public search, or entered by hand. */
@@ -254,6 +256,21 @@ export interface Opportunity {
   entered_manually?: boolean
   /** Set when the signal was found by a connector (YouTube, LinkedIn, ...) or an analysed page or document, not by a research run. */
   found_via?: { kind: 'connector' | 'ingestion'; platform: string | null; label: string } | null
+  /**
+   * The origin of a connector post: its connector, platform, account, original URL and three dates kept apart (published by the source, received by G2G,
+   * last synced by the connector). Null for any other source. A value the server did not store is null.
+   */
+  connector?: {
+    connector_id: number | null
+    name: string | null
+    platform: string | null
+    platform_label: string | null
+    account: string | null
+    original_url: string | null
+    published_at: string | null
+    received_at: string | null
+    synced_at: string | null
+  } | null
   /** Which AI delivered this signal (claude | gpt | deepseek | gemini), or null. */
   ai_source?: 'claude' | 'gpt' | 'deepseek' | 'gemini' | null
   /** The day it was saved, in the signals timezone (YYYY-MM-DD). Null for researched rows. */
@@ -302,6 +319,8 @@ export interface Opportunity {
   relevant_offer_name?: string | null
   offer_id?: string | null
   product_key?: string | null
+  /** How the product relationship is known: the signal's own product_key, or an older record's business_fit. Null when it names no product. */
+  product_match_basis?: 'product_key' | 'business_fit' | null
   region_scope?: Array<{ country: string; state?: string; city?: string }> | string | null
   icp_version?: number | null
   import_source?: string | null
@@ -614,6 +633,8 @@ export interface OpportunityQuery {
   scopeFilter?: boolean
   /** Filter by origin, applied by the server before paging: 'all' (default), 'generated' (research runs), 'connectors' (connectors, pages, AI sources) or 'manual' (everything else with no run). */
   source?: 'all' | 'generated' | 'web_search' | 'llm' | 'connectors' | 'ingestion' | 'manual'
+  /** Narrow within a source to one provider (linkedin, facebook, x, claude ...). Sent as source_provider; empty or 'all' sends nothing. */
+  sourceProvider?: string
   /** Market Context status: assigned, unassigned (Needs Classification) or needs_review (a possible duplicate that was not merged). Default: all. */
   contextStatus?: 'all' | 'assigned' | 'unassigned' | 'needs_review'
   /** The signal's own published / event date range (never the import date). A signal with no date is not in a range. */
@@ -886,9 +907,15 @@ export interface SyncReport {
   items_truncated: boolean
 }
 
+/** Every connector type the server knows. `quora` is listed for completeness only: it has no API and can never be created. */
+export type ConnectorType =
+  | 'public_web_page' | 'youtube' | 'linkedin' | 'facebook_page' | 'instagram_business'
+  | 'x_account' | 'reddit' | 'pinterest' | 'telegram_channel' | 'whatsapp_business' | 'quora'
+  | 'blog_feed' | 'newsletter_inbound' | 'google_business_profile'
+
 export interface DataConnectorInfo {
   id: number
-  type: 'public_web_page' | 'youtube' | 'linkedin' | 'facebook_page' | 'instagram_business'
+  type: ConnectorType
   name: string
   url: string | null
   external_account_id: string | null
@@ -910,6 +937,8 @@ export interface DataConnectorInfo {
   last_sync_at: string | null
   last_successful_sync_at: string | null
   last_error: string | null
+  /** WhatsApp Business only: the address to register as the webhook in the Meta dashboard. Never carries the verify token. */
+  webhook_url?: string | null
   history: ConnectorSyncInfo[]
 }
 
@@ -917,11 +946,14 @@ export interface DataConnectorInfo {
 export interface ConnectorProviderInfo {
   key: string
   label: string
-  auth: 'oauth' | 'public_url'
+  auth: 'oauth' | 'public_url' | 'token' | 'unavailable'
   requirements: string[]
-  oauth_provider?: 'youtube' | 'linkedin' | 'meta' | null
+  oauth_provider?: 'youtube' | 'linkedin' | 'meta' | 'x' | 'reddit' | 'pinterest' | null
   scopes?: string[]
-  account_type?: 'channel' | 'organization' | 'page' | 'instagram_account' | null
+  account_type?: 'channel' | 'organization' | 'page' | 'instagram_account' | 'account' | 'phone_number' | 'sender' | null
+  /** False for a platform that cannot be connected at all (Quora); `unavailable_reason` says why. */
+  available?: boolean
+  unavailable_reason?: string | null
   /** False when the platform application is not configured on the server (one-time administrator setup). */
   ready?: boolean
   readiness_status?: 'ready' | 'configuration_required' | 'configuration_invalid'
@@ -936,6 +968,25 @@ export interface ConnectorProviderInfo {
   redirect_uri?: string | null
   warnings?: string[]
 }
+
+/** Telegram: `{ bot_token, chat? }`. WhatsApp: `{ phone_number_id, access_token, app_secret }`. Newsletter: `{ sender? }` (an address or domain to accept; empty = any). */
+export type TokenConnectBody =
+  | { bot_token: string; chat?: string }
+  | { phone_number_id: string; access_token: string; app_secret: string }
+  | { sender?: string }
+
+/** What the server returns for a token connect. `webhook` is present once, for WhatsApp, and holds the only copy of the verify token. */
+export interface TokenConnectResponse {
+  status: number
+  message?: string
+  data: DataConnectorInfo
+  webhook?: WhatsAppWebhook | NewsletterWebhook
+}
+
+export interface WhatsAppWebhook { url: string; verify_token: string; subscribe_field: string; shown_once: boolean; instructions?: string }
+
+/** Newsletter inbound: the signed address and the signing secret, both shown ONCE. */
+export interface NewsletterWebhook { url: string; signing_secret: string; signature_header: string; signature_format: string; body_format: string; shown_once: boolean; instructions?: string }
 
 export interface DataConnectorsResponse {
   status: number
@@ -1091,6 +1142,7 @@ export const opportunitiesService = {
     if (q.allSignals) params.all_signals = '1'
     if (q.scopeFilter) params.scope_filter = '1'
     if (q.source && q.source !== 'all') params.source = q.source
+    if (q.sourceProvider && q.sourceProvider !== 'all') params.source_provider = q.sourceProvider
     if (q.contextStatus && q.contextStatus !== 'all') params.context = q.contextStatus
     if (q.eventFrom) params.event_from = q.eventFrom
     if (q.eventTo) params.event_to = q.eventTo
@@ -1157,6 +1209,14 @@ export const opportunitiesService = {
       return dataConnectorMockApi.connect(c, id)
     }
     return apiClient.post<{ status: number; data: DataConnectorInfo }>(`/signals/ingestion/connectors/${id}/connect?${qs(c)}`, {})
+  },
+
+  /** Telegram / WhatsApp: connect with credentials typed by the user. The credentials go in the POST body only, never in a URL. */
+  connectWithCredentials: async (c: LaravelContext, id: number, body: TokenConnectBody): Promise<TokenConnectResponse> => {
+    if (isDataConnectorMockModeEnabled()) {
+      throw new Error('Connecting with credentials needs the real server; it is not available in demo mode.')
+    }
+    return apiClient.post<TokenConnectResponse>(`/signals/ingestion/connectors/${id}/connect?${qs(c)}`, body)
   },
 
   disconnectConnector: async (c: LaravelContext, id: number): Promise<{ status: number; message?: string; revocation?: 'revoked' | 'failed' | 'not_supported' | 'not_attempted'; data: DataConnectorInfo }> => {

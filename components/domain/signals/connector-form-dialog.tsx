@@ -18,6 +18,15 @@ import {
   PlatformYouTubeIcon,
   PlatformFacebookIcon,
   PlatformInstagramIcon,
+  PlatformXIcon,
+  PlatformRedditIcon,
+  PlatformPinterestIcon,
+  PlatformTelegramIcon,
+  PlatformWhatsAppIcon,
+  PlatformQuoraIcon,
+  PlatformBlogIcon,
+  PlatformMailIcon,
+  PlatformStoreIcon,
 } from './platform-icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -112,7 +121,104 @@ const PLATFORMS: {
     border: 'border-pink-200 dark:border-pink-800',
     urlPlaceholder: 'https://instagram.com/businessAccount',
   },
+  {
+    type: 'x_account',
+    name: 'X (Twitter)',
+    desc: 'Read the posts of the X account you sign in with',
+    icon: PlatformXIcon,
+    color: 'text-neutral-900 dark:text-neutral-100',
+    bg: 'bg-slate-50 dark:bg-slate-900/30',
+    border: 'border-slate-200 dark:border-slate-700',
+    urlPlaceholder: '',
+  },
+  {
+    type: 'reddit',
+    name: 'Reddit',
+    desc: 'Read posts from a subreddit, or your own account\'s submissions',
+    icon: PlatformRedditIcon,
+    color: 'text-[#ff4500]',
+    bg: 'bg-orange-50 dark:bg-orange-950/30',
+    border: 'border-orange-200 dark:border-orange-800',
+    urlPlaceholder: '',
+  },
+  {
+    type: 'pinterest',
+    name: 'Pinterest',
+    desc: 'Read the pins and boards of the account you sign in with',
+    icon: PlatformPinterestIcon,
+    color: 'text-[#e60023]',
+    bg: 'bg-rose-50 dark:bg-rose-950/30',
+    border: 'border-rose-200 dark:border-rose-800',
+    urlPlaceholder: '',
+  },
+  {
+    type: 'telegram_channel',
+    name: 'Telegram',
+    desc: 'Read the messages of a channel or group your bot can see',
+    icon: PlatformTelegramIcon,
+    color: 'text-[#229ed9]',
+    bg: 'bg-sky-50 dark:bg-sky-950/30',
+    border: 'border-sky-200 dark:border-sky-800',
+    urlPlaceholder: '',
+  },
+  {
+    type: 'whatsapp_business',
+    name: 'WhatsApp Business',
+    desc: 'Receive the messages sent to your WhatsApp Business number',
+    icon: PlatformWhatsAppIcon,
+    color: 'text-[#25d366]',
+    bg: 'bg-emerald-50 dark:bg-emerald-950/30',
+    border: 'border-emerald-200 dark:border-emerald-800',
+    urlPlaceholder: '',
+  },
+  {
+    type: 'blog_feed',
+    name: 'Blog (RSS / Atom feed)',
+    desc: 'Read the posts a blog publishes in its public feed, with their real dates and links',
+    icon: PlatformBlogIcon,
+    color: 'text-orange-600 dark:text-orange-400',
+    bg: 'bg-orange-50 dark:bg-orange-950/30',
+    border: 'border-orange-200 dark:border-orange-800',
+    urlPlaceholder: 'https://example.com/blog or https://example.com/feed.xml',
+  },
+  {
+    type: 'newsletter_inbound',
+    name: 'Newsletter (forwarded email)',
+    desc: 'Analyse newsletters you forward to a signed G2G webhook (set up on your side)',
+    icon: PlatformMailIcon,
+    color: 'text-indigo-600 dark:text-indigo-400',
+    bg: 'bg-indigo-50 dark:bg-indigo-950/30',
+    border: 'border-indigo-200 dark:border-indigo-800',
+    urlPlaceholder: '',
+  },
+  {
+    type: 'google_business_profile',
+    name: 'Google Business Profile',
+    desc: 'Requires Google approval: not available yet',
+    icon: PlatformStoreIcon,
+    color: 'text-blue-600 dark:text-blue-400',
+    bg: 'bg-blue-50 dark:bg-blue-950/30',
+    border: 'border-blue-200 dark:border-blue-800',
+    urlPlaceholder: '',
+  },
+  {
+    type: 'quora',
+    name: 'Quora',
+    desc: 'Not available',
+    icon: PlatformQuoraIcon,
+    color: 'text-[#b92b27]',
+    bg: 'bg-red-50 dark:bg-red-950/30',
+    border: 'border-red-200 dark:border-red-800',
+    urlPlaceholder: '',
+  },
 ]
+
+/** Platforms that sign in with a typed token (not OAuth) and that cannot be created at all. */
+const TOKEN_TYPES: DataConnectorInfo['type'][] = ['telegram_channel', 'whatsapp_business', 'newsletter_inbound']
+/** Types whose whole connection is the address typed in the form (a page, or a blog's feed): no sign-in. */
+const URL_TYPES: DataConnectorInfo['type'][] = ['public_web_page', 'blog_feed']
+const GENERIC_UNAVAILABLE_REASON = 'This connector is not available yet.'
+const QUORA_FALLBACK_REASON = 'Quora has no public API and scraping is not allowed, so it cannot be connected. Use a Page or document instead.'
 
 const REGION_PRESETS = [
   { label: 'Pan-India', value: 'India' },
@@ -121,6 +227,11 @@ const REGION_PRESETS = [
   { label: 'Karnataka / Bangalore', value: 'India | Karnataka' },
   { label: 'All Global', value: 'Global' },
 ]
+
+/** The platforms whose connector carries an account / channel / number identifier typed in this form. */
+function takesAccountId(type: DataConnectorInfo['type']): boolean {
+  return type === 'linkedin' || type === 'telegram_channel' || type === 'whatsapp_business' || type === 'reddit'
+}
 
 function parseRegions(value: string): DataConnectorInfo['regions'] {
   const trimmed = value.trim()
@@ -204,13 +315,24 @@ function ConnectorFormBody({
 
   const selectedPlatform = PLATFORMS.find((p) => p.type === type) || PLATFORMS[0]
   const catalogEntry = catalog?.find((entry) => entry.key === type)
-  const isOAuth = type !== 'public_web_page'
+  const isUnavailable = type === 'quora' || type === 'google_business_profile' || catalogEntry?.available === false
+  const unavailableReason = catalogEntry?.unavailable_reason || (type === 'quora' ? QUORA_FALLBACK_REASON : GENERIC_UNAVAILABLE_REASON)
+  const isToken = TOKEN_TYPES.includes(type)
+  // Only the platforms that sign in through the platform's own page need the administrator's app credentials.
+  const isOAuth = !URL_TYPES.includes(type) && !isToken && !isUnavailable
+  // A platform tile is disabled when it can never be created: Quora, or anything the server lists as unavailable (Google Business Profile needs Google's approval).
+  const platformDisabled = (t: DataConnectorInfo['type']) => t === 'quora' || t === 'google_business_profile' || catalog?.find((entry) => entry.key === t)?.available === false
+  const platformReason = (t: DataConnectorInfo['type']) => catalog?.find((entry) => entry.key === t)?.unavailable_reason || (t === 'quora' ? QUORA_FALLBACK_REASON : GENERIC_UNAVAILABLE_REASON)
   const credentialsReady = !isOAuth || catalogEntry?.ready !== false || savedHere.includes(type)
   const blockedByCredentials = !isEdit && isOAuth && !credentialsReady
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (saving) return
+    if (isUnavailable && !isEdit) {
+      setError(unavailableReason)
+      return
+    }
     if (blockedByCredentials) {
       setError('Save the app credentials for this platform first (see the setup card above).')
       return
@@ -225,13 +347,18 @@ function ConnectorFormBody({
     const trimmedUrl = url.trim()
     const trimmedAccountId = accountId.trim()
 
-    if (type === 'public_web_page') {
+    if (URL_TYPES.includes(type)) {
       if (!trimmedUrl) {
-        setError('Please provide a valid website URL.')
+        setError(type === 'blog_feed' ? 'Please provide the blog or feed address.' : 'Please provide a valid website URL.')
         return
       }
       if (!/^https?:\/\//i.test(trimmedUrl)) {
         setError('URL must start with http:// or https://')
+        return
+      }
+    } else if (type === 'telegram_channel') {
+      if (!trimmedAccountId) {
+        setError('Enter the channel (@username) or the chat id.')
         return
       }
     } else if (type === 'linkedin') {
@@ -255,8 +382,8 @@ function ConnectorFormBody({
       if (isEdit && connector) {
         const res = await opportunitiesService.updateConnector(context, connector.id, {
           name: trimmedName,
-          ...(type === 'public_web_page' ? { url: trimmedUrl } : {}),
-          ...(type === 'linkedin' ? { external_account_id: trimmedAccountId } : {}),
+          ...(URL_TYPES.includes(type) ? { url: trimmedUrl } : {}),
+          ...(takesAccountId(type) && type !== 'whatsapp_business' && (trimmedAccountId || type === 'linkedin' || type === 'telegram_channel') ? { external_account_id: trimmedAccountId } : {}),
           product_key: availableProductKey,
           offer_id: chosenOfferId,
           customer_model: customerModel,
@@ -276,8 +403,8 @@ function ConnectorFormBody({
         const res = await opportunitiesService.createConnector(context, {
           type,
           name: trimmedName,
-          ...(type === 'public_web_page' ? { url: trimmedUrl } : {}),
-          ...(type === 'linkedin' ? { external_account_id: trimmedAccountId } : {}),
+          ...(URL_TYPES.includes(type) ? { url: trimmedUrl } : {}),
+          ...(takesAccountId(type) && (trimmedAccountId || type === 'linkedin' || type === 'telegram_channel') ? { external_account_id: trimmedAccountId } : {}),
           product_key: availableProductKey,
           offer_id: chosenOfferId,
           customer_model: customerModel,
@@ -344,6 +471,8 @@ function ConnectorFormBody({
                     <button
                       key={plat.type}
                       type="button"
+                      disabled={platformDisabled(plat.type)}
+                      title={platformDisabled(plat.type) ? platformReason(plat.type) : undefined}
                       onClick={() => {
                         setType(plat.type)
                         if (!name || PLATFORMS.some((p) => p.name === name)) {
@@ -354,7 +483,7 @@ function ConnectorFormBody({
                         isSelected
                           ? `${plat.border} ${plat.bg} ring-2 ring-primary/30 shadow-xs`
                           : 'border-border/70 hover:border-border hover:bg-muted/40'
-                      }`}
+                      } ${platformDisabled(plat.type) ? 'cursor-not-allowed opacity-60 hover:bg-transparent' : ''}`}
                     >
                       <div className={`p-2 rounded-lg ${plat.bg} ${plat.color} shrink-0`}>
                         <Icon className="size-4" />
@@ -364,7 +493,9 @@ function ConnectorFormBody({
                           <span className="text-xs font-bold text-foreground">{plat.name}</span>
                           {isSelected && <Check className="size-3.5 text-primary" />}
                         </div>
-                        <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">{plat.desc}</p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">
+                          {platformDisabled(plat.type) ? platformReason(plat.type) : plat.desc}
+                        </p>
                       </div>
                     </button>
                   )
@@ -412,21 +543,27 @@ function ConnectorFormBody({
                 />
               </div>
 
-              {type === 'public_web_page' ? (
+              {type === 'newsletter_inbound' ? (
+                <div className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground sm:col-span-2">
+                  After you click Create &amp; Connect, a signed webhook address and secret are generated and shown once. Nothing arrives until you set up the forwarding of your newsletters to it: G2G never reads a mailbox.
+                </div>
+              ) : type === 'public_web_page' || type === 'blog_feed' ? (
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-xs font-medium text-foreground">
-                    Public Web Page or Article URL <span className="text-destructive">*</span>
+                    {type === 'blog_feed' ? 'Blog or feed address' : 'Public Web Page or Article URL'} <span className="text-destructive">*</span>
                   </label>
                   <Input
                     required
                     type="url"
-                    placeholder="https://example.com/tenders-or-press-releases"
+                    placeholder={type === 'blog_feed' ? 'https://example.com/blog or https://example.com/feed.xml' : 'https://example.com/tenders-or-press-releases'}
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
                     className="bg-background"
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    Direct web URL to crawl and ingest. Content is evaluated against your product qualifications.
+                    {type === 'blog_feed'
+                      ? 'The blog address or its RSS / Atom / JSON feed. Only what the feed publishes is read (never the article pages), and robots.txt is respected.'
+                      : 'Direct web URL to crawl and ingest. Content is evaluated against your product qualifications.'}
                   </p>
                 </div>
               ) : type === 'linkedin' ? (
@@ -445,6 +582,57 @@ function ConnectorFormBody({
                   <p className="text-[11px] text-muted-foreground">
                     Find your Organization ID in your LinkedIn Page URL or page administration dashboard.
                   </p>
+                </div>
+              ) : type === 'telegram_channel' ? (
+                <div className="space-y-1 sm:col-span-2">
+                  <label htmlFor="cf-telegram-chat" className="text-xs font-medium text-foreground">
+                    Channel or group <span className="text-destructive">*</span>
+                  </label>
+                  <Input
+                    id="cf-telegram-chat"
+                    required
+                    placeholder="@channelname or -1001234567890"
+                    value={accountId}
+                    onChange={(e) => setAccountId(e.target.value)}
+                    className="bg-background"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    The channel&apos;s @username or its numeric chat id. Create the bot with @BotFather and add it to the channel as an administrator (or to the group). You enter the bot token in the next step.
+                  </p>
+                </div>
+              ) : type === 'whatsapp_business' ? (
+                <div className="space-y-1 sm:col-span-2">
+                  <label htmlFor="cf-whatsapp-phone" className="text-xs font-medium text-foreground">Phone number ID (optional)</label>
+                  <Input
+                    id="cf-whatsapp-phone"
+                    inputMode="numeric"
+                    placeholder="From WhatsApp > API Setup in the Meta dashboard"
+                    value={accountId}
+                    readOnly={isEdit}
+                    onChange={(e) => setAccountId(e.target.value)}
+                    className="bg-background"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    {isEdit ? 'To use another number, reconnect it from the card with its own credentials. ' : ''}You can also enter it in the next step, together with the access token and app secret from the Meta Cloud API.
+                  </p>
+                </div>
+              ) : type === 'reddit' ? (
+                <div className="space-y-1 sm:col-span-2">
+                  <label htmlFor="cf-reddit-sub" className="text-xs font-medium text-foreground">Subreddit (optional)</label>
+                  <Input
+                    id="cf-reddit-sub"
+                    placeholder="education or r/education"
+                    value={accountId}
+                    onChange={(e) => setAccountId(e.target.value)}
+                    className="bg-background"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Leave empty to read the submissions of the Reddit account you sign in with. You can change it later with Edit.
+                  </p>
+                </div>
+              ) : isUnavailable ? (
+                <div className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground sm:col-span-2">
+                  {unavailableReason}
                 </div>
               ) : (
                 <div className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground sm:col-span-2">
@@ -636,9 +824,9 @@ function ConnectorFormBody({
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving || blockedByCredentials} className="gap-2">
+            <Button type="submit" disabled={saving || blockedByCredentials || (isUnavailable && !isEdit)} className="gap-2">
               {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
-              {isEdit ? 'Save Changes' : isOAuth ? 'Create & Connect' : 'Create Connector'}
+              {isEdit ? 'Save Changes' : isOAuth || isToken ? 'Create & Connect' : 'Create Connector'}
             </Button>
           </div>
         </form>

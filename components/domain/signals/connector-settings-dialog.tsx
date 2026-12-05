@@ -54,6 +54,35 @@ const FIELDS: Record<ProviderCard['provider'], { id: string; secret: string; idP
       'Paste the App ID and secret here, save, then test.',
     ],
   },
+  x: {
+    id: 'X Client ID',
+    secret: 'X Client Secret',
+    idPlaceholder: 'OAuth 2.0 Client ID from the X developer portal',
+    steps: [
+      'In the X developer portal, create a project and an app, and turn on OAuth 2.0 user authentication.',
+      'Add the exact callback URL shown above as a Callback URI / Redirect URL.',
+      'Copy the OAuth 2.0 Client ID and Client Secret here, save, then test. Check the approval note below: reading posts depends on your X API access level.',
+    ],
+  },
+  reddit: {
+    id: 'Reddit Client ID',
+    secret: 'Reddit Client Secret',
+    idPlaceholder: 'Client id shown under the app name',
+    steps: [
+      'At reddit.com/prefs/apps, create an app of type web app.',
+      'Set its redirect uri to exactly the callback URL shown above.',
+      'Copy the client id and secret here, save, then test. Check the approval note below.',
+    ],
+  },
+  pinterest: {
+    id: 'Pinterest App ID',
+    secret: 'Pinterest App Secret',
+    idPlaceholder: 'App id from the Pinterest developer dashboard',
+    steps: [
+      'In the Pinterest developer dashboard, create an app and add the exact callback URL shown above as a redirect URI.',
+      'Copy the App id and App secret here, save, then test. Check the approval note below: Pinterest may need to approve the app.',
+    ],
+  },
 }
 
 /**

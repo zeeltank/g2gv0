@@ -1,5 +1,7 @@
 'use client'
 
+import { ProductMatchBadge } from '@/components/domain/signals/product-match-panel'
+import { hasProductMatch, productMatchOf } from '@/lib/signals/product-match'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
@@ -31,8 +33,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/components/auth/gtg-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { apiErrorText } from '@/lib/api-messages'
+import { ConnectorCategorySwitch, type ConnectorCategory } from '@/components/domain/signals/connector-category-switch'
 import { DataConnectorsPanel } from '@/components/domain/signals/data-connectors-panel'
 import { AiSignalConnectors } from '@/components/domain/signals/ai-signal-connectors'
+import { SignalsReceived } from '@/components/domain/signals/signals-received'
+import { IngestionHistory } from '@/components/domain/signals/ingestion-history'
 import { ProductSelector, ProductSetupNotice, useProducts, useSelectedProduct } from '@/components/domain/signals/product-selector'
 import {
   INGESTION_FILE_ACCEPT,
@@ -44,6 +49,7 @@ import {
   opportunitiesService,
   type IngestionSourceDetail,
   type IngestionSourceInfo,
+  type Opportunity,
 } from '@/services/signals/opportunities'
 import { BusinessOpportunityMatchingModal } from '../organization/department-management/business-opportunity-matching-modal'
 
@@ -63,6 +69,10 @@ export function IngestionEngineView() {
   // Input state
   // Which of the two tools is open under the product bar.
   const [section, setSection] = useState<'connectors' | 'document'>('connectors')
+  const [connectorCategory, setConnectorCategory] = useState<ConnectorCategory>('social')
+  // Bumped when something was imported or synced, so the Signals Received lists reload.
+  const [receivedKey, setReceivedKey] = useState(0)
+  const bumpReceived = () => setReceivedKey((k) => k + 1)
   const [urlInput, setUrlInput] = useState('')
   const [fileInput, setFileInput] = useState<File | null>(null)
   // The Market Context the page or document is submitted with. Without a customer type its signals are saved Unassigned (and can be classified later).
@@ -252,7 +262,7 @@ export function IngestionEngineView() {
       </div>
 
       {/* Two tools, one click each */}
-      <div role="tablist" aria-label="Ingestion tools" className="grid grid-cols-2 gap-2">
+      <div role="tablist" aria-label="Ingestion tools" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {([
           { key: 'connectors', label: 'Connectors', hint: 'YouTube, LinkedIn, Facebook, Instagram, web pages', Icon: Layers },
           { key: 'document', label: 'Page or document', hint: 'Analyse one link or file', Icon: FileText },
@@ -263,12 +273,12 @@ export function IngestionEngineView() {
             role="tab"
             aria-selected={section === key}
             onClick={() => setSection(key)}
-            className={`flex items-center justify-center gap-2.5 rounded-xl border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${section === key ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/5'}`}
+            className={`flex min-h-16 items-center justify-center gap-3 rounded-2xl border px-4 py-3 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${section === key ? 'border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20' : 'border-border bg-card text-foreground shadow-xs hover:border-primary/40 hover:bg-primary/5'}`}
           >
-            <Icon className="size-4 shrink-0" />
+            <Icon className="size-5 shrink-0" />
             <span className="min-w-0">
-              <span className="block text-sm font-semibold">{label}</span>
-              <span className={`hidden text-[11px] sm:block ${section === key ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>{hint}</span>
+              <span className="block text-base font-semibold leading-tight">{label}</span>
+              <span className={`hidden text-xs sm:block ${section === key ? 'text-primary-foreground/85' : 'text-muted-foreground'}`}>{hint}</span>
             </span>
           </button>
         ))}
@@ -276,16 +286,27 @@ export function IngestionEngineView() {
 
       {section === 'connectors' && (
         <div role="tabpanel">
-      <DataConnectorsPanel
-        context={context}
-        productKey={product || null}
-        products={products}
-        onSyncCompleted={loadSources}
-      />
-      {/* Claude, ChatGPT / GPT, DeepSeek and Gemini deliver their own finished signals here: same tab, same styling, separate from the OAuth connectors above. */}
-      <div className="mt-4">
-        <AiSignalConnectors productKey={product || null} onSyncCompleted={loadSources} />
-      </div>
+          <ConnectorCategorySwitch
+            value={connectorCategory}
+            onChange={setConnectorCategory}
+            socialContent={(
+              <div className="space-y-6" data-testid="social-connectors-content">
+                <DataConnectorsPanel
+                  context={context}
+                  productKey={product || null}
+                  products={products}
+                  onSyncCompleted={() => { loadSources(); bumpReceived() }}
+                />
+                <SignalsReceived workspace="social" context={context} active={section === 'connectors' && connectorCategory === 'social'} refreshKey={receivedKey} />
+              </div>
+            )}
+            llmContent={(
+              <div className="space-y-6">
+                <AiSignalConnectors productKey={product || null} onSyncCompleted={() => { loadSources(); bumpReceived() }} />
+                <SignalsReceived workspace="llm" context={context} active={section === 'connectors' && connectorCategory === 'llm'} refreshKey={receivedKey} />
+              </div>
+            )}
+          />
         </div>
       )}
 
@@ -396,43 +417,14 @@ export function IngestionEngineView() {
         )}
       </div>
 
-      {/* Quick Ingestion History Switcher */}
-      {sources.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-semibold uppercase tracking-wider">Items read</span>
-            <span>{sources.length} analysed</span>
-          </div>
-          <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none">
-            {sources.map((src) => {
-              const selected = src.id === activeSourceId
-              return (
-                <button
-                  key={src.id}
-                  onClick={() => {
-                    setActiveSourceId(src.id)
-                    pollCount.current = 0
-                  }}
-                  className={`flex items-center gap-2 shrink-0 rounded-xl border px-3.5 py-2 text-xs font-medium transition-all ${
-                    selected
-                      ? 'border-primary bg-primary/10 text-primary shadow-sm'
-                      : 'border-border bg-card text-muted-foreground hover:border-border/80 hover:text-foreground'
-                  }`}
-                >
-                  {src.type === 'url' ? <Globe className="size-3.5" /> : <FileText className="size-3.5" />}
-                  <span className="max-w-[180px] truncate">{src.page_title || src.name}</span>
-                  <Badge variant={src.processing_status === 'completed' ? 'success' : src.processing_status === 'generating' ? 'warning' : 'outline'} className="text-[10px] px-1 py-0">
-                    {src.findings_count}
-                  </Badge>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Results, directly below the bar */}
-      {loadingDetail && !activeDetail ? (
+      {/* Ingestion History: files and links grouped by the day they were added; a file opens to its own signals */}
+      {sources.length > 0 ? (
+        <IngestionHistory
+          sources={sources}
+          activeId={activeSourceId}
+          onSelect={(id) => { setActiveSourceId(id); pollCount.current = 0 }}
+          detail={
+      loadingDetail && !activeDetail ? (
         <div className="space-y-4">
           <Skeleton className="h-40 w-full rounded-2xl" />
           <Skeleton className="h-64 w-full rounded-2xl" />
@@ -591,7 +583,7 @@ export function IngestionEngineView() {
                     <p className="text-sm font-medium text-foreground">{o.title}</p>
                     <p className="text-muted-foreground line-clamp-3">{o.observed_event}</p>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[11px] text-muted-foreground">
-                      {o.product_name && <span>Product: <strong className="text-foreground">{o.product_name}</strong></span>}
+                      {o.product_name && !hasProductMatch(productMatchOf(o)) && <span>Product: <strong className="text-foreground">{o.product_name}</strong></span>}
                       <span>Event date: <strong className="text-foreground">{o.event_date ?? 'not stated'}</strong></span>
                       {o.generated_at && <span>Generated: <strong className="text-foreground">{o.generated_at.slice(0, 10)}</strong></span>}
                     </div>
@@ -600,6 +592,9 @@ export function IngestionEngineView() {
                         Source <ExternalLink className="size-3" />
                       </a>
                     )}
+                    <ProductMatchBadge o={o} />
+                    <LinkedSignalContacts o={o} />
+                    {o.location && <p className="text-[11px] text-muted-foreground">Location: <strong className="text-foreground">{o.location}</strong></p>}
                   </div>
                 ))}
               </div>
@@ -695,6 +690,8 @@ export function IngestionEngineView() {
             )}
           </div>
         </div>
+          ) : null}
+        />
       ) : (
         <div className="rounded-2xl border border-dashed border-border p-12 text-center">
           <UploadCloud className="mx-auto size-10 text-muted-foreground/40" />
@@ -720,5 +717,28 @@ export function IngestionEngineView() {
         />
       )}
     </div>
+  )
+}
+
+/** The contacts found for one saved signal, exactly as stored (public, unverified unless someone verified them). Says so when none were found; never invents one. */
+function LinkedSignalContacts({ o }: { o: Opportunity }) {
+  const c = o.contact
+  const people = (c?.contacts ?? []).filter((p) => p.name || p.email || p.phone || p.linkedin)
+  const single = c && (c.name || c.email || c.phone) ? [{ name: c.name, designation: c.designation, email: c.email, phone: c.phone, linkedin: c.linkedin }] : []
+  const list = people.length > 0 ? people : single
+  if (list.length === 0) {
+    return <p className="text-[11px] text-muted-foreground" data-testid="linked-contact-none">Contact: none found on the public web yet. It is searched again when the signal is opened in Market Signals.</p>
+  }
+  return (
+    <ul className="space-y-0.5 text-[11px] text-muted-foreground" data-testid="linked-contacts">
+      {list.slice(0, 3).map((p, i) => (
+        <li key={i}>
+          <strong className="text-foreground">{p.name ?? 'Contact'}</strong>{p.designation ? ` · ${p.designation}` : ''}
+          {p.email && <> · <a href={`mailto:${p.email}`} className="text-primary hover:underline">{p.email}</a></>}
+          {p.phone && <> · {p.phone}</>}
+          {p.linkedin && <> · <a href={p.linkedin} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">LinkedIn</a></>}
+        </li>
+      ))}
+    </ul>
   )
 }
