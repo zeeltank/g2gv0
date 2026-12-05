@@ -101,6 +101,7 @@ export function CompanyOpportunities({ context }: { context: LaravelContext }) {
     setSearch: list.setSearch,
     setPage: list.setPage,
     clearFilters: () => setQuery(clearOpportunityFiltersPatch()),
+    setFilters: (filters: Record<string, string>) => setQuery({ filters }),
   }
   // 'all' = every ICP type: the list is not filtered by it, and Generate Signals (which needs one type) is off.
   const [icpType, setIcpTypeState] = useState<'all' | 'b2b' | 'b2c' | 'b2g'>('b2b')

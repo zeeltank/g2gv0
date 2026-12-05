@@ -18,7 +18,9 @@ import { outreachService, type OutreachApi } from '@/services/signals/outreach'
 import type { OutreachCompany, OutreachPerson } from '@/services/signals/outreach-types'
 import { useAssignableEmployees } from '@/components/domain/crm/lead-employees'
 import { AddCompanyDialog } from './add-company-dialog'
+import type { MessageChannel } from '@/components/domain/crm/bulk-send-message-dialog'
 import { OutreachBulkBar } from './outreach-bulk-bar'
+import { OutreachSendDialog, sendRefusal, type SendRequest } from './outreach-send'
 import { OutreachFilterBar } from './outreach-filter-bar'
 import { errorText, lastContactedText, NoticeBar, OutreachChips, Pager, SearchBox, SortHead, type OutreachNotice } from './outreach-parts'
 import { ReachChip } from './reach-chip'
@@ -61,6 +63,7 @@ export function OutreachCompanies({ service = outreachService, listState, action
   const [busy, setBusy] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [writing, setWriting] = useState<OutreachPerson[] | null>(null)
+  const [sending, setSending] = useState<SendRequest | null>(null)
 
   const change = (patch: Partial<OutreachListState>) => { setState((current) => withChange(current, patch, filtersKey(filters))); clear() }
   // The four filters are in the address (shared with the other two views); the page goes back to one on its own, because a page chosen under other filters is no longer this one's.
@@ -70,7 +73,7 @@ export function OutreachCompanies({ service = outreachService, listState, action
   const open = (company: OutreachCompany) => router.push(outreachCompanyHref(company.id))
 
   /** Reads each ticked company's people, then opens the message dialog for all of them together; the dialog sorts out who can be written to. */
-  const write = async () => {
+  const write = async (channel?: MessageChannel) => {
     setBusy(true)
     setNotice(null)
     try {
@@ -84,6 +87,12 @@ export function OutreachCompanies({ service = outreachService, listState, action
       }
       if (people.length === 0) {
         setNotice({ tone: 'error', text: `${selected.length === 1 ? 'This company has' : 'These companies have'} no people yet. Open it and use Find contacts, or add a person by hand.` })
+        return
+      }
+      if (channel) {
+        const refusal = sendRefusal(people, channel)
+        if (refusal) setNotice({ tone: 'error', text: refusal })
+        else setSending({ people, channel })
         return
       }
       setWriting(people)
@@ -257,12 +266,20 @@ export function OutreachCompanies({ service = outreachService, listState, action
 
       <WriteMessageDialog people={writing ?? []} open={writing !== null} onOpenChange={(next) => { if (!next) setWriting(null) }} service={service} {...messageDeps} />
 
+      <OutreachSendDialog
+        service={service}
+        request={sending}
+        onClose={() => setSending(null)}
+        onDone={(text) => { setNotice({ tone: 'success', text }); setSending(null); clear(); list.reload() }}
+      />
+
       <OutreachBulkBar
         count={selected.length}
         noun="company"
         nounPlural="companies"
         busy={busy}
         onWrite={() => void write()}
+        onSend={(channel) => void write(channel)}
         onConvert={() => void convert()}
         convertHint={selected.length > 1 ? 'Convert to lead works on one company at a time. Tick just one.' : null}
         employees={employees}

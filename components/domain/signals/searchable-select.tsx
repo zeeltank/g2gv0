@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react'
 import { filterByQuery, foldText } from '@/lib/location-api'
+import { fieldWantsDropUp } from '@/lib/geo/drop-up'
 
 export interface SelectOption {
   value: string
@@ -66,6 +67,8 @@ export function SearchableSelect({
   const uid = useId()
   const listId = `${uid}-list`
   const [open, setOpen] = useState(false)
+  // Opens above the field when the screen has no room below it (a field low on the page must not push its list off the screen).
+  const [dropUp, setDropUp] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const root = useRef<HTMLDivElement>(null)
@@ -146,6 +149,7 @@ export function SearchableSelect({
   const onTriggerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault()
+      setDropUp(fieldWantsDropUp(trigger.current))
       setOpen(true)
     }
   }
@@ -183,7 +187,10 @@ export function SearchableSelect({
         aria-describedby={describedBy}
         aria-invalid={error ? true : undefined}
         disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) setDropUp(fieldWantsDropUp(trigger.current))
+          setOpen((o) => !o)
+        }}
         onKeyDown={onTriggerKey}
         className={filter
           ? 'flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-input bg-transparent px-3 py-1.5 text-left text-sm text-foreground outline-none transition-all duration-200 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50'
@@ -204,7 +211,7 @@ export function SearchableSelect({
       {error && <p id={`${id}-error`} role="alert" className="text-[11px] text-destructive">{error}</p>}
 
       {open && (
-        <div className="absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+        <div className={`absolute left-0 right-0 z-50 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg ${dropUp ? 'bottom-full mb-1' : 'mt-1'}`} data-drop={dropUp ? 'up' : 'down'}>
           <div className="relative border-b border-border/60 p-1.5">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <input

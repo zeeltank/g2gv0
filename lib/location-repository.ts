@@ -4,7 +4,7 @@
  * without duplicates, and persists custom locations and region filter selections.
  */
 
-import { countryOptions, normalise, problemsWith, type RegionSelection } from './region-scope'
+import { countryOptions, MAX_REGIONS, normalise, problemsWith, type RegionSelection } from './region-scope'
 
 export const DEFAULT_COUNTRY = 'India'
 export const DEFAULT_REGION: RegionSelection = { country: DEFAULT_COUNTRY }
@@ -328,7 +328,36 @@ export function addCustomLocation(raw: CustomLocationEntry): { success: boolean;
   return { success: true, problems: [] }
 }
 
-/** Reads the user's saved Region selection, defaulting to India for new users */
+const savedText = (value: unknown, max = 80): string | undefined => (typeof value === 'string' && value.trim() !== '' && value.length <= max ? value : undefined)
+
+/**
+ * One saved place read back safely. A selection saved before zones existed (country, state, city and the dataset's codes) comes back exactly as it was written, and an unknown key is
+ * dropped, so a newer or damaged saved value can never send something the server does not read. A saved zone is kept only for India with no state or city, the shape the server accepts.
+ * Null for anything that is not a place (no country).
+ */
+export function readSavedRegion(value: unknown): RegionSelection | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+  const country = savedText(v.country)
+  if (!country) return null
+  const state = savedText(v.state)
+  const city = savedText(v.city)
+  const zone = typeof v.zone === 'string' && /^[a-z][a-z0-9_]{0,31}$/.test(v.zone) && !state && !city && country.trim().toLowerCase() === 'india' ? v.zone : undefined
+  const countryCode = typeof v.country_code === 'string' && /^[A-Za-z]{2}$/.test(v.country_code) ? v.country_code : undefined
+  const stateCode = typeof v.state_code === 'string' && /^[A-Za-z0-9._-]{1,10}$/.test(v.state_code) ? v.state_code : undefined
+  const cityId = typeof v.city_id === 'number' && Number.isSafeInteger(v.city_id) && v.city_id > 0 ? v.city_id : undefined
+  return {
+    country,
+    ...(zone ? { zone } : {}),
+    ...(state ? { state } : {}),
+    ...(city ? { city } : {}),
+    ...(countryCode ? { country_code: countryCode } : {}),
+    ...(state && stateCode ? { state_code: stateCode } : {}),
+    ...(city && cityId !== undefined ? { city_id: cityId } : {}),
+  }
+}
+
+/** Reads the user's saved Region selection, defaulting to India for new users. Every saved place is read through readSavedRegion; a saved list that holds nothing usable is the default. */
 export function loadSavedRegions(): RegionSelection[] {
   if (typeof window === 'undefined') return DEFAULT_REGIONS
   try {
@@ -336,7 +365,9 @@ export function loadSavedRegions(): RegionSelection[] {
     if (raw !== null) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed)) {
-        return parsed
+        if (parsed.length === 0) return []   // "All Regions" was chosen on purpose
+        const places = parsed.map(readSavedRegion).filter((place): place is RegionSelection => place !== null).slice(0, MAX_REGIONS)
+        return places.length > 0 ? places : DEFAULT_REGIONS
       }
     }
   } catch {

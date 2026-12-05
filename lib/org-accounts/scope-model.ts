@@ -1,5 +1,6 @@
 import type { ListQuery, ListQueryConfig, ListQueryPatch } from '@/components/shared/scaffolds/list-query'
 import type { PageTab } from '@/components/shared/scaffolds/page-tabs'
+import { geoActive, geoFilterFromRecord, GEO_FILTER_SPECS } from '@/lib/geo/geo-model'
 import type { OrgListParams } from '@/services/org-accounts/api-types'
 import type { OrgAccountSummary, OrgLifecycle, OrgListMeta } from '@/services/org-accounts/types'
 import { LIFECYCLE_LABELS } from './display'
@@ -75,7 +76,8 @@ export const LIFECYCLE_CHOICES: Choice[] = [
 
 /** Defined once, outside any component (useListQuery depends on it). */
 export const DISCOVERED_QUERY: ListQueryConfig = {
-  filters: { lifecycle: { default: 'all', allowed: LIFECYCLE_CHOICES.map((c) => c.value) } },
+  // Region, State and City (GEO-CONTRACT 9.3) are three more filters of this list; the request carries them through useGeoListFilter, so discoveredParams stays as it was.
+  filters: { lifecycle: { default: 'all', allowed: LIFECYCLE_CHOICES.map((c) => c.value) }, ...GEO_FILTER_SPECS },
 }
 
 /**
@@ -92,11 +94,11 @@ export function discoveredParams(query: ListQuery, perPage: number = PER_PAGE): 
 
 /** True when the search or the Lifecycle choice narrows the list. */
 export function isNarrowed(query: ListQuery): boolean {
-  return query.q !== '' || (query.filters.lifecycle ?? 'all') !== 'all'
+  return query.q !== '' || (query.filters.lifecycle ?? 'all') !== 'all' || geoActive(geoFilterFromRecord(query.filters))
 }
 
 export function clearFiltersPatch(): ListQueryPatch {
-  return { q: '', filters: { lifecycle: 'all' } }
+  return { q: '', filters: { lifecycle: 'all', zone: '', state: '', city: '' } }
 }
 
 export type DiscoveredState = 'loading' | 'forbidden' | 'unavailable' | 'error' | 'empty' | 'filtered-empty' | 'ready'

@@ -16,6 +16,7 @@ import {
   type ScheduleEntry,
 } from '@/services/organization/employee-directory'
 import { AttendanceGrid, emptySchedule } from './attendance-grid'
+import { CenterDepartmentFields } from '../center-department-fields'
 
 /**
  * Create an employee.
@@ -44,6 +45,7 @@ type FormState = {
   mobile: string
   gender: string
   birthdate: string
+  location_id: string
   department_id: string
   allocated_standards: string
   user_profile_id: string
@@ -63,7 +65,7 @@ type FormState = {
 const EMPTY_FORM: FormState = {
   first_name: '', middle_name: '', last_name: '', name_suffix: '',
   email: '', mobile: '', gender: 'M', birthdate: '',
-  department_id: '', allocated_standards: '', user_profile_id: '', subject_ids: '',
+  location_id: '', department_id: '', allocated_standards: '', user_profile_id: '', subject_ids: '',
   employee_no: '', joined_date: '',
   address: '', address_2: '', city: '', state: '', pincode: '',
   reporting_manager_id: '', bank_name: '', branch_name: '',
@@ -82,7 +84,7 @@ const STEPS = [
 const FIELD_STEP: Record<string, number> = {
   first_name: 1, middle_name: 1, last_name: 1, name_suffix: 1,
   email: 1, mobile: 1, gender: 1, birthdate: 1,
-  department_id: 2, allocated_standards: 2, user_profile_id: 2, subject_ids: 2,
+  location_id: 2, department_id: 2, allocated_standards: 2, user_profile_id: 2, subject_ids: 2,
   employee_no: 2, joined_date: 2,
   address: 3, address_2: 3, city: 3, state: 3, pincode: 3,
   reporting_manager_id: 4, bank_name: 4, branch_name: 4,
@@ -149,6 +151,8 @@ export function AddEmployeeSheet({
       // user_profile_id is NOT NULL with no default - the row cannot exist
       // without it, so this is a real requirement rather than a nicety.
       if (!form.user_profile_id) next.user_profile_id = 'Choose a user profile - it decides what they can see.'
+      // Once the institute has centers a new person belongs to one (the server refuses otherwise).
+      if (referenceData?.centers_required && !form.location_id) next.location_id = 'Choose a center.'
     }
 
     if (target === 5) {
@@ -303,20 +307,22 @@ ${result.invite_link}`
 
           {step === 2 && (
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label>Department</Label>
-                <Select
-                  value={form.department_id}
-                  onChange={(value) => {
-                    set('department_id', value)
-                    // The old role may not belong to the new department, and
-                    // the server refuses that pairing outright.
-                    set('allocated_standards', '')
-                  }}
-                  placeholder="Select department..."
-                  options={(reference?.departments ?? []).map((d) => ({ label: d.name, value: String(d.id) }))}
-                />
-              </div>
+              <CenterDepartmentFields
+                locations={reference?.locations ?? []}
+                departments={reference?.departments ?? []}
+                center={form.location_id}
+                department={form.department_id}
+                onCenterChange={(value) => set('location_id', value)}
+                onDepartmentChange={(value) => {
+                  set('department_id', value)
+                  // The old role may not belong to the new department, and
+                  // the server refuses that pairing outright.
+                  set('allocated_standards', '')
+                }}
+                centerRequired={Boolean(reference?.centers_required)}
+                centerError={errors.location_id}
+                departmentError={errors.department_id}
+              />
 
               <div className="space-y-2">
                 <Label>Job Role</Label>
@@ -418,6 +424,9 @@ ${result.invite_link}`
               <ReviewBlock
                 title="Employment"
                 rows={[
+                  ...((reference?.locations?.length ?? 0) > 0
+                    ? ([['Center', reference?.locations?.find((l) => String(l.id) === form.location_id)?.name ?? '—']] as [string, string][])
+                    : []),
                   ['Department', reference?.departments.find((d) => String(d.id) === form.department_id)?.name ?? '—'],
                   ['Job role', jobRoles.find((r) => String(r.id) === form.allocated_standards)?.name ?? '—'],
                   ['User profile', reference?.user_profiles.find((p) => String(p.id) === form.user_profile_id)?.name ?? '—'],

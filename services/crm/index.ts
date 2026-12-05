@@ -197,6 +197,7 @@ export const crmService = {
       ...(query.productId && query.productId > 0 ? { product_id: String(query.productId) } : {}),
       ...(query.consent ? { consent: query.consent } : {}),
       ...(query.hasSignal ? { has_signal: '1' } : {}),
+      ...(query.geo ?? {}),
     }).then((response) => ({ ...response, data: { ...response.data, items: response.data.items.map((lead) => withLeadCampaign(withLeadExtras(lead))) } })),
 
   getLead: (context: LaravelContext, id: string) =>
@@ -230,10 +231,11 @@ export const crmService = {
       survivorId: Number(survivorId), duplicateIds: duplicateIds.map(Number), ...baseParams(context),
     }),
 
-  leadsExportUrl: (context: LaravelContext, search?: string, filters?: { productId?: number | null; consent?: string | null; hasSignal?: boolean | null }) =>
+  leadsExportUrl: (context: LaravelContext, search?: string, filters?: { productId?: number | null; consent?: string | null; hasSignal?: boolean | null }, geo?: Record<string, string>) =>
     buildApiUrl('/crm/leads/export', {
       ...baseParams(context),
       ...(search ? { search } : {}),
+      ...(geo ?? {}),
       ...(filters?.productId && filters.productId > 0 ? { product_id: String(filters.productId) } : {}),
       ...(filters?.consent ? { consent: filters.consent } : {}),
       ...(filters?.hasSignal ? { has_signal: '1' } : {}),
@@ -286,6 +288,7 @@ export const crmService = {
       ...(query.sortBy ? { sort_by: query.sortBy } : {}),
       ...(query.sortDir ? { sort_dir: query.sortDir } : {}),
       ...(query.accountType ? { account_type: query.accountType } : {}),
+      ...(query.geo ?? {}),
     }),
 
   getOrganization: (context: LaravelContext, id: string) =>
@@ -324,8 +327,8 @@ export const crmService = {
       survivorId: Number(survivorId), duplicateIds: duplicateIds.map(Number), ...baseParams(context),
     }),
 
-  organizationsExportUrl: (context: LaravelContext, search?: string) =>
-    buildApiUrl('/crm/organizations/export', { ...baseParams(context), ...(search ? { search } : {}) }),
+  organizationsExportUrl: (context: LaravelContext, search?: string, geo?: Record<string, string>) =>
+    buildApiUrl('/crm/organizations/export', { ...baseParams(context), ...(search ? { search } : {}), ...(geo ?? {}) }),
 
   importOrganizations: (context: LaravelContext, rows: Record<string, unknown>[]) =>
     apiClient.post<CrmImportResponse>('/crm/organizations/import', { rows, ...baseParams(context) }),
@@ -340,6 +343,7 @@ export const crmService = {
       ...(query.sortBy ? { sort_by: query.sortBy } : {}),
       ...(query.sortDir ? { sort_dir: query.sortDir } : {}),
       ...(query.organizationId ? { organization_id: query.organizationId } : {}),
+      ...(query.geo ?? {}),
     }),
 
   getContact: (context: LaravelContext, id: string) =>
@@ -375,8 +379,8 @@ export const crmService = {
       survivorId: Number(survivorId), duplicateIds: duplicateIds.map(Number), ...baseParams(context),
     }),
 
-  contactsExportUrl: (context: LaravelContext, search?: string) =>
-    buildApiUrl('/crm/contacts/export', { ...baseParams(context), ...(search ? { search } : {}) }),
+  contactsExportUrl: (context: LaravelContext, search?: string, geo?: Record<string, string>) =>
+    buildApiUrl('/crm/contacts/export', { ...baseParams(context), ...(search ? { search } : {}), ...(geo ?? {}) }),
 
   importContacts: (context: LaravelContext, rows: Record<string, unknown>[]) =>
     apiClient.post<CrmImportResponse>('/crm/contacts/import', { rows, ...baseParams(context) }),
@@ -571,6 +575,7 @@ export const crmService = {
       ...(query.salesStage ? { sales_stage: query.salesStage } : {}),
       ...(query.organizationId ? { organization_id: query.organizationId } : {}),
       ...(query.contactId ? { contact_id: query.contactId } : {}),
+      ...(query.geo ?? {}),
     }).then((response) => ({ ...response, data: { ...response.data, items: response.data.items.map(withOpportunityExtras) } })),
 
   getOpportunityPipeline: (context: LaravelContext) =>
@@ -624,8 +629,8 @@ export const crmService = {
       ids: ids.map(Number), assignedTo, ...baseParams(context),
     }),
 
-  opportunitiesExportUrl: (context: LaravelContext, search?: string) =>
-    buildApiUrl('/crm/opportunities/export', { ...baseParams(context), ...(search ? { search } : {}) }),
+  opportunitiesExportUrl: (context: LaravelContext, search?: string, geo?: Record<string, string>) =>
+    buildApiUrl('/crm/opportunities/export', { ...baseParams(context), ...(search ? { search } : {}), ...(geo ?? {}) }),
 
   importOpportunities: (context: LaravelContext, rows: Record<string, unknown>[]) =>
     apiClient.post<CrmImportResponse>('/crm/opportunities/import', { rows, ...baseParams(context) }),
@@ -1123,8 +1128,10 @@ export const crmService = {
     context: LaravelContext,
     payload: {
       channel: MessageChannel
-      relatedType: 'lead' | 'organization' | 'contact'
+      relatedType: 'lead' | 'organization' | 'contact' | 'communication'
       ids: string[]
+      /** Only for `communication`: who each id is, with a few lines about them. */
+      recipients?: Array<{ id: string; name?: string; context?: string }>
       purpose: string
       instruction?: string
       existingDrafts?: Record<string, string>

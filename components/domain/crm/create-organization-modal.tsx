@@ -1,6 +1,9 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { GeoPlacePicker } from '@/components/domain/geo/geo-place-picker'
+import { geoCountryCode } from '@/lib/geo/geo-country'
+import { placeIds, placeOf, type GeoPlace } from '@/lib/geo/geo-model'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -36,11 +39,14 @@ export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization
 
   const [seededFrom, setSeededFrom] = useState<Organization | null | 'unset'>('unset')
   const [form, setForm] = useState<OrganizationPayload>(EMPTY)
+  // True once the person changed the billing State or City: only then do the ids of a place chosen from the lists go with the save (an untouched place is sent as the words it always was).
+  const [placeTouched, setPlaceTouched] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
   if (isOpen && seededFrom !== organization) {
     setSeededFrom(organization)
+    setPlaceTouched(false)
     setForm(organization
       ? {
           name: organization.name, accountType: organization.accountType ?? '', industry: organization.industry ?? '',
@@ -52,6 +58,7 @@ export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization
           billingState: organization.billingState ?? '', billingCountry: organization.billingCountry ?? '',
           billingCode: organization.billingCode ?? '', billingPoBox: organization.billingPoBox ?? '',
           description: organization.description ?? '', assignedTo: organization.assignedTo ?? '', parentId: organization.parentId,
+          billingStateId: organization.billingStateId ?? null, billingCityId: organization.billingCityId ?? null,
         }
       : EMPTY)
     setError('')
@@ -60,6 +67,12 @@ export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization
   }
 
   const set = <K extends keyof OrganizationPayload>(key: K, value: OrganizationPayload[K]) => setForm((f) => ({ ...f, [key]: value }))
+  const place = placeOf({ stateId: form.billingStateId, cityId: form.billingCityId, state: form.billingState, city: form.billingCity })
+  const changePlace = (next: GeoPlace) => {
+    setPlaceTouched(true)
+    // A state chosen from the lists with the Country still empty: the lists are India's, so say so (the person can still change it).
+    setForm((f) => ({ ...f, billingState: next.state, billingCity: next.city, billingStateId: next.stateId, billingCityId: next.cityId, ...(next.stateId !== null && !(f.billingCountry ?? '').trim() ? { billingCountry: 'India' } : {}) }))
+  }
 
   const submit = async () => {
     if (!form.name?.trim() || !form.assignedTo) {
@@ -74,9 +87,15 @@ export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization
     setSubmitting(true)
     setError('')
     try {
+      // The ids of the place go only for a place the person chose from the lists (contract 2.3); otherwise the words alone go, and the server reads them.
+      const sendable: OrganizationPayload = { ...form }
+      delete sendable.billingStateId
+      delete sendable.billingCityId
+      const ids = placeIds(place)
+      const body: OrganizationPayload = { ...sendable, ...(placeTouched && ids.stateId !== undefined ? { billingStateId: ids.stateId, billingCityId: ids.cityId ?? null } : {}) }
       const response = organization
-        ? await crmService.updateOrganization(context, organization.id, form)
-        : await crmService.createOrganization(context, form)
+        ? await crmService.updateOrganization(context, organization.id, body)
+        : await crmService.createOrganization(context, body)
       onSaved(response.message)
       onClose()
     } catch (reason) {
@@ -173,13 +192,28 @@ export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="org-billing-city">Billing City</Label>
-              <Input id="org-billing-city" value={form.billingCity ?? ''} onChange={(e) => set('billingCity', e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="org-billing-state">Billing State</Label>
-              <Input id="org-billing-state" value={form.billingState ?? ''} onChange={(e) => set('billingState', e.target.value)} />
+            <div className="sm:col-span-2">
+              <GeoPlacePicker
+                value={place}
+                onChange={changePlace}
+                country={geoCountryCode(form.billingCountry)}
+                idPrefix="org-billing"
+                stateLabel="Billing State"
+                cityLabel="Billing City"
+                maxLength={50}
+                fallback={(
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="org-billing-city">Billing City</Label>
+                      <Input id="org-billing-city" maxLength={50} value={form.billingCity ?? ''} onChange={(e) => changePlace({ ...place, cityId: null, city: e.target.value })} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="org-billing-state">Billing State</Label>
+                      <Input id="org-billing-state" maxLength={50} value={form.billingState ?? ''} onChange={(e) => changePlace({ ...place, stateId: null, cityId: null, state: e.target.value })} />
+                    </div>
+                  </div>
+                )}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="org-billing-country">Billing Country</Label>

@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { GtgNavSearch } from '@/components/shell/gtg-nav-search'
 import { NotificationsMenu } from '@/components/shell/notifications-menu'
 import { GtgUserMenu } from '@/components/shell/gtg-user-menu'
+import { TenantSwitcher } from '@/components/shell/tenant-switcher'
 
 export function GtgHeaderBase({
   onMenuClick,
@@ -62,6 +63,7 @@ export function GtgHeaderBase({
           </button>
         )}
         <NotificationsMenu />
+        <TenantSwitcher />
         <div className="mx-1 h-6 w-px bg-border" aria-hidden="true" />
         <GtgUserMenu />
         <button

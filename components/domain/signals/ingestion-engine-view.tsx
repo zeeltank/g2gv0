@@ -2,7 +2,7 @@
 
 import { ProductMatchBadge } from '@/components/domain/signals/product-match-panel'
 import { hasProductMatch, productMatchOf } from '@/lib/signals/product-match'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowRight,
@@ -34,6 +34,8 @@ import { useAuth } from '@/components/auth/gtg-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { apiErrorText } from '@/lib/api-messages'
 import { ConnectorCategorySwitch, type ConnectorCategory } from '@/components/domain/signals/connector-category-switch'
+import { GeoFilterBar } from '@/components/domain/geo/geo-filter-bar'
+import { emptyGeoFilter, geoActive, geoRequest, pickGeoFacets, type GeoFacets, type GeoFilter } from '@/lib/geo/geo-model'
 import { DataConnectorsPanel } from '@/components/domain/signals/data-connectors-panel'
 import { AiSignalConnectors } from '@/components/domain/signals/ai-signal-connectors'
 import { SignalsReceived } from '@/components/domain/signals/signals-received'
@@ -94,6 +96,13 @@ export function IngestionEngineView() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
+  // The place filter (Region, State, City) of the items read. This screen keeps nothing in the address (it is also a tab of another screen), so the choice is held here; the options come back with the list
+  // (`geo_facets`) and the bar is drawn once the server says it can filter by place. A source that has signals in two places is listed under both, so the options' counts are not a total and none is shown.
+  const [place, setPlace] = useState<GeoFilter>(emptyGeoFilter())
+  const [geoFacets, setGeoFacets] = useState<GeoFacets | null>(null)
+  const geoParams = useMemo(() => geoRequest(place), [place])
+  const placeOn = geoActive(place)
+
   // Recent sources list & active source selection
   const [sources, setSources] = useState<IngestionSourceInfo[]>([])
   const [activeSourceId, setActiveSourceId] = useState<number | null>(null)
@@ -109,15 +118,16 @@ export function IngestionEngineView() {
   const loadSources = useCallback(async () => {
     if (!ready || !product) return
     try {
-      const res = await opportunitiesService.listSources(context, product)
+      const res = await opportunitiesService.listSources(context, product, geoParams)
       setSources(res.data)
+      setGeoFacets(pickGeoFacets(res))
       if (res.data.length > 0 && activeSourceId === null) {
         setActiveSourceId(res.data[0].id)
       }
     } catch {
       // Ignored
     }
-  }, [context, ready, activeSourceId, product])
+  }, [context, ready, activeSourceId, product, geoParams])
 
   const loadActiveDetail = useCallback(async (sourceId: number) => {
     if (!ready) return
@@ -417,6 +427,12 @@ export function IngestionEngineView() {
         )}
       </div>
 
+      {/* Region, State and City of the items read: drawn once the server can filter by place, and kept on screen when a place leaves no item, so it can be changed back. */}
+      <GeoFilterBar value={place} facets={geoFacets} onChange={setPlace} onClear={() => setPlace(emptyGeoFilter())} />
+      {sources.length === 0 && placeOn && geoFacets?.available && (
+        <p role="status" className="text-xs text-muted-foreground">No page or document has signals in this place. Choose another, or clear the place.</p>
+      )}
+
       {/* Ingestion History: files and links grouped by the day they were added; a file opens to its own signals */}
       {sources.length > 0 ? (
         <IngestionHistory
@@ -585,6 +601,7 @@ export function IngestionEngineView() {
                     <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[11px] text-muted-foreground">
                       {o.product_name && !hasProductMatch(productMatchOf(o)) && <span>Product: <strong className="text-foreground">{o.product_name}</strong></span>}
                       <span>Event date: <strong className="text-foreground">{o.event_date ?? 'not stated'}</strong></span>
+                      {o.place && <span>Place: <strong className="text-foreground">{o.place}</strong></span>}
                       {o.generated_at && <span>Generated: <strong className="text-foreground">{o.generated_at.slice(0, 10)}</strong></span>}
                     </div>
                     {o.primary_source?.url && (

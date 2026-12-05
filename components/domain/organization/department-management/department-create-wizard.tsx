@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import type { Department } from '@/lib/gtg-org-data'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { organizationService } from '@/services/organization'
+import { centerService, type Center } from '@/services/organization/centers'
 import { SelectInput } from '../components'
 import { DepartmentEmployeesPanel } from './department-employees-panel'
 import { DepartmentJobRolesPanel } from './department-job-roles-panel'
@@ -88,10 +89,60 @@ export function DepartmentCreateWizard({
   const [code, setCode] = useState('')
   const [description, setDescription] = useState('')
   const [parentId, setParentId] = useState(initialParent?.id ?? '')
+  const [locationId, setLocationId] = useState(initialParent?.locationId ?? '')
+  const [centers, setCenters] = useState<Center[]>([])
   const [created, setCreated] = useState<Department | null>(null)
   const [headName, setHeadName] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
+
+  const isCenterLockedByParent = Boolean(initialParent?.locationId)
+
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled) return
+      setParentId(initialParent?.id ?? '')
+      setLocationId(initialParent?.locationId ?? '')
+    })
+    void centerService
+      .list(context)
+      .then((response) => {
+        if (!cancelled) {
+          setCenters((response?.data ?? []).filter((c) => c.status === 1))
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCenters([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, initialParent?.id, initialParent?.locationId, context])
+
+  const centerOptions = useMemo(() => {
+    const active = centers.map((c) => ({ value: String(c.id), label: c.name }))
+    if (
+      initialParent?.locationId &&
+      !active.some((option) => option.value === initialParent.locationId)
+    ) {
+      active.push({
+        value: initialParent.locationId,
+        label: initialParent.locationName || `Center #${initialParent.locationId}`,
+      })
+    }
+    return [{ value: '', label: 'Institute-wide' }, ...active]
+  }, [centers, initialParent])
+
+  const filteredParents = useMemo(
+    () =>
+      departments
+        .filter((d) => !locationId || !d.locationId || d.locationId === locationId)
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [departments, locationId],
+  )
 
   function reset() {
     setStep(0)
@@ -99,6 +150,7 @@ export function DepartmentCreateWizard({
     setCode('')
     setDescription('')
     setParentId(initialParent?.id ?? '')
+    setLocationId(initialParent?.locationId ?? '')
     setCreated(null)
     setHeadName(null)
     setError('')
@@ -126,6 +178,7 @@ export function DepartmentCreateWizard({
         parent_id: parentId || undefined,
         code: code.trim(),
         description: description.trim(),
+        location_id: locationId ? Number(locationId) : null,
       })
 
       const newId = response?.data?.id
@@ -135,6 +188,11 @@ export function DepartmentCreateWizard({
       await organizationService.updateDepartment(context, String(newId), { status: 0 })
 
       const parent = departments.find((d) => d.id === parentId) ?? null
+      const resolvedLocationName = locationId
+        ? (centerOptions.find((option) => option.value === locationId)?.label ??
+          initialParent?.locationName ??
+          null)
+        : null
       setCreated({
         id: String(newId),
         name: trimmed,
@@ -142,6 +200,8 @@ export function DepartmentCreateWizard({
         description: description.trim() || null,
         parentId: parentId || null,
         parent: parent?.name ?? null,
+        locationId: locationId || null,
+        locationName: resolvedLocationName,
         hod: null,
         hodId: null,
         employees: 0,
@@ -255,6 +315,30 @@ export function DepartmentCreateWizard({
                 />
               </div>
               <div className="space-y-2">
+                <label htmlFor="wizard-center" className="text-sm font-medium text-foreground">
+                  Center
+                </label>
+                <SelectInput
+                  id="wizard-center"
+                  aria-label="Center"
+                  value={locationId}
+                  disabled={isSaving || isCenterLockedByParent}
+                  onChange={(nextLocation) => {
+                    setLocationId(nextLocation)
+                    const currentParent = departments.find((d) => d.id === parentId)
+                    if (currentParent?.locationId && currentParent.locationId !== nextLocation) {
+                      setParentId('')
+                    }
+                  }}
+                  options={centerOptions}
+                />
+                {isCenterLockedByParent && (
+                  <p className="text-xs text-muted-foreground">
+                    Inherited from parent department ({initialParent?.locationName || 'same center'}). A sub-department under a centered parent must be in the same center.
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2">
                 <label htmlFor="wizard-parent" className="text-sm font-medium text-foreground">
                   Parent department
                 </label>
@@ -264,13 +348,21 @@ export function DepartmentCreateWizard({
                 <SelectInput
                   id="wizard-parent"
                   value={parentId}
-                  onChange={setParentId}
+                  onChange={(nextParentId) => {
+                    setParentId(nextParentId)
+                    if (nextParentId && !isCenterLockedByParent && !locationId) {
+                      const chosenParent = departments.find((d) => d.id === nextParentId)
+                      if (chosenParent?.locationId) {
+                        setLocationId(chosenParent.locationId)
+                      }
+                    }
+                  }}
                   options={[
                     { value: '', label: 'None (top level)' },
-                    ...departments
-                      .slice()
-                      .sort((a, b) => a.name.localeCompare(b.name))
-                      .map((d) => ({ value: d.id, label: d.name })),
+                    ...filteredParents.map((d) => ({
+                      value: d.id,
+                      label: d.locationName ? `${d.name} (${d.locationName})` : d.name,
+                    })),
                   ]}
                 />
               </div>
@@ -326,6 +418,7 @@ export function DepartmentCreateWizard({
             <dl className="space-y-3 text-sm">
               <ReviewRow label="Name" value={created.name} />
               <ReviewRow label="Code" value={created.code || '—'} />
+              <ReviewRow label="Center" value={created.locationName || 'Institute-wide'} />
               <ReviewRow label="Parent" value={created.parent ?? 'None (top level)'} />
               <ReviewRow label="Head of department" value={headName ?? 'Unassigned'} />
               <ReviewRow label="Description" value={created.description || '—'} />

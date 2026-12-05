@@ -1,6 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { GeoPlacePicker } from '@/components/domain/geo/geo-place-picker'
+import { geoCountryCode } from '@/lib/geo/geo-country'
+import { placeIds, placeOf, type GeoPlace } from '@/lib/geo/geo-model'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -47,6 +50,8 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
   const [seededFrom, setSeededFrom] = useState<Lead | null | 'unset'>('unset')
   const [form, setForm] = useState<LeadPayload>(EMPTY)
   const [productMasterId, setProductMasterId] = useState<string>('')
+  // True once the person changed State or City: only then do the ids of a place chosen from the lists go with the save (an untouched place is sent as the words it always was).
+  const [placeTouched, setPlaceTouched] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -58,6 +63,7 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
   // inside an effect, to dodge the cascading-render lint rule).
   if (isOpen && seededFrom !== lead) {
     setSeededFrom(lead)
+    setPlaceTouched(false)
     setProductMasterId(lead?.product ? String(lead.product.id) : '')
     setForm(lead
       ? {
@@ -70,6 +76,7 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
           emailOptOut: lead.emailOptOut, street: lead.street ?? '', city: lead.city ?? '',
           state: lead.state ?? '', country: lead.country ?? '', postalCode: lead.postalCode ?? '',
           poBox: lead.poBox ?? '', description: lead.description ?? '', assignedTo: lead.assignedTo ?? '',
+          stateId: lead.stateId ?? null, cityId: lead.cityId ?? null,
         }
       // A new lead starts assigned to the person adding it: the server has no rotation to fall back on unless the tenant turned one on, and answers 422 without an owner.
       : { ...EMPTY, assignedTo: context.userId })
@@ -80,6 +87,12 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
   }
 
   const set = <K extends keyof LeadPayload>(key: K, value: LeadPayload[K]) => setForm((f) => ({ ...f, [key]: value }))
+  const place = placeOf({ stateId: form.stateId, cityId: form.cityId, state: form.state, city: form.city })
+  const changePlace = (next: GeoPlace) => {
+    setPlaceTouched(true)
+    // A state chosen from the lists with the Country still empty: the lists are India's, so say so (the person can still change it).
+    setForm((f) => ({ ...f, state: next.state, city: next.city, stateId: next.stateId, cityId: next.cityId, ...(next.stateId !== null && !(f.country ?? '').trim() ? { country: 'India' } : {}) }))
+  }
 
   const submit = async () => {
     if (!form.lastName?.trim()) {
@@ -105,8 +118,13 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
     try {
       const chosenProductId = productMasterId ? Number(productMasterId) : null
       const existingProductId = lead?.product?.id ?? null
+      // The ids of the place go only for a place the person chose from the lists (contract 2.3); otherwise the words alone go, and the server reads them.
+      const sendable: LeadPayload = { ...form }
+      delete sendable.stateId
+      delete sendable.cityId
       const payload: LeadPayload = {
-        ...form,
+        ...sendable,
+        ...(placeTouched ? placeIds(place) : {}),
         ...(lead
           ? (existingProductId !== chosenProductId ? { productMasterId: chosenProductId } : {})
           : (chosenProductId !== null ? { productMasterId: chosenProductId } : {})),
@@ -251,13 +269,26 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
           )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="lead-city">City</Label>
-              <Input id="lead-city" value={form.city ?? ''} onChange={(e) => set('city', e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="lead-state">State</Label>
-              <Input id="lead-state" value={form.state ?? ''} onChange={(e) => set('state', e.target.value)} />
+            <div className="sm:col-span-2">
+              <GeoPlacePicker
+                value={place}
+                onChange={changePlace}
+                country={geoCountryCode(form.country)}
+                idPrefix="lead"
+                maxLength={191}
+                fallback={(
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="lead-city">City</Label>
+                      <Input id="lead-city" value={form.city ?? ''} onChange={(e) => changePlace({ ...place, cityId: null, city: e.target.value })} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="lead-state">State</Label>
+                      <Input id="lead-state" value={form.state ?? ''} onChange={(e) => changePlace({ ...place, stateId: null, cityId: null, state: e.target.value })} />
+                    </div>
+                  </div>
+                )}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="lead-country">Country</Label>

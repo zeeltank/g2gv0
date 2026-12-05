@@ -12,6 +12,11 @@ export interface OrgListParams {
   page?: number
   per_page?: number
   sort?: string
+  /** The place filter (comma lists, `none` = Not recorded) and `geo_facets=1` (GEO-CONTRACT 2.2): the organisation's own CRM place, else its signal company's. */
+  zone?: string
+  state?: string
+  city?: string
+  geo_facets?: string
 }
 
 /** PATCH /{id}: only what changed. `owner_user_id: null` takes the owner off. */

@@ -16,6 +16,9 @@ import { SCOPE_IDS, SCOPE_PARAM } from '@/lib/org-accounts/scope-model'
 import { CHIP_BASE, CHIP_TONE } from '@/lib/org-accounts/tones'
 import { companyDeleteQuestion, INITIAL_PEOPLE_STATE, matchedPersonName, type CompanyRow, type PeopleListState } from '@/lib/crm/people'
 import { crmService } from '@/services/crm'
+import { GeoFilterBar } from '@/components/domain/geo/geo-filter-bar'
+import { useGeoAddress } from '@/components/domain/geo/use-geo-address'
+import { geoExportParams, geoFromView, geoViewConditions, pickGeoFacets, type GeoFacets } from '@/lib/geo/geo-model'
 import { contactsService } from '@/services/crm/contacts'
 import type { CrmPicklistValue } from '@/types/crm'
 import { BulkSendMessageDialog, type MessageChannel } from './bulk-send-message-dialog'
@@ -93,6 +96,9 @@ export function OrganizationListView() {
   const [modalOpen, setModalOpen] = useState(false)
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  // The place filter (Region, State, City) is in the address, shared by the scopes of this screen; its options come back with the list (`geo_facets`).
+  const geo = useGeoAddress()
+  const [geoFacets, setGeoFacets] = useState<GeoFacets | null>(null)
   const [picklists, setPicklists] = useState<{ accountType: CrmPicklistValue[]; industry: CrmPicklistValue[]; rating: CrmPicklistValue[] }>({ accountType: [], industry: [], rating: [] })
 
   const load = useCallback(async () => {
@@ -104,7 +110,9 @@ export function OrganizationListView() {
       const response = await crmService.getOrganizations(context, {
         page, perPage: PAGE_SIZE, search: search || undefined,
         sortBy: sortKey, sortDir: sortAsc ? 'asc' : 'desc',
+        geo: geo.request,
       })
+      setGeoFacets(pickGeoFacets(response))
       setOrganizations(response.data.items as CompanyRow[])
       setTotal(response.data.pagination.total)
     } catch (reason) {
@@ -112,7 +120,7 @@ export function OrganizationListView() {
     } finally {
       setIsLoading(false)
     }
-  }, [context, page, search, sortKey, sortAsc, clearSelection])
+  }, [context, page, search, sortKey, sortAsc, clearSelection, geo.request])
 
   useEffect(() => {
     queueMicrotask(() => { void load() })
@@ -146,7 +154,13 @@ export function OrganizationListView() {
     if (typeof conditions.search === 'string') setSearch(conditions.search)
     if (typeof conditions.sortKey === 'string') setSortKey(conditions.sortKey as SortKey)
     if (typeof conditions.sortAsc === 'boolean') setSortAsc(conditions.sortAsc)
+    const savedPlace = geoFromView(conditions)
+    if (savedPlace) geo.set(savedPlace)
     setPage(1)
+  }
+  const changePlace = (next: Parameters<typeof geo.set>[0]) => {
+    setPage(1)
+    geo.set(next)
   }
 
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -195,7 +209,7 @@ export function OrganizationListView() {
         {scope === 'people' ? <div ref={setActionsHost} className="flex flex-wrap items-center gap-2" /> : (
           <div className="flex items-center gap-2">
             <CrmRecycleBinLink />
-            <CrmExportButton href={crmService.organizationsExportUrl(context, search || undefined)} />
+            <CrmExportButton href={crmService.organizationsExportUrl(context, search || undefined, geoExportParams(geo.filter))} />
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <FileUp className="mr-1.5 size-4" aria-hidden="true" />
               Import
@@ -224,8 +238,10 @@ export function OrganizationListView() {
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input value={search} onChange={(e) => { setPage(1); setSearch(e.target.value) }} placeholder="Search name, email, or phone…" className="pl-9" />
           </div>
-          <CrmSavedViews module="organizations" currentConditions={{ search, sortKey, sortAsc }} onApply={handleApplyView} />
+          <CrmSavedViews module="organizations" currentConditions={{ search, sortKey, sortAsc, ...geoViewConditions(geo.filter) }} onApply={handleApplyView} />
         </div>
+
+        <GeoFilterBar value={geo.filter} facets={geoFacets} onChange={changePlace} onClear={geo.clear} loading={isLoading} />
 
         {notice && <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{notice}</div>}
         {error && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
@@ -259,7 +275,7 @@ export function OrganizationListView() {
               )}
               {!isLoading && organizations.length === 0 && (
                 <TableRow><TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">
-                  No organizations yet. Click “Add Organization” to create one.
+                  {geo.active || search.trim() !== '' ? 'No organization matches. Clear the search or the place filter.' : 'No organizations yet. Click “Add Organization” to create one.'}
                 </TableCell></TableRow>
               )}
               {!isLoading && organizations.map((org) => (

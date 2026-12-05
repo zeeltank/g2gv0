@@ -10,8 +10,10 @@ import {
   draftIsEmpty,
   draftSelection,
   emptyDraft,
+  placeDisplay,
+  placeWords,
+  regionDisplayShort,
   regionLabel,
-  regionShortLabel,
   removeSelection,
   type RegionDraft,
   type RegionSelection,
@@ -22,10 +24,10 @@ import { LocationPicker } from './location-picker'
 /**
  * The Region control beside the product picker.
  *
- * Three searchable, dependent dropdowns: Country, State / Province / Region, City. Countries, states and cities come from the location data on the
- * server (see location-picker.tsx); changing a level clears the levels under it. A new selection starts on India; a place that was already saved is
- * never replaced by India (the form starts on the saved place's country). Up to five places can be added; they are used for this run, and the
- * backend validates them again (a state must belong to its country, a city to its state).
+ * Searchable, dependent dropdowns: Country, then for India Region (a zone: North, Central, East, West, South, North-East), State and City; for another country its State and a typed
+ * City (see location-picker.tsx). Changing a level clears the levels under it. A new selection starts on India, shown as "India - all states"; a place that was already saved is
+ * never replaced by India (the form starts on the saved place's country). Up to five places can be added (a whole zone counts as one); they are used for this run, and the
+ * backend validates them again (a state must belong to its country, a city to its state, a zone to India).
  */
 export function RegionSelector({
   value,
@@ -73,7 +75,7 @@ export function RegionSelector({
     if (r.problems.length === 0) {
       onChange(r.list)
       onDraft(emptyDraft())
-      setSuccessNotice(`Added ${[place.city, place.state, place.country].filter((x) => x && x.trim()).join(', ')}`)
+      setSuccessNotice(`Added ${placeWords(place)}`)
     }
   }
 
@@ -94,7 +96,7 @@ export function RegionSelector({
           >
             <Globe2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="truncate">
-              {regionShortLabel(value)}
+              {regionDisplayShort(value)}
               {!draftIsEmpty(draft) && (
                 <span className="text-muted-foreground"> · {draft.country || '…'} (not added)</span>
               )}
@@ -102,7 +104,8 @@ export function RegionSelector({
             <ChevronDown className="ml-auto size-4 shrink-0 text-foreground" strokeWidth={2.25} aria-hidden />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-88 sm:w-96 space-y-3.5 p-4 shadow-lg rounded-2xl border border-border/80">
+        {/* Opens toward the free side (the Region box is the last one in its row, so the panel grows to the LEFT), is never wider than the screen, and keeps 16px from every edge; Radix flips it above the box when there is more room there. */}
+        <PopoverContent align="end" collisionPadding={16} className="w-[min(34rem,calc(100vw-2rem))] space-y-3 p-4 shadow-lg rounded-2xl border border-border/80">
           <div className="flex items-center justify-between border-b border-border/60 pb-2.5">
             <div>
               <p className="text-sm font-bold text-foreground">Where to look</p>
@@ -135,13 +138,13 @@ export function RegionSelector({
               <ul aria-label="Selected regions" className="flex flex-wrap gap-1.5">
                 {value.map((s, i) => (
                   <li
-                    key={`${s.country}|${s.state}|${s.city}`}
+                    key={`${s.country}|${s.state}|${s.city}|${s.zone}`}
                     className="flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-foreground"
                   >
-                    <span>{[s.city, s.state, s.country].filter(Boolean).join(', ')}</span>
+                    <span>{placeDisplay(s)}</span>
                     <button
                       type="button"
-                      aria-label={`Remove ${[s.city, s.state, s.country].filter(Boolean).join(', ')}`}
+                      aria-label={`Remove ${placeDisplay(s)}`}
                       className="ml-0.5 rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                       onClick={() => onChange(removeSelection(value, i))}
                     >
@@ -190,7 +193,7 @@ export function RegionSelector({
           <p className="text-[11px] text-muted-foreground">
             {single
               ? 'Accounts and contacts you add or import are saved under this place, and only the list of this place is shown. A country shows all of its states; a state shows only itself.'
-              : 'A chosen location is used when you press Generate Signals. For one sub-product it is also saved to that sub-product’s ICP; for Whole Product it is used for this run only. A city or state must be named in the source itself for a signal to qualify.'}
+              : 'Used when you press Generate Signals (for one sub-product it is also saved to its ICP). The source must name the city or state for a signal to qualify.'}
           </p>
         </PopoverContent>
       </Popover>

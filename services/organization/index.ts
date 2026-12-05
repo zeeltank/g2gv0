@@ -3,9 +3,10 @@
  * Laravel API calls for organization, departments, compliance, and discipline.
  */
 
-import { apiClient, webClient, buildApiUrl } from '@/services/core'
+import { apiClient, webClient, buildApiUrl, ApiError } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import { readLaravelSession } from '@/lib/laravel-session'
 
 export type LaravelStatusResponse<T = unknown> = {
   status?: number | string
@@ -126,6 +127,8 @@ export type LaravelDepartment = {
   code?: string | null
   description?: string | null
   parent_id?: number | null
+  location_id?: number | null
+  location_name?: string | null
   status?: number | null
   sort_order?: number | null
   roles_responsibility?: string | null
@@ -135,6 +138,26 @@ export type LaravelDepartment = {
   employee_count?: number | string | null
   created_at?: string | null
   updated_at?: string | null
+}
+
+export type DuplicateDepartmentResult = {
+  created: Array<{
+    location_id: number
+    location_name: string | null
+    department_id: number
+    roles_copied: number
+    documents_copied: number
+  }>
+  skipped: Array<{
+    location_id: number
+    reason: string
+  }>
+}
+
+export type DuplicateDepartmentResponse = {
+  status: number
+  message: string
+  data: DuplicateDepartmentResult
 }
 
 export type LaravelDepartmentDetail = LaravelDepartment & {
@@ -695,17 +718,24 @@ export const organizationService = {
 
   createDepartment: (
     context: LaravelContext,
-    data: { department: string; parent_id?: string; code?: string; description?: string },
+    data: {
+      department: string
+      parent_id?: string
+      code?: string
+      description?: string
+      location_id?: number | null
+    },
   ) =>
     ensureLaravelSuccess(apiClient.post<LaravelStatusResponse<{ id: number }>>(
       `/departments-management?${new URLSearchParams(departmentParams(context)).toString()}`,
       {
-      sub_institute_id: context.subInstituteId,
-      user_id: context.userId,
-      department: data.department,
-      parent_id: data.parent_id || 0,
-      ...(data.code !== undefined ? { code: data.code } : {}),
-      ...(data.description !== undefined ? { description: data.description } : {}),
+        sub_institute_id: context.subInstituteId,
+        user_id: context.userId,
+        department: data.department,
+        parent_id: data.parent_id || 0,
+        ...(data.code !== undefined ? { code: data.code } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.location_id !== undefined ? { location_id: data.location_id } : {}),
       },
     )),
 
@@ -720,16 +750,79 @@ export const organizationService = {
   updateDepartment: (
     context: LaravelContext,
     id: string,
-    data: { department?: string; code?: string; description?: string; status?: number; parent_id?: number },
+    data: {
+      department?: string
+      code?: string
+      description?: string
+      status?: number
+      parent_id?: number
+      location_id?: number | null
+    },
   ) =>
     ensureLaravelSuccess(apiClient.put<LaravelStatusResponse>(
       `/departments-management/${id}?${new URLSearchParams(departmentParams(context)).toString()}`,
       {
-      sub_institute_id: context.subInstituteId,
-      user_id: context.userId,
-      ...data,
+        sub_institute_id: context.subInstituteId,
+        user_id: context.userId,
+        ...data,
       },
     )),
+
+  duplicateDepartment: async (
+    context: LaravelContext,
+    id: string,
+    payload: { location_ids: number[]; copy_roles: boolean; copy_documents: boolean },
+  ): Promise<DuplicateDepartmentResponse> => {
+    const url = buildApiUrl(`/departments-management/${id}/duplicate`, departmentParams(context))
+    const token = readLaravelSession()?.token
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    })
+
+    type DuplicateRawPayload = {
+      status?: number | string
+      message?: string
+      errors?: Record<string, string[]>
+      data?: DuplicateDepartmentResult
+    }
+
+    let body: DuplicateRawPayload | null = null
+
+    try {
+      body = (await response.json()) as DuplicateRawPayload
+    } catch {
+      body = null
+    }
+
+    if (
+      body &&
+      body.data &&
+      Array.isArray(body.data.created) &&
+      Array.isArray(body.data.skipped)
+    ) {
+      return {
+        status: Number(body.status ?? (response.ok ? 1 : 0)),
+        message: body.message ?? (response.ok ? 'Department duplicated.' : 'Nothing was copied.'),
+        data: body.data,
+      }
+    }
+
+    if (!response.ok) {
+      throw new ApiError(
+        body?.message || `API Error: ${response.status} ${response.statusText}`,
+        response.status,
+        body?.errors,
+      )
+    }
+
+    throw new ApiError(body?.message || 'Unexpected response from server.', response.status)
+  },
 
   /**
    * What is attached to a department, before anything is done to it.

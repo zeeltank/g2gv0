@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Building2, Clock, Download, Loader2, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { Building2, Clock, Download, Loader2, MapPin, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { organizationService } from '@/services/organization'
@@ -25,10 +25,13 @@ import type { Employee } from '@/types/employee'
  * would leave the job role pointing at the old department and the move
  * unrecorded.
  */
+const NO_CENTER = '__none__'
+
 export function BulkActionsBar({
   context,
   selected,
   departments,
+  locations = [],
   shifts = [],
   onClear,
   onExport,
@@ -37,6 +40,8 @@ export function BulkActionsBar({
   context: LaravelContext
   selected: Employee[]
   departments: { id: number; name: string }[]
+  /** Active centers, for "Assign center". */
+  locations?: { id: number; name: string; code?: string | null }[]
   /** Active shifts, for "Move to shift". */
   shifts?: { id: number; name: string; start_time: string; end_time: string }[]
   onClear: () => void
@@ -44,6 +49,7 @@ export function BulkActionsBar({
   onDone: (message: string) => void | Promise<void>
 }) {
   const [departmentId, setDepartmentId] = useState('')
+  const [locationChoice, setLocationChoice] = useState('')
   const [shiftId, setShiftId] = useState('')
   const [busy, setBusy] = useState('')
 
@@ -73,6 +79,25 @@ export function BulkActionsBar({
       )
       setDepartmentId('')
       return response?.message || `Moved ${ids.length} employee(s) to ${target.name}.`
+    })
+  }
+
+  function assignCenter() {
+    if (!locationChoice) return
+    const locationId = locationChoice === NO_CENTER ? null : Number(locationChoice)
+
+    return run('center', async () => {
+      const response = await employeeDirectoryService.bulkCenter(context, ids, locationId)
+      setLocationChoice('')
+      const baseMessage = response?.message || `${response?.data?.updated ?? 0} people updated.`
+      const skipped = response?.data?.skipped ?? []
+      if (skipped.length === 0) return baseMessage
+
+      const nameById = new Map(selected.map((e) => [Number(e.id), e.full_name]))
+      const details = skipped
+        .map((item) => `${nameById.get(item.id) ?? `#${item.id}`}: ${item.reason}`)
+        .join(' · ')
+      return `${baseMessage} Skipped (${skipped.length}): ${details}`
     })
   }
 
@@ -115,6 +140,26 @@ export function BulkActionsBar({
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
       <span className="text-sm font-semibold text-foreground">{label}</span>
+
+      {locations.length > 0 && (
+        <div className="flex min-w-52 items-center gap-2">
+          <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <Select
+            aria-label="Assign center"
+            value={locationChoice}
+            onChange={setLocationChoice}
+            placeholder="Assign center..."
+            size="sm"
+            options={[
+              { label: 'No center', value: NO_CENTER },
+              ...locations.map((l) => ({ label: l.name, value: String(l.id) })),
+            ]}
+          />
+          <Button size="sm" onClick={assignCenter} disabled={!locationChoice || busy !== ''}>
+            {busy === 'center' ? <Loader2 className="size-3.5 animate-spin" /> : 'Assign'}
+          </Button>
+        </div>
+      )}
 
       <div className="flex min-w-52 items-center gap-2">
         <Building2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

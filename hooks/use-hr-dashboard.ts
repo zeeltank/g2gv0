@@ -22,7 +22,7 @@ import { hrDashboardService } from '@/services/dashboard/hr-dashboard'
  * — the latter declares its own stale User type (`role: string`, none of the
  * session fields) while the runtime object is the richer one.
  */
-export function useHrDashboard(departmentId?: string) {
+export function useHrDashboard(departmentId?: string, locationId?: string) {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const context = getLaravelContext(user)
@@ -36,8 +36,8 @@ export function useHrDashboard(departmentId?: string) {
   })
 
   const summary = useQuery({
-    queryKey: ['dashboard', 'hr', 'summary', context.subInstituteId, context.syear, departmentId ?? null],
-    queryFn: () => hrDashboardService.summary(context, { department_id: departmentId }),
+    queryKey: ['dashboard', 'hr', 'summary', context.subInstituteId, context.syear, departmentId ?? null, locationId ?? null],
+    queryFn: () => hrDashboardService.summary(context, { department_id: departmentId, location_id: locationId }),
     enabled: ready,
   })
 

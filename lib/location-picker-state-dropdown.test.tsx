@@ -9,6 +9,7 @@ Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, co
 
 import type { LocationService } from './location-api'
 import type { RegionDraft } from './region-scope'
+import { fakeGeoApi } from './geo/geo-fixtures'
 
 const COUNTRIES = [
   { code: 'IN', name: 'India', emoji: '🇮🇳', has_states: true },
@@ -35,11 +36,13 @@ async function setup(country = 'India', stateDropdown = true) {
     getLocationCities: async () => { throw new Error('city lookups must never be made') },
   }
   const loader = createLocationLoader(service, ctx)
+  // The older State dropdown is what shows where the place data is not set up (CHANGED 2 Dec 2026: the picker is told so, instead of reaching for the network).
+  const geo = fakeGeoApi({ available: false })
   const latest: { draft: RegionDraft; history: RegionDraft[] } = { draft: { country: '', state: '', city: '' }, history: [] }
   function Harness() {
     const [draft, setDraft] = React.useState<RegionDraft>(latest.draft)
     latest.draft = draft
-    return React.createElement(LocationPicker, { context: ctx, draft, effectiveCountry: country, loader, stateDropdown, onDraft: (next: RegionDraft) => { latest.history.push(next); setDraft(next) } })
+    return React.createElement(LocationPicker, { context: ctx, draft, effectiveCountry: country, loader, geo: geo.api, stateDropdown, onDraft: (next: RegionDraft) => { latest.history.push(next); setDraft(next) } })
   }
   const host = document.createElement('div')
   document.body.appendChild(host)

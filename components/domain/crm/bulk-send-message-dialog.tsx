@@ -35,13 +35,40 @@ export interface RecipientInfo {
   name?: string
   email?: string | null
   phone?: string | null
+  /** A few lines about the recipient for the AI to write from, when they are not a CRM record. */
+  context?: string
+}
+
+/** A message saved earlier (Outreach Messages) that can be picked, edited and sent from this box. It belongs to one recipient. */
+export interface SavedDraft {
+  id: number
+  recipientId: string
+  label: string
+  subject: string
+  body: string
+  status: string
+}
+
+/** What the caller does around a direct send of a saved draft, so its stored status stays true. `start` runs BEFORE anything is dispatched (a refusal stops the send); `finish` after. */
+export interface SavedDraftHooks {
+  start: (input: { draftId: number; channel: MessageChannel; subject: string; body: string }) => Promise<void>
+  finish: (input: { draftId: number; channel: MessageChannel; ok: boolean; detail: string }) => Promise<void>
 }
 
 interface Props {
+  /** Drafts saved earlier for these recipients. When given (with `savedDraftHooks`), a picker above the message fills it from one, and Send goes to that draft's recipient only. */
+  savedDrafts?: SavedDraft[]
+  savedDraftHooks?: SavedDraftHooks
+  /**
+   * When given, email gets a "Save as draft" button next to Send. It keeps the text without sending it, and returns the sentence to show afterwards.
+   * Outreach uses it to put the message in its own Messages list for approval. `draftId` is set when a saved draft is open: it is then updated, not duplicated.
+   */
+  onSaveDraft?: (input: { ids: string[]; subject: string; body: string; messages?: CrmRecipientMessages; draftId?: number }) => Promise<string>
   isOpen: boolean
   onClose: () => void
   onSent: (message: string) => void
-  relatedType: 'lead' | 'organization' | 'contact'
+  /** `communication` = recipients that are not CRM records (Outreach people): their email and phone come in `recipients`. */
+  relatedType: 'lead' | 'organization' | 'contact' | 'communication'
   ids: string[]
   recipients?: RecipientInfo[]
   initialChannel?: MessageChannel
@@ -55,12 +82,15 @@ function hasContactFor(channel: MessageChannel, r: RecipientInfo): boolean {
 }
 
 export function BulkSendMessageDialog({
+  savedDrafts,
+  savedDraftHooks,
+  onSaveDraft,
   isOpen,
   onClose,
   onSent,
   relatedType,
-  ids,
-  recipients,
+  ids: allIds,
+  recipients: allRecipients,
   initialChannel = 'email',
 }: Props) {
   const context = useMemo(() => getLaravelContext(), [])
@@ -87,9 +117,17 @@ export function BulkSendMessageDialog({
 
   const [directWaLink, setDirectWaLink] = useState<string | null>(null)
 
+  // The saved draft open in the editor, if any. Its text is what is shown (and may be edited); sending it also claims and then finishes the stored draft.
+  const [draftId, setDraftId] = useState<number | null>(null)
+  const openDraft = draftId === null ? null : (savedDrafts ?? []).find((d) => d.id === draftId) ?? null
+  // With a saved draft open, everything below (who is counted, drafted for, validated and sent to) is that draft's recipient and nobody else.
+  const ids = useMemo(() => (openDraft ? [openDraft.recipientId] : allIds), [openDraft, allIds])
+  const recipients = useMemo(() => (openDraft ? allRecipients?.filter((r) => String(r.id) === openDraft.recipientId) : allRecipients), [openDraft, allRecipients])
+
   // Sync state on open
   if (isOpen && !prevOpen) {
     setPrevOpen(true)
+    setDraftId(null)
     setChannel(initialChannel)
     setError('')
     setDirectWaLink(null)
@@ -219,7 +257,28 @@ export function BulkSendMessageDialog({
     } else if (channel === 'whatsapp') {
       if (!waMessage.trim()) return 'A WhatsApp message is required.'
     }
+    // A saved draft is not held to a channel's limit when it is filled in, so it is checked here, before anything is claimed or sent.
+    if (channel !== 'email' && singleText.trim().length > limit) {
+      return `This message is ${singleText.trim().length} characters; ${channel === 'sms' ? 'SMS' : 'WhatsApp'} allows ${limit}. Shorten it to send.`
+    }
     return null
+  }
+
+  /** Puts a saved draft into the editor (or, with "none", leaves it). The draft's recipient becomes the only recipient. */
+  const pickSavedDraft = (value: string) => {
+    setError('')
+    if (value === 'none') {
+      setDraftId(null)
+      return
+    }
+    const picked = (savedDrafts ?? []).find((d) => String(d.id) === value)
+    if (!picked) return
+    setDraftId(picked.id)
+    setDrafts(null)
+    setSubject(picked.subject)
+    setEmailBody(picked.body)
+    setSmsMessage(picked.body)
+    setWaMessage(picked.body)
   }
 
   const handleSubmit = async () => {
@@ -232,6 +291,29 @@ export function BulkSendMessageDialog({
     setSubmitting(true)
     setError('')
     setDirectWaLink(null)
+
+    // A saved draft is claimed first: that stores the text on screen and refuses a draft that is already being sent or was sent, so nothing goes out twice. Nothing is dispatched if it refuses.
+    const claimed = openDraft && savedDraftHooks ? openDraft : null
+    const sentText = singleText.trim()
+    if (claimed && savedDraftHooks) {
+      try {
+        await savedDraftHooks.start({ draftId: claimed.id, channel, subject: channel === 'email' ? subject.trim() : claimed.subject, body: sentText })
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'This draft cannot be sent right now.')
+        setSubmitting(false)
+        return
+      }
+    }
+    // Records how the channel answered on the stored draft. Returns a sentence to add when that could not be saved (the message itself HAS gone out, or failed, either way).
+    const finishClaim = async (ok: boolean, detail: string): Promise<string> => {
+      if (!claimed || !savedDraftHooks) return ''
+      try {
+        await savedDraftHooks.finish({ draftId: claimed.id, channel, ok, detail })
+        return ''
+      } catch (err) {
+        return ` The saved draft's status could not be updated (${err instanceof Error ? err.message : 'unknown error'}); check it in Messages.`
+      }
+    }
 
     // With reviewed per-recipient drafts, only those recipients are sent to, each with their own text.
     const targetIds = drafts ? sendableDrafts.map((d) => d.id) : ids
@@ -259,20 +341,49 @@ export function BulkSendMessageDialog({
       }
 
       if (res?.data?.sent > 0) {
-        onSent(res.message)
+        const note = await finishClaim(true, String(res.message ?? ''))
+        onSent(`${res.message}${claimed ? ' The saved draft is now marked as sent.' : ''}${note}`)
         onClose()
       } else if (res?.data?.failed > 0 || (res?.data?.skipped > 0 && res?.data?.sent === 0)) {
-        setError(res.message)
+        const note = await finishClaim(false, String(res.message ?? ''))
+        setError(`${res.message}${note}`)
         const firstDirectLink = res?.data?.results?.find((r: any) => r.directLink)?.directLink
         if (firstDirectLink) {
           setDirectWaLink(firstDirectLink)
         }
       } else {
-        onSent(res?.message || 'Message dispatch completed.')
+        // No count came back, so nothing proves it was delivered: the draft is left failed, not sent.
+        const note = await finishClaim(false, String(res?.message ?? 'The channel gave no delivery answer.'))
+        onSent(`${res?.message || 'Message dispatch completed.'}${note}`)
         onClose()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send messages. Please try again.')
+      const reason = err instanceof Error ? err.message : 'Unable to send messages. Please try again.'
+      const note = await finishClaim(false, reason)
+      setError(`${reason}${note}`)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleSaveDraft = async () => {
+    const validationError = validate()
+    if (validationError) {
+      setError(validationError)
+      return
+    }
+    setSubmitting(true)
+    setError('')
+    try {
+      const targetIds = drafts ? sendableDrafts.map((d) => d.id) : draftableIds
+      const messages: CrmRecipientMessages | undefined = drafts
+        ? Object.fromEntries(sendableDrafts.map((d) => [d.id, { subject: d.subject?.trim(), body: d.body.trim() }]))
+        : undefined
+      const text = await onSaveDraft!({ ids: targetIds, subject: subject.trim(), body: emailBody.trim(), messages, draftId: openDraft?.id })
+      onSent(text)
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The drafts could not be saved.')
     } finally {
       setSubmitting(false)
     }
@@ -348,12 +459,35 @@ export function BulkSendMessageDialog({
             )}
           </div>
 
+          {/* Saved drafts (Outreach Messages): pick one to review, edit and send from here. Picking never sends. */}
+          {savedDraftHooks && !drafts && (savedDrafts?.length ?? 0) > 0 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="saved-draft-picker">Saved drafts (Optional)</Label>
+              <Select
+                id="saved-draft-picker"
+                aria-label="Saved drafts"
+                value={draftId === null ? 'none' : String(draftId)}
+                onChange={pickSavedDraft}
+                options={[
+                  { label: '(Write a new message)', value: 'none' },
+                  ...(savedDrafts ?? []).map((d) => ({ label: `${d.label}: ${d.subject || '(no subject)'} (${d.status.replace('_', ' ')})`, value: String(d.id) })),
+                ]}
+              />
+              {openDraft && (
+                <p className="text-xs text-muted-foreground">
+                  Opened from a saved draft for {openDraft.label}. Edit it if you like: Send goes to this person only, and the draft is marked sent once it is delivered.
+                </p>
+              )}
+            </div>
+          )}
+
           {/* AI drafting: produces text for review, never sends */}
           {isLaravelContextReady(context) && !recipientSummary.missingContact && (
             <MessageDraftPanel
               context={context}
               channel={channel}
               relatedType={relatedType}
+              recipients={recipients?.map((r) => ({ id: String(r.id), name: r.name, context: r.context }))}
               ids={draftableIds}
               existing={existingText}
               hasDrafts={drafts !== null || Object.keys(existingText).length > 0}
@@ -508,6 +642,11 @@ export function BulkSendMessageDialog({
           <Button variant="outline" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
+          {onSaveDraft && channel === 'email' && (
+            <Button variant="outline" onClick={() => void handleSaveDraft()} disabled={submitting || recipientSummary.missingContact}>
+              Save as draft
+            </Button>
+          )}
           <Button
             onClick={() => void handleSubmit()}
             disabled={submitting || recipientSummary.missingContact}

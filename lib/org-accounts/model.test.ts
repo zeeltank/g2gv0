@@ -59,7 +59,8 @@ describe('the scope switch', () => {
 describe('the Discovered scope: its filters and its address', () => {
   it('opens on everything: no filter, page 1, and a clean address', () => {
     const query = read('')
-    assert.deepEqual(query.filters, { lifecycle: 'all' })
+    // CHANGED ON PURPOSE (2 Dec 2026): Region, State and City are three more filters of this list ('' = not set), and every request asks for the place options (geo_facets=1).
+    assert.deepEqual(query.filters, { lifecycle: 'all', zone: '', state: '', city: '' })
     assert.equal(listQueryString(query, DISCOVERED_QUERY), '')
   })
 
@@ -78,7 +79,7 @@ describe('the Discovered scope: its filters and its address', () => {
 
   it('ignores a value the address should not carry, and goes back to page 1 when a filter changes', () => {
     const query = read('lifecycle=gone&page=zero')
-    assert.deepEqual(query.filters, { lifecycle: 'all' })
+    assert.deepEqual(query.filters, { lifecycle: 'all', zone: '', state: '', city: '' })
     assert.equal(query.page, 1)
     assert.equal(patchListQuery(read('page=4'), { filters: { lifecycle: 'archived' } }, DISCOVERED_QUERY).page, 1)
   })
