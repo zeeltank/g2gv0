@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import type { LaravelContext } from '@/lib/laravel-context'
@@ -62,7 +63,10 @@ export function ProductProfilePanel({ product }: { product: ProductInfo }) {
           </Row>
           <Row label="Target accounts">{product.target_accounts > 0 ? product.target_accounts : NOT_SET}</Row>
           <Row label="Contacts on accounts">{product.contacts > 0 ? product.contacts : NOT_SET}</Row>
-          <Row label="Found so far">{product.opportunities_count} opportunities · {product.research_runs_count} research runs</Row>
+          <Row label="Found so far">
+            {product.opportunities_count} opportunities · {product.research_runs_count} research runs
+            {product.opportunities_count > 0 && <> · <Link href={`/signals?product=${encodeURIComponent(product.key)}`} className="text-primary underline-offset-2 hover:underline" data-testid="product-signals-link">View signals</Link></>}
+          </Row>
           <Row label="Pricing">
             {priced.length === 0 ? <span className="text-muted-foreground">No price stored</span> : (
               <ul className="space-y-0.5">{priced.map((o) => <li key={o.id}>{o.name}: {[o.pricing_model, o.typical_deal_band].filter(Boolean).join(' · ')}</li>)}</ul>

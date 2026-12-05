@@ -48,7 +48,7 @@ describe('source and context on a signal card', () => {
     assert.ok(k.one('[data-testid="card-possible-duplicate"]'))
   })
 
-  it('draws nothing for a source the server could not name (an old signal), and no assign action for an assigned one', async () => {
+  it('draws nothing for a source the server could not name (an old signal; the expanded details say Unknown source), and no assign action for an assigned one', async () => {
     const k = await kit()
     const { SourceAndContextBadges, ClassifyContextAction } = await import('../../components/domain/signals/signal-context')
     await k.render(k.h(SourceAndContextBadges, { o: signal({ source_label: null }), products: PRODUCTS }))

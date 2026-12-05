@@ -37,3 +37,90 @@ export function PlatformInstagramIcon({ className = 'size-4' }: { className?: st
   )
 }
 
+
+export function PlatformXIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg className={className} fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" />
+    </svg>
+  )
+}
+
+export function PlatformRedditIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg className={className} fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="12" />
+      <circle cx="18.2" cy="5.2" r="1.7" fill="white" />
+      <path d="M12 5.2 13.2 10" stroke="white" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+      <circle cx="5.6" cy="11.6" r="1.7" fill="white" />
+      <circle cx="18.4" cy="11.6" r="1.7" fill="white" />
+      <ellipse cx="12" cy="14" rx="6.6" ry="4.6" fill="white" />
+      <circle cx="9.5" cy="12.9" r="1.2" />
+      <circle cx="14.5" cy="12.9" r="1.2" />
+      <path d="M9.6 15.8c1.4 1 3.4 1 4.8 0" stroke="currentColor" strokeWidth="0.9" strokeLinecap="round" fill="none" />
+    </svg>
+  )
+}
+
+export function PlatformPinterestIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg className={className} fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z" />
+    </svg>
+  )
+}
+
+export function PlatformTelegramIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg className={className} fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
+    </svg>
+  )
+}
+
+export function PlatformWhatsAppIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg className={className} fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 1.5a10.5 10.5 0 0 0-9 15.9L1.5 22.5l5.3-1.4A10.5 10.5 0 1 0 12 1.5z" />
+      <path fill="white" d="M8.6 7c-.3 0-.7.2-.9.5-.4.6-.6 1.5-.3 2.3.6 1.7 2.1 3.4 3.9 4.4.9.5 1.9.7 2.6.4.5-.2.9-.7 1-1.2 0-.2 0-.4-.2-.5l-1.5-.8c-.2-.1-.4 0-.5.1l-.6.7c-.1.1-.3.1-.4.1-.9-.4-1.7-1.2-2.1-2.1 0-.1 0-.3.1-.4l.5-.6c.1-.1.1-.3 0-.5l-.8-1.6c-.1-.2-.3-.3-.5-.3z" />
+    </svg>
+  )
+}
+
+export function PlatformQuoraIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="11" cy="10.8" r="7.6" />
+      <path d="M13.2 14.6 19.5 21" />
+    </svg>
+  )
+}
+
+/** Blog feed (RSS): a broadcast mark. */
+export function PlatformBlogIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="5.5" cy="18.5" r="1.4" fill="currentColor" stroke="none" />
+      <path d="M4 11a9 9 0 0 1 9 9M4 4.5A15.5 15.5 0 0 1 19.5 20" />
+    </svg>
+  )
+}
+
+/** Newsletter (forwarded email): an envelope. */
+export function PlatformMailIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m3.5 7 8.5 6 8.5-6" />
+    </svg>
+  )
+}
+
+/** Google Business Profile: a storefront. */
+export function PlatformStoreIcon({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 9.5 5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5 12.5V20h14v-7.5" />
+    </svg>
+  )
+}

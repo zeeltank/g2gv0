@@ -10,7 +10,9 @@ import { apiErrorText } from '@/lib/api-messages'
 import { buildSavePayload, describeTest, formFor, type ProviderSettings, type SettingsTestResult } from '@/lib/signals/connector-settings'
 import { opportunitiesService, type ConnectorProviderInfo, type DataConnectorInfo } from '@/services/signals/opportunities'
 
-type Provider = 'youtube' | 'linkedin' | 'meta'
+type Provider = 'youtube' | 'linkedin' | 'meta' | 'x' | 'reddit' | 'pinterest'
+
+type OAuthType = Exclude<DataConnectorInfo['type'], 'public_web_page' | 'blog_feed' | 'newsletter_inbound' | 'google_business_profile' | 'telegram_channel' | 'whatsapp_business' | 'quora'>
 
 interface Guide {
   title: string
@@ -23,7 +25,7 @@ interface Guide {
   afterNote: string
 }
 
-const GUIDES: Record<Exclude<DataConnectorInfo['type'], 'public_web_page'>, Guide> = {
+const GUIDES: Record<OAuthType, Guide> = {
   linkedin: {
     title: 'LinkedIn app credentials',
     steps: [
@@ -74,7 +76,76 @@ const GUIDES: Record<Exclude<DataConnectorInfo['type'], 'public_web_page'>, Guid
     idPlaceholder: 'Numeric App ID',
     afterNote: 'Facebook and Instagram share one Meta app, so you only enter these once. Personal Instagram accounts cannot be read.',
   },
+  x_account: {
+    title: 'X (Twitter) app credentials',
+    steps: [
+      'Open developer.x.com, create a project and an app, and turn on OAuth 2.0 user authentication.',
+      'Add the Callback URL shown below as a Callback URI / Redirect URL of the app.',
+      'Keys and tokens: copy the OAuth 2.0 Client ID and Client Secret, then paste them here.',
+    ],
+    idLabel: 'X Client ID',
+    secretLabel: 'X Client Secret',
+    idPlaceholder: 'OAuth 2.0 Client ID',
+    afterNote: 'Create the connector, then sign in with the X account to read. Reading posts depends on the API access level of your X developer plan.',
+  },
+  reddit: {
+    title: 'Reddit app credentials',
+    steps: [
+      'Open reddit.com/prefs/apps and create an app of type "web app".',
+      'Set its redirect uri to exactly the Callback URL shown below.',
+      'Copy the client id (under the app name) and the secret, then paste them here.',
+    ],
+    idLabel: 'Reddit Client ID',
+    secretLabel: 'Reddit Client Secret',
+    idPlaceholder: 'Client id shown under the app name',
+    afterNote: 'Create the connector, then sign in with the Reddit account. Leave the subreddit empty to read that account’s own submissions.',
+  },
+  pinterest: {
+    title: 'Pinterest app credentials',
+    steps: [
+      'Open developers.pinterest.com and create an app. Pinterest may need to approve it before data can be read.',
+      'Add the Callback URL shown below as a redirect URI of the app.',
+      'Copy the App id and App secret, then paste them here.',
+    ],
+    idLabel: 'Pinterest App ID',
+    secretLabel: 'Pinterest App Secret',
+    idPlaceholder: 'App id from the Pinterest developer dashboard',
+    afterNote: 'Create the connector, then sign in with the Pinterest account to read.',
+  },
 }
+
+const TOKEN_GUIDES: Partial<Record<DataConnectorInfo['type'], { title: string; steps: string[]; note: string }>> = {
+  telegram_channel: {
+    title: 'What you need: a Telegram bot',
+    steps: [
+      'In Telegram, open @BotFather, send /newbot and copy the bot token.',
+      'Add the bot to your channel as an administrator, or add it to your group.',
+      'Enter the channel @username or chat id below, then paste the bot token in the next step.',
+    ],
+    note: 'No administrator setup is needed for Telegram.',
+  },
+  whatsapp_business: {
+    title: 'What you need: the WhatsApp Cloud API',
+    steps: [
+      'In the Meta developer dashboard, add the WhatsApp product (Cloud API) to your app.',
+      'Copy the Phone number ID, a permanent access token and the app secret.',
+      'After connecting, add the webhook URL and verify token shown to you in WhatsApp > Configuration, and subscribe to the "messages" field.',
+    ],
+    note: 'No administrator setup is needed. The verify token is shown only once.',
+  },
+}
+
+const BLOG_STEPS = [
+  'Paste the blog address, or the address of its RSS / Atom / JSON feed.',
+  'G2G reads only what the feed publishes (title, link, date, summary) and respects robots.txt. Article pages are never opened.',
+  'Choose the product and region, click Create Connector, then Sync Now.',
+]
+
+const NEWSLETTER_STEPS = [
+  'Create the connector, then click Connect to generate a signed webhook address and secret (shown once).',
+  'Give them to a mail rule, inbound-email service or small script you control, so each newsletter you subscribe to is POSTed to G2G.',
+  'Nothing arrives until that forwarding exists: G2G never logs into a mailbox. Messages are analysed on the next sync.',
+]
 
 const WEB_STEPS = ['Paste the page address below.', 'Choose the product and region.', 'Click Create Connector, then Sync Now.']
 
@@ -114,8 +185,50 @@ export function ConnectorSetupGuide({
     )
   }
 
-  const guide = GUIDES[type]
-  const provider = (entry?.oauth_provider ?? (type === 'youtube' ? 'youtube' : type === 'linkedin' ? 'linkedin' : 'meta')) as Provider
+  if (type === 'blog_feed') {
+    return (
+      <Card title="What you need: a blog with a public feed">
+        <Steps items={BLOG_STEPS} />
+      </Card>
+    )
+  }
+
+  if (type === 'newsletter_inbound') {
+    return (
+      <Card title="What you need: a way to forward the newsletters" chip={<span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">Forwarding set-up on your side</span>}>
+        <Steps items={NEWSLETTER_STEPS} />
+      </Card>
+    )
+  }
+
+  if (type === 'google_business_profile') {
+    return (
+      <Card title="Google Business Profile is not available yet" chip={<span className="text-[11px] font-semibold text-muted-foreground">Requires Google approval</span>}>
+        <p className="text-xs text-muted-foreground">{entry?.unavailable_reason || 'Google gives Business Profile data only to approved applications, and G2G does not have that approval yet.'}</p>
+      </Card>
+    )
+  }
+
+  if (type === 'quora') {
+    return (
+      <Card title="Quora is not available" chip={<span className="text-[11px] font-semibold text-muted-foreground">Cannot be connected</span>}>
+        <p className="text-xs text-muted-foreground">{entry?.unavailable_reason || 'Quora has no public API and scraping is not allowed.'} Use a Page or document instead.</p>
+      </Card>
+    )
+  }
+
+  const tokenGuide = TOKEN_GUIDES[type]
+  if (tokenGuide) {
+    return (
+      <Card title={tokenGuide.title}>
+        <Steps items={tokenGuide.steps} />
+        <p className="text-[11px] text-muted-foreground">{tokenGuide.note}</p>
+      </Card>
+    )
+  }
+
+  const guide = GUIDES[type as OAuthType]
+  const provider = (entry?.oauth_provider ?? (type === 'x_account' ? 'x' : type === 'reddit' || type === 'pinterest' ? type : type === 'youtube' ? 'youtube' : type === 'linkedin' ? 'linkedin' : 'meta')) as Provider
   const callback = entry?.redirect_uri ?? null
 
   const save = async () => {
@@ -215,6 +328,7 @@ export function ConnectorSetupGuide({
         </Button>
       </div>
       <p className="text-[11px] text-muted-foreground">{guide.afterNote}</p>
+      {entry?.approval && <p className="text-[11px] text-muted-foreground"><strong className="text-foreground">Approval:</strong> {entry.approval}</p>}
     </Card>
   )
 }

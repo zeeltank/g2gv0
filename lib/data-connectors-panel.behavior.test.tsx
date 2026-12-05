@@ -130,4 +130,64 @@ describe('the social and web connector panel', () => {
     await k.tick(120)
     assert.match(k.bodyText(), /did not answer within|Failed to load/)
   })
+
+  describe('the Telegram, WhatsApp, X, Reddit, Pinterest and Quora cards', () => {
+    const NEW = ['x_account', 'reddit', 'pinterest', 'telegram_channel', 'whatsapp_business', 'quora'] as const
+    const QUORA_REASON = 'Quora has no public API and scraping is forbidden. Use a Page or document.'
+    const catalogFor = (xReady = true) => [
+      { key: 'x_account', label: 'X (Twitter)', auth: 'oauth' as const, oauth_provider: 'x' as const, account_type: 'account' as const, requirements: [], ready: xReady, readiness_status: xReady ? 'ready' as const : 'configuration_required' as const, readiness_message: xReady ? null : 'The X application is not configured on this server.', available: true, unavailable_reason: null },
+      { key: 'reddit', label: 'Reddit', auth: 'oauth' as const, oauth_provider: 'reddit' as const, account_type: 'account' as const, requirements: [], ready: true, available: true, unavailable_reason: null },
+      { key: 'pinterest', label: 'Pinterest', auth: 'oauth' as const, oauth_provider: 'pinterest' as const, account_type: 'account' as const, requirements: [], ready: true, available: true, unavailable_reason: null },
+      { key: 'telegram_channel', label: 'Telegram', auth: 'token' as const, account_type: 'channel' as const, requirements: [], ready: true, available: true, unavailable_reason: null },
+      { key: 'whatsapp_business', label: 'WhatsApp Business', auth: 'token' as const, account_type: 'phone_number' as const, requirements: [], ready: true, available: true, unavailable_reason: null },
+      { key: 'quora', label: 'Quora', auth: 'unavailable' as const, requirements: [], ready: false, readiness_status: 'unavailable' as never, available: false, unavailable_reason: QUORA_REASON },
+    ]
+
+    async function mountNew(data: DataConnectorInfo[], xReady = true) {
+      const k = await kit()
+      const { opportunitiesService } = await import('@/services/signals/opportunities')
+      const { DataConnectorsPanel } = await import('@/components/domain/signals/data-connectors-panel')
+      mock.method(opportunitiesService, 'listConnectors', async () => ({ ...answer(data), available: [...answer(data).available, ...catalogFor(xReady)] }) as never)
+      await k.render(k.h(DataConnectorsPanel, { context, productKey: 'scholarclone', requestTimeoutMs: 60 }))
+      await k.tick(10)
+      return { k }
+    }
+
+    it('shows a Not Connected card for every new provider that has no connector', async () => {
+      const { k } = await mountNew([])
+      for (const type of NEW.filter((n) => n !== 'quora')) assert.ok(k.one(`[data-testid="connector-new-${type}"]`), `a card for ${type}`)
+      const telegram = k.one('[data-testid="connector-new-telegram_channel"]')!
+      assert.match(telegram.textContent ?? '', /Not Connected/)
+      assert.match(telegram.textContent ?? '', /Channel or group/)
+      assert.match(k.one('[data-testid="connector-new-whatsapp_business"]')!.textContent ?? '', /Business number/)
+    })
+
+    it('a platform that cannot connect (no API, or its application is not configured) gets no Not Connected card', async () => {
+      const { k } = await mountNew([], false)
+      assert.equal(k.one('[data-testid="connector-new-quora"]'), null, 'Quora has no API: no card')
+      assert.equal(k.one('[data-testid="connector-new-x_account"]'), null, 'X is not configured on the server: no card')
+      assert.ok(k.one('[data-testid="connector-new-telegram_channel"]'), 'a platform that can connect still has its card')
+      assert.equal(k.all('button').filter((b) => /connect/i.test(b.textContent ?? '') && /quora/i.test(b.closest('article')?.textContent ?? '')).length, 0)
+    })
+
+    it('an OAuth provider whose application is not configured is disabled and says why', async () => {
+      const { k } = await mountNew([connector(8, { type: 'x_account', name: 'Our X', connection_status: 'not_configured', external_account_id: null, url: null })], false)
+      const card = k.one('[data-testid="connector-card-8"]')!
+      const connect = Array.from(card.querySelectorAll('button')).find((b) => /connect account/i.test(b.textContent ?? ''))!
+      assert.ok(connect)
+      assert.equal(connect.hasAttribute('disabled'), true)
+      assert.match(card.textContent ?? '', /administrator/i)
+      const placeholder = k.one('[data-testid="connector-new-x_account"]')
+      assert.equal(placeholder, null, 'a provider with a connector has no placeholder')
+    })
+
+    it('a Telegram connector that is not connected offers Connect account (not Sync), and a connected one offers Sync', async () => {
+      const { k } = await mountNew([
+        connector(1, { type: 'telegram_channel', name: 'Our channel', connection_status: 'not_configured', external_account_id: '@chan', url: null, account_name: null }),
+        connector(2, { type: 'telegram_channel', name: 'Other channel', connection_status: 'connected', external_account_id: '@other', url: null }),
+      ])
+      assert.equal(syncButtons(k).length, 1, 'only the connected channel can sync')
+      assert.ok(k.withText('Connect account'))
+    })
+  })
 })
