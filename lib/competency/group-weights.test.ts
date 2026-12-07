@@ -28,6 +28,9 @@ const near = (actual: number, expected: number, why = '') => assert.ok(Math.abs(
 
 const group = (id: number, name: string, weight: number | null, competencies = 3, categories = 1): GroupWeightsGroup => ({ id, name, weight, competencies, categories, share: 0 })
 
+/** Shares compared to 6 decimals, so a third is a third however the float falls. */
+const rounded = (shares: Record<number, number>) => Object.fromEntries(Object.entries(shares).map(([id, v]) => [id, Math.round(v * 1e6) / 1e6]))
+
 describe('sharesFor - the same rule as the back end', () => {
   it('counts every bucket the same when nothing is typed', () => {
     const s = sharesFor([10, 20, 30], {})
@@ -39,16 +42,21 @@ describe('sharesFor - the same rule as the back end', () => {
   })
 
   it('gives a bucket with no number an equal part of what is left', () => {
-    assert.deepEqual(sharesFor([10, 20, 30], { 10: 40 }), { 10: 40, 20: 30, 30: 30 })
+    // typed 40 for one of three: what is left (30 each) is below an equal share (33.3), so the equal share wins and the typed number is scaled into the rest
+    assert.deepEqual(rounded(sharesFor([10, 20, 30], { 10: 40 })), rounded({ 10: 100 / 3, 20: 100 / 3, 30: 100 / 3 }))
+    // typed 20 for one of FOUR: what is left (26.7 each) is above an equal share (25), so it is what it always was
+    assert.deepEqual(rounded(sharesFor([10, 20, 30, 40], { 10: 20 })), rounded({ 10: 20, 20: 80 / 3, 30: 80 / 3, 40: 80 / 3 }))
     // a number can never be typed for Not filed: it takes what is left
     assert.deepEqual(sharesFor([10, 20, NOT_FILED], { 10: 20, 20: 30, [NOT_FILED]: 80 }), { 10: 20, 20: 30, 0: 50 })
     assert.deepEqual(sharesFor([10, 20, 30], { 10: 0 }), { 10: 0, 20: 50, 30: 50 })
   })
 
-  it('scales numbers that fill the total and leaves nothing for the rest', () => {
+  it('scales numbers that fill the total and the rest keeps an equal share, never zero', () => {
     assert.deepEqual(sharesFor([10, 20], { 10: 20, 20: 30 }), { 10: 40, 20: 60 })
-    assert.deepEqual(sharesFor([10, 20, 30], { 10: 60, 20: 60 }), { 10: 50, 20: 50, 30: 0 })
-    assert.deepEqual(sharesFor([10, 20, NOT_FILED], { 10: 70, 20: 30 }), { 10: 70, 20: 30, 0: 0 })
+    assert.deepEqual(rounded(sharesFor([10, 20, 30], { 10: 60, 20: 60 })), rounded({ 10: 100 / 3, 20: 100 / 3, 30: 100 / 3 }))
+    assert.deepEqual(rounded(sharesFor([10, 20, NOT_FILED], { 10: 70, 20: 30 })), rounded({ 10: (70 * 2) / 3, 20: (30 * 2) / 3, 0: 100 / 3 }))
+    // 99 typed would leave Not filed 1%; it keeps an equal share instead
+    assert.deepEqual(rounded(sharesFor([10, 20, NOT_FILED], { 10: 99, 20: 99 })), rounded({ 10: 100 / 3, 20: 100 / 3, 0: 100 / 3 }))
   })
 
   it('reads all zeros as no weights and never divides by zero', () => {
@@ -103,11 +111,11 @@ describe('the boxes', () => {
 describe('the sentences', () => {
   it('says how the numbers are read, never blocking on a total', () => {
     assert.equal(totalLine({ 1: '', 2: '' }, 2, false), 'No numbers yet, so every group counts the same.')
-    assert.equal(totalLine({ 1: '40', 2: '' }, 2, true), 'You typed 40 in total. The groups with no number share the remaining 60%.')
-    assert.equal(totalLine({ 1: '60', 2: '60', 3: '' }, 3, false), 'You typed 120 in total, which already fills 100%. The numbers are scaled to 100% and the groups with no number count for 0%.')
+    assert.equal(totalLine({ 1: '40', 2: '' }, 2, true), 'You typed 40 in total. The groups with no number count for 33.3% each (never less than an equal share) and your numbers are scaled into the rest.')
+    assert.equal(totalLine({ 1: '60', 2: '60', 3: '' }, 3, false), 'You typed 120 in total. The group with no number counts for 33.3% (never less than an equal share) and your numbers are scaled into the rest.')
     assert.equal(totalLine({ 1: '20', 2: '30' }, 2, false), 'You typed 50 in total. Total 100% after we scale it.')
     assert.equal(totalLine({ 1: '70', 2: '30' }, 2, false), 'Total 100%.')
-    assert.equal(totalLine({ 1: '70', 2: '30' }, 2, true), 'You typed 100 in total, which already fills 100%. The numbers are scaled to 100% and the groups with no number count for 0%.', 'Not filed has no number of its own')
+    assert.equal(totalLine({ 1: '70', 2: '30' }, 2, true), 'You typed 100 in total. The group with no number counts for 33.3% (never less than an equal share) and your numbers are scaled into the rest.', 'Not filed has no number of its own')
   })
 
   it('writes percentages and group sizes plainly', () => {

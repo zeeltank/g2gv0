@@ -94,10 +94,10 @@ describe('the group weights panel', () => {
 
     await type(k, k.one('[data-testid="group-weight-input-12"]')!, '40')
 
-    assert.equal(text(k, 'group-weight-share-12'), 'Counts for 40%')
-    assert.equal(text(k, 'group-weight-share-11'), 'Counts for 30%', 'a group with no number shares what is left')
-    assert.equal(text(k, 'group-weight-share-not-filed'), 'Counts for 30%')
-    assert.equal(text(k, 'group-weights-total'), 'You typed 40 in total. The groups with no number share the remaining 60%.')
+    assert.equal(text(k, 'group-weight-share-12'), 'Counts for 33.3%', 'what is left (30 each) is below an equal share, so the equal share wins')
+    assert.equal(text(k, 'group-weight-share-11'), 'Counts for 33.3%', 'a group with no number never counts for less than an equal share')
+    assert.equal(text(k, 'group-weight-share-not-filed'), 'Counts for 33.3%')
+    assert.equal(text(k, 'group-weights-total'), 'You typed 40 in total. The groups with no number count for 33.3% each (never less than an equal share) and your numbers are scaled into the rest.')
     assert.equal(save.disabled, false)
     assert.deepEqual(saved, [], 'typing is not saving')
 
@@ -111,10 +111,10 @@ describe('the group weights panel', () => {
     await type(k, k.one('[data-testid="group-weight-input-12"]')!, '60')
     await type(k, k.one('[data-testid="group-weight-input-11"]')!, '60')
 
-    assert.equal(text(k, 'group-weight-share-12'), 'Counts for 50%')
-    assert.equal(text(k, 'group-weight-share-11'), 'Counts for 50%')
-    assert.equal(text(k, 'group-weight-share-not-filed'), 'Counts for 0%')
-    assert.match(text(k, 'group-weights-total'), /You typed 120 in total, which already fills 100%\. The numbers are scaled to 100% and the groups with no number count for 0%\./)
+    assert.equal(text(k, 'group-weight-share-12'), 'Counts for 33.3%')
+    assert.equal(text(k, 'group-weight-share-11'), 'Counts for 33.3%')
+    assert.equal(text(k, 'group-weight-share-not-filed'), 'Counts for 33.3%', 'Not filed never drops out of the score')
+    assert.match(text(k, 'group-weights-total'), /You typed 120 in total\. The group with no number counts for 33\.3% \(never less than an equal share\) and your numbers are scaled into the rest\./)
     assert.equal((k.one('[data-testid="group-weights-save"]') as HTMLButtonElement).disabled, false, 'a total of 120 is not an error')
   })
 

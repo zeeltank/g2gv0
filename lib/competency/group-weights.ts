@@ -18,7 +18,7 @@ export const SWITCH_COPY = {
   help: 'When on, the overall role fit is a weighted average of the competency groups. When off, every requirement counts the same, as it always has.',
 }
 
-export const NOT_FILED_NOTE = 'Competencies that are not in any group count together as one group. It has no number of its own: it takes what the numbers above leave.'
+export const NOT_FILED_NOTE = 'Competencies that are not in any group count together as one group. It has no number of its own: it takes what the numbers above leave, and never less than an equal share, so they can never drop out of the score.'
 
 export const READ_ONLY_NOTE = 'Only an administrator or HR can change these.'
 
@@ -73,8 +73,8 @@ const usable = (value: number | null | undefined): number | null => (typeof valu
 /**
  * What each bucket counts for, in percent, adding up to 100. The same rules as the back end:
  *  1. nothing typed: every bucket counts the same;
- *  2. a bucket with no number (and Not filed, which cannot be typed) shares equally what is left of 100 after the typed numbers;
- *  3. typed numbers that already add up to 100 or more are scaled down to 100 and the buckets with no number count for 0;
+ *  2. a bucket with no number (and Not filed, which cannot be typed) shares equally what is left of 100 after the typed numbers, but NEVER LESS THAN AN EQUAL SHARE (100 / n);
+ *  3. the typed numbers are scaled into whatever the buckets with no number leave, so typed numbers that already add up to 100 or more still leave each of those buckets an equal share;
  *  4. when every bucket has a number they are scaled to exactly 100; when every bucket has a number and all are 0, every bucket counts the same.
  */
 export function sharesFor(buckets: number[], typed: Record<number, number | null | undefined>): Record<number, number> {
@@ -100,8 +100,9 @@ export function sharesFor(buckets: number[], typed: Record<number, number | null
     return out
   }
 
-  const left = Math.max(0, 100 - sum)
-  for (const id of ids) out[id] = id in set ? (sum > 100 ? (set[id] / sum) * 100 : set[id]) : left / unset.length
+  const each = Math.max(Math.max(0, 100 - sum) / unset.length, 100 / ids.length)
+  const room = 100 - unset.length * each
+  for (const id of ids) out[id] = id in set ? (sum > 0 ? (set[id] / sum) * room : 0) : each
   return out
 }
 
@@ -129,8 +130,10 @@ export function totalLine(draft: WeightDraft, groupCount: number, hasNotFiled: b
   const total = Math.round(Object.values(typed).reduce((a, b) => a + b, 0) * 100) / 100
   const noNumber = groupCount - count + (hasNotFiled ? 1 : 0)
   if (noNumber > 0) {
-    if (total < 100) return `You typed ${total} in total. The groups with no number share the remaining ${percentText(100 - total)}.`
-    return `You typed ${total} in total, which already fills 100%. The numbers are scaled to 100% and the groups with no number count for 0%.`
+    // what each group with no number (and Not filed) counts for: what is left, but never less than an equal share
+    const each = Math.max(Math.max(0, 100 - total) / noNumber, 100 / (groupCount + (hasNotFiled ? 1 : 0)))
+    const who = noNumber === 1 ? 'The group with no number counts' : 'The groups with no number count'
+    return `You typed ${total} in total. ${who} for ${percentText(each)}${noNumber === 1 ? '' : ' each'} (never less than an equal share) and your numbers are scaled into the rest.`
   }
   return total === 100 ? 'Total 100%.' : `You typed ${total} in total. Total 100% after we scale it.`
 }
