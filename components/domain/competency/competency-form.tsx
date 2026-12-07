@@ -30,6 +30,7 @@ import { ChevronDown } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { pickerNote } from '@/lib/competency/picker-items'
+import { categoryChange, categoryHint } from '@/lib/competency/competency-taxonomy'
 import {
   DEPARTMENT_FIELD,
   EVIDENCE_FIELDS,
@@ -54,6 +55,23 @@ import type {
   CompetencyLibraryPayload,
 } from '@/services/competency/library'
 
+/**
+ * What the form hands to the screen NEXT TO the competency's own payload (FO2). Today only the category: it is saved through the taxonomy's own endpoint after the competency itself is
+ * saved, never inside the competency's save (so filing a competency cannot re-open its approval).
+ *   absent / undefined = the Category field was not touched: say nothing, change nothing;
+ *   a number           = file it under this category;
+ *   null               = "No category yet" was chosen for a competency that had one: take it out.
+ */
+export interface CompetencyFormExtras {
+  categoryId?: number | null
+}
+
+/** The Competency Taxonomy as the form needs it: the categories to choose from ("Group › Category") and where this competency is filed now. */
+export interface CompetencyFormTaxonomy {
+  options: { label: string; value: string }[]
+  currentCategoryId: number | null
+}
+
 export interface CompetencyFormProps {
   initial: CompetencyLibraryItem | null
   saving: boolean
@@ -73,7 +91,12 @@ export interface CompetencyFormProps {
   /** How many items each library really holds (QF26); the form says when its picker shows fewer. Optional: an older caller shows no note. */
   itemTotalsByType?: Record<string, number>
   departments: string[]
-  onSubmit: (payload: CompetencyLibraryPayload) => Promise<{ ok: boolean; message: string }>
+  /**
+   * The Competency Taxonomy (FO2). Given only when this server keeps one: without it the form shows no Category field, sends no category and calls `onSubmit` with the payload alone, exactly
+   * as it did before the taxonomy existed (the employee drawer, which mounts this same form, is such a caller).
+   */
+  taxonomy?: CompetencyFormTaxonomy | null
+  onSubmit: (payload: CompetencyLibraryPayload, extras?: CompetencyFormExtras) => Promise<{ ok: boolean; message: string }>
   onCancel: () => void
   onSaved: () => void
 }
@@ -109,11 +132,15 @@ export function CompetencyForm({
   itemOptionsByType,
   itemTotalsByType,
   departments,
+  taxonomy,
   onSubmit,
   onCancel,
   onSaved,
 }: CompetencyFormProps) {
   const editing = Boolean(initial)
+
+  // FO2: the Category field's value - the id of the category as text, '' for none. Starts where the competency is filed now.
+  const [categoryValue, setCategoryValue] = useState(() => (taxonomy && taxonomy.currentCategoryId !== null ? String(taxonomy.currentCategoryId) : ''))
 
   // ── KASBA ITEMS — WHAT COMPETENCY DEFINITIONS USED TO OWN ────────────────
   // A competency is a BUNDLE OF CAPABILITY ITEMS across five dimensions, and
@@ -310,7 +337,9 @@ export function CompetencyForm({
       if (details) payload.details = details
     }
 
-    const result = await onSubmit(payload)
+    // FO2: the category goes NEXT TO the payload, and only when it changed (undefined = untouched). Without the taxonomy the call is exactly what it always was.
+    const category = taxonomy ? categoryChange(taxonomy.currentCategoryId, categoryValue) : undefined
+    const result = category === undefined ? await onSubmit(payload) : await onSubmit(payload, { categoryId: category })
     if (result.ok) onSaved()
     else setError(result.message)
   }
@@ -350,6 +379,27 @@ export function CompetencyForm({
               : 'A competency is filed under a framework. This is its taxonomy — not the skill categories.'}
           </p>
         </div>
+
+        {/* FO2: the competency's category, read from the Competency Taxonomy (group, then category). Shown only when this server keeps a taxonomy; saved through the taxonomy's own
+            endpoint after the competency itself, so choosing one never re-opens its approval. The old free-text category is not touched: it stays in the record. */}
+        {taxonomy && (
+          <div className="space-y-2">
+            <label className="text-sm font-semibold text-foreground">Category</label>
+            <Select
+              value={categoryValue}
+              onChange={setCategoryValue}
+              options={[{ label: 'No category yet', value: '' }, ...taxonomy.options]}
+              placeholder="No category yet"
+              className="bg-background border-border h-9"
+              aria-label="Category"
+            />
+            <p className="text-xs text-muted-foreground">
+              {taxonomy.options.length === 0
+                ? 'No categories exist yet. Add a group and a category in Competency taxonomy first.'
+                : categoryHint(initial?.competency_type, taxonomy.currentCategoryId) ?? 'The group and category this competency is filed under. They are managed in Competency taxonomy.'}
+            </p>
+          </div>
+        )}
 
         <div className={cn('grid gap-4', detailsVisible ? 'grid-cols-2' : 'grid-cols-1')}>
           <div className="space-y-2">

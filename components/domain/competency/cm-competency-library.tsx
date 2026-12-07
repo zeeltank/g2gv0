@@ -24,6 +24,7 @@ import {
   Save,
   Trash2,
   FolderTree,
+  ListTree,
   Send,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -73,9 +74,16 @@ import { useAuth } from '@/hooks/use-auth'
 import { readsEveryone } from '@/lib/competency/record-readers'
 import { SKILL_LIBRARY_CONFIG } from './libraries/library-config'
 import { TaxonomyManager } from './libraries/taxonomy-manager'
+// FO2: the Competency Taxonomy (group, then category) - its manager, its hooks and its words.
+import { CompetencyTaxonomyManager } from './competency-taxonomy-manager'
+import { useCompetencyTaxonomy, useNeedsCategoryRows, useTaxonomyAssignments } from '@/hooks/use-competency-taxonomy'
+import { useCompetencyFocus } from '@/hooks/use-competency-focus'
+import { useOpenCompetencyFromAddress } from '@/hooks/use-open-competency-from-address'
+import { NEEDS_CATEGORY, QUEUE_NOTE, categoryCell, categoryOptions as taxonomyCategoryOptions, filingFailure, filterLabel } from '@/lib/competency/competency-taxonomy'
+import type { TaxonomyFiling } from '@/services/competency/competency-taxonomy'
 // ONE editor, shared with the employee drawer - see competency-form.tsx for
 // why it must not be duplicated (the bundle is a replace, a blank level deletes).
-import { CompetencyForm } from './competency-form'
+import { CompetencyForm, type CompetencyFormExtras } from './competency-form'
 import type { ApprovalTrailEntry } from '@/services/competency'
 import type {
   CompetencyLibraryItem,
@@ -418,6 +426,47 @@ export function CmCompetencyLibrary() {
   const taxonomy = useTaxonomy('skill')
 
   /*
+   * THE COMPETENCY TAXONOMY (FO2, 5 Dec 2026; decisions DEC5 = A, DEC16 = A): a managed two-level tree - group, then category - that competencies are filed under.
+   *
+   * Everything below is OPTIONAL. `taxonomyReady` is true only when the server answered that it keeps a taxonomy; against an older back end, or a database the update has not reached,
+   * it is false and this screen is exactly what it was: no button, no filter, no Category field, and the Category column shows the old free-text category.
+   *
+   * The old category (`competency_type`) is never written. A competency that is filed shows "Group › Category" in its place; one that is not shows the old name and says it needs a category.
+   * Filing goes through the taxonomy's OWN endpoint, never through the competency's save - so it cannot re-open approval.
+   */
+  const competencyTaxonomy = useCompetencyTaxonomy()
+  const [competencyTaxonomyOpen, setCompetencyTaxonomyOpen] = useState(false)
+  const [needsCategoryOnly, setNeedsCategoryOnly] = useState(false)
+  const [formCategoryId, setFormCategoryId] = useState<number | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
+  const taxonomyReady = competencyTaxonomy.available === true
+  const queueMode = needsCategoryOnly && taxonomyReady
+  // The queue is its own list (the library's list cannot filter on a table it does not know): the competencies with no category, as ordinary list rows.
+  const queue = useNeedsCategoryRows({ search, page, perPage }, queueMode, competencyTaxonomy.revision)
+  // What the table shows: the library's own list, or - while the "Needs a category" filter is on - the queue.
+  const shown = queueMode
+    ? { loading: queue.loading, error: queue.error, items: queue.rows as CompetencyLibraryItem[], pagination: queue.pagination, retry: queue.retry }
+    : { loading, error, items, pagination, retry }
+  // Where each listed competency is filed - one page at a time (and the one in the drawer). In the queue nobody is filed, so nothing is asked.
+  const assignmentIds = useMemo(
+    () => [...(queueMode ? [] : items.map((item) => item.id)), ...(selectedItem ? [selectedItem.id] : [])],
+    [queueMode, items, selectedItem],
+  )
+  const assignments = useTaxonomyAssignments(assignmentIds, taxonomyReady, competencyTaxonomy.revision)
+  const placeOf = (item: CompetencyLibraryItem): TaxonomyFiling | null =>
+    (item as { taxonomy?: TaxonomyFiling | null }).taxonomy ?? assignments[item.id] ?? null
+
+  // The Approvals tab's "Open in Competency Library" (and the Employee Directory sheet) send ?competency_id=<id>: open that competency once, then take the id out of the address.
+  const { competencyId: addressCompetencyId, clearFocus } = useCompetencyFocus()
+  useOpenCompetencyFromAddress<CompetencyLibraryItem>(
+    addressCompetencyId,
+    async (id) => (await competencyLibraryService.get(getLaravelContext(user), id)).data,
+    (item) => { setActiveTab('overview'); setSelectedItem(item) },
+    clearFocus,
+    () => setNotice({ tone: 'error', text: 'That competency could not be opened. It may have been deleted, or it belongs to another organisation.' }),
+  )
+
+  /*
    * The competency taxonomy (frameworks) and the canonical item lists.
    *
    *  above stays: the LIST FILTERS and the Skill Taxonomy tree on
@@ -582,12 +631,13 @@ export function CmCompetencyLibrary() {
     setCategory('all')
     setType('all')
     setStatus('all')
+    setNeedsCategoryOnly(false)
     setSort(null)
     setDirection('desc')
     setPage(1)
   }
 
-  const hasFilters = Boolean(search) || category !== 'all' || type !== 'all' || status !== 'all'
+  const hasFilters = Boolean(search) || category !== 'all' || type !== 'all' || status !== 'all' || queueMode
 
   const applyView = (view: SavedView) => {
     setSearchInput(view.search)
@@ -609,7 +659,7 @@ export function CmCompetencyLibrary() {
     setSaveViewName('')
   }
 
-  const openCreate = () => { clearMessages(); setFormInitial(null); setFormOpen(true) }
+  const openCreate = () => { clearMessages(); setFormInitial(null); setFormCategoryId(null); setFormOpen(true) }
 
   /**
    * The list payload omits the long detail columns, so editing fetches the full
@@ -620,6 +670,8 @@ export function CmCompetencyLibrary() {
     clearMessages()
     setSelectedItem(null)
     setFormInitial(item)
+    // FO2: where it is filed NOW, so the Category field starts there and an untouched save says nothing about it.
+    setFormCategoryId(placeOf(item)?.category_id ?? null)
     setFormLoading(true)
     setFormOpen(true)
     try {
@@ -656,8 +708,45 @@ export function CmCompetencyLibrary() {
     }
   }
 
-  const submitForm = (payload: CompetencyLibraryPayload) =>
-    formInitial ? update(formInitial.id, payload) : create(payload)
+  /**
+   * Save the competency, then (FO2) file it under the category the form handed over - in that order, through the taxonomy's own endpoint, so filing cannot re-open its approval.
+   * `extras.categoryId` is undefined when the Category field was not touched: then this is exactly the save it always was.
+   *
+   * An edit that saves but cannot file answers "not ok" with both facts, and the dialog stays open so the person can try again (saving the same competency twice is harmless).
+   * A NEW competency that is created but cannot be filed closes the dialog and says so in a banner instead: saving that form again would create a second competency.
+   */
+  const submitForm = async (payload: CompetencyLibraryPayload, extras?: CompetencyFormExtras): Promise<{ ok: boolean; message: string }> => {
+    const category = extras?.categoryId
+
+    if (formInitial) {
+      const saved = await update(formInitial.id, payload)
+      if (!saved.ok || category === undefined) return saved
+      const filed = await competencyTaxonomy.assign([formInitial.id], category)
+      return filed.ok ? saved : { ok: false, message: filingFailure(filed.message, false) }
+    }
+
+    if (category === undefined || category === null) return create(payload)
+
+    // Creating WITH a category: the library hook's create() does not hand back the new id, and the category needs it - so this one call goes to the service directly.
+    try {
+      const created = await competencyLibraryService.create(getLaravelContext(user), payload)
+      retry()
+      const id = created?.data?.id
+      if (!id) return { ok: true, message: created?.message ?? 'Competency created.' }
+      const filed = await competencyTaxonomy.assign([id], category)
+      setNotice(filed.ok ? { tone: 'success', text: created.message } : { tone: 'error', text: filingFailure(filed.message, true) })
+      return { ok: true, message: created.message }
+    } catch (createError) {
+      return { ok: false, message: createError instanceof Error && createError.message ? createError.message : 'Failed to create the competency.' }
+    }
+  }
+
+  /** The queue's quick-assign: file one competency straight from its row. The row leaves the queue when the list reads again. */
+  const fileFromQueue = async (item: CompetencyLibraryItem, categoryId: string) => {
+    setNotice(null)
+    const filed = await competencyTaxonomy.assign([item.id], Number(categoryId))
+    if (!filed.ok) setNotice({ tone: 'error', text: filed.message })
+  }
 
   const confirmArchive = async () => {
     if (!archiveTarget) return
@@ -776,8 +865,8 @@ export function CmCompetencyLibrary() {
     if (result.result) setImportOutcome(normalizeImportResult(result.result, ignoredColumns))
   }
 
-  const total = pagination?.total ?? 0
-  const lastPage = pagination?.last_page ?? 1
+  const total = shown.pagination?.total ?? 0
+  const lastPage = shown.pagination?.last_page ?? 1
   const rangeStart = total === 0 ? 0 : (page - 1) * perPage + 1
   const rangeEnd = Math.min(page * perPage, total)
 
@@ -801,9 +890,20 @@ export function CmCompetencyLibrary() {
                 Taxonomy" read as the competency taxonomy, which does not exist
                 yet (a competency's "category" is a free-text type; its
                 "framework" is managed on Competency Framework). Renamed
-                "Skill categories" until the Competency Taxonomy is built (FO2). */}
+                "Skill categories"; the Competency taxonomy (FO2) has its own
+                button beside it, shown when the server keeps one. */}
             <FolderTree className="w-4 h-4" /> Skill categories
           </Button>
+          {/* FO2: the competency taxonomy - groups and categories that competencies are filed under. Only when the server keeps one. */}
+          {taxonomyReady && (
+            <Button
+              variant="outline"
+              onClick={() => { competencyTaxonomy.clearMessages(); setCompetencyTaxonomyOpen(true) }}
+              className="h-10 gap-2 rounded-xl font-semibold"
+            >
+              <ListTree className="w-4 h-4" /> Competency taxonomy
+            </Button>
+          )}
           <Button onClick={openCreate} className="bg-primary text-primary-foreground hover:bg-primary/90 font-bold rounded-xl h-10 px-4 shadow-md shadow-primary/20 flex items-center gap-2">
             <Plus className="w-4 h-4 stroke-[3]" /> Create Competency
           </Button>
@@ -866,6 +966,19 @@ export function CmCompetencyLibrary() {
         </div>
       )}
 
+      {/* FO2: what happened when a competency was filed under a category, or when the address named a competency that could not be opened. */}
+      {notice && (
+        <div
+          className={cn(
+            'rounded-xl border px-4 py-2.5 text-sm font-medium flex items-center justify-between',
+            notice.tone === 'error' ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-success/30 bg-success/5 text-success',
+          )}
+        >
+          <span>{notice.text}</span>
+          <button onClick={() => setNotice(null)} className="text-xs opacity-70 hover:opacity-100">Dismiss</button>
+        </div>
+      )}
+
       {/* Filters */}
       <div className="relative z-20 flex items-center justify-between bg-card/50 backdrop-blur-xl border border-primary/10 rounded-2xl p-4 shadow-sm">
         <div className="flex flex-col gap-4 flex-1">
@@ -885,18 +998,31 @@ export function CmCompetencyLibrary() {
           {/* Row 2: status + category + type + clear */}
           <div className="flex items-center gap-3 flex-wrap">
             <div className="w-44">
-              <Select value={status} onChange={changeFilter(setStatus)} options={STATUS_FILTER_OPTIONS} placeholder="All Statuses" className="bg-background/50 border-border h-9 rounded-lg" />
+              <Select value={status} onChange={changeFilter(setStatus)} options={STATUS_FILTER_OPTIONS} placeholder="All Statuses" disabled={queueMode} className="bg-background/50 border-border h-9 rounded-lg" />
             </div>
             <div className="w-48">
-              <Select value={category} onChange={changeFilter(setCategory)} options={categoryOptions} placeholder="All Frameworks" className="bg-background/50 border-border h-9 rounded-lg" aria-label="Filter by framework" />
+              <Select value={category} onChange={changeFilter(setCategory)} options={categoryOptions} placeholder="All Frameworks" disabled={queueMode} className="bg-background/50 border-border h-9 rounded-lg" aria-label="Filter by framework" />
             </div>
             <div className="w-40">
-              <Select value={type} onChange={changeFilter(setType)} options={typeOptions} placeholder="All categories" className="bg-background/50 border-border h-9 rounded-lg" aria-label="Filter by category" />
+              <Select value={type} onChange={changeFilter(setType)} options={typeOptions} placeholder="All categories" disabled={queueMode} className="bg-background/50 border-border h-9 rounded-lg" aria-label="Filter by category" />
             </div>
+            {/* FO2: the queue - competencies that have no category yet, with their number. Only when the server keeps a taxonomy. */}
+            {taxonomyReady && (
+              <Button
+                type="button"
+                variant={needsCategoryOnly ? 'default' : 'outline'}
+                aria-pressed={needsCategoryOnly}
+                onClick={() => { setNeedsCategoryOnly((on) => !on); setPage(1) }}
+                className="h-9 rounded-lg px-3 text-sm font-semibold"
+              >
+                {filterLabel(competencyTaxonomy.needsCategory)}
+              </Button>
+            )}
             {hasFilters && (
               <button onClick={clearAll} className="text-sm font-medium text-primary hover:underline ml-1">Clear All</button>
             )}
           </div>
+          {queueMode && <p className="text-xs text-muted-foreground">{QUEUE_NOTE}</p>}
         </div>
 
         {/* Saved Views */}
@@ -946,8 +1072,8 @@ export function CmCompetencyLibrary() {
 
       {/* Main Table Content */}
       <div className="relative z-10 bg-card/90 backdrop-blur-2xl border border-primary/10 rounded-2xl shadow-sm flex flex-col">
-        {error ? (
-          <ErrorState title="Couldn't load competencies" description={error} retry={retry} className="m-6" />
+        {shown.error ? (
+          <ErrorState title="Couldn't load competencies" description={shown.error} retry={shown.retry} className="m-6" />
         ) : (
           <>
             <div className="overflow-x-auto">
@@ -965,7 +1091,7 @@ export function CmCompetencyLibrary() {
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-primary/5">
-                  {loading ? (
+                  {shown.loading ? (
                     Array.from({ length: 6 }).map((_, i) => (
                       <TableRow key={`sk-${i}`} className="hover:bg-transparent">
                         {Array.from({ length: 7 }).map((__, j) => (
@@ -973,19 +1099,19 @@ export function CmCompetencyLibrary() {
                         ))}
                       </TableRow>
                     ))
-                  ) : items.length === 0 ? (
+                  ) : shown.items.length === 0 ? (
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={7} className="p-0">
                         <EmptyState
                           icon={<BookOpen className="w-6 h-6" />}
-                          title={hasFilters ? 'No competencies match your filters' : 'No competencies yet'}
-                          description={hasFilters ? 'Try adjusting or clearing the filters.' : 'Create your first competency to get started.'}
+                          title={queueMode && !search ? 'Every competency has a category' : hasFilters ? 'No competencies match your filters' : 'No competencies yet'}
+                          description={queueMode && !search ? 'Nothing is waiting to be filed.' : hasFilters ? 'Try adjusting or clearing the filters.' : 'Create your first competency to get started.'}
                           className="border-0 m-6"
                         />
                       </TableCell>
                     </TableRow>
                   ) : (
-                    items.map((comp) => (
+                    shown.items.map((comp) => (
                       <TableRow
                         key={comp.id}
                         onClick={() => { setActiveTab('overview'); setSelectedItem(comp) }}
@@ -993,7 +1119,25 @@ export function CmCompetencyLibrary() {
                       >
                         <TableCell className="px-6 py-4 font-semibold text-primary">{comp.name}</TableCell>
                         <TableCell className="px-6 py-4 text-muted-foreground font-medium">{dash(comp.category)}</TableCell>
-                        <TableCell className="px-6 py-4 text-muted-foreground">{dash(comp.competency_type)}</TableCell>
+                        <TableCell className="px-6 py-4 text-muted-foreground">
+                          {queueMode ? (
+                            // The queue: file it right here. Its old category stays above the choice, so nobody has to open the competency to see what it was called.
+                            <div onClick={(event) => event.stopPropagation()} className="flex w-56 flex-col gap-1">
+                              {(comp.competency_type ?? '').trim() !== '' && <span className="text-xs">Old category: {comp.competency_type!.trim()}</span>}
+                              <Select
+                                value=""
+                                onChange={(choice) => fileFromQueue(comp, choice)}
+                                options={taxonomyCategoryOptions(competencyTaxonomy.groups)}
+                                placeholder={competencyTaxonomy.groups.length === 0 ? 'No categories yet' : 'Choose a category'}
+                                disabled={competencyTaxonomy.saving || taxonomyCategoryOptions(competencyTaxonomy.groups).length === 0}
+                                aria-label={`Category for ${comp.name}`}
+                                className="bg-background/50 border-border h-8 rounded-lg"
+                              />
+                            </div>
+                          ) : (
+                            <CategoryText place={placeOf(comp)} oldType={comp.competency_type} ready={taxonomyReady} />
+                          )}
+                        </TableCell>
                         <TableCell className="px-6 py-4 text-muted-foreground">{dash(comp.proficiency_level)}</TableCell>
                         <TableCell className="px-6 py-4">
                           <StatusBadge status={statusLabel(comp)}>{statusDisplay(statusLabel(comp))}</StatusBadge>
@@ -1278,7 +1422,8 @@ export function CmCompetencyLibrary() {
                         <span className="text-foreground">{dash(selectedItem.category)}</span>
 
                         <span className="text-muted-foreground font-medium">Category</span>
-                        <span className="text-foreground">{dash(selectedItem.competency_type)}</span>
+                        {/* FO2: "Group › Category" once it is filed; until then its old category, with the words "Needs a category". */}
+                        <span className="text-foreground"><CategoryText place={placeOf(selectedItem)} oldType={selectedItem.competency_type} ready={taxonomyReady} /></span>
 
                         <span className="text-muted-foreground font-medium">Criticality</span>
                         <span className="text-foreground">{dash(selectedItem.proficiency_level)}</span>
@@ -1365,6 +1510,7 @@ export function CmCompetencyLibrary() {
               itemOptionsByType={itemOptionsByType}
               itemTotalsByType={itemTotalsByType}
               departments={meta.departments}
+              taxonomy={taxonomyReady ? { options: taxonomyCategoryOptions(competencyTaxonomy.groups), currentCategoryId: formCategoryId } : null}
               onSubmit={submitForm}
               onCancel={() => setFormOpen(false)}
               onSaved={() => setFormOpen(false)}
@@ -1397,6 +1543,27 @@ export function CmCompetencyLibrary() {
                * happens on the Competency Framework screen, and `retry()` below
                * reloads the rows either way.
                */
+              retry()
+            }}
+          />
+        </SheetContent>
+      </Sheet>
+
+      {/* FO2: the competency taxonomy - groups and the categories inside them. Reached from the "Competency taxonomy" button; "Show the N that need a category" switches the list to the queue. */}
+      <Sheet open={competencyTaxonomyOpen} onOpenChange={setCompetencyTaxonomyOpen}>
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col border-l border-primary/10 bg-card p-0 shadow-2xl sm:w-[560px] sm:max-w-none"
+        >
+          <CompetencyTaxonomyManager
+            taxonomy={competencyTaxonomy}
+            onShowQueue={() => {
+              setCompetencyTaxonomyOpen(false)
+              setNeedsCategoryOnly(true)
+              setPage(1)
+            }}
+            onClose={() => {
+              setCompetencyTaxonomyOpen(false)
               retry()
             }}
           />
@@ -1498,6 +1665,18 @@ function levelDot(level: number): string {
     case 5: return 'bg-primary'
     default: return 'bg-primary'
   }
+}
+
+/** The Category of one competency (FO2): "Group › Category" once it is filed; until then its OLD category, exactly as stored, with the words "Needs a category" beside it. */
+function CategoryText({ place, oldType, ready }: { place: TaxonomyFiling | null; oldType: string | null | undefined; ready: boolean }) {
+  const cell = categoryCell(place, oldType, ready)
+
+  return (
+    <>
+      <span className={cell.filed ? 'font-medium text-foreground' : undefined}>{cell.text}</span>
+      {cell.needsCategory && <span className="ml-2 text-xs font-medium text-warning">{NEEDS_CATEGORY}</span>}
+    </>
+  )
 }
 
 function ProficiencyTab({ detail }: { detail: CompetencyDetail | null }) {
