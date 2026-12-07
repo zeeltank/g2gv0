@@ -13,6 +13,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import type { CompetencyGap } from '@/services/competency/gap'
 
 /** Shared envelope for both controllers: `status` is a boolean, not an HTTP code. */
 export interface LmsApiResponse<T> {
@@ -136,6 +137,21 @@ export interface SkillProgressOverall {
 export interface SkillProgressData {
   skill_progress: SkillProgressItem[]
   overall: SkillProgressOverall
+}
+
+/**
+ * `GET /skill-development/explain` - graph-grounded recommendation of what
+ * development path to take next (Phase 7.4). Grounded in this SAME
+ * skill_progress snapshot plus the required-vs-measured gap against the
+ * employee's resolved job role - never a new number of its own.
+ */
+export interface SkillDevelopmentExplanation {
+  user_id: number
+  jobrole_id: number | null
+  skill_progress: SkillProgressItem[]
+  gap_summary: CompetencyGap | null
+  /** NULL is a normal state (no job role resolved, or no AI model configured) - never render it as an error. */
+  explanation: string | null
 }
 
 /**
@@ -321,5 +337,17 @@ export const lmsDashboardService = {
     apiClient.get<LmsApiResponse<LearningActivity[]>>(
       '/skill-development/recent-activity',
       params(context, { limit: String(limit) }),
+    ),
+
+  /**
+   * GET /api/skill-development/explain - CAN FAIL WHERE getSkillProgress()
+   * succeeds: no job role resolved (200 with explanation null), no AI model
+   * configured (503), or generation failing (502). Callers should treat all
+   * three as "no explanation available", never as "the progress is wrong".
+   */
+  explainDevelopmentPath: (context: LaravelContext, jobroleId?: number) =>
+    apiClient.get<LmsApiResponse<SkillDevelopmentExplanation>>(
+      '/skill-development/explain',
+      params(context, jobroleId ? { jobrole_id: String(jobroleId) } : {}),
     ),
 }

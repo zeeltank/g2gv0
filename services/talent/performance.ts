@@ -46,6 +46,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import type { CompetencyGap } from '@/services/competency/gap'
 
 /* ------------------------------------------------------------------ *
  * Envelopes
@@ -349,6 +350,20 @@ export interface PerfReviewDetail extends PerfReview {
     reviews: number
   }
   review_history: ReviewHistoryItem[]
+}
+
+/**
+ * `GET /performance/reviews/{id}/explain` - graph-grounded companion to the
+ * review's own ratings (Phase 7.4). `gap` is the SAME required-vs-measured
+ * comparison `/competency/gap` returns; this endpoint only adds a narrated
+ * explanation of it, never a different rating.
+ */
+export interface PerfReviewExplanation {
+  review: PerfReviewDetail
+  jobrole_id: number | null
+  gap: CompetencyGap | null
+  /** NULL is a normal state (no job role resolved, or no AI model configured) - never render it as an error. */
+  explanation: string | null
 }
 
 export interface BoardColumn {
@@ -963,6 +978,15 @@ export const performanceService = {
 
   deleteReview: (context: LaravelContext, id: number) =>
     apiClient.delete<PerfResponse<{ id: number }>>(`/performance/reviews/${id}`, withLaravelParams(context)),
+
+  /**
+   * CAN FAIL WHERE THE REVIEW ITSELF LOADS FINE - no job role resolved (200
+   * with explanation null), no AI model configured (503), or generation
+   * failing (502). Callers should treat all three as "no explanation
+   * available", never as "the review's ratings are wrong".
+   */
+  explainReview: (context: LaravelContext, id: number) =>
+    apiClient.get<PerfResponse<PerfReviewExplanation>>(`/performance/reviews/${id}/explain`, withLaravelParams(context)),
 
   /* -- Goals -- */
 

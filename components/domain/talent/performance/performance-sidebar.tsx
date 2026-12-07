@@ -52,6 +52,7 @@ import {
   reviewStatusVariant,
   stageVariant,
 } from './performance-shared'
+import { PerformanceReviewExplain } from './performance-review-explain'
 
 /** Explicit ids - never derived from the labels. */
 export const SIDEBAR_TABS = [
@@ -60,6 +61,7 @@ export const SIDEBAR_TABS = [
   { id: 'reviews', label: 'Reviews' },
   { id: 'compensation', label: 'Compensation' },
   { id: 'docs', label: 'Docs' },
+  { id: 'explain', label: 'Why' },
 ] as const
 
 export type SidebarTabId = (typeof SIDEBAR_TABS)[number]['id']
@@ -305,6 +307,8 @@ export function PerformanceSidebar({
         {activeTab === 'compensation' && <CompensationTab revisions={compensation} loading={compensationLoading} />}
 
         {activeTab === 'docs' && <DocsTab attachments={attachments} loading={attachmentsLoading} />}
+
+        {activeTab === 'explain' && <PerformanceReviewExplain reviewId={detail.id} />}
       </div>
     </Card>
   )

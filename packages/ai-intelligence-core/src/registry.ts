@@ -421,11 +421,12 @@ export const AI_CAPABILITIES: readonly AiCapability[] = [
     id: 'ai.knowledge-graph',
     slug: 'knowledge-graph',
     name: 'Knowledge Graph',
+    href: '/ai/knowledge-graph',
     purpose: 'The shared evidence store every recommendation and explanation is drawn from.',
     whyCentral:
       'This is the substrate the other capabilities stand on. A person’s learning evidence, their capability record and their signals describe one person; kept apart they describe three.',
     todayInG2g:
-      'Partly there. hpbrain_entity_mappings maps this product’s own tables onto a universal entity model — source system, source field, universal entity, universal field — which is the hard half of a shared graph and is already populated. hpbrain_context_entities, the organisation-specific vocabulary, is not.',
+      'Live. A real SQL-to-Neo4j sync (144 triggers, an outbox, a scheduled drain) projects 32 entity types — org structure, competencies, talent, CRM/GTM and more — into a tenant-scoped graph, browsable by family and by label at /ai/knowledge-graph. The Context Graph screen draws on the same canonical graph to show the evidence behind a recommendation.',
     toCentralise: [
       'One entity and relationship model spanning person, capability, role, competency and evidence.',
       'Write contracts, so each product contributes facts without owning the schema.',
