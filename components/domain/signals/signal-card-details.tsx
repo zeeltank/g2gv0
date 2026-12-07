@@ -3,6 +3,7 @@
 import { ChevronDown, ExternalLink } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { AiUnclassifiedNote } from '@/components/domain/signals/ai-unclassified-note'
+import { ProductMatchPanel } from '@/components/domain/signals/product-match-panel'
 import { OpportunityIcpComparison } from '@/components/domain/signals/opportunity-icp-comparison'
 import { SignalCardDetails, type SignalCardState } from '@/components/domain/signals/signal-card-actions'
 import { discoveryLabel } from '@/lib/signal-run-notice'
@@ -10,6 +11,7 @@ import { summariseEvidence, type EvidenceSummary } from '@/lib/evidence-summary'
 import { sourcePlatform } from '@/lib/source-link'
 import type { ProductFilterOption } from '@/services/signal-review/signal-types'
 import type { Opportunity, SignalAssessment } from '@/services/signals/opportunities'
+import { calendarDay, istDateTime, NOT_AVAILABLE } from '@/lib/signals/signal-card-model'
 
 const INDICATOR_WORDS: Record<string, string> = {
   open_tender: 'An open tender', vendor_selection: 'Asking for vendor recommendations', demo_or_proposal_request: 'Asking for demos or proposals',
@@ -161,6 +163,8 @@ export function EvidenceAndDetails({ o, card, products, runDateLabel, strengthLa
       <details className="group rounded-xl border border-border/60 px-3 py-2" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) card.openHistory() }}>
         <summary className="cursor-pointer text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Evidence and details</summary>
         <div className="mt-2 space-y-3">
+        <ConnectorOriginPanel o={o} />
+        <ProductMatchPanel o={o} products={products} />
       {/* 2. Where did it come from? (this line used to sit in the card footer) */}
         <div className="text-xs text-muted-foreground">
             {src?.url ? (
@@ -209,5 +213,31 @@ export function EvidenceAndDetails({ o, card, products, runDateLabel, strengthLa
 
         </div>
       </details>
+  )
+}
+
+/**
+ * Where a connector signal came from, with its three dates kept apart: PUBLISHED (the source's own date), RECEIVED (when G2G stored it) and SYNCED
+ * (when the connector fetched it). A value the server did not store reads "Not available"; nothing is guessed. A signal with no source says so.
+ */
+export function ConnectorOriginPanel({ o }: { o: Opportunity }) {
+  const c = o.connector
+  if (!c) {
+    return o.source_label ? null : <p className="text-xs text-muted-foreground" data-testid="origin-unknown">Source: Unknown source. It was saved without a source, so it needs classification.</p>
+  }
+  const rows: [string, React.ReactNode][] = [
+    ['Connector', c.name ?? NOT_AVAILABLE],
+    ['Source platform', c.platform_label ?? NOT_AVAILABLE],
+    ['Account', c.account ?? NOT_AVAILABLE],
+    ['Original post', c.original_url ? <a href={c.original_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 break-all underline-offset-2 hover:underline">{c.original_url} <ExternalLink className="size-3 shrink-0" /></a> : NOT_AVAILABLE],
+    ['Published', (calendarDay(c.published_at) ?? istDateTime(c.published_at)) ?? NOT_AVAILABLE],
+    ['Received', istDateTime(c.received_at) ?? NOT_AVAILABLE],
+    ['Last synced', istDateTime(c.synced_at) ?? NOT_AVAILABLE],
+    ['Status', o.qualification ? String(o.qualification).replace(/_/g, ' ') : NOT_AVAILABLE],
+  ]
+  return (
+    <dl className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs sm:grid-cols-[auto_1fr]" data-testid="connector-origin">
+      {rows.map(([k, v]) => (<div key={k} className="contents"><dt className="font-medium text-foreground">{k}</dt><dd className="text-muted-foreground">{v}</dd></div>))}
+    </dl>
   )
 }

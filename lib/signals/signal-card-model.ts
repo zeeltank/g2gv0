@@ -36,7 +36,7 @@ export function calendarDay(value: unknown): string | null {
   return formatDay(str(value))
 }
 
-export type SourceKind = 'linkedin' | 'facebook' | 'instagram' | 'youtube' | 'web_page' | 'ai' | 'url' | 'document' | 'research' | 'import' | 'manual' | 'unknown'
+export type SourceKind = 'linkedin' | 'facebook' | 'instagram' | 'youtube' | 'x' | 'reddit' | 'pinterest' | 'telegram' | 'whatsapp' | 'web_page' | 'ai' | 'url' | 'document' | 'research' | 'import' | 'manual' | 'unknown'
 
 export interface SourceIdentity {
   kind: SourceKind
@@ -46,6 +46,7 @@ export interface SourceIdentity {
 
 const CONNECTOR_KIND: Record<string, SourceKind> = {
   linkedin: 'linkedin', facebook_page: 'facebook', facebook: 'facebook', instagram_business: 'instagram', instagram: 'instagram', youtube: 'youtube', public_web_page: 'web_page',
+  x_account: 'x', x: 'x', reddit: 'reddit', pinterest: 'pinterest', telegram_channel: 'telegram', telegram: 'telegram', whatsapp_business: 'whatsapp', whatsapp: 'whatsapp',
 }
 
 /** Where a signal came from, from the fields every source sets (found_via, ai_source, entered_manually, research_run_id, import_source). */
@@ -72,7 +73,7 @@ export function sourceIdentity(o: Partial<Opportunity>): SourceIdentity {
 export function ingestionMethod(o: Partial<Opportunity>): string | null {
   const id = sourceIdentity(o)
   switch (id.kind) {
-    case 'linkedin': case 'facebook': case 'instagram': case 'youtube': case 'web_page': return `Connector: ${id.name}`
+    case 'linkedin': case 'facebook': case 'instagram': case 'youtube': case 'x': case 'reddit': case 'pinterest': case 'telegram': case 'whatsapp': case 'web_page': return `Connector: ${id.name}`
     case 'ai': return `AI delivery: ${id.name}`
     case 'document': return 'Ingestion Engine: uploaded document'
     case 'url': return 'Ingestion Engine: web page link'

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import type { ProviderCard, Tone } from '@/lib/signals/connector-settings'
-import { PlatformFacebookIcon, PlatformInstagramIcon, PlatformLinkedInIcon, PlatformYouTubeIcon } from './platform-icons'
+import { PlatformFacebookIcon, PlatformInstagramIcon, PlatformLinkedInIcon, PlatformPinterestIcon, PlatformRedditIcon, PlatformXIcon, PlatformYouTubeIcon } from './platform-icons'
 
 export const TONE_TEXT: Record<Tone, string> = {
   success: 'text-emerald-600',
@@ -30,6 +30,9 @@ const ICONS: Record<ProviderCard['key'], { icon: (props: { className?: string })
   linkedin: { icon: PlatformLinkedInIcon, tile: 'bg-blue-50 text-[#0077b5] border-blue-100' },
   facebook_page: { icon: PlatformFacebookIcon, tile: 'bg-blue-50 text-[#1877f2] border-blue-100' },
   instagram_business: { icon: PlatformInstagramIcon, tile: 'bg-pink-50 text-[#e1306c] border-pink-100' },
+  x_account: { icon: PlatformXIcon, tile: 'bg-slate-50 text-neutral-900 border-slate-200' },
+  reddit: { icon: PlatformRedditIcon, tile: 'bg-orange-50 text-[#ff4500] border-orange-100' },
+  pinterest: { icon: PlatformPinterestIcon, tile: 'bg-rose-50 text-[#e60023] border-rose-100' },
 }
 
 export function ProviderIcon({ card }: { card: ProviderCard }) {

@@ -109,6 +109,8 @@ export function CompanyOpportunities({ context }: { context: LaravelContext }) {
   const [icpChosen, setIcpChosen] = useState(false)
   const setIcpType = useCallback((value: 'all' | 'b2b' | 'b2c' | 'b2g') => { setIcpChosen(true); setIcpTypeState(value) }, [])
   const [regions, setRegions] = useState<RegionSelection[]>(DEFAULT_REGIONS)
+  // False until the person edits Region here: a saved localStorage region (e.g. from Generate Signals) must not hide unscoped signals on load.
+  const [regionsChosen, setRegionsChosen] = useState(false)
   const [draft, setDraft] = useState<RegionDraft>(emptyDraft())
   const [regionProblems, setRegionProblems] = useState<string[]>([])
 
@@ -162,7 +164,7 @@ export function CompanyOpportunities({ context }: { context: LaravelContext }) {
   }, [key, offerId, icpType, regionsSig])
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDates(null); setDatesError(null); setPicked(null); setTotal(null); setRegions([]); setDraft(emptyDraft()); setRegionProblems([]); setDatePreset('all'); setDateRange(null)
+    setDates(null); setDatesError(null); setPicked(null); setTotal(null); setRegions([]); setRegionsChosen(false); setDraft(emptyDraft()); setRegionProblems([]); setDatePreset('all'); setDateRange(null)
     setRegions(loadSavedRegions())
     seenCompleted.current = run.completedCount
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -313,7 +315,7 @@ export function CompanyOpportunities({ context }: { context: LaravelContext }) {
           </div>
 
           {/* Dropdown 3: Region */}
-          <RegionSelector value={regions} onChange={(next) => { setRegions(next); setRegionProblems([]); persistSavedRegions(next) }} draft={draft} onDraft={(d) => { setDraft(d); setRegionProblems([]) }} suggestions={selected?.icp?.regions ?? []} disabled={run.running} context={context} />
+          <RegionSelector value={regions} onChange={(next) => { setRegionsChosen(true); setRegions(next); setRegionProblems([]); persistSavedRegions(next) }} draft={draft} onDraft={(d) => { setDraft(d); setRegionProblems([]) }} suggestions={selected?.icp?.regions ?? []} disabled={run.running} context={context} />
 
         </div>
 
@@ -460,7 +462,7 @@ export function CompanyOpportunities({ context }: { context: LaravelContext }) {
               offerId={offerId}
               customerModel={icpType === 'all' ? null : icpType}
               keepUnclassified={!icpChosen}
-              keepUnscoped={regionsSig === regionSignature(DEFAULT_REGIONS)}
+              keepUnscoped={!regionsChosen || regionsSig === regionSignature(DEFAULT_REGIONS)}
               regions={regions}
               productLabel={listLabel}
               runDate={everyProduct || (datePreset === 'all' && !dateRange && !picked) ? null : (dateRange ? null : activeDate)}

@@ -79,6 +79,19 @@ const AGENTIC_SCREENS = [
   { id: 'agentic.reflection', label: 'Reflection', accessLink: AG_REFLECTION_ACCESS_LINK },
 ] as const
 
+/**
+ * The single `ai.knowledge-graph` registry entry covers two distinct, now-real
+ * screens, listed here as two menu rows the same way `ai.agents` is replaced by
+ * `AGENTIC_SCREENS` above: the Centralized Explorer (every entity family, browsable
+ * by label) and the Context Graph (the evidence behind one recommendation, anchored
+ * in the same canonical graph). Each carries its own `href` rather than both falling
+ * back to the capability's generic description page.
+ */
+const KNOWLEDGE_GRAPH_SCREENS = [
+  { id: 'knowledge-graph.centralized', label: 'Knowledge Graph', href: '/ai/knowledge-graph' },
+  { id: 'knowledge-graph.context', label: 'Context Graph', href: '/ai/context-graph' },
+] as const
+
 interface MenuItem {
   id: string
   label: string
@@ -120,6 +133,7 @@ function useMenuSections(): MenuSection[] {
       case 'integration':
       case 'add-process':
       case 'fields-configuration':
+      case 'decentralized-knowledge-graph':
         return access.anyModule
       case 'document-library':
         return access.documentLibrary
@@ -191,18 +205,30 @@ function useMenuSections(): MenuSection[] {
       // one generic description page.
       items: AI_CAPABILITIES.filter((c) => c.id !== 'ai.agents')
         .filter(isCapabilityVisible)
-        .map((capability) => ({
-          id: capability.id,
-          label: capability.name,
-          icon: undefined,
-          href: resolveCapability(capability).href,
-          badge:
-            capability.status === 'live'
-              ? undefined
-              : capability.status === 'in-progress'
-                ? 'WIP'
-                : 'Soon',
-        })),
+        .flatMap((capability) => {
+          const badge =
+            capability.status === 'live' ? undefined : capability.status === 'in-progress' ? 'WIP' : 'Soon'
+
+          if (capability.id === 'ai.knowledge-graph') {
+            return KNOWLEDGE_GRAPH_SCREENS.map((screen) => ({
+              id: screen.id,
+              label: screen.label,
+              icon: undefined,
+              href: screen.href,
+              badge,
+            }))
+          }
+
+          return [
+            {
+              id: capability.id,
+              label: capability.name,
+              icon: undefined,
+              href: resolveCapability(capability).href,
+              badge,
+            },
+          ]
+        }),
     },
     {
       label: 'Agent Management',

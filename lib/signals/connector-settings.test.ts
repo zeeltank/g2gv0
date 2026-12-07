@@ -61,6 +61,12 @@ describe('provider cards and statuses', () => {
     assert.deepEqual(cards.map((c) => c.connectorType), ['youtube', 'linkedin', 'facebook_page', 'instagram_business'])
   })
 
+  it('adds an X, Reddit and Pinterest card for each provider the server lists', () => {
+    const cards = providerCards([settings(), settings({ provider: 'x' }), settings({ provider: 'reddit' }), settings({ provider: 'pinterest' })])
+    assert.deepEqual(cards.map((c) => c.key), ['youtube', 'x_account', 'reddit', 'pinterest'])
+    assert.deepEqual(cards.map((c) => c.title), ['YouTube', 'X (Twitter)', 'Reddit', 'Pinterest'])
+  })
+
   it('a provider is green only when an account is connected: configured credentials are Ready to Connect, not Connected', () => {
     assert.deepEqual([cardStatus({ status: 'not_configured', source: 'none' }).label, cardStatus({ status: 'not_configured', source: 'none' }).tone], ['Setup Required', 'warning'])
     assert.equal(cardStatus({ status: 'configuration_invalid', source: 'database' }).label, 'Configuration Invalid')

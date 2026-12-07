@@ -43,6 +43,15 @@ const available: DataConnectorsResponse['available'] = [
   { key: 'linkedin', label: 'LinkedIn organization', auth: 'oauth', requirements: ['LinkedIn API access', 'r_organization_social', 'An eligible organization Page role'] },
   { key: 'facebook_page', label: 'Facebook Page', auth: 'oauth', requirements: ['Meta app review and granted Page permissions', 'pages_show_list', 'pages_read_engagement'] },
   { key: 'instagram_business', label: 'Instagram professional account', auth: 'oauth', requirements: ['A professional account linked to an accessible Facebook Page', 'instagram_basic', 'pages_show_list', 'pages_read_engagement'] },
+  { key: 'x_account', label: 'X (Twitter)', auth: 'oauth', oauth_provider: 'x', account_type: 'account', requirements: ['An X developer app with OAuth 2.0'], available: true, unavailable_reason: null },
+  { key: 'reddit', label: 'Reddit', auth: 'oauth', oauth_provider: 'reddit', account_type: 'account', requirements: ['A Reddit web app'], available: true, unavailable_reason: null },
+  { key: 'pinterest', label: 'Pinterest', auth: 'oauth', oauth_provider: 'pinterest', account_type: 'account', requirements: ['A Pinterest app approved for reading'], available: true, unavailable_reason: null },
+  { key: 'telegram_channel', label: 'Telegram', auth: 'token', account_type: 'channel', requirements: ['A bot token from @BotFather and a channel or group the bot can read'], available: true, unavailable_reason: null },
+  { key: 'whatsapp_business', label: 'WhatsApp Business', auth: 'token', account_type: 'phone_number', requirements: ['WhatsApp Cloud API phone number ID, access token and app secret'], available: true, unavailable_reason: null },
+  { key: 'blog_feed', label: 'Blog (RSS / Atom feed)', auth: 'public_url', account_type: null, requirements: ['The address of a blog or of its public feed'], available: true, unavailable_reason: null },
+  { key: 'newsletter_inbound', label: 'Newsletter (forwarded email)', auth: 'token', account_type: 'sender', requirements: ['A mail rule or script you control that POSTs forwarded newsletters to the signed webhook'], available: true, unavailable_reason: null },
+  { key: 'google_business_profile', label: 'Google Business Profile', auth: 'unavailable', requirements: [], available: false, unavailable_reason: 'Requires Google approval of the Business Profile APIs, which G2G does not have yet.' },
+  { key: 'quora', label: 'Quora', auth: 'unavailable', requirements: [], available: false, unavailable_reason: 'Quora has no public API and scraping is not allowed. Use a Page or document instead.' },
 ]
 
 const STORAGE_PREFIX = 'g2g_connectors_store_'
@@ -118,7 +127,7 @@ export class DataConnectorMockApi {
       offer_id: input.offer_id ?? null,
       customer_model: input.customer_model ?? 'b2b',
       regions: input.regions ?? [{ country: 'India', state: null, city: null }],
-      connection_status: input.type === 'public_web_page' ? 'connected' : 'not_configured',
+      connection_status: input.type === 'public_web_page' || input.type === 'blog_feed' ? 'connected' : 'not_configured',
       sync_enabled: true,
       schedule_enabled: true,
       schedule_interval_minutes: 60,

@@ -30,6 +30,7 @@ function fake(initial: AiSignalSlot[]) {
     sync: async (p) => { state.calls.push(`sync:${p}`); return { status: 1, message: 'Import started.' } },
     syncAll: async () => { state.calls.push('sync-all'); return { status: 1, message: 'Import started for 2 AI source(s).' } },
     submit: async (p, payload) => { state.calls.push(`submit:${p}:${payload}`); return { status: 1, message: 'Received. The import has started.' } },
+    retry: async (p, deliveryId) => { state.calls.push(`retry:${p}:${deliveryId}`); return { status: 1, message: 'Retry started from the stored delivery.' } },
   }
 
   return { state, api }
@@ -126,13 +127,14 @@ describe('the AI signal sources in the Connectors tab', () => {
     await k2.click(btn)
     await k2.tick(5)
     assert.deepEqual(some.state.calls, ['sync-all'])
-    assert.match(k2.one('[data-testid="ai-notice"]')?.textContent ?? '', /2 AI source/)
+    assert.match(k2.one('[data-testid="ai-notice"]')?.textContent ?? '', /Sync All finished/)
   })
 
   it('Delivery details shows the address, the secret hint, and the recent deliveries with their outcomes', async () => {
-    const { api } = fake(four({ claude: live('claude', { recent: [
-      { id: 2, status: 'partial', via: 'webhook', delivery_ref: 'd2', records: 4, imported: 2, updated: 0, duplicate: 1, failed: 1, pending: 0, message: null, rejections: [], rejections_more: 0, look_alikes: [], received_at: '2026-11-27T04:31:00Z', imported_at: '2026-11-27T04:32:00Z' },
-      { id: 1, status: 'failed', via: 'manual', delivery_ref: null, records: 0, imported: 0, updated: 0, duplicate: 0, failed: 0, pending: 0, message: 'The delivery is not valid JSON.', rejections: [], rejections_more: 0, look_alikes: [], received_at: '2026-11-26T04:31:00Z', imported_at: null },
+    const { api, state } = fake(four({ claude: live('claude', { recent: [
+      { id: 2, status: 'partial', via: 'webhook', delivery_ref: 'd2', records: 4, imported: 2, updated: 0, duplicate: 1, failed: 1, pending: 0, message: null, can_retry: false, rejections: [], rejections_more: 0, look_alikes: [], received_at: '2026-11-27T04:31:00Z', imported_at: '2026-11-27T04:32:00Z' },
+      { id: 1, status: 'failed', via: 'manual', delivery_ref: null, records: 0, imported: 0, updated: 0, duplicate: 0, failed: 0, pending: 0, message: 'The delivery is not valid JSON.', can_retry: false, rejections: [], rejections_more: 0, look_alikes: [], received_at: '2026-11-26T04:31:00Z', imported_at: null },
+      { id: 3, status: 'failed', via: 'webhook', delivery_ref: 'transient', records: 1, imported: 0, updated: 0, duplicate: 0, failed: 0, pending: 0, message: 'Temporary worker error.', can_retry: true, rejections: [], rejections_more: 0, look_alikes: [], received_at: '2026-11-25T04:31:00Z', imported_at: null },
     ] }) }))
     const k = await mount(api)
     assert.equal(k.one('[data-testid="ai-panel-claude"]'), null, 'closed until asked for')
@@ -143,19 +145,24 @@ describe('the AI signal sources in the Connectors tab', () => {
     assert.match(panel, /4 signal\(s\): 2 new, 0 updated, 1 duplicate, 1 rejected, 0 pending/)
     assert.match(panel, /The delivery is not valid JSON\./)
     assert.match(panel, /pasted/)
+    assert.ok(k.one('[data-testid="ai-retry-3"]'), 'a recoverable processing failure offers retry')
+    assert.equal(k.one('[data-testid="ai-retry-1"]'), null, 'invalid payloads do not offer retry')
+    await k.click(k.one('[data-testid="ai-retry-3"]')!)
+    await k.tick(5)
+    assert.ok(state.calls.includes('retry:claude:3'), 'retry uses the stored delivery id')
   })
 
   it('Recent deliveries show new, updated, duplicate, rejected and pending, and each rejected signal with its reason and how to fix it', async () => {
     const rejection = (index: number, label: string, code: string, reason: string, hint: string) => ({ index, label, reason_code: code, reason, hint })
     const { api } = fake(four({ claude: live('claude', { recent: [
-      { id: 9, status: 'partial', via: 'webhook', delivery_ref: 'd9', records: 8, imported: 3, updated: 1, duplicate: 1, failed: 3, pending: 0, message: null, received_at: '2026-11-27T04:31:00Z', imported_at: '2026-11-27T04:32:00Z',
+      { id: 9, status: 'partial', via: 'webhook', delivery_ref: 'd9', records: 8, imported: 3, updated: 1, duplicate: 1, failed: 3, pending: 0, message: null, can_retry: false, received_at: '2026-11-27T04:31:00Z', imported_at: '2026-11-27T04:32:00Z',
         rejections: [
           rejection(2, 'No Date School', 'missing_date', 'No date: provide event_date or observed_at.', 'Give event_date as YYYY-MM-DD (or observed_at). Do not leave the date out.'),
           rejection(5, 'Relative Date School', 'invalid_date', 'event_date "last Tuesday" is not a date G2G can accept.', 'Write dates as YYYY-MM-DD, for example 2026-11-24.'),
           rejection(6, 'Odd Type School', 'invalid_buyer_type', 'buyer.type must be one of: government, school.', 'buyer.type must be one of the listed values. Or leave it out.'),
         ],
         rejections_more: 4, look_alikes: [{ index: 3, label: 'Sunrise Public School, Pune', id: 7, name: 'Sunrise Public School', similarity: 91 }] },
-      { id: 8, status: 'received', via: 'webhook', delivery_ref: null, records: 6, imported: 0, updated: 0, duplicate: 0, failed: 0, pending: 6, message: null, rejections: [], rejections_more: 0, look_alikes: [], received_at: '2026-11-27T05:00:00Z', imported_at: null },
+      { id: 8, status: 'received', via: 'webhook', delivery_ref: null, records: 6, imported: 0, updated: 0, duplicate: 0, failed: 0, pending: 6, message: null, can_retry: false, rejections: [], rejections_more: 0, look_alikes: [], received_at: '2026-11-27T05:00:00Z', imported_at: null },
     ] }) }))
     const k = await mount(api)
     await k.click(k.one('[data-testid="ai-details-claude"]')!)

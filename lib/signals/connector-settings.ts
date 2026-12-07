@@ -6,7 +6,7 @@
  * holds the real value: an empty secret field means "keep what is saved", and the mask is never sent back as if it were a new secret.
  */
 
-export type SettingsProviderKey = 'youtube' | 'linkedin' | 'meta'
+export type SettingsProviderKey = 'youtube' | 'linkedin' | 'meta' | 'x' | 'reddit' | 'pinterest'
 export type SettingsStatus = 'not_configured' | 'configuration_invalid' | 'authorization_required' | 'connected'
 
 export interface ProviderSettings {
@@ -44,13 +44,13 @@ export interface SettingsTestResult {
   next_step: string
 }
 
-/** The four cards the screen shows. Facebook and Instagram are two cards served by ONE Meta application. */
-export type CardKey = 'youtube' | 'linkedin' | 'facebook_page' | 'instagram_business'
+/** The cards the screen shows. Facebook and Instagram are two cards served by ONE Meta application; X, Reddit and Pinterest each have their own. */
+export type CardKey = 'youtube' | 'linkedin' | 'facebook_page' | 'instagram_business' | 'x_account' | 'reddit' | 'pinterest'
 
 export interface ProviderCard {
   key: CardKey
   provider: SettingsProviderKey
-  connectorType: 'youtube' | 'linkedin' | 'facebook_page' | 'instagram_business'
+  connectorType: CardKey
   title: string
   summary: string
   settings: ProviderSettings
@@ -61,6 +61,9 @@ const CARDS: Array<Omit<ProviderCard, 'settings'>> = [
   { key: 'linkedin', provider: 'linkedin', connectorType: 'linkedin', title: 'LinkedIn', summary: 'Reads the posts of an organisation page you administer.' },
   { key: 'facebook_page', provider: 'meta', connectorType: 'facebook_page', title: 'Facebook', summary: 'Reads the posts of a Page you manage.' },
   { key: 'instagram_business', provider: 'meta', connectorType: 'instagram_business', title: 'Instagram', summary: 'Reads the media of a Business or Creator account. Uses the same Meta app as Facebook.' },
+  { key: 'x_account', provider: 'x', connectorType: 'x_account', title: 'X (Twitter)', summary: 'Reads the posts of an X account you authorise.' },
+  { key: 'reddit', provider: 'reddit', connectorType: 'reddit', title: 'Reddit', summary: 'Reads the posts of a subreddit or of an account you authorise.' },
+  { key: 'pinterest', provider: 'pinterest', connectorType: 'pinterest', title: 'Pinterest', summary: 'Reads the pins and boards of an account you authorise.' },
 ]
 
 export function providerCards(providers: ProviderSettings[]): ProviderCard[] {

@@ -29,11 +29,25 @@ export interface AiLookAlike {
   similarity: number | null
 }
 
+/** A saved signal in a delivery history row; the original delivered payload stays private. */
+export interface AiDeliveredSignal {
+  index: number | null
+  id: number
+  outcome: 'accepted' | 'updated' | 'duplicate'
+  label: string | null
+  summary: string | null
+  event_date: string | null
+  source_url: string | null
+}
+
 export interface AiDeliverySummary {
   id: number
-  status: 'received' | 'importing' | 'imported' | 'partial' | 'failed'
-  via: 'webhook' | 'manual'
+  status: 'received' | 'importing' | 'imported' | 'partial' | 'failed' | 'preview' | 'cancelled'
+  via: 'webhook' | 'manual' | 'file'
   delivery_ref: string | null
+  /** The uploaded file's name, for a delivery that came from a file. */
+  filename?: string | null
+  attempts?: number
   records: number
   imported: number
   updated: number
@@ -42,10 +56,13 @@ export interface AiDeliverySummary {
   /** Signals not yet imported (a delivery that is still waiting or being imported). */
   pending: number
   message: string | null
+  can_retry: boolean
   /** Why each rejected signal was rejected (the first 20), and how many more there are. */
   rejections: AiRejection[]
   rejections_more: number
   look_alikes: AiLookAlike[]
+  signals?: AiDeliveredSignal[]
+  signals_more?: number
   received_at: string | null
   imported_at: string | null
 }
@@ -103,6 +120,7 @@ export interface AiSignalsApi {
   sync(provider: AiProviderKey): Promise<AiSyncAnswer>
   syncAll(): Promise<AiSyncAnswer & { data?: never }>
   submit(provider: AiProviderKey, payload: string): Promise<AiSyncAnswer>
+  retry(provider: AiProviderKey, deliveryId: number): Promise<AiSyncAnswer>
 }
 
 const root = '/signals/ingestion/ai-signals'
@@ -115,4 +133,101 @@ export const aiSignalsService: AiSignalsApi = {
   sync: (provider) => apiClient.post<AiSyncAnswer>(`${root}/${provider}/sync`, {}),
   syncAll: () => apiClient.post(`${root}/sync-all`, {}),
   submit: (provider, payload) => apiClient.post<AiSyncAnswer>(`${root}/${provider}/deliveries`, { payload }),
+  retry: (provider, deliveryId) => apiClient.post<AiSyncAnswer>(`${root}/${provider}/deliveries/${deliveryId}/retry`, {}),
+}
+
+// ── Upload -> Preview -> Import of a person's signal file ─────────────────────────────────────────────────────────────
+
+export type PreviewRowStatus = 'valid' | 'duplicate' | 'rejected' | 'review'
+
+/** One row of the file as the quality checks read it. Nothing here has been saved. */
+export interface PreviewRow {
+  index: number
+  /** The row in the file (the header is row 1 of a CSV or sheet). */
+  row: number
+  company: string | null
+  title: string | null
+  summary: string | null
+  location: string | null
+  published: string | null
+  provider: AiProviderKey
+  source_url: string | null
+  status: PreviewRowStatus
+  reason_code: string | null
+  reason: string | null
+  hint: string | null
+  notes: string[]
+  formula_cells: string[]
+  context_status?: 'assigned' | 'unassigned'
+  duplicate_of: { kind: 'file'; row: number } | { kind: 'signal'; id: number } | null
+}
+
+export interface PreviewSummary {
+  total: number
+  valid: number
+  duplicate: number
+  rejected: number
+  review: number
+  /** What the Import button will send: valid + needing review. */
+  importable: number
+}
+
+export interface FilePreview {
+  delivery_id: number
+  status: 'preview'
+  filename: string
+  provider: AiProviderKey
+  received_at: string | null
+  expires_at: string | null
+  summary: PreviewSummary
+  rows: PreviewRow[]
+}
+
+/** What happened to each signal of an imported delivery (the importer's own per-signal history). */
+export interface DeliveryOutcome {
+  index: number
+  outcome: 'accepted' | 'updated' | 'duplicate' | 'rejected'
+  id?: number | null
+  label: string | null
+  summary: string | null
+  event_date: string | null
+  source_url: string | null
+  reason_code?: string | null
+  reason?: string | null
+  hint?: string | null
+}
+
+export interface DeliveryDetail extends AiDeliverySummary {
+  results: DeliveryOutcome[]
+  preview?: FilePreview | null
+}
+
+export interface FileImportResult {
+  status: number
+  code?: string
+  message: string
+  data: AiDeliverySummary & { results: DeliveryOutcome[] }
+}
+
+/** What the file card needs from the server; components take this shape so a test can hand them a fake. */
+export interface AiFileImportApi {
+  preview(provider: AiProviderKey, file: File): Promise<{ status: number; message: string; data: FilePreview }>
+  getPreview(provider: AiProviderKey, deliveryId: number): Promise<{ status: number; data: FilePreview }>
+  confirm(provider: AiProviderKey, deliveryId: number): Promise<FileImportResult>
+  cancel(provider: AiProviderKey, deliveryId: number): Promise<{ status: number; message: string }>
+  deliveries(provider: AiProviderKey): Promise<{ status: number; data: AiDeliverySummary[] }>
+  delivery(provider: AiProviderKey, deliveryId: number): Promise<{ status: number; data: DeliveryDetail }>
+}
+
+export const aiFileImportService: AiFileImportApi = {
+  preview: (provider, file) => {
+    const body = new FormData()
+    body.append('file', file)
+    return apiClient.postForm(`${root}/${provider}/files/preview`, body)
+  },
+  getPreview: (provider, deliveryId) => apiClient.get(`${root}/${provider}/files/${deliveryId}/preview`),
+  confirm: (provider, deliveryId) => apiClient.post(`${root}/${provider}/files/${deliveryId}/import`, {}),
+  cancel: (provider, deliveryId) => apiClient.post(`${root}/${provider}/files/${deliveryId}/cancel`, {}),
+  deliveries: (provider) => apiClient.get(`${root}/${provider}/deliveries`),
+  delivery: (provider, deliveryId) => apiClient.get(`${root}/${provider}/deliveries/${deliveryId}`),
 }

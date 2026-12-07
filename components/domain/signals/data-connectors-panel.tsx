@@ -24,6 +24,8 @@ import {
   ChevronUp,
   MoreHorizontal,
   Radar,
+  Copy,
+  Check,
 } from 'lucide-react'
 import {
   PlatformWebIcon,
@@ -31,6 +33,15 @@ import {
   PlatformYouTubeIcon,
   PlatformFacebookIcon,
   PlatformInstagramIcon,
+  PlatformXIcon,
+  PlatformRedditIcon,
+  PlatformPinterestIcon,
+  PlatformTelegramIcon,
+  PlatformWhatsAppIcon,
+  PlatformQuoraIcon,
+  PlatformBlogIcon,
+  PlatformMailIcon,
+  PlatformStoreIcon,
 } from './platform-icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -48,6 +59,7 @@ import { apiErrorText } from '@/lib/api-messages'
 import type { ProductInfo } from '@/services/portfolio/types'
 import {
   opportunitiesService,
+  type ConnectorType,
   type DataConnectorInfo,
   type DataConnectorsResponse,
 } from '@/services/signals/opportunities'
@@ -65,6 +77,7 @@ import {
   workerWaitHint,
 } from '@/lib/signals/connector-diagnostics'
 import { ConnectorFormDialog } from './connector-form-dialog'
+import { ConnectorTokenDialog } from './connector-token-dialog'
 import { ConnectorScheduleDialog } from './connector-schedule-dialog'
 import { ConnectorMonitoringDialog } from './connector-monitoring-dialog'
 import { ConnectorSyncReport } from './connector-sync-report'
@@ -88,10 +101,17 @@ const PLATFORM_CONFIG: Record<
     bg: string
     border: string
     badgeClass: string
+    /** Short provider name, the kind of account it connects, and a soft accent for the card corner. */
+    short: string
+    account: string
+    glow: string
   }
 > = {
   public_web_page: {
     name: 'Public Web Page',
+    short: 'Web pages',
+    account: 'Web page source',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(45,212,191,0.20),transparent_60%)]',
     icon: PlatformWebIcon,
     color: 'text-teal-600 dark:text-teal-400',
     bg: 'bg-teal-50 dark:bg-teal-950/40',
@@ -100,6 +120,9 @@ const PLATFORM_CONFIG: Record<
   },
   linkedin: {
     name: 'LinkedIn Org',
+    short: 'LinkedIn',
+    account: 'Organization account',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(14,165,233,0.18),transparent_60%)]',
     icon: PlatformLinkedInIcon,
     color: 'text-[#0077b5]',
     bg: 'bg-blue-50 dark:bg-blue-950/40',
@@ -108,6 +131,9 @@ const PLATFORM_CONFIG: Record<
   },
   youtube: {
     name: 'YouTube Channel',
+    short: 'YouTube',
+    account: 'Channel source',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(244,63,94,0.16),transparent_60%)]',
     icon: PlatformYouTubeIcon,
     color: 'text-[#ff0000]',
     bg: 'bg-red-50 dark:bg-red-950/40',
@@ -116,6 +142,9 @@ const PLATFORM_CONFIG: Record<
   },
   facebook_page: {
     name: 'Facebook Page',
+    short: 'Facebook',
+    account: 'Page source',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(59,130,246,0.18),transparent_60%)]',
     icon: PlatformFacebookIcon,
     color: 'text-[#1877f2]',
     bg: 'bg-indigo-50 dark:bg-indigo-950/40',
@@ -124,13 +153,166 @@ const PLATFORM_CONFIG: Record<
   },
   instagram_business: {
     name: 'Instagram Business',
+    short: 'Instagram',
+    account: 'Professional account',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(192,38,211,0.14),transparent_60%)]',
     icon: PlatformInstagramIcon,
     color: 'text-[#e1306c]',
     bg: 'bg-pink-50 dark:bg-pink-950/40',
     border: 'border-pink-200 dark:border-pink-800',
     badgeClass: 'bg-pink-100 text-pink-800 dark:bg-pink-900/50 dark:text-pink-300',
   },
+  x_account: {
+    name: 'X (Twitter)',
+    short: 'X (Twitter)',
+    account: 'Account',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(15,23,42,0.14),transparent_60%)]',
+    icon: PlatformXIcon,
+    color: 'text-neutral-900 dark:text-neutral-100',
+    bg: 'bg-slate-50 dark:bg-slate-900/40',
+    border: 'border-slate-200 dark:border-slate-700',
+    badgeClass: 'bg-slate-100 text-slate-800 dark:bg-slate-800/60 dark:text-slate-300',
+  },
+  reddit: {
+    name: 'Reddit',
+    short: 'Reddit',
+    account: 'Account',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(255,69,0,0.16),transparent_60%)]',
+    icon: PlatformRedditIcon,
+    color: 'text-[#ff4500]',
+    bg: 'bg-orange-50 dark:bg-orange-950/40',
+    border: 'border-orange-200 dark:border-orange-800',
+    badgeClass: 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300',
+  },
+  pinterest: {
+    name: 'Pinterest',
+    short: 'Pinterest',
+    account: 'Account',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(230,0,35,0.14),transparent_60%)]',
+    icon: PlatformPinterestIcon,
+    color: 'text-[#e60023]',
+    bg: 'bg-rose-50 dark:bg-rose-950/40',
+    border: 'border-rose-200 dark:border-rose-800',
+    badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300',
+  },
+  telegram_channel: {
+    name: 'Telegram',
+    short: 'Telegram',
+    account: 'Channel or group',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(34,158,217,0.18),transparent_60%)]',
+    icon: PlatformTelegramIcon,
+    color: 'text-[#229ed9]',
+    bg: 'bg-sky-50 dark:bg-sky-950/40',
+    border: 'border-sky-200 dark:border-sky-800',
+    badgeClass: 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300',
+  },
+  whatsapp_business: {
+    name: 'WhatsApp Business',
+    short: 'WhatsApp',
+    account: 'Business number',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(37,211,102,0.18),transparent_60%)]',
+    icon: PlatformWhatsAppIcon,
+    color: 'text-[#25d366]',
+    bg: 'bg-emerald-50 dark:bg-emerald-950/40',
+    border: 'border-emerald-200 dark:border-emerald-800',
+    badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300',
+  },
+  blog_feed: {
+    name: 'Blog',
+    short: 'Blog feed',
+    account: 'RSS / Atom feed',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(249,115,22,0.18),transparent_60%)]',
+    icon: PlatformBlogIcon,
+    color: 'text-orange-600 dark:text-orange-400',
+    bg: 'bg-orange-50 dark:bg-orange-950/40',
+    border: 'border-orange-200 dark:border-orange-800',
+    badgeClass: 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300',
+  },
+  newsletter_inbound: {
+    name: 'Newsletter',
+    short: 'Newsletter',
+    account: 'Forwarded email',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(99,102,241,0.18),transparent_60%)]',
+    icon: PlatformMailIcon,
+    color: 'text-indigo-600 dark:text-indigo-400',
+    bg: 'bg-indigo-50 dark:bg-indigo-950/40',
+    border: 'border-indigo-200 dark:border-indigo-800',
+    badgeClass: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300',
+  },
+  google_business_profile: {
+    name: 'Google Business Profile',
+    short: 'Business Profile',
+    account: 'Needs Google approval',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(66,133,244,0.14),transparent_60%)]',
+    icon: PlatformStoreIcon,
+    color: 'text-blue-600 dark:text-blue-400',
+    bg: 'bg-blue-50 dark:bg-blue-950/40',
+    border: 'border-blue-200 dark:border-blue-800',
+    badgeClass: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300',
+  },
+  quora: {
+    name: 'Quora',
+    short: 'Quora',
+    account: 'No public API',
+    glow: 'bg-[radial-gradient(circle_at_0%_100%,rgba(185,43,39,0.12),transparent_60%)]',
+    icon: PlatformQuoraIcon,
+    color: 'text-[#b92b27]',
+    bg: 'bg-red-50 dark:bg-red-950/40',
+    border: 'border-red-200 dark:border-red-800',
+    badgeClass: 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300',
+  },
 }
+
+/** Telegram and WhatsApp connect with credentials typed in a dialog; every other social platform signs in with OAuth; Quora cannot be connected. */
+const TOKEN_TYPES: ConnectorType[] = ['telegram_channel', 'whatsapp_business', 'newsletter_inbound']
+const NEW_SOCIAL_TYPES: ConnectorType[] = ['x_account', 'reddit', 'pinterest', 'telegram_channel', 'whatsapp_business', 'quora', 'blog_feed', 'newsletter_inbound', 'google_business_profile']
+/** Types that need no sign-in at all: the address is the whole connection (a page, or a blog's feed). */
+const DIRECT_URL_TYPES: ConnectorType[] = ['public_web_page', 'blog_feed']
+/** Listed so people can see why they cannot be connected; never offered as a card or a filter. */
+const UNAVAILABLE_TYPES: ConnectorType[] = ['quora', 'google_business_profile']
+const QUORA_FALLBACK_REASON = 'Quora has no public API and scraping is not allowed, so it cannot be connected.'
+
+/** The reason already points at Page or document on most servers; add the hint only when it is missing. */
+function withPageHint(reason: string): string {
+  return /use page or document/i.test(reason) ? reason : `${reason} Use Page or document.`
+}
+
+/**
+ * A "Not Connected" card is only worth showing when pressing Connect can lead somewhere: the platform has an API this server offers, and (for a sign-in
+ * platform) its application is configured. Platforms that cannot connect yet stay out of the list; an administrator still sets them up from Add connector,
+ * and a connector that already exists is always shown.
+ */
+function canOfferNew(type: DataConnectorInfo['type'], catalog: DataConnectorsResponse['available']): boolean {
+  if (type === 'public_web_page') return true
+  const entry = catalog.find((e) => e.key === type)
+  if (!entry || entry.available === false || entry.auth === 'unavailable') return false
+  return !(entry.auth === 'oauth' && entry.ready === false)
+}
+
+function authKind(type: ConnectorType, catalogAuth?: DataConnectorsResponse['available'][number]['auth']): 'public_url' | 'oauth' | 'token' | 'unavailable' {
+  if (UNAVAILABLE_TYPES.includes(type)) return 'unavailable'
+  if (DIRECT_URL_TYPES.includes(type)) return 'public_url'
+  if (TOKEN_TYPES.includes(type)) return 'token'
+  return catalogAuth === 'token' || catalogAuth === 'unavailable' ? catalogAuth : 'oauth'
+}
+
+function connectorTarget(connector: DataConnectorInfo): { display: string | null; href: string | null } {
+  const id = connector.external_account_id
+  const brandNew = NEW_SOCIAL_TYPES.includes(connector.type)
+  let display: string | null = connector.account_name || connector.url
+  if (!display && id) {
+    display = connector.type === 'reddit' ? `r/${id.replace(/^\/?r\//i, '')}`
+      : connector.type === 'telegram_channel' ? id
+        : connector.type === 'whatsapp_business' ? `Phone number ID: ${id}`
+          : connector.type === 'newsletter_inbound' ? `Sender: ${id}`
+          : `Org ID: ${id}`
+  }
+  const href = connector.url || (!brandNew && id ? `https://linkedin.com/company/${id}` : null)
+  return { display, href }
+}
+
+/** The providers every organisation can set up; a provider with no connector yet is shown as "Not Connected" with a Connect action. */
+const PLACEHOLDER_TYPES: DataConnectorInfo['type'][] = ['linkedin', 'youtube', 'facebook_page', 'instagram_business', 'x_account', 'reddit', 'pinterest', 'telegram_channel', 'whatsapp_business', 'public_web_page', 'blog_feed', 'newsletter_inbound', 'google_business_profile', 'quora']
 
 function formatDate(value: string | null): string {
   if (!value) return 'Never'
@@ -188,6 +370,9 @@ export function DataConnectorsPanel({
   const [editConnector, setEditConnector] = useState<DataConnectorInfo | null>(null)
   const [scheduleConnector, setScheduleConnector] = useState<DataConnectorInfo | null>(null)
   const [monitorConnector, setMonitorConnector] = useState<DataConnectorInfo | null>(null)
+  // The Telegram / WhatsApp connector whose credentials are being entered.
+  const [tokenConnector, setTokenConnector] = useState<DataConnectorInfo | null>(null)
+  const [copiedWebhook, setCopiedWebhook] = useState<number | null>(null)
   const [reportTarget, setReportTarget] = useState<{ connectorId: number; syncId: number; name: string } | null>(null)
 
   // Filters & Search
@@ -197,7 +382,6 @@ export function DataConnectorsPanel({
   // History expanded state
   const [expandedHistory, setExpandedHistory] = useState<Record<number, boolean>>({})
   // The connector list is open when you pick Connectors; the bar folds it. It re-opens by itself while a sync runs, so progress is never hidden.
-  const [listOpen, setListOpen] = useState(true)
 
   // Test connection feedback per connector
   const [testResults, setTestResults] = useState<Record<number, { healthy: boolean; latency: number; message: string }>>({})
@@ -251,8 +435,6 @@ export function DataConnectorsPanel({
       c.history.some((h) => h.status === 'running' || h.status === 'queued'),
     )
     if (!hasRunning) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setListOpen(true)
     const interval = setInterval(() => { void load(true) }, 1500)
     return () => clearInterval(interval)
   }, [connectors, load])
@@ -315,13 +497,25 @@ export function DataConnectorsPanel({
   }
 
   const handleConnect = async (connector: DataConnectorInfo) => {
+    // Telegram and WhatsApp have no platform sign-in: the credentials are typed in a dialog. Quora cannot be connected at all.
+    const kind = authKind(connector.type, catalog.find((entry) => entry.key === connector.type)?.auth)
+    if (kind === 'unavailable') {
+      setError(catalog.find((entry) => entry.key === connector.type)?.unavailable_reason || QUORA_FALLBACK_REASON)
+      return
+    }
+    if (kind === 'token') {
+      setError(null)
+      setNotice(null)
+      setTokenConnector(connector)
+      return
+    }
     startBusy(connector.id)
     setError(null)
     setNotice(null)
     try {
-      if (connector.type === 'public_web_page') {
+      if (DIRECT_URL_TYPES.includes(connector.type)) {
         await timed(opportunitiesService.connectConnector(context, connector.id))
-        setNotice(`${connector.name} is enabled. Click Sync Now to fetch the page.`)
+        setNotice(`${connector.name} is enabled. Click Sync Now to fetch ${connector.type === 'blog_feed' ? 'the feed' : 'the page'}.`)
       } else {
         const provider = catalog.find((entry) => entry.key === connector.type)
         if (provider && provider.ready === false) {
@@ -349,6 +543,17 @@ export function DataConnectorsPanel({
       await load(true)
     } finally {
       endBusy(connector.id)
+    }
+  }
+
+  const copyWebhook = async (connector: DataConnectorInfo) => {
+    if (!connector.webhook_url) return
+    try {
+      await navigator.clipboard.writeText(connector.webhook_url)
+      setCopiedWebhook(connector.id)
+      setTimeout(() => setCopiedWebhook((current) => (current === connector.id ? null : current)), 1600)
+    } catch {
+      setError('Could not copy automatically. Select the address and copy it.')
     }
   }
 
@@ -442,37 +647,16 @@ export function DataConnectorsPanel({
   }, [connectors, productKey, platformFilter, searchQuery])
 
   return (
-    <section aria-labelledby="connectors-heading" className="space-y-4">
-      {/* Header: what this is, and the two things you can do */}
-      <div className="rounded-2xl border border-border bg-card p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-primary/10 text-primary">
-              <Globe className="size-5" />
-            </div>
-            <div>
-              <h2 id="connectors-heading" className="text-base font-bold text-foreground">Sources (connectors)</h2>
-              <p className="text-xs text-muted-foreground">
-                Connect a platform or page once, then click Sync now to find buying signals.
-              </p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                <label htmlFor="sync-customer-type" className="font-medium text-foreground">Market for the next sync</label>
-                <select
-                  id="sync-customer-type"
-                  value={syncModel}
-                  onChange={(e) => setSyncModel(e.target.value as typeof syncModel)}
-                  className="h-7 rounded-md border border-input bg-background px-2 text-xs"
-                >
-                  <option value="">The connector&apos;s own setting</option>
-                  <option value="b2b">B2B Customer Acquisition</option>
-                  <option value="b2c">B2B Partner Acquisition</option>
-                  <option value="b2g">B2G - Government</option>
-                </select>
-              </div>
-            </div>
+    <section aria-labelledby="connectors-heading" className="space-y-5">
+      {/* Header: title and subtitle on the left; the connector-level actions on the right */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 border-l-4 border-primary pl-3">
+            <h2 id="connectors-heading" className="text-lg font-bold leading-tight text-foreground">Social Media Connectors</h2>
+            <p className="text-sm text-muted-foreground">Connect social channels and public web sources to find buying signals.</p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -481,20 +665,35 @@ export function DataConnectorsPanel({
               disabled={refreshing || loading}
               aria-label="Refresh sources"
               title="Refresh"
-              className="size-8"
+              className="size-9 rounded-xl bg-card"
             >
-              <RefreshCw className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`size-4 ${refreshing ? 'animate-spin' : ''}`} />
             </Button>
             <Button
               type="button"
               size="sm"
               onClick={() => { setCreateType(null); setCreateDialogOpen(true) }}
-              className="gap-1.5 font-semibold shadow-xs"
+              className="h-9 gap-1.5 rounded-xl px-3.5 font-semibold shadow-xs"
             >
-              <Plus className="size-3.5" />
+              <Plus className="size-4" />
               Add connector
             </Button>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <label htmlFor="sync-customer-type" className="font-medium text-muted-foreground">Market for the next sync</label>
+          <select
+            id="sync-customer-type"
+            value={syncModel}
+            onChange={(e) => setSyncModel(e.target.value as typeof syncModel)}
+            className="h-8 rounded-lg border border-border bg-card px-2.5 text-xs text-foreground shadow-xs"
+          >
+            <option value="">The connector&apos;s own setting</option>
+            <option value="b2b">B2B Customer Acquisition</option>
+            <option value="b2c">B2B Partner Acquisition</option>
+            <option value="b2g">B2G - Government</option>
+          </select>
         </div>
 
         {/* Status notice */}
@@ -568,7 +767,7 @@ export function DataConnectorsPanel({
         )}
 
         {/* Search & Platform Filter Toolbar: only worth showing once there are many sources */}
-        {productConnectors.length > 6 && listOpen && (
+        {productConnectors.length > 6 && (
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-border/60">
           <div className="flex items-center gap-1.5 overflow-x-auto py-1">
             <button
@@ -582,7 +781,7 @@ export function DataConnectorsPanel({
             >
               All Platforms ({productConnectors.length})
             </button>
-            {Object.entries(PLATFORM_CONFIG).map(([typeKey, cfg]) => {
+            {Object.entries(PLATFORM_CONFIG).filter(([typeKey]) => !UNAVAILABLE_TYPES.includes(typeKey as ConnectorType)).map(([typeKey, cfg]) => {
               const count = productConnectors.filter((c) => c.type === typeKey).length
               return (
                 <button
@@ -615,37 +814,16 @@ export function DataConnectorsPanel({
           </div>
         </div>
         )}
-
-        {/* The connector list bar: one line, folded; the arrow shows every connector so you can set them up */}
-        {!loading && productConnectors.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setListOpen((open) => !open)}
-            aria-expanded={listOpen}
-            aria-controls="connector-list"
-            className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-2.5 text-left text-sm transition-colors hover:border-primary/40 hover:bg-primary/5"
-          >
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-              <span className="font-semibold text-foreground">Connector list ({productConnectors.length})</span>
-              <span className="text-xs text-muted-foreground">
-                {productConnectors.filter((c) => c.connection_status === 'connected').length} connected
-                {' · '}
-                {productConnectors.filter((c) => c.connection_status !== 'connected').length} to set up
-              </span>
-            </span>
-            {listOpen ? <ChevronUp className="size-4 shrink-0 text-primary" /> : <ChevronDown className="size-4 shrink-0 text-primary" />}
-          </button>
-        )}
       </div>
 
       {/* Connectors List / Cards (folded until the bar above is opened) */}
-      <div id="connector-list" hidden={!(listOpen || (!loading && productConnectors.length === 0))}>
+      <div id="connector-list">
       {loading ? (
         <div className="rounded-2xl border border-border bg-card p-8 text-center text-xs text-muted-foreground space-y-2">
           <Loader2 className="size-6 animate-spin mx-auto text-primary" />
           <p>Loading connectors...</p>
         </div>
-      ) : filteredConnectors.length === 0 ? (
+      ) : filteredConnectors.length === 0 && (searchQuery || platformFilter !== 'all') ? (
         <div className="rounded-2xl border border-dashed border-border bg-card/50 p-10 text-center space-y-3">
           <div className="mx-auto size-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
             <Globe className="size-6" />
@@ -669,7 +847,11 @@ export function DataConnectorsPanel({
           </Button>
         </div>
       ) : (
-        <div className="grid gap-3.5">
+        <div className="space-y-3">
+          {productConnectors.length === 0 && otherProductNames.length > 0 && (
+            <p className="text-xs text-muted-foreground">No connectors for {productLabel} yet. Your existing connectors are on {otherProductNames.join(', ')}; switch product above to see them.</p>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="connector-grid">
           {filteredConnectors.map((connector) => {
             const platform = PLATFORM_CONFIG[connector.type] || PLATFORM_CONFIG.public_web_page
             const Icon = platform.icon
@@ -677,17 +859,24 @@ export function DataConnectorsPanel({
             const isTesting = testingId === connector.id
             const testResult = testResults[connector.id]
             const historyOpen = Boolean(expandedHistory[connector.id])
-            const targetDisplay = connector.account_name || connector.url || (connector.external_account_id ? `Org ID: ${connector.external_account_id}` : null)
-            const targetHref = connector.url || (connector.external_account_id ? `https://linkedin.com/company/${connector.external_account_id}` : null)
+            const { display: targetDisplay, href: targetHref } = connectorTarget(connector)
 
             const isConnected = connector.connection_status === 'connected'
-            const isOauth = connector.type !== 'public_web_page'
+            const isOauth = !DIRECT_URL_TYPES.includes(connector.type)
             // A website needs no sign-in: it can be synced from its first moment (status "not configured") and after an error, just not once disconnected.
             const canSync = isConnected || connector.connection_status === 'rate_limited' || (!isOauth && connector.connection_status !== 'disconnected')
             const provider = catalog.find((entry) => entry.key === connector.type)
+            const kind = authKind(connector.type, provider?.auth)
+            const isToken = kind === 'token'
+            const isUnavailable = kind === 'unavailable'
+            const unavailableReason = provider?.unavailable_reason || QUORA_FALLBACK_REASON
             const providerReady = provider?.ready !== false
             const needsAccount = connector.available_accounts.length > 0 && !isConnected
-            const statusInfo = connectorStage(connector, connector.history, { oauth: isOauth, providerReady, needsAccount, connecting: connectingId === connector.id })
+            const baseStatus = connectorStage(connector, connector.history, { oauth: isOauth, providerReady, needsAccount, connecting: connectingId === connector.id })
+            // Token platforms have no sign-in page: say "enter credentials", not "sign in".
+            const statusInfo = isToken && baseStatus.action?.includes('Connect Account')
+              ? { ...baseStatus, action: 'Click Connect account and enter the credentials.' }
+              : baseStatus
             const counts = syncStageCounts(connector.history[0])
             const chosenAccount = accountChoice[connector.id] ?? connector.available_accounts[0]?.id ?? ''
             const syncButton = syncButtonState(connector.history)
@@ -695,127 +884,117 @@ export function DataConnectorsPanel({
             return (
               <article
                 key={connector.id}
-                className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs transition-all hover:border-border hover:shadow-sm space-y-3"
+                className="group relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card p-4 shadow-xs transition-all hover:border-border hover:shadow-md"
+                data-testid={`connector-card-${connector.id}`}
               >
-                {/* Header row */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className={`p-2.5 rounded-xl ${platform.bg} ${platform.color} border ${platform.border} shrink-0`}>
-                      <Icon className="size-5" />
-                    </div>
-
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-bold text-foreground truncate">{connector.name}</h3>
-
-                        {/* Connection Status Badge (always the server's state) */}
-                        <Badge
-                          variant={statusInfo.tone === 'success' ? 'success' : statusInfo.tone === 'warning' || statusInfo.tone === 'danger' ? 'navy' : 'outline'}
-                          className="text-[10px] gap-1 px-2 py-0.5"
-                          title={statusInfo.action ?? undefined}
-                        >
-                          {isConnected && <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />}
-                          {statusInfo.label === 'Failed' ? 'Needs attention' : statusInfo.label}
-                        </Badge>
-
-                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${platform.badgeClass}`}>
-                          {platform.name}
-                        </span>
-
-                        <Badge variant="outline" className="text-[10px] uppercase font-bold tracking-wider">
-                          {connector.customer_model}
-                        </Badge>
-                      </div>
-
-                      {/* Target Link */}
-                      {targetDisplay && (
-                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                          {targetHref ? (
-                            <a
-                              href={targetHref}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-primary hover:underline truncate max-w-md flex items-center gap-1"
-                            >
-                              <span>{targetDisplay}</span>
-                              <ExternalLink className="size-3 shrink-0 opacity-70" />
-                            </a>
-                          ) : (
-                            <span className="truncate">{targetDisplay}</span>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                <span aria-hidden className={`pointer-events-none absolute inset-0 ${platform.glow}`} />
+                <div className="relative flex items-start gap-3">
+                  <div className="grid size-12 shrink-0 place-items-center rounded-xl border border-border/60 bg-white shadow-xs">
+                    <Icon className={`size-7 ${platform.color}`} />
                   </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h3 className="truncate text-sm font-bold text-foreground" title={connector.name}>{connector.name}</h3>
+                    <p className="truncate text-xs text-muted-foreground">{platform.account}</p>
+                    {/* Connection status (always the server's state) */}
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${statusInfo.tone === 'success' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-muted text-muted-foreground'}`}
+                      title={statusInfo.action ?? undefined}
+                    >
+                      {isConnected ? <CheckCircle2 className="size-3" aria-hidden /> : <span className="size-1.5 rounded-full bg-muted-foreground/60" aria-hidden />}
+                      {isUnavailable ? 'Not available' : statusInfo.label === 'Failed' ? 'Needs attention' : statusInfo.label}
+                    </span>
+                  </div>
+                </div>
 
-                  {/* One main action, and everything else in the menu */}
-                  <div className="flex items-center gap-1.5">
-                    {canSync ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={isBusy || !connector.sync_enabled || syncButton.disabled}
-                        title={syncButton.hint ?? undefined}
-                        onClick={() => void handleSyncNow(connector)}
-                        className="gap-1.5 text-xs font-semibold"
-                      >
-                        {isBusy || syncButton.disabled ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <RefreshCw className="size-3.5" />
-                        )}
-                        {syncButton.label}
-                      </Button>
+                {targetDisplay && (targetDisplay !== connector.name || targetHref) && (
+                  <div className="relative flex items-center gap-1.5 text-xs text-muted-foreground">
+                    {targetHref ? (
+                      <a href={targetHref} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-primary hover:underline">
+                        <span className="truncate">{targetDisplay}</span>
+                        <ExternalLink className="size-3 shrink-0 opacity-70" />
+                      </a>
                     ) : (
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={isBusy || (isOauth && !providerReady)}
-                        onClick={() => void handleConnect(connector)}
-                        title={isOauth && !providerReady ? 'An administrator must complete platform setup first.' : undefined}
-                        className="text-xs font-semibold"
-                      >
-                        {!isOauth
-                          ? 'Enable'
-                          : ['token_expired', 'permission_required', 'error', 'rate_limited'].includes(connector.connection_status)
-                            ? 'Reconnect'
-                            : 'Connect account'}
-                      </Button>
+                      <span className="truncate">{targetDisplay}</span>
                     )}
-
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button type="button" variant="outline" size="icon" className="size-8" aria-label={`More actions for ${connector.name}`}>
-                          {isTesting ? <Loader2 className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-44">
-                        <DropdownMenuItem disabled={isTesting || isBusy} onSelect={() => void handleTestConnection(connector)}>
-                          <Wifi className="size-3.5" /> Test connection
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => setScheduleConnector(connector)}>
-                          <Clock3 className="size-3.5" /> Schedule
-                        </DropdownMenuItem>
-                        {connector.type !== 'public_web_page' && (
-                          <DropdownMenuItem onSelect={() => setMonitorConnector(connector)}>
-                            <Radar className="size-3.5" /> What to monitor
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem onSelect={() => setEditConnector(connector)}>
-                          <Settings2 className="size-3.5" /> Edit
-                        </DropdownMenuItem>
-                        {canSync && (
-                          <DropdownMenuItem disabled={isBusy} onSelect={() => void handleDisconnect(connector)}>
-                            <XCircle className="size-3.5" /> Disconnect
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem disabled={isBusy} onSelect={() => void handleDelete(connector)} className="text-destructive focus:text-destructive">
-                          <Trash2 className="size-3.5" /> Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
                   </div>
+                )}
+
+                {/* One main action, and everything else in the menu */}
+                <div className="relative flex items-center gap-2">
+                  {canSync ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isBusy || !connector.sync_enabled || syncButton.disabled}
+                      title={syncButton.hint ?? undefined}
+                      onClick={() => void handleSyncNow(connector)}
+                      className="h-9 flex-1 gap-1.5 rounded-xl text-xs font-semibold"
+                    >
+                      {isBusy || syncButton.disabled ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="size-3.5" />
+                      )}
+                      {syncButton.label}
+                    </Button>
+                  ) : isUnavailable ? (
+                    <Button type="button" size="sm" disabled title={unavailableReason} className="h-9 flex-1 rounded-xl text-xs font-semibold">
+                      No public API
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isBusy || (isOauth && !providerReady)}
+                      onClick={() => void handleConnect(connector)}
+                      title={isOauth && !providerReady ? 'An administrator must complete platform setup first.' : undefined}
+                      className="h-9 flex-1 rounded-xl text-xs font-semibold"
+                    >
+                      {!isOauth
+                        ? 'Enable'
+                        : ['token_expired', 'permission_required', 'error', 'rate_limited'].includes(connector.connection_status)
+                          ? 'Reconnect'
+                          : 'Connect account'}
+                    </Button>
+                  )}
+
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button type="button" variant="outline" size="icon" className="size-9 rounded-xl" aria-label={`More actions for ${connector.name}`}>
+                        {isTesting ? <Loader2 className="size-4 animate-spin" /> : <MoreHorizontal className="size-4" />}
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-44">
+                      <DropdownMenuItem disabled={isTesting || isBusy} onSelect={() => void handleTestConnection(connector)}>
+                        <Wifi className="size-3.5" /> Test connection
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setScheduleConnector(connector)}>
+                        <Clock3 className="size-3.5" /> Schedule
+                      </DropdownMenuItem>
+                      {connector.type !== 'public_web_page' && (
+                        <DropdownMenuItem onSelect={() => setMonitorConnector(connector)}>
+                          <Radar className="size-3.5" /> What to monitor
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem onSelect={() => setEditConnector(connector)}>
+                        <Settings2 className="size-3.5" /> Edit
+                      </DropdownMenuItem>
+                      {isToken && canSync && (
+                        <DropdownMenuItem disabled={isBusy} onSelect={() => void handleConnect(connector)}>
+                          <KeyRound className="size-3.5" /> Reconnect with new credentials
+                        </DropdownMenuItem>
+                      )}
+                      {canSync && (
+                        <DropdownMenuItem disabled={isBusy} onSelect={() => void handleDisconnect(connector)}>
+                          <XCircle className="size-3.5" /> Disconnect
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem disabled={isBusy} onSelect={() => void handleDelete(connector)} className="text-destructive focus:text-destructive">
+                        <Trash2 className="size-3.5" /> Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
 
                 {/* Test Result Notice */}
@@ -875,8 +1054,15 @@ export function DataConnectorsPanel({
                   </div>
                 )}
 
+                {isUnavailable && (
+                  <div className="relative flex items-start gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                    <span>{withPageHint(unavailableReason)}</span>
+                  </div>
+                )}
+
                 {/* What to do next, when the connector is not working */}
-                {!isConnected && statusInfo.action && !needsAccount && !connector.last_error && (
+                {!isConnected && !isUnavailable && statusInfo.action && !needsAccount && !connector.last_error && (
                   <div className="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                     <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                     <span>{statusInfo.action}</span>
@@ -914,7 +1100,7 @@ export function DataConnectorsPanel({
                 })()}
 
                 {/* One summary line: when it last ran, what it found, when it runs next */}
-                <div className="flex flex-wrap items-center justify-between gap-y-2 gap-x-4 pt-2 border-t border-border/60 text-xs text-muted-foreground">
+                <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-label="Latest sync summary">
                     <span>Last sync <strong className="text-foreground">{formatDate(connector.last_sync_at)}</strong></span>
                     {counts && (
@@ -945,6 +1131,8 @@ export function DataConnectorsPanel({
                 {historyOpen && (
                   <div className="rounded-xl border border-border/80 bg-muted/20 p-3 space-y-2 pt-2.5">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span><strong className="text-foreground">Source:</strong> {platform.name}</span>
+                      <span><strong className="text-foreground">Market:</strong> {connector.customer_model.toUpperCase()}</span>
                       <span>
                         <strong className="text-foreground">Product:</strong> {connector.product_key.toUpperCase()}
                         {connector.offer_id ? ` · Offer: ${connector.offer_id}` : ' · Whole product'}
@@ -956,6 +1144,33 @@ export function DataConnectorsPanel({
                           : 'Pan-India'}
                       </span>
                     </div>
+                    {connector.type === 'whatsapp_business' && (
+                      <div className="space-y-1 rounded-lg border border-border/70 bg-background px-2.5 py-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-foreground">Webhook URL</strong>
+                          {connector.webhook_url && (
+                            <button
+                              type="button"
+                              onClick={() => void copyWebhook(connector)}
+                              className="flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+                              aria-label={`Copy webhook URL for ${connector.name}`}
+                            >
+                              {copiedWebhook === connector.id ? <Check className="size-3" /> : <Copy className="size-3" />}
+                              {copiedWebhook === connector.id ? 'Copied' : 'Copy'}
+                            </button>
+                          )}
+                        </div>
+                        {connector.webhook_url
+                          ? <p className="break-all font-mono text-[11px] text-muted-foreground">{connector.webhook_url}</p>
+                          : <p className="text-[11px] text-muted-foreground">Appears here once the number is connected.</p>}
+                        <p className="text-[11px] text-muted-foreground">The verify token is shown once, when you connect. Reconnecting creates a new one.</p>
+                      </div>
+                    )}
+                    {connector.type === 'newsletter_inbound' && (
+                      <p className="rounded-lg border border-border/70 bg-background px-2.5 py-2 text-[11px] text-muted-foreground" data-testid="newsletter-note">
+                        Only emails you forward to this connector&apos;s signed webhook are read; none arrive until that forwarding is set up. The address and secret were shown once when you connected; connect again to create new ones.
+                      </p>
+                    )}
                     {connector.history.length === 0 && <p className="text-xs text-muted-foreground">No syncs yet.</p>}
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
@@ -1009,6 +1224,64 @@ export function DataConnectorsPanel({
               </article>
             )
           })}
+
+            {!loading && platformFilter === 'all' && !searchQuery && PLACEHOLDER_TYPES.filter((type) => !productConnectors.some((c) => c.type === type) && canOfferNew(type, catalog)).map((type) => {
+              const platform = PLATFORM_CONFIG[type]
+              const Icon = platform.icon
+              const entry = catalog.find((item) => item.key === type)
+              const kind = authKind(type, entry?.auth)
+              const isOauth = kind === 'oauth'
+              const isUnavailable = kind === 'unavailable'
+              const providerReady = entry?.ready !== false
+              return (
+                <article
+                  key={`new-${type}`}
+                  className="group relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card p-4 shadow-xs transition-all hover:border-border hover:shadow-md"
+                  data-testid={`connector-new-${type}`}
+                >
+                  <span aria-hidden className={`pointer-events-none absolute inset-0 ${platform.glow}`} />
+                  <div className="relative flex items-start gap-3">
+                    <div className="grid size-12 shrink-0 place-items-center rounded-xl border border-border/60 bg-white shadow-xs">
+                      <Icon className={`size-7 ${platform.color}`} />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <h3 className="truncate text-sm font-bold text-foreground">{platform.short}</h3>
+                      <p className="truncate text-xs text-muted-foreground">{platform.account}</p>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        <span className="size-1.5 rounded-full bg-muted-foreground/60" aria-hidden />
+                        {isUnavailable ? 'Not available' : 'Not Connected'}
+                      </span>
+                    </div>
+                  </div>
+                  {isUnavailable && (
+                    <div className="relative flex items-start gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                      <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                      <span>{withPageHint(entry?.unavailable_reason || QUORA_FALLBACK_REASON)}</span>
+                    </div>
+                  )}
+                  <div className="relative">
+                    {isUnavailable ? (
+                      <Button type="button" size="sm" disabled title={entry?.unavailable_reason || QUORA_FALLBACK_REASON} className="h-9 w-full rounded-xl text-xs font-semibold">
+                        No public API
+                      </Button>
+                    ) : (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={isOauth && !providerReady}
+                      title={isOauth && !providerReady ? 'An administrator must complete platform setup first.' : undefined}
+                      onClick={() => { setCreateType(type); setCreateDialogOpen(true) }}
+                      className="h-9 w-full gap-1.5 rounded-xl text-xs font-semibold"
+                    >
+                      <Plus className="size-3.5" aria-hidden />
+                      {kind === 'public_url' ? 'Add page' : 'Connect'}
+                    </Button>
+                    )}
+                  </div>
+                </article>
+              )
+            })}
+          </div>
         </div>
       )}
       </div>
@@ -1038,9 +1311,22 @@ export function DataConnectorsPanel({
           void load(true)
           onSyncCompleted?.()
           // New OAuth connector: go straight to the official sign-in (blocked with a clear message if the platform is not set up).
-          if (justCreated && saved && saved.type !== 'public_web_page') {
+          if (justCreated && saved && !DIRECT_URL_TYPES.includes(saved.type)) {
             void handleConnect(saved)
           }
+        }}
+      />
+
+      <ConnectorTokenDialog
+        context={context}
+        open={Boolean(tokenConnector)}
+        connector={tokenConnector}
+        onClose={() => setTokenConnector(null)}
+        onConnected={(message) => {
+          setError(null)
+          setNotice(message)
+          void load(true)
+          onSyncCompleted?.()
         }}
       />
 
