@@ -28,6 +28,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import { employeeOptionsService } from '@/services/competency/employee-options'
 
 export interface CertificationApiResponse<T> {
   status: number
@@ -506,10 +507,5 @@ export const certificationService = {
     ),
 
   /** Employee picker, shared with the Development & Career workspace. */
-  employeeOptions: (context: LaravelContext, search?: string) =>
-    apiClient.get<
-      CertificationApiResponse<
-        { id: number; name: string; initials: string; employee_no: string | null; jobrole: string | null; department_id: number | null }[]
-      >
-    >('/competency/employee-options', withLaravelParams(context, toStringParams({ search }))),
+  employeeOptions: (context: LaravelContext, search?: string) => employeeOptionsService.all(context, search),
 }

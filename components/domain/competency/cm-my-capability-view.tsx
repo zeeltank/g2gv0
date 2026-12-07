@@ -13,12 +13,15 @@ import type { MyTestResult } from '@/services/competency/ai-assessment'
 import type { MyCertificationItem } from '@/services/competency/my-certifications'
 import type { EmployeeDevelopmentPlan } from '@/services/competency/employee-profiles'
 import {
+  assessmentIsEmpty,
   assessmentUp,
+  certificatesAreEmpty,
   certificatesUp,
   heroFor,
   levelLegend,
   nextStepView,
   planUp,
+  plansAreEmpty,
   requirementRow,
   type Load,
   type RowStatus,
@@ -109,6 +112,13 @@ export function CmMyCapabilityView({ gap, roleName, nextStep, comingUp, levelNam
   const hero = heroFor(rows)
   const items = gap?.mandatory_below_required ?? []
   const today = now ?? new Date()
+
+  // P2: with no requirements, a Coming up part that LOADED and has nothing to say is not drawn; with requirements the page is exactly as it was
+  const noRequirements = rows.length === 0
+  const hideAssessment = noRequirements && comingUp.assessment.status === 'ready' && assessmentIsEmpty(comingUp.assessment.data)
+  const hideCertificates = noRequirements && comingUp.certificates.status === 'ready' && certificatesAreEmpty(comingUp.certificates.data.items, comingUp.certificates.data.windowDays)
+  const hidePlan = noRequirements && comingUp.plan.status === 'ready' && plansAreEmpty(comingUp.plan.data)
+  const showComingUp = !(hideAssessment && hideCertificates && hidePlan)
 
   return (
     <div className="flex flex-col gap-6" data-testid="my-capability-view">
@@ -260,41 +270,49 @@ export function CmMyCapabilityView({ gap, roleName, nextStep, comingUp, levelNam
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <Card className="flex flex-col gap-4 p-5" data-testid="mc-coming-up">
-            <h2 className="text-base font-semibold text-foreground">Coming up</h2>
+          {showComingUp && (
+            <Card className="flex flex-col gap-4 p-5" data-testid="mc-coming-up">
+              <h2 className="text-base font-semibold text-foreground">Coming up</h2>
 
-            <UpSection testId="mc-up-assessment" title="Assessment" noun="assessment" load={comingUp.assessment}>
-              {(result) => {
-                const up = assessmentUp(result)
-                return (
-                  <>
-                    <Lines lines={up.lines} />
-                    {up.action === 'go-to-assessment' && (
-                      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-xs" onClick={onGoToAssessment} data-testid="mc-go-to-assessment">
-                        Go to the assessment
-                      </Button>
-                    )}
-                  </>
-                )
-              }}
-            </UpSection>
+              {!hideAssessment && (
+                <UpSection testId="mc-up-assessment" title="Assessment" noun="assessment" load={comingUp.assessment}>
+                  {(result) => {
+                    const up = assessmentUp(result)
+                    return (
+                      <>
+                        <Lines lines={up.lines} />
+                        {up.action === 'go-to-assessment' && (
+                          <Button variant="link" size="sm" className="h-auto w-fit p-0 text-xs" onClick={onGoToAssessment} data-testid="mc-go-to-assessment">
+                            Go to the assessment
+                          </Button>
+                        )}
+                      </>
+                    )
+                  }}
+                </UpSection>
+              )}
 
-            <UpSection testId="mc-up-certificates" title="Certificates" noun="certificates" load={comingUp.certificates}>
-              {({ items: certificates, windowDays }) => {
-                const up = certificatesUp(certificates, windowDays)
-                return (
-                  <>
-                    <Lines lines={up.lines} />
-                    {up.more > 0 && <p className="text-sm text-muted-foreground">{`and ${up.more} more.`}</p>}
-                  </>
-                )
-              }}
-            </UpSection>
+              {!hideCertificates && (
+                <UpSection testId="mc-up-certificates" title="Certificates" noun="certificates" load={comingUp.certificates}>
+                  {({ items: certificates, windowDays }) => {
+                    const up = certificatesUp(certificates, windowDays)
+                    return (
+                      <>
+                        <Lines lines={up.lines} />
+                        {up.more > 0 && <p className="text-sm text-muted-foreground">{`and ${up.more} more.`}</p>}
+                      </>
+                    )
+                  }}
+                </UpSection>
+              )}
 
-            <UpSection testId="mc-up-plan" title="My development plan" noun="development plan" load={comingUp.plan}>
-              {(plans) => <Lines lines={planUp(plans, today).lines} />}
-            </UpSection>
-          </Card>
+              {!hidePlan && (
+                <UpSection testId="mc-up-plan" title="My development plan" noun="development plan" load={comingUp.plan}>
+                  {(plans) => <Lines lines={planUp(plans, today).lines} />}
+                </UpSection>
+              )}
+            </Card>
+          )}
 
           <Card className="flex flex-col gap-2 p-5" data-testid="mc-levels">
             <h2 className="text-base font-semibold text-foreground">What the levels mean</h2>
@@ -327,7 +345,7 @@ function NextStepCard({
   return (
     <Card className="flex flex-wrap items-center gap-4 border-primary/30 bg-primary/10 p-5" data-testid="mc-next-step">
       <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
-        <span className="text-xs font-semibold text-primary">Your next step</span>
+        <span className="text-xs font-semibold text-foreground">Your next step</span>
         <h2 className="text-base font-semibold text-foreground" data-testid="mc-next-step-title">
           {view.title}
         </h2>

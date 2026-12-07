@@ -188,7 +188,7 @@ describe('the competency form - its own section, inside its own Save', () => {
   it('saves the typed text on its level with the other four rows and the stored signs', async () => {
     const { k, sent } = await mountForm(HELD)
     await typeInto(k, '[data-testid="level-input-3"]', 'Works alone.')
-    await k.click(k.withText('Save Changes')!)
+    await k.click(k.withText('Save changes')!)
     await k.tick(10)
     assert.equal(sent.length, 1)
     assert.deepEqual(sent[0].levels, [
@@ -203,7 +203,7 @@ describe('the competency form - its own section, inside its own Save', () => {
   it('refuses 501 characters before anything is sent, opens the section on the box, and says which level', async () => {
     const { k, sent } = await mountForm(levelsOf())
     await typeInto(k, '[data-testid="level-input-4"]', 'y'.repeat(501))
-    await k.click(k.withText('Save Changes')!)
+    await k.click(k.withText('Save changes')!)
     await k.tick(10)
     assert.equal(sent.length, 0, 'nothing was sent')
     assert.match(k.bodyText(), /Level 4: the description is 501 characters and the limit is 500\./)

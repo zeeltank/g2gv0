@@ -250,6 +250,22 @@ export function certificatesUp(items: MyCertificationItem[], windowDays: number)
   return { lines, more: Math.max(0, soon.length - CERTIFICATE_LINES) }
 }
 
+/**
+ * P2 (7 Dec 2026, owner: "hide empty boxes when the role has no requirements"). A Coming up part is EMPTY when it has nothing to tell the person: no assessment published, no certificate
+ * inside the window and none lapsed, no plan at all. The page asks these only for a role with no requirements; a part that is still loading or failed is never asked (that is a loading
+ * problem, not "nothing").
+ */
+export const assessmentIsEmpty = (result: MyTestResult): boolean => !result.test
+export const certificatesAreEmpty = (items: MyCertificationItem[], windowDays: number): boolean =>
+  !items.some((c) => isInsideWindow(c.days_to_expiry, windowDays) || (typeof c.days_to_expiry === 'number' && c.days_to_expiry < 0))
+export const plansAreEmpty = (plans: EmployeeDevelopmentPlan[]): boolean => plans.length === 0
+
+/**
+ * P2, the panels the SCREEN mounts under the view (self-rating, assessment, progress). They are asked to hide when they have loaded and are empty ONLY on the ready page of a role with no
+ * requirements. Every other state keeps them as they are: a published assessment must survive a failed, gated or role-less gap (cm-my-capability-screen.tsx says why).
+ */
+export const hidesEmptyPanels = (state: string, gap: { competencies?: unknown[] } | null): boolean => state === 'ready' && (gap?.competencies ?? []).length === 0
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
 /** "23 Nov 2026" (how the plan list sends dates) or "2026-11-23" -> that day at local midnight; null when it is neither. */

@@ -88,10 +88,13 @@ describe('course certificates - user 28\'s real two', () => {
       ],
     })
     const badge = (i: number) => (cards(k)[i].querySelector('div.rounded-full')?.className ?? '')
-    assert.match(badge(0), /text-success/)
-    assert.match(badge(1), /text-warning/)
-    assert.match(badge(2), /text-muted-foreground/)
-    assert.match(badge(3), /text-destructive/)
+    // UI-3 (7 Dec) made the badge text readable (50 percent family colour mixed with the foreground), so the tone is read from the FAMILY token in the classes, not from a text-<family> class
+    assert.match(badge(0), /success/)
+    assert.match(badge(1), /warning/)
+    assert.match(badge(2), /muted-foreground/)
+    assert.match(badge(3), /destructive/)
+    assert.doesNotMatch(badge(0), /warning|destructive/, 'a valid certificate is not drawn in another tone')
+    assert.doesNotMatch(badge(3), /success|warning/, 'a problem is not drawn in another tone')
   })
 
   it('a certificate without a verification code does not show an empty "Verification code" line', async () => {

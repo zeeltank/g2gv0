@@ -7,6 +7,7 @@ import type { MyNextStep } from '../../services/competency/my-rating'
 import type { MyTestResult } from '../../services/competency/ai-assessment'
 import type { MyCertificationItem } from '../../services/competency/my-certifications'
 import { DEFAULT_LEVEL_NAMES } from './proficiency-scale'
+import { hidesEmptyPanels } from './my-capability-view'
 
 /**
  * "My capability", rendered for real (DA3, owner decision DA1 = mock-up 1).
@@ -187,6 +188,63 @@ describe('My capability - user 42, a role with no requirements', () => {
     // what does not depend on the role's requirements is still there
     assert.ok(k.one('[data-testid="mc-coming-up"]'))
     assert.equal(k.all('[data-testid="mc-level"]').length, 5)
+  })
+})
+
+/** P2 (7 Dec 2026, owner): a role with no requirements hides the Coming up parts that have nothing to say. A part that is still loading or failed is never hidden: that is a loading problem, not "nothing". */
+describe('My capability - a role with no requirements hides the boxes with nothing to say', () => {
+  const NONE = { gap: GAP_42, nextStep: ready<MyNextStep | null>(null) }
+  const EMPTY_UP = { assessment: ready(NO_TEST), certificates: ready({ items: [] as MyCertificationItem[], windowDays: 90 }), plan: ready([] as (typeof PLAN_63)[]) }
+
+  it('draws no Coming up card at all when all three parts are empty, and keeps the one honest sentence and the level words', async () => {
+    const { k } = await mount({ ...NONE, comingUp: EMPTY_UP })
+    assert.ok(k.one('[data-testid="mc-no-requirements"]'))
+    assert.ok(!k.one('[data-testid="mc-coming-up"]'))
+    assert.doesNotMatch(k.bodyText(), /No plan yet|None expire|No assessment has been published/)
+    assert.equal(k.all('[data-testid="mc-level"]').length, 5)
+  })
+
+  it('keeps only the part that has something to say', async () => {
+    const plan = await mount({ ...NONE, comingUp: { ...EMPTY_UP, plan: ready([PLAN_63]) } })
+    assert.ok(plan.k.one('[data-testid="mc-up-plan"]'))
+    assert.ok(!plan.k.one('[data-testid="mc-up-assessment"]'))
+    assert.ok(!plan.k.one('[data-testid="mc-up-certificates"]'))
+    await disposeAll()
+
+    const lapsed = await mount({ ...NONE, comingUp: { ...EMPTY_UP, certificates: ready({ windowDays: 90, items: [cert('Old Licence', -12, '2026-11-23')] }) } })
+    assert.equal(text(lapsed.k, 'mc-up-certificates'), 'CertificatesNone expire in the next 90 days. 1 has already expired.')
+    assert.ok(!lapsed.k.one('[data-testid="mc-up-plan"]'))
+    assert.ok(!lapsed.k.one('[data-testid="mc-up-assessment"]'))
+    await disposeAll()
+
+    const test = { ...NO_TEST, test: { id: 9, title: 'Capability assessment', instructions: null, published_at: null }, total: 8, answered: 3, unanswered: 5 }
+    const assessment = await mount({ ...NONE, comingUp: { ...EMPTY_UP, assessment: ready(test) } })
+    assert.match(text(assessment.k, 'mc-up-assessment'), /“Capability assessment”: 3 of 8 questions answered\./)
+    assert.ok(!assessment.k.one('[data-testid="mc-up-plan"]'))
+  })
+
+  it('never hides a part that is still loading or failed to load', async () => {
+    const { k } = await mount({ ...NONE, comingUp: { assessment: { status: 'error', message: 'boom' }, certificates: { status: 'loading' }, plan: ready([] as (typeof PLAN_63)[]) } })
+    assert.match(text(k, 'mc-up-assessment-error'), /could not be loaded just now/)
+    assert.ok(k.one('[data-testid="mc-up-certificates-loading"]'))
+    assert.ok(!k.one('[data-testid="mc-up-plan"]'), 'an empty plan list that did load is hidden')
+  })
+
+  it('does not change a role that HAS requirements: its empty parts keep their honest sentences', async () => {
+    const { k } = await mount({ comingUp: EMPTY_UP })
+    assert.equal(text(k, 'mc-up-assessment'), 'AssessmentNo assessment has been published for your job role yet.')
+    assert.equal(text(k, 'mc-up-certificates'), 'CertificatesNone expire in the next 90 days.')
+    assert.equal(text(k, 'mc-up-plan'), 'My development planNo plan yet. Ask your manager to start one from your gap.')
+  })
+})
+
+/** P2, the panels the SCREEN mounts under the view (self-rating, assessment, progress): they are asked to hide when empty ONLY on the ready page of a role with no requirements. Every other state keeps them: they must survive a failed, gated or role-less gap. */
+describe('My capability - which screen states hide their empty panels', () => {
+  it('only the ready page of a role with no requirements', () => {
+    assert.equal(hidesEmptyPanels('ready', GAP_42), true)
+    assert.equal(hidesEmptyPanels('ready', null), true, 'ready with no gap object means no requirement rows')
+    assert.equal(hidesEmptyPanels('ready', GAP_63), false, 'a role with requirements keeps every panel')
+    for (const state of ['loading', 'error', 'no-role', 'gated']) assert.equal(hidesEmptyPanels(state, GAP_42), false, `${state} keeps the panels: a published assessment must survive it`)
   })
 })
 

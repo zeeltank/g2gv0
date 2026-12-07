@@ -93,7 +93,7 @@ export function CredentialRejectDialog({ open, onOpenChange, count, saving, onSu
             Cancel
           </Button>
           <Button variant="destructive" onClick={submit} disabled={saving}>
-            {saving ? 'Rejecting...' : many ? `Reject ${count}` : 'Reject'}
+            {saving ? 'Rejecting…' : many ? `Reject ${count}` : 'Reject'}
           </Button>
         </DialogFooter>
       </DialogContent>

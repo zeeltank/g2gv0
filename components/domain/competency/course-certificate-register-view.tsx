@@ -63,7 +63,7 @@ export function CourseCertificateRegisterView({ loading, error, items, paginatio
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             aria-label="Search course certificates"
-            placeholder="Search by person, course or certificate number..."
+            placeholder="Search by person, course or certificate number…"
             className="h-10 pl-8 bg-background border-border"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
@@ -120,7 +120,7 @@ export function CourseCertificateRegisterView({ loading, error, items, paginatio
                   </div>
                   <div className="min-w-0">
                     <dt className="text-xs font-medium text-muted-foreground">Verification code</dt>
-                    <dd className="text-foreground break-words mt-0.5 tabular-nums">{row.verificationCode ?? '--'}</dd>
+                    <dd className="text-foreground break-words mt-0.5 tabular-nums">{row.verificationCode ?? '—'}</dd>
                   </div>
                 </dl>
               </CardContent>

@@ -61,34 +61,41 @@ import { myCertificationsService, type MyCertificationItem, type MyComplianceKey
  * live data — and the cheapest way not to repeat it is to have no literal list.
  */
 
-/** Compliance key -> how the row is presented. Server decides the key. */
+/**
+ * Compliance key -> how the row is presented. Server decides the key.
+ *
+ * The state is carried by the words and a small dot, not by a coloured square or coloured text (the audit measured those at 2 to 3 against a 4.5 target): `dot` is the token of the
+ * state's colour and `icon` sits in a neutral square on the card.
+ */
 const COMPLIANCE_PRESENTATION: Record<
   MyComplianceKey,
-  { label: string; tone: string; icon: React.ReactNode; badge: string }
+  { label: string; dot: string; icon: React.ReactNode; badge: string }
 > = {
   compliant: {
     label: 'Compliant',
-    tone: 'bg-primary/10 text-primary',
+    dot: 'bg-success',
     icon: <CheckCircle2 className="w-5 h-5" />,
     badge: 'active',
   },
   expiring: {
-    label: 'Expiring Soon',
-    tone: 'bg-amber-500/10 text-amber-600',
+    label: 'Expiring soon',
+    dot: 'bg-warning',
     icon: <Clock className="w-5 h-5" />,
     badge: 'pending',
   },
   non_compliant: {
-    label: 'Needs Attention',
-    tone: 'bg-destructive/10 text-destructive',
+    label: 'Needs attention',
+    dot: 'bg-destructive',
     icon: <AlertCircle className="w-5 h-5" />,
     badge: 'inactive',
   },
 }
 
-function SummaryTile({
-  icon,
-  tone,
+/**
+ * One figure of the page. A tile that filters the list is a real button (it is reached with the keyboard and says whether it is pressed); one that does not is a plain card.
+ */
+export function SummaryTile({
+  dot,
   label,
   value,
   hint,
@@ -96,8 +103,7 @@ function SummaryTile({
   onClick,
   active,
 }: {
-  icon: React.ReactNode
-  tone: string
+  dot: string
   label: string
   value: number | null
   hint: string
@@ -105,28 +111,40 @@ function SummaryTile({
   onClick?: () => void
   active?: boolean
 }) {
-  return (
+  const card = (
     <Card
-      className={`shadow-sm transition-colors ${onClick ? 'cursor-pointer hover:border-primary/40' : ''} ${
+      className={`h-full shadow-sm transition-colors ${onClick ? 'hover:border-primary/40' : ''} ${
         active ? 'border-primary/50 ring-1 ring-primary/20' : ''
       }`}
-      onClick={onClick}
     >
       <CardContent className="p-5 flex flex-col justify-between h-full">
-        <div className="flex items-start justify-between mb-2">
-          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${tone}`}>{icon}</div>
-        </div>
         <div>
-          <p className="text-sm font-semibold text-muted-foreground">{label}</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span className={`size-1.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
+            {label}
+          </p>
           {loading ? (
             <Skeleton className="h-8 w-16 mt-1" />
           ) : (
-            <p className="text-2xl font-bold text-foreground mt-1">{value === null ? '--' : value}</p>
+            <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">{value === null ? '\u2014' : value}</p>
           )}
           <p className="text-xs text-muted-foreground mt-1">{hint}</p>
         </div>
       </CardContent>
     </Card>
+  )
+
+  if (!onClick) return card
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active ?? false}
+      className="block h-full w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {card}
+    </button>
   )
 }
 
@@ -136,7 +154,7 @@ function SummaryTile({
  * `days_to_expiry` null and 0 mean different things and are never conflated:
  * null is "does not expire", 0 is "expires today".
  */
-function ExpiryLine({ item, windowDays }: { item: MyCertificationItem; windowDays: number }) {
+export function ExpiryLine({ item, windowDays }: { item: MyCertificationItem; windowDays: number }) {
   if (!item.expiry_date) {
     return <span className="text-muted-foreground">Does not expire</span>
   }
@@ -158,9 +176,12 @@ function ExpiryLine({ item, windowDays }: { item: MyCertificationItem; windowDay
     return <span className="text-destructive font-medium">{label} · expires today</span>
   }
 
+  // Inside the server's "expiring soon" window (QF14: one window, 90 days, not a number typed here) the line is set in the foreground colour, bold, with a warning dot: amber text did not reach contrast.
+  const soon = isInsideWindow(days, windowDays)
+
   return (
-    // Amber inside the server's "expiring soon" window (QF14: one window, 90 days), not a number typed here.
-    <span className={isInsideWindow(days, windowDays) ? 'text-amber-600 font-medium' : 'text-foreground'}>
+    <span className={soon ? 'inline-flex items-center gap-1.5 font-medium text-foreground' : 'text-foreground'} data-expiring={soon ? 'soon' : undefined}>
+      {soon && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />}
       {label} · {days} {days === 1 ? 'day' : 'days'} left
     </span>
   )
@@ -220,10 +241,10 @@ function CertificationCard({
 
   // PL4a: the verification state is no longer a bare word in the list of facts - it is the chip and the sentence below (waiting for HR / verified / rejected with the reason).
   const facts: Array<{ label: string; value: React.ReactNode }> = [
-    { label: 'Issued by', value: item.issuing_body || '--' },
-    { label: 'Type', value: item.certification_type || '--' },
-    { label: 'Credential ID', value: item.credential_id || '--' },
-    { label: 'Issued on', value: item.issued_date_label ?? '--' },
+    { label: 'Issued by', value: item.issuing_body || '\u2014' },
+    { label: 'Type', value: item.certification_type || '\u2014' },
+    { label: 'Credential ID', value: item.credential_id || '\u2014' },
+    { label: 'Issued on', value: item.issued_date_label ?? '\u2014' },
     { label: 'Expires', value: <ExpiryLine item={item} windowDays={windowDays} /> },
     { label: 'With HR', value: <MyCredentialStatus item={item} /> },
   ]
@@ -233,7 +254,7 @@ function CertificationCard({
       <CardContent className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
-            <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${presentation.tone}`}>
+            <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-muted text-muted-foreground">
               {presentation.icon}
             </div>
             <div className="min-w-0">
@@ -244,7 +265,8 @@ function CertificationCard({
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <StatusBadge status={presentation.badge} label={presentation.label} />
-            {item.status_label ? <StatusBadge status={item.status ?? ''} label={item.status_label} /> : null}
+            {/* One pill, not three: the record's own status is added only when it says something the compliance pill does not ("Active" is the ordinary case). */}
+            {item.status_label && item.status !== 'valid' ? <StatusBadge status={item.status ?? ''} label={item.status_label} /> : null}
           </div>
         </div>
 
@@ -338,9 +360,9 @@ export function MyCertifications() {
     <div className="p-6 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+          <h1 className="text-2xl font-semibold text-foreground flex items-center gap-2">
             <BadgeCheck className="w-6 h-6 text-primary" />
-            My Certifications
+            My certifications
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Your professional credentials, added by you or recorded by HR, and the certificates you earned by completing courses.
@@ -362,7 +384,7 @@ export function MyCertifications() {
         <div
           role="status"
           className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${
-            notice.ok ? 'border-success/30 bg-success/10 text-success' : 'border-destructive/30 bg-destructive/10 text-destructive'
+            notice.ok ? 'border-success/40 bg-success/5 text-foreground' : 'border-destructive/40 bg-destructive/5 text-foreground'
           }`}
         >
           <span>{notice.message}</span>
@@ -382,8 +404,7 @@ export function MyCertifications() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <SummaryTile
-          icon={<CheckCircle2 className="w-5 h-5" />}
-          tone="bg-primary/10 text-primary"
+          dot={COMPLIANCE_PRESENTATION.compliant.dot}
           label="Compliant"
           value={summary?.compliant ?? null}
           hint="Valid and in date"
@@ -392,9 +413,8 @@ export function MyCertifications() {
           onClick={() => toggle('compliant')}
         />
         <SummaryTile
-          icon={<Clock className="w-5 h-5" />}
-          tone="bg-amber-500/10 text-amber-600"
-          label="Expiring Soon"
+          dot={COMPLIANCE_PRESENTATION.expiring.dot}
+          label="Expiring soon"
           value={summary?.expiring ?? null}
           hint={withinWindowHint(windowDays)}
           loading={loading}
@@ -402,9 +422,8 @@ export function MyCertifications() {
           onClick={() => toggle('expiring')}
         />
         <SummaryTile
-          icon={<AlertCircle className="w-5 h-5" />}
-          tone="bg-destructive/10 text-destructive"
-          label="Needs Attention"
+          dot={COMPLIANCE_PRESENTATION.non_compliant.dot}
+          label="Needs attention"
           value={summary?.non_compliant ?? null}
           hint="Expired or revoked"
           loading={loading}

@@ -7,7 +7,7 @@ import type { RequirementsSummary } from '@/services/competency/development-care
 
 /**
  * How many requirements a career-path step has (PL3, 7 Dec 2026). A step is a job role; its requirements are what the capability engine measures a person against, so a step with none
- * cannot say anything about readiness. Quiet text for a step that has some, and for one that has none the same text plus the way to fix it ("Open Role Requirements").
+ * cannot say anything about readiness. Quiet text for a step that has some, and for one that has none the same text plus the way to fix it ("Open role requirements").
  *
  * Draws NOTHING without a count: an older back end sends none, and "No requirements yet" drawn from a missing number would tell an admin their steps are empty when the server has not
  * said. `href` is already resolved against the person's menu (null when their profile cannot open Role Requirements: then there is no button).
@@ -27,11 +27,11 @@ export function RequirementsBadge({
   const none = Number(count) <= 0
 
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground" data-testid="step-requirements">
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground" data-testid="step-requirements">
       <span className={none ? 'font-medium' : undefined}>{text}</span>
       {none && href && onOpen && (
-        <Button type="button" variant="link" size="xs" className="h-auto p-0 text-[11px]" onClick={() => onOpen(href)}>
-          Open Role Requirements
+        <Button type="button" variant="link" size="xs" className="h-auto p-0 text-xs" onClick={() => onOpen(href)}>
+          Open role requirements
         </Button>
       )}
     </span>

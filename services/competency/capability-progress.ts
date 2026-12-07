@@ -49,6 +49,8 @@ export interface CapabilityProgressRow {
    * no earlier point to draw from rather than a starting point of zero.
    */
   started_from: number | null
+  /** EV-C (7 Dec 2026): how much finished, checked task work backs this competency. Absent on an older server, null when there is nothing to say. `line` is the sentence to show. */
+  task_evidence?: { verified: number; awaiting: number; last_verified_at: string | null; line: string } | null
   /** FO1d, present only while an engine switch is on. */
   no_target?: boolean
   self_rated_only?: boolean

@@ -33,6 +33,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import { employeeOptionsService } from '@/services/competency/employee-options'
 
 export interface DevCareerApiResponse<T> {
   status: number
@@ -660,11 +661,9 @@ export const developmentCareerService = {
       withLaravelParams(context),
     ),
 
+  // every page of the picker (P1); the row type here has a required `jobrole_id`, the shared reader's is optional
   getEmployees: (context: LaravelContext, search?: string) =>
-    apiClient.get<DevCareerApiResponse<EmployeeOption[]>>(
-      '/competency/employee-options',
-      withLaravelParams(context, toStringParams({ search })),
-    ),
+    employeeOptionsService.all(context, search).then((res) => ({ ...res, data: res.data.map((row) => ({ ...row, jobrole_id: row.jobrole_id ?? null })) })),
 
   getPlan: (context: LaravelContext, id: number) =>
     apiClient.get<DevCareerApiResponse<DevelopmentPlanDetail>>(

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
-import { isHrAdmin } from '@/types/role'
+import { mayChangeSwitches } from '@/lib/competency/switch-rights'
 import {
   groupWeightsService,
   type GroupWeightsData,
@@ -34,7 +34,7 @@ export interface UseGroupWeightsState {
 /**
  * The weight of each competency group and the role-fit switch (FO8).
  *
- * Reading is for everybody who can open the screen; changing is for HR and administrators, and the server has the last word. If the read fails for ANY reason - or says the groups are not
+ * Reading is for everybody who can open the screen; changing is for HR Managers and administrators (not HR Executives: P1, lib/competency/switch-rights.ts), and the server has the last word. If the read fails for ANY reason - or says the groups are not
  * there yet - the panel is hidden and the rest of the screen goes on working. If only the preview fails (an older back end has no such route) the weights show without numbers beside the
  * switch. Nothing here ever turns the switch on by itself: `save` is called by the panel only after its confirm step.
  */
@@ -100,5 +100,5 @@ export function useGroupWeights(enabled = true): UseGroupWeightsState {
     [user, loadPreview],
   )
 
-  return { available, loading, data, preview, canEdit: isHrAdmin(user?.role), saving, message, error, save }
+  return { available, loading, data, preview, canEdit: mayChangeSwitches(user?.role), saving, message, error, save }
 }

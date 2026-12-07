@@ -98,6 +98,19 @@ describe('the engine switches panel', () => {
     assert.match(k.one('[data-testid="engine-preview-stale_after_days"]')?.textContent ?? '', /Counted with 180 days\. Turning this on changes nothing today\./)
   })
 
+  it('gives the focus back to the switch that opened the question when Escape closes it (TE4 d)', async () => {
+    const { k } = await mountPanel()
+    const [noTarget] = k.all('[role="switch"]') as HTMLInputElement[]
+    noTarget.focus()
+    await k.click(noTarget)
+    await k.tick(30)
+    assert.ok(k.one('[data-testid="engine-confirm"]'), 'the question is open')
+    await k.press('Escape', k.one('[data-testid="engine-confirm"]')!)
+    await k.tick(100)
+    assert.ok(!k.one('[data-testid="engine-confirm"]'), 'Escape closed it')
+    assert.equal(k.w.document.activeElement, noTarget, 'the focus is on the switch')
+  })
+
   it('asks before turning a switch on, repeats the numbers, and sends only the switch that moved', async () => {
     const { k, saved } = await mountPanel()
     const [noTarget] = k.all('[role="switch"]') as HTMLInputElement[]
@@ -173,7 +186,7 @@ describe('the engine switches panel', () => {
     assert.ok(toggles.every((t) => t.disabled), 'disabled, not hidden')
     assert.equal((k.one('[data-testid="engine-days-input"]') as HTMLInputElement).disabled, true)
     assert.equal((k.one('[data-testid="engine-days-save"]') as HTMLButtonElement).disabled, true)
-    assert.match(k.one('[data-testid="engine-read-only"]')?.textContent ?? '', /Only an administrator or HR can change these/)
+    assert.match(k.one('[data-testid="engine-read-only"]')?.textContent ?? '', /^Only an HR Manager or an administrator can change these\.$/)
     assert.match(k.bodyText(), /changes 393 requirement rows/, 'the numbers are still theirs to read')
 
     await k.click(toggles[0])

@@ -130,14 +130,14 @@ describe('what the block says when there is no reading', () => {
     const fixer = await mountNext({ explorer: explorer({ next_role: none }), requirementsHref: '/module/x/y?tab=requirements', canPlan: true })
     assert.ok(fixer.text().includes('has no requirements yet, so there is nothing to measure against.'))
     assert.equal(fixer.k.one('[data-testid="next-role-counts"]'), null, 'no "0 of 0 met" line')
-    const button = fixer.k.withText('Open Role Requirements')
+    const button = fixer.k.withText('Open role requirements')
     assert.ok(button, 'the way to fix it')
     await fixer.k.click(button!)
     assert.deepEqual(fixer.opened, ['/module/x/y?tab=requirements'])
     await disposeAll()
 
     const employee = await mountNext({ explorer: explorer({ next_role: none }), requirementsHref: null, canPlan: false })
-    assert.equal(employee.k.withText('Open Role Requirements'), null, 'a profile that cannot open the screen gets no button')
+    assert.equal(employee.k.withText('Open role requirements'), null, 'a profile that cannot open the screen gets no button')
   })
 })
 
@@ -191,7 +191,7 @@ describe('the steps of a path say how many requirements they have', () => {
     assert.ok((badges[1].textContent ?? '').startsWith('No requirements yet'))
     assert.equal(k.all('button').length, 1, 'one fix button, only on the step with none')
 
-    await k.click(k.withText('Open Role Requirements')!)
+    await k.click(k.withText('Open role requirements')!)
     assert.deepEqual(opened, ['/module/x/y?tab=requirements'])
     assert.equal(k.all('[data-testid="path-requirements-summary"]').length, 1)
     assert.equal(k.one('[data-testid="path-requirements-summary"]')?.textContent, '2 of 4 steps have no requirements, so readiness cannot be measured for them.')
@@ -266,9 +266,9 @@ describe('the create-plan dialog opened by "Plan this move"', () => {
     assert.equal(comboText('Competency'), 'Competency 1', 'the picker shows the prefilled competency although the list did not hold it')
     assert.ok(k.bodyText().includes('Asha Test'), 'the person is already chosen')
     assert.ok(k.bodyText().includes('Engineering path'), 'the path is already linked')
-    assert.ok(k.withText('Create Plan'), 'it is a NEW plan: the Create button, not Save Changes')
+    assert.ok(k.withText('Create plan'), 'it is a NEW plan: the Create button, not Save changes')
 
-    await press('Create Plan')
+    await press('Create plan')
 
     assert.equal(sent.length, 1)
     // the same literal tests/Feature/CareerPathNextRolePlanTest.php posts through the real create endpoint and reads back
@@ -295,7 +295,7 @@ describe('the create-plan dialog opened by "Plan this move"', () => {
       id: 9, title: 'Existing plan', user_id: 11, employee_name: 'Asha Test', jobrole: 'Developer', status: 'active', approver_id: null, career_path_id: null, competency_id: null,
     })
     assert.equal(editing.value('input[placeholder^="e.g. Systems Leadership"]'), 'Existing plan', 'an edit shows the plan, never the prefill')
-    await editing.press('Save Changes')
+    await editing.press('Save changes')
     assert.equal(editing.sent.length, 1)
     assert.equal('source' in editing.sent[0], false, 'an edit never says where a plan came from')
     assert.equal('competency_id' in editing.sent[0], false)

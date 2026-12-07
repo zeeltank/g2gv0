@@ -20,7 +20,7 @@ export const SWITCH_COPY = {
 
 export const NOT_FILED_NOTE = 'Competencies that are not in any group count together as one group. It has no number of its own: it takes what the numbers above leave, and never less than an equal share, so they can never drop out of the score.'
 
-export const READ_ONLY_NOTE = 'Only an administrator or HR can change these.'
+export const READ_ONLY_NOTE = 'Only an HR Manager or an administrator can change these.'
 
 /** One entry of the box: '' means no number. `ok: false` is something that is not a number from 0 to 100. */
 export type ParsedWeight = { ok: true; value: number | null } | { ok: false }

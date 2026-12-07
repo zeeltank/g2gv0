@@ -133,7 +133,7 @@ export function KasbaRatingPanel({ userId, employeeName, onSaved }: { userId: nu
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[36rem] text-sm">
           <thead>
-            <tr className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <tr className="bg-surface-muted text-left text-xs text-muted-foreground">
               <th className="px-3 py-2 font-medium">Competency</th>
               <th className="px-3 py-2 font-medium">Item</th>
               <th className="px-3 py-2 font-medium">Type</th>
@@ -158,7 +158,7 @@ export function KasbaRatingPanel({ userId, employeeName, onSaved }: { userId: nu
                         aria-label={`Rate ${item.item_label ?? 'this item'} ${n} of ${range.max}, ${names[n] ?? ''}`}
                         title={`${n} · ${names[n] ?? ''}`}
                         className={[
-                          'h-7 w-7 rounded-md border text-xs font-semibold transition-colors',
+                          'size-8 rounded-md border text-xs font-semibold transition-colors',
                           item.rating === n
                             ? 'border-transparent bg-primary text-primary-foreground'
                             : 'border-border bg-surface hover:bg-surface-muted',

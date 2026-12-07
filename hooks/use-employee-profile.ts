@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '@/components/auth/gtg-auth'
 import { useAuth as useCompetencyAuth } from '@/hooks/use-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { mayReadProfileNotes } from '@/lib/competency/notes-visibility'
 import { employeeService } from '@/services/hrms'
 import type { EmployeeProfileResponse } from '@/services/hrms/employee'
 import {
@@ -75,6 +76,9 @@ function useLaravelContext() {
 
 export function useCompetencyEmployeeProfile(userId: string | null) {
   const resolveContext = useLaravelContext()
+  const { user } = useCompetencyAuth()
+  // P1 (owner decision 2): HR's private note about a person is not the person's to read. The server refuses the subject (403), so a person on their own profile never makes the request.
+  const readNotes = mayReadProfileNotes({ role: user?.role, viewerId: user?.id, subjectId: userId })
 
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<EmployeeProfileData | null>(null)
@@ -106,7 +110,7 @@ export function useCompetencyEmployeeProfile(userId: string | null) {
     try {
       const [profileRes, notesRes, certsRes, plansRes, evidenceRes, careerRes] = await Promise.all([
         employeeProfileService.getEmployeeProfile(resolveContext(), userId),
-        employeeProfileService.getNotes(resolveContext(), userId).catch(() => null),
+        readNotes ? employeeProfileService.getNotes(resolveContext(), userId).catch(() => null) : Promise.resolve(null),
         employeeProfileService.getCertifications(resolveContext(), userId).catch(() => null),
         employeeProfileService.getDevelopmentPlans(resolveContext(), userId).catch(() => null),
         employeeProfileService.getEvidence(resolveContext(), userId).catch(() => null),
@@ -124,7 +128,7 @@ export function useCompetencyEmployeeProfile(userId: string | null) {
       setLoading(false)
       setNotesLoading(false)
     }
-  }, [resolveContext, userId])
+  }, [resolveContext, userId, readNotes])
 
   useEffect(() => {
     queueMicrotask(() => {

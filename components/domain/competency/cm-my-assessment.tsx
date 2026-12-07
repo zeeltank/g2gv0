@@ -27,7 +27,7 @@ import { CmAssessmentResult } from './cm-assessment-result'
  * BUILT ENTIRELY FROM EXISTING PRIMITIVES: Card, Button, RadioGroup/Radio,
  * Textarea, Progress, EmptyState, Spinner. No new component was created.
  */
-export function CmMyAssessment() {
+export function CmMyAssessment({ hideWhenEmpty = false }: { /** P2: draw nothing (rather than "No assessment for you right now") when the server ANSWERED that none is published. A failed load is still shown. */ hideWhenEmpty?: boolean } = {}) {
   const { user } = useAuth()
   const [state, setState] = useState<MyTestResult | null>(null)
   const [loading, setLoading] = useState(true)
@@ -209,6 +209,7 @@ export function CmMyAssessment() {
   // role". Both are normal and each has a different fix, so its wording is
   // passed through rather than replaced with one generic message.
   if (!state?.test || state.empty_is_expected) {
+    if (hideWhenEmpty && state && !error) return null
     return (
       <EmptyState
         icon={<ClipboardCheck className="size-6 text-muted-foreground" />}

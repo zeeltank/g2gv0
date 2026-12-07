@@ -214,7 +214,7 @@ describe('a new plan', () => {
     await typeInto('input[placeholder^="e.g. Systems Leadership"]', 'Grow stakeholder skills')
     await choose({ text: 'Select employee' }, 'Hira Shah')
     await choose({ label: 'Competency' }, 'Stakeholder Management')
-    await press('Create Plan')
+    await press('Create plan')
 
     assert.equal(sent.length, 1)
     assert.equal(sent[0].title, 'Grow stakeholder skills')
@@ -230,7 +230,7 @@ describe('a new plan', () => {
     assert.equal(pickerText(), 'No competency')
     await typeInto('input[placeholder^="e.g. Systems Leadership"]', 'A general plan')
     await choose({ text: 'Select employee' }, 'Hira Shah')
-    await press('Create Plan')
+    await press('Create plan')
 
     assert.equal(sent.length, 1)
     assert.equal('competency_id' in sent[0], false)
@@ -243,7 +243,7 @@ describe('editing a plan', () => {
     const { sent, press, pickerText } = await mount(plan())
 
     assert.equal(pickerText(), 'Stakeholder Management')
-    await press('Save Changes')
+    await press('Save changes')
 
     assert.equal(sent.length, 1)
     for (const key of ['competency_id', 'source', 'starting_level', 'target_level']) assert.equal(key in sent[0], false, `no "${key}" key`)
@@ -256,7 +256,7 @@ describe('editing a plan', () => {
 
     assert.equal(pickerText(), 'Old Negotiation (current)', 'never "No competency" for a plan that has one')
     await typeInto('textarea', 'A new objective')
-    await press('Save Changes')
+    await press('Save changes')
 
     assert.equal(sent[0].objective, 'A new objective')
     assert.equal('competency_id' in sent[0], false, 'the competency was never chosen, so it is never sent')
@@ -266,7 +266,7 @@ describe('editing a plan', () => {
     const { sent, press, pickerText } = await mount(plan({ competency_source: 'skill', competency_name: 'Business Continuity Management' }))
 
     assert.equal(pickerText(), 'Business Continuity Management (current)')
-    await press('Save Changes')
+    await press('Save changes')
 
     assert.equal('competency_id' in sent[0], false)
   })
@@ -274,14 +274,14 @@ describe('editing a plan', () => {
   it('sends the new competency when it is changed and an empty string when it is cleared on purpose', async () => {
     const moved = await mount(plan())
     await moved.choose({ label: 'Competency' }, 'Negotiation')
-    await moved.press('Save Changes')
+    await moved.press('Save changes')
     assert.equal(moved.sent[0].competency_id, 702)
     assert.equal('source' in moved.sent[0], false, 'an edit never changes where a plan came from')
     await disposeAll()
 
     const cleared = await mount(plan())
     await cleared.choose({ label: 'Competency' }, 'No competency')
-    await cleared.press('Save Changes')
+    await cleared.press('Save changes')
     assert.equal(cleared.sent[0].competency_id, '')
   })
 
@@ -289,7 +289,7 @@ describe('editing a plan', () => {
     const { sent, press, pickerText } = await mount(olderPlan())
 
     assert.equal(pickerText(), 'Stakeholder Management')
-    await press('Save Changes')
+    await press('Save changes')
 
     assert.equal(sent.length, 1)
     for (const key of ['competency_id', 'source', 'starting_level', 'target_level']) assert.equal(key in sent[0], false, `no "${key}" key`)
@@ -299,7 +299,7 @@ describe('editing a plan', () => {
     const { sent, press, pickerText } = await mount(plan({ competency_id: null, competency_name: null, competency_source: null }), [])
 
     assert.equal(pickerText(), 'No competency')
-    await press('Save Changes')
+    await press('Save changes')
 
     assert.equal(sent.length, 1)
     assert.equal('competency_id' in sent[0], false)

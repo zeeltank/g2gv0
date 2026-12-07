@@ -178,12 +178,49 @@ describe('changing and removing', () => {
     assert.match(technicalGroup.title, /Only a group with no categories can be removed/)
     assert.equal(unused.disabled, false)
 
+    // UI-2 (owner decision 6): the click asks first; the node goes only when the destructive button answers.
     await k.click(unused)
-    await k.tick(10)
+    await k.tick(40)
+    assert.deepEqual(calls.filter((c) => c[0] === 'remove'), [], 'a click alone removes nothing')
+    await k.click(k.withText('Remove', '[role="alertdialog"] button')!)
+    await k.tick(40)
     assert.deepEqual(calls.filter((c) => c[0] === 'remove'), [['remove', 32]])
 
     const leadership = k.all('[data-testid="taxonomy-group"]').find((g) => /Leadership/.test(g.textContent ?? ''))!
     assert.equal((leadership.querySelector('button[aria-label="Remove group Leadership"]') as HTMLButtonElement).disabled, false, 'an empty group can go')
+  })
+
+  it('asks before an empty group or category is removed: it names it, Cancel holds the focus and changes nothing, the destructive button acts once', async () => {
+    const { k, calls } = await mount()
+    const leadership = k.all('[data-testid="taxonomy-group"]').find((g) => /Leadership/.test(g.textContent ?? ''))!
+    const remove = leadership.querySelector('button[aria-label="Remove group Leadership"]') as HTMLButtonElement
+
+    await k.click(remove)
+    await k.tick(40)
+    const dialog = () => k.one('[role="alertdialog"]')
+    assert.ok(dialog(), 'the question is on the page')
+    assert.match(dialog()!.textContent ?? '', /Remove the group “Leadership”\?/)
+    assert.equal((k.w.document.activeElement as HTMLElement | null)?.textContent?.trim(), 'Cancel', 'Cancel holds the focus, not the destructive button')
+    await k.click(k.withText('Cancel')!)
+    await k.tick(40)
+    assert.deepEqual(calls.filter((c) => c[0] === 'remove'), [], 'Cancel changes nothing')
+
+    await k.click(remove)
+    await k.tick(40)
+    await k.click(k.withText('Remove', '[role="alertdialog"] button')!)
+    await k.tick(40)
+    assert.deepEqual(calls.filter((c) => c[0] === 'remove'), [['remove', 2]], 'it acts exactly once')
+  })
+
+  it('draws every icon button with a name and at least 24 px of hit area', async () => {
+    const { k } = await mount()
+    const technical = k.all('[data-testid="taxonomy-group"]').find((g) => /Technical/.test(g.textContent ?? ''))!
+    await k.click(technical.querySelector('button[aria-label="Expand Technical"]') as HTMLElement)
+    await k.tick(5)
+    for (const b of Array.from(technical.querySelectorAll('button'))) {
+      assert.ok((b.getAttribute('aria-label') ?? b.textContent ?? '').trim() !== '', 'a name')
+      if (b.className.split(/\s+/).includes('p-1')) assert.fail(`a ${b.className} button is under 24 px: ${b.getAttribute('aria-label')}`)
+    }
   })
 
   it('shows what the server refused in its own words, and dismisses it', async () => {

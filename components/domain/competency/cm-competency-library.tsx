@@ -9,7 +9,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Edit2,
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
@@ -17,7 +16,6 @@ import {
   Upload,
   Download,
   FileDown,
-  Copy,
   Archive,
   ArchiveRestore,
   Users,
@@ -25,7 +23,8 @@ import {
   Trash2,
   FolderTree,
   ListTree,
-  Send,
+  AlertCircle,
+  Check,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -63,6 +62,9 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/page-tabs'
+import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import { useCompetencyLibrary, useCompetencyDetail } from '@/hooks/use-competency-library'
 import { useLibraryMeta, useTaxonomy } from '@/hooks/use-competency-libraries'
 import { useApprovalTrail, useSubmitForApproval } from '@/hooks/use-competency-approvals'
@@ -72,6 +74,8 @@ import { apiClient } from '@/services/core'
 import { competencyLibrariesService } from '@/services/competency/libraries'
 import { useAuth } from '@/hooks/use-auth'
 import { readsEveryone } from '@/lib/competency/record-readers'
+import { competencyLibraryRights } from '@/lib/competency/library-rights'
+import { archiveCompetencyQuestion } from '@/lib/competency/library-ask-first-copy'
 import { isHrAdmin } from '@/types/role'
 import { useCompetencyLevels } from '@/hooks/use-competency-levels'
 import { useProficiencyNames } from '@/hooks/use-proficiency-names'
@@ -99,9 +103,9 @@ import {
   EXPORT_COLUMNS, TEMPLATE_COLUMNS, TEMPLATE_SAMPLE, normalizeImportResult, parseCompetencyCsv, type ImportOutcome,
 } from '@/lib/competency/competency-import'
 import { CompetencyImportResultDialog } from './competency-import-result-dialog'
+import { LibraryDrawerActions } from './library-drawer-actions'
 import { PICKER_PAGE_SIZE, loadPickerItems } from '@/lib/competency/picker-items'
 import { overviewRows } from '@/lib/competency/competency-details'
-import { ARCHIVE_EFFECT, ARCHIVE_UNDO, RESTORE_EFFECT } from '@/lib/competency/archive-wording'
 
 /* ------------------------------------------------------------------ *
  * Static option maps (Type = KASA; Status = approve_status)
@@ -165,7 +169,7 @@ const LIFECYCLE_VALUES = ['active', 'draft', 'published'] as const
 const NOT_SUBMITTED_VALUE = 'not_submitted'
 
 const STATUS_FILTER_OPTIONS = [
-  { label: 'All Statuses', value: 'all' },
+  { label: 'All statuses', value: 'all' },
   ...LIFECYCLE_VALUES.map((s) => ({ label: s.charAt(0).toUpperCase() + s.slice(1), value: s })),
   ...STATUS_VALUES.map((s) => ({ label: statusDisplay(s), value: s })),
   /*
@@ -177,6 +181,16 @@ const STATUS_FILTER_OPTIONS = [
   { label: NOT_SUBMITTED, value: NOT_SUBMITTED_VALUE },
 ]
 
+
+// UI-2: the drawer's five sections are real tabs (the shared PageTabs: role=tab, arrow keys, a focus ring), in sentence case.
+type DrawerTab = 'overview' | 'proficiency' | 'associations' | 'attachments' | 'history'
+const DRAWER_TABS: PageTab[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'proficiency', label: 'Proficiency levels' },
+  { id: 'associations', label: 'Associations' },
+  { id: 'attachments', label: 'Attachments' },
+  { id: 'history', label: 'History' },
+]
 
 const PER_PAGE_OPTIONS = [
   { label: '10 / page', value: '10' },
@@ -280,6 +294,29 @@ function readSavedViews(): SavedView[] {
   }
 }
 
+/**
+ * One banner for what just happened (UI-2, 7 Dec 2026; audit UX2 change 6). The text is the foreground colour on a faint tint of the state's colour, with a small icon in that colour: the old success
+ * banners drew emerald and `text-success` TEXT on their own tint, which measured 3.5 and 2.2 to 1 (4.5 is the floor), and the error banner 4.18. The words are announced (status or alert).
+ */
+function Banner({ tone, text, onDismiss }: { tone: 'error' | 'success'; text: string; onDismiss: () => void }) {
+  const Icon = tone === 'error' ? AlertCircle : Check
+  return (
+    <div
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={cn(
+        'flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-sm font-medium text-foreground',
+        tone === 'error' ? 'border-destructive/30 bg-destructive/10' : 'border-success/30 bg-success/10',
+      )}
+    >
+      <span className="flex items-center gap-2">
+        <Icon className={cn('size-4 shrink-0', tone === 'error' ? 'text-destructive' : 'text-success')} aria-hidden="true" />
+        {text}
+      </span>
+      <button type="button" onClick={onDismiss} className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Dismiss</button>
+    </div>
+  )
+}
+
 /** Windowed page list with ellipsis for the pager. */
 function pageWindow(current: number, last: number): (number | 'gap')[] {
   if (last <= 7) return Array.from({ length: last }, (_, i) => i + 1)
@@ -319,11 +356,11 @@ function SortableHead({
 }) {
   const active = activeField === field
   return (
-    <TableHead className={cn('px-6 py-4', className)}>
+    <TableHead className={cn('px-6 py-4 normal-case tracking-normal', className)}>
       <button
         type="button"
         onClick={() => onSort(field)}
-        className="inline-flex items-center gap-1 hover:text-foreground transition-colors uppercase tracking-wider"
+        className="inline-flex items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring transition-colors"
       >
         {label}
         {active ? (
@@ -415,7 +452,7 @@ export function CmCompetencyLibrary() {
 
   // Dialog / panel state
   const [selectedItem, setSelectedItem] = useState<CompetencyLibraryItem | null>(null)
-  const [activeTab, setActiveTab] = useState<'overview' | 'proficiency' | 'associations' | 'attachments' | 'history'>('overview')
+  const [activeTab, setActiveTab] = useState<DrawerTab>('overview')
   const { detail, loading: detailLoading } = useCompetencyDetail(selectedItem?.id ?? null)
   const [formOpen, setFormOpen] = useState(false)
   const [formInitial, setFormInitial] = useState<CompetencyLibraryItem | null>(null)
@@ -425,6 +462,12 @@ export function CmCompetencyLibrary() {
 
   const router = useRouter()
   const { user } = useAuth()
+  // UI-2 (owner decision 3): a write control the server would refuse is not drawn (lib/competency/library-rights.ts). Reading, exporting and the per-browser saved views stay for everybody.
+  const rights = competencyLibraryRights(user?.role)
+  // UI-2 (owner decision 6): archive and restore ask first, through the project's one ConfirmDialog (Cancel takes the focus, Escape and a click outside answer no).
+  const { confirm, confirmDialog } = useConfirm()
+  // UI-2 (TE4 finding d): focus goes back to the button that opened the form or the drawer.
+  const { remember, onCloseAutoFocus } = useReturnFocus()
   // Categories come from the skill taxonomy so the form, the filters and the
   // Skill Taxonomy tree all describe the same tree.
   const taxonomy = useTaxonomy('skill')
@@ -517,7 +560,6 @@ export function CmCompetencyLibrary() {
   // QF24: the trail (who submitted, who reviewed, the reviewer's note) is read only by the people who read people records. Somebody who may only VIEW this library (an employee) is not asked
   // for it, so no request is made and refused; the History tab already shows no Approvals block when there is no trail.
   const approvalTrail = useApprovalTrail('competency', readsEveryone(user?.role) ? selectedItem?.id ?? null : null)
-  const [archiveTarget, setArchiveTarget] = useState<CompetencyLibraryItem | null>(null)
   // QF26: what happened to each row of the last import (already normalised from the server's answer), shown when anything was skipped, rejected or ignored.
   const [importOutcome, setImportOutcome] = useState<ImportOutcome | null>(null)
   // Parse failures happen before the request, so they need their own surface.
@@ -609,7 +651,7 @@ export function CmCompetencyLibrary() {
     items.forEach((it) => { if (it.category?.trim()) set.add(it.category.trim()) })
     if (category !== 'all') set.add(category)
     return [
-      { label: 'All Frameworks', value: 'all' },
+      { label: 'All frameworks', value: 'all' },
       ...Array.from(set).sort().map((c) => ({ label: c, value: c })),
     ]
   }, [frameworkOptionsForForm, items, category])
@@ -752,10 +794,11 @@ export function CmCompetencyLibrary() {
     if (!filed.ok) setNotice({ tone: 'error', text: filed.message })
   }
 
-  const confirmArchive = async () => {
-    if (!archiveTarget) return
-    const restoring = isArchived(archiveTarget)
-    const result = await archive(archiveTarget.id, restoring)
+  const archiveItem = async (item: CompetencyLibraryItem) => {
+    const restoring = isArchived(item)
+    const question = archiveCompetencyQuestion(item.name, restoring)
+    if (!(await confirm(question))) return
+    const result = await archive(item.id, restoring)
     if (result.ok) {
       // Keep the panel open and reflect the new state rather than closing it -
       // archiving is reversible, so the user may well want to undo it.
@@ -769,17 +812,16 @@ export function CmCompetencyLibrary() {
       // fallback if that read fails; the list has been reloaded either way.
       let approveStatus: string | null = restoring ? null : 'Cancelled'
       try {
-        const fresh = await competencyLibraryService.get(getLaravelContext(user), archiveTarget.id)
+        const fresh = await competencyLibraryService.get(getLaravelContext(user), item.id)
         approveStatus = fresh.data?.approve_status ?? null
       } catch {
         // keep the fallback
       }
       setSelectedItem((current) =>
-        current && current.id === archiveTarget.id
+        current && current.id === item.id
           ? { ...current, approve_status: approveStatus }
           : current,
       )
-      setArchiveTarget(null)
     }
   }
 
@@ -877,115 +919,112 @@ export function CmCompetencyLibrary() {
   return (
     <div className="flex h-full flex-col gap-6 p-6 overflow-y-auto g2g-scrollbar">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Competency Library</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Competency library</h1>
           <p className="text-sm text-muted-foreground mt-1">Create and maintain the competencies your organisation measures people against.</p>
         </div>
-        <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            onClick={() => setTaxonomyOpen(true)}
-            className="h-10 gap-2 rounded-xl font-semibold"
-          >
-            {/* NAMED FOR WHAT IT EDITS. It opens TaxonomyManager with
-                SKILL_LIBRARY_CONFIG, i.e. the SKILL categories. On a screen
-                called Competency Library a button labelled "Taxonomy" or "Skill
-                Taxonomy" read as the competency taxonomy, which does not exist
-                yet (a competency's "category" is a free-text type; its
-                "framework" is managed on Competency Framework). Renamed
-                "Skill categories"; the Competency taxonomy (FO2) has its own
-                button beside it, shown when the server keeps one. */}
-            <FolderTree className="w-4 h-4" /> Skill categories
-          </Button>
-          {/* FO2: the competency taxonomy - groups and categories that competencies are filed under. Only when the server keeps one. */}
-          {taxonomyReady && (
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Every control that changes the library is drawn only for the people the server lets use it (lib/competency/library-rights.ts); the matrix lock stays the authority. */}
+          {rights.write && (
             <Button
               variant="outline"
-              onClick={() => { competencyTaxonomy.clearMessages(); setCompetencyTaxonomyOpen(true) }}
-              className="h-10 gap-2 rounded-xl font-semibold"
+              onClick={(event) => { remember(event.currentTarget); setTaxonomyOpen(true) }}
+              className="h-10 gap-2"
+            >
+              {/* NAMED FOR WHAT IT EDITS. It opens TaxonomyManager with
+                  SKILL_LIBRARY_CONFIG, i.e. the SKILL categories. On a screen
+                  called Competency Library a button labelled "Taxonomy" or "Skill
+                  Taxonomy" read as the competency taxonomy, which does not exist
+                  yet (a competency's "category" is a free-text type; its
+                  "framework" is managed on Competency Framework). Renamed
+                  "Skill categories"; the Competency taxonomy (FO2) has its own
+                  button beside it, shown when the server keeps one. */}
+              <FolderTree className="w-4 h-4" /> Skill categories
+            </Button>
+          )}
+          {/* FO2: the competency taxonomy - groups and categories that competencies are filed under. Only when the server keeps one. */}
+          {taxonomyReady && rights.write && (
+            <Button
+              variant="outline"
+              onClick={(event) => { remember(event.currentTarget); competencyTaxonomy.clearMessages(); setCompetencyTaxonomyOpen(true) }}
+              className="h-10 gap-2"
             >
               <ListTree className="w-4 h-4" /> Competency taxonomy
             </Button>
           )}
-          <Button onClick={openCreate} className="bg-primary text-primary-foreground hover:bg-primary/90 font-bold rounded-xl h-10 px-4 shadow-md shadow-primary/20 flex items-center gap-2">
-            <Plus className="w-4 h-4 stroke-[3]" /> Create Competency
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger className="w-10 h-10 p-0 rounded-xl bg-background border border-border flex items-center justify-center hover:bg-accent hover:text-accent-foreground outline-none transition-colors">
-              <ChevronDown className="w-4 h-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuItem
-                onClick={() => fileInputRef.current?.click()}
-                disabled={importing}
-                className="flex items-center gap-2"
+          {rights.write && (
+            <Button onClick={(event) => { remember(event.currentTarget); openCreate() }} className="h-10 gap-2">
+              <Plus className="w-4 h-4" /> Create competency
+            </Button>
+          )}
+          {rights.write ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="Import and export"
+                className="w-10 h-10 p-0 rounded-md bg-background border border-border flex items-center justify-center hover:bg-accent hover:text-accent-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <Upload className="w-4 h-4" />
-                {importing ? 'Importing…' : 'Import Competencies'}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleDownloadTemplate} className="flex items-center gap-2">
-                <FileDown className="w-4 h-4" /> Download Import Template
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={handleExportLibrary}
-                disabled={exporting}
-                className="flex items-center gap-2"
-              >
-                <Download className="w-4 h-4" />
-                {exporting ? 'Exporting…' : 'Export Library'}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                <ChevronDown className="w-4 h-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuItem
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={importing}
+                  className="flex items-center gap-2"
+                >
+                  <Upload className="w-4 h-4" />
+                  {importing ? 'Importing…' : 'Import competencies'}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleDownloadTemplate} className="flex items-center gap-2">
+                  <FileDown className="w-4 h-4" /> Download import template
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={handleExportLibrary}
+                  disabled={exporting}
+                  className="flex items-center gap-2"
+                >
+                  <Download className="w-4 h-4" />
+                  {exporting ? 'Exporting…' : 'Export library'}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Button variant="outline" onClick={handleExportLibrary} disabled={exporting} className="h-10 gap-2">
+              <Download className="w-4 h-4" /> {exporting ? 'Exporting…' : 'Export library'}
+            </Button>
+          )}
 
           {/* Hidden picker driven by the Import menu item. */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,text/csv"
-            className="hidden"
-            onChange={handleImportFile}
-          />
+          {rights.write && (
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={handleImportFile}
+              aria-label="Competency import file"
+              tabIndex={-1}
+            />
+          )}
         </div>
       </div>
 
       {/* Action feedback (mutations + client-side import parse errors) */}
       {(actionMessage || actionError || importError || approvalNote) && (
-        <div
-          className={cn(
-            'rounded-xl border px-4 py-2.5 text-sm font-medium flex items-center justify-between',
-            actionError || importError
-              ? 'border-destructive/30 bg-destructive/5 text-destructive'
-              : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-600',
-          )}
-        >
-          <span>{importError || actionError || actionMessage || approvalNote}</span>
-          <button
-            onClick={() => { clearMessages(); setImportError(null); setApprovalNote(null) }}
-            className="text-xs opacity-70 hover:opacity-100"
-          >
-            Dismiss
-          </button>
-        </div>
+        <Banner
+          tone={actionError || importError ? 'error' : 'success'}
+          text={importError || actionError || actionMessage || approvalNote || ''}
+          onDismiss={() => { clearMessages(); setImportError(null); setApprovalNote(null) }}
+        />
       )}
 
       {/* FO2: what happened when a competency was filed under a category, or when the address named a competency that could not be opened. */}
-      {notice && (
-        <div
-          className={cn(
-            'rounded-xl border px-4 py-2.5 text-sm font-medium flex items-center justify-between',
-            notice.tone === 'error' ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-success/30 bg-success/5 text-success',
-          )}
-        >
-          <span>{notice.text}</span>
-          <button onClick={() => setNotice(null)} className="text-xs opacity-70 hover:opacity-100">Dismiss</button>
-        </div>
-      )}
+      {notice && <Banner tone={notice.tone} text={notice.text} onDismiss={() => setNotice(null)} />}
 
       {/* Filters */}
-      <div className="relative z-20 flex items-center justify-between bg-card/50 backdrop-blur-xl border border-primary/10 rounded-2xl p-4 shadow-sm">
-        <div className="flex flex-col gap-4 flex-1">
+      <div className="relative z-20 flex flex-wrap items-start justify-between gap-4 bg-card border border-border rounded-xl p-4 shadow-sm">
+        <div className="flex min-w-0 flex-col gap-4 flex-1">
           {/* Row 1: search */}
           <div className="flex items-center gap-4">
             <div className="relative flex-1 max-w-lg">
@@ -994,7 +1033,8 @@ export function CmCompetencyLibrary() {
                 placeholder="Search by competency name, framework, type..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                className="h-10 pl-9 pr-4 rounded-xl border-input bg-background/50 text-sm focus-visible:ring-primary/50 w-full"
+                className="h-10 pl-9 pr-4 rounded-md border-input bg-background text-sm w-full"
+                aria-label="Search competencies"
               />
             </div>
           </div>
@@ -1002,13 +1042,13 @@ export function CmCompetencyLibrary() {
           {/* Row 2: status + category + type + clear */}
           <div className="flex items-center gap-3 flex-wrap">
             <div className="w-44">
-              <Select value={status} onChange={changeFilter(setStatus)} options={STATUS_FILTER_OPTIONS} placeholder="All Statuses" disabled={queueMode} className="bg-background/50 border-border h-9 rounded-lg" />
+              <Select value={status} onChange={changeFilter(setStatus)} options={STATUS_FILTER_OPTIONS} placeholder="All statuses" disabled={queueMode} className="bg-background border-border h-9 rounded-lg" aria-label="Filter by status" />
             </div>
             <div className="w-48">
-              <Select value={category} onChange={changeFilter(setCategory)} options={categoryOptions} placeholder="All Frameworks" disabled={queueMode} className="bg-background/50 border-border h-9 rounded-lg" aria-label="Filter by framework" />
+              <Select value={category} onChange={changeFilter(setCategory)} options={categoryOptions} placeholder="All frameworks" disabled={queueMode} className="bg-background border-border h-9 rounded-lg" aria-label="Filter by framework" />
             </div>
             <div className="w-40">
-              <Select value={type} onChange={changeFilter(setType)} options={typeOptions} placeholder="All categories" disabled={queueMode} className="bg-background/50 border-border h-9 rounded-lg" aria-label="Filter by category" />
+              <Select value={type} onChange={changeFilter(setType)} options={typeOptions} placeholder="All categories" disabled={queueMode} className="bg-background border-border h-9 rounded-lg" aria-label="Filter by category" />
             </div>
             {/* FO2: the queue - competencies that have no category yet, with their number. Only when the server keeps a taxonomy. */}
             {taxonomyReady && (
@@ -1017,13 +1057,13 @@ export function CmCompetencyLibrary() {
                 variant={needsCategoryOnly ? 'default' : 'outline'}
                 aria-pressed={needsCategoryOnly}
                 onClick={() => { setNeedsCategoryOnly((on) => !on); setPage(1) }}
-                className="h-9 rounded-lg px-3 text-sm font-semibold"
+                className="h-9 rounded-lg px-3 text-sm"
               >
                 {filterLabel(competencyTaxonomy.needsCategory)}
               </Button>
             )}
             {hasFilters && (
-              <button onClick={clearAll} className="text-sm font-medium text-primary hover:underline ml-1">Clear All</button>
+              <button type="button" onClick={clearAll} className="ml-1 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring outline-none">Clear all</button>
             )}
           </div>
           {queueMode && <p className="text-xs text-muted-foreground">{QUEUE_NOTE}</p>}
@@ -1032,11 +1072,11 @@ export function CmCompetencyLibrary() {
         {/* Saved Views */}
         <div className="flex items-center gap-3 self-start">
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex items-center gap-2 border border-border bg-background/50 rounded-xl px-4 h-10 text-sm font-semibold cursor-pointer hover:bg-background transition-colors outline-none">
-              Saved Views <ChevronDown className="w-4 h-4 text-muted-foreground ml-1" />
+            <DropdownMenuTrigger className="flex items-center gap-2 border border-border bg-background rounded-md px-4 h-10 text-sm font-medium cursor-pointer hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              Saved views <ChevronDown className="w-4 h-4 text-muted-foreground ml-1" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuItem onClick={clearAll}>Default View</DropdownMenuItem>
+              <DropdownMenuItem onClick={clearAll}>Default view</DropdownMenuItem>
               <DropdownMenuItem onClick={() => { setStatus('Approved'); setPage(1) }}>Approved competencies</DropdownMenuItem>
               <DropdownMenuItem onClick={() => { setStatus('Cancelled'); setPage(1) }}>Archived competencies</DropdownMenuItem>
 
@@ -1067,7 +1107,7 @@ export function CmCompetencyLibrary() {
                 onClick={() => { setSaveViewName(''); setSaveViewOpen(true) }}
                 className="flex items-center gap-2"
               >
-                <Save className="w-4 h-4" /> Save Current View…
+                <Save className="w-4 h-4" /> Save current view…
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -1075,26 +1115,26 @@ export function CmCompetencyLibrary() {
       </div>
 
       {/* Main Table Content */}
-      <div className="relative z-10 bg-card/90 backdrop-blur-2xl border border-primary/10 rounded-2xl shadow-sm flex flex-col">
+      <div className="relative z-10 bg-card border border-border rounded-xl shadow-sm flex flex-col">
         {shown.error ? (
           <ErrorState title="Couldn't load competencies" description={shown.error} retry={shown.retry} className="m-6" />
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Competencies table">
               <Table className="w-full text-sm">
-                <TableHeader className="bg-muted/30 border-b border-primary/10 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <TableHeader className="bg-muted/30 border-b border-border text-xs font-medium text-muted-foreground">
                   <TableRow className="hover:bg-transparent">
-                    <SortableHead label="Competency" field="title" activeField={sort} direction={direction} onSort={handleSort} className="rounded-tl-2xl" />
+                    <SortableHead label="Competency" field="title" activeField={sort} direction={direction} onSort={handleSort} className="rounded-tl-xl" />
                     <SortableHead label="Framework" field="category" activeField={sort} direction={direction} onSort={handleSort} />
                     <SortableHead label="Category" field="competency_type" activeField={sort} direction={direction} onSort={handleSort} />
                     {/* The value is the competency's `criticality` (the API names the field proficiency_level, CompetencyLibraryCrudController.php:1360). */}
-                    <TableHead className="px-6 py-4">Criticality</TableHead>
+                    <TableHead className="px-6 py-4 normal-case tracking-normal">Criticality</TableHead>
                     <SortableHead label="Status" field="approve_status" activeField={sort} direction={direction} onSort={handleSort} />
-                    <TableHead className="px-6 py-4">Owner</TableHead>
-                    <SortableHead label="Last Updated" field="updated_at" activeField={sort} direction={direction} onSort={handleSort} className="rounded-tr-2xl" />
+                    <TableHead className="px-6 py-4 normal-case tracking-normal">Owner</TableHead>
+                    <SortableHead label="Last updated" field="updated_at" activeField={sort} direction={direction} onSort={handleSort} className="rounded-tr-xl" />
                   </TableRow>
                 </TableHeader>
-                <TableBody className="divide-y divide-primary/5">
+                <TableBody className="divide-y divide-border">
                   {shown.loading ? (
                     Array.from({ length: 6 }).map((_, i) => (
                       <TableRow key={`sk-${i}`} className="hover:bg-transparent">
@@ -1118,13 +1158,22 @@ export function CmCompetencyLibrary() {
                     shown.items.map((comp) => (
                       <TableRow
                         key={comp.id}
-                        onClick={() => { setActiveTab('overview'); setSelectedItem(comp) }}
-                        className="group hover:bg-primary/[0.02] transition-colors cursor-pointer"
+                        onClick={(event) => { remember(event.currentTarget.querySelector('button')); setActiveTab('overview'); setSelectedItem(comp) }}
+                        className="group hover:bg-muted/40 transition-colors cursor-pointer"
                       >
-                        <TableCell className="px-6 py-4 font-semibold text-primary">{comp.name}</TableCell>
+                        <TableCell className="px-6 py-4">
+                          {/* TE4 (c): the row acts on a click, so its name is a real button - Tab reaches it, Enter and Space open the drawer. What a click does is unchanged. */}
+                          <button
+                            type="button"
+                            onClick={(event) => { event.stopPropagation(); remember(event.currentTarget); setActiveTab('overview'); setSelectedItem(comp) }}
+                            className="rounded-sm text-left font-medium text-foreground outline-none group-hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {comp.name}
+                          </button>
+                        </TableCell>
                         <TableCell className="px-6 py-4 text-muted-foreground font-medium">{dash(comp.category)}</TableCell>
                         <TableCell className="px-6 py-4 text-muted-foreground">
-                          {queueMode ? (
+                          {queueMode && rights.write ? (
                             // The queue: file it right here. Its old category stays above the choice, so nobody has to open the competency to see what it was called.
                             <div onClick={(event) => event.stopPropagation()} className="flex w-56 flex-col gap-1">
                               {(comp.competency_type ?? '').trim() !== '' && <span className="text-xs">Old category: {comp.competency_type!.trim()}</span>}
@@ -1135,7 +1184,7 @@ export function CmCompetencyLibrary() {
                                 placeholder={competencyTaxonomy.groups.length === 0 ? 'No categories yet' : 'Choose a category'}
                                 disabled={competencyTaxonomy.saving || taxonomyCategoryOptions(competencyTaxonomy.groups).length === 0}
                                 aria-label={`Category for ${comp.name}`}
-                                className="bg-background/50 border-border h-8 rounded-lg"
+                                className="bg-background border-border h-8 rounded-lg"
                               />
                             </div>
                           ) : (
@@ -1144,7 +1193,7 @@ export function CmCompetencyLibrary() {
                         </TableCell>
                         <TableCell className="px-6 py-4 text-muted-foreground">{dash(comp.proficiency_level)}</TableCell>
                         <TableCell className="px-6 py-4">
-                          <StatusBadge status={statusLabel(comp)}>{statusDisplay(statusLabel(comp))}</StatusBadge>
+                          <StatusBadge status={statusLabel(comp)} className="whitespace-nowrap">{statusDisplay(statusLabel(comp))}</StatusBadge>
                         </TableCell>
                         <TableCell className="px-6 py-4 text-muted-foreground">{dash(comp.owner)}</TableCell>
                         <TableCell className="px-6 py-4 text-muted-foreground">{formatDate(comp.updated_at || comp.created_at)}</TableCell>
@@ -1156,8 +1205,8 @@ export function CmCompetencyLibrary() {
             </div>
 
             {/* Pagination */}
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-primary/5 bg-muted/10">
-              <span className="text-sm text-muted-foreground font-medium">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-border bg-muted/10">
+              <span className="text-sm text-muted-foreground">
                 {total === 0 ? 'No entries' : `Showing ${rangeStart} to ${rangeEnd} of ${total} entries`}
               </span>
               <div className="flex items-center gap-4">
@@ -1165,21 +1214,24 @@ export function CmCompetencyLibrary() {
                   <Button
                     variant="outline" disabled={page <= 1 || loading}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    aria-label="Previous page"
                     className="w-9 h-9 p-0 rounded-l-lg rounded-r-none border-border bg-background"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </Button>
                   {pageWindow(page, lastPage).map((p, idx) =>
                     p === 'gap' ? (
-                      <Button key={`gap-${idx}`} variant="outline" disabled className="w-9 h-9 p-0 rounded-none border-y-border border-x-0 bg-background text-muted-foreground">…</Button>
+                      <Button key={`gap-${idx}`} variant="outline" disabled aria-label="More pages" className="w-9 h-9 p-0 rounded-none border-y-border border-x-0 bg-background text-muted-foreground">…</Button>
                     ) : (
                       <Button
                         key={p}
                         variant="outline"
                         onClick={() => setPage(p)}
+                        aria-label={`Page ${p}`}
+                        aria-current={p === page ? 'page' : undefined}
                         className={cn(
                           'w-9 h-9 p-0 rounded-none border-border bg-background',
-                          p === page && 'bg-primary/10 text-primary font-bold',
+                          p === page && 'bg-primary/10 text-primary font-semibold',
                         )}
                       >
                         {p}
@@ -1189,6 +1241,7 @@ export function CmCompetencyLibrary() {
                   <Button
                     variant="outline" disabled={page >= lastPage || loading}
                     onClick={() => setPage((p) => Math.min(lastPage, p + 1))}
+                    aria-label="Next page"
                     className="w-9 h-9 p-0 rounded-r-lg rounded-l-none border-border bg-background"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -1199,6 +1252,7 @@ export function CmCompetencyLibrary() {
                     value={String(perPage)}
                     onChange={(v) => { setPerPage(Number(v)); setPage(1) }}
                     options={PER_PAGE_OPTIONS}
+                    aria-label="Rows per page"
                     className="bg-background border-border h-9"
                   />
                 </div>
@@ -1210,34 +1264,20 @@ export function CmCompetencyLibrary() {
 
       {/* Details Side Panel */}
       <Sheet open={!!selectedItem} onOpenChange={(open) => !open && setSelectedItem(null)}>
-        <SheetContent side="right" className="w-full sm:w-[600px] lg:w-[800px] xl:w-[900px] sm:max-w-none p-0 bg-card border-l border-primary/10 flex flex-col shadow-2xl [&>button]:hidden">
+        <SheetContent
+          side="right"
+          onCloseAutoFocus={onCloseAutoFocus}
+          className="w-full sm:w-[600px] lg:w-[800px] xl:w-[900px] sm:max-w-none p-0 bg-card border-l border-border flex flex-col shadow-lg [&>button]:hidden"
+        >
           {selectedItem && (
             <>
-              {/* Sheet Header */}
-              <div className="flex items-center justify-between p-6 pb-4 border-b border-primary/5">
-                <div className="flex items-center gap-4">
-                  <SheetTitle className="text-2xl font-bold text-foreground">{selectedItem.name}</SheetTitle>
-                  <StatusBadge status={statusLabel(selectedItem)}>{statusDisplay(statusLabel(selectedItem))}</StatusBadge>
+              {/* Sheet Header: the title and its status, Edit, one menu, Close. Archive is offered once, in the footer. */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-4 border-b border-border">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+                  <SheetTitle className="text-xl font-semibold text-foreground">{selectedItem.name}</SheetTitle>
+                  <StatusBadge status={statusLabel(selectedItem)} className="whitespace-nowrap">{statusDisplay(statusLabel(selectedItem))}</StatusBadge>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Button variant="outline" onClick={() => openEdit(selectedItem)} className="h-9 px-4 gap-2 border-border font-semibold rounded-lg bg-background hover:bg-muted">
-                    <Edit2 className="w-3.5 h-3.5" /> Edit
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => handleClone(selectedItem)}
-                    disabled={saving}
-                    className="h-9 px-4 gap-2 border-border font-semibold rounded-lg bg-background hover:bg-muted"
-                  >
-                    <Copy className="w-3.5 h-3.5" /> Clone
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => handleExportOne(selectedItem, detail)}
-                    className="h-9 px-4 gap-2 border-border font-semibold rounded-lg bg-background hover:bg-muted"
-                  >
-                    <Download className="w-3.5 h-3.5" /> Export
-                  </Button>
                   {/* Shown for never-submitted, Approved (re-review) and
                       Rejected (revise and resubmit) competencies. Hidden only for
                       ones already in the queue, and for archived ones.
@@ -1245,67 +1285,36 @@ export function CmCompetencyLibrary() {
                       This was dead until 2026-08-31: every competency reported
                       'Pending', so this condition was false for all of them and
                       the button never rendered once. */}
-                  {statusLabel(selectedItem) !== 'Pending' && !isArchived(selectedItem) && (
-                    <Button
-                      variant="outline"
-                      onClick={() => handleSubmitForApproval(selectedItem)}
-                      disabled={submitting}
-                      className="h-9 px-4 gap-2 border-border font-semibold rounded-lg bg-background hover:bg-muted"
-                      title="Move this competency into the approval queue"
-                    >
-                      <Send className="w-3.5 h-3.5" /> {submitting ? 'Submitting…' : 'Submit for Approval'}
-                    </Button>
-                  )}
-                  <Button
-                    variant="outline"
-                    onClick={() => setArchiveTarget(selectedItem)}
-                    disabled={saving}
-                    className={cn(
-                      'h-9 px-4 gap-2 font-semibold rounded-lg bg-background',
-                      isArchived(selectedItem)
-                        ? 'border-border hover:bg-muted'
-                        : 'border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive',
-                    )}
-                  >
-                    {isArchived(selectedItem) ? (
-                      <><ArchiveRestore className="w-3.5 h-3.5" /> Restore</>
-                    ) : (
-                      <><Archive className="w-3.5 h-3.5" /> Archive</>
-                    )}
-                  </Button>
-                  <Button variant="ghost" onClick={() => setSelectedItem(null)} className="w-9 h-9 p-0 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground">
+                  <LibraryDrawerActions
+                    canWrite={rights.write}
+                    canSubmitForApproval={statusLabel(selectedItem) !== 'Pending' && !isArchived(selectedItem)}
+                    saving={saving}
+                    submitting={submitting}
+                    onEdit={() => openEdit(selectedItem)}
+                    onClone={() => handleClone(selectedItem)}
+                    onExport={() => handleExportOne(selectedItem, detail)}
+                    onSubmitForApproval={() => handleSubmitForApproval(selectedItem)}
+                  />
+                  <Button variant="ghost" onClick={() => setSelectedItem(null)} aria-label="Close" className="size-9 p-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
                     <X className="w-5 h-5" />
                   </Button>
                 </div>
               </div>
 
               {/* Sheet Tabs */}
-              <div className="border-b overflow-x-auto scrollbar-hide px-6 bg-surface-muted/30">
-                <div className="flex w-full space-x-1 py-2 min-w-[500px]">
-                  {(['overview', 'proficiency', 'associations', 'attachments', 'history'] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setActiveTab(tab)}
-                      className={cn(
-                        'flex-1 px-3 py-1.5 text-sm font-medium rounded-md transition-all duration-200 whitespace-nowrap cursor-pointer active:scale-95 capitalize text-center',
-                        activeTab === tab
-                          ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                      )}
-                    >
-                      {tab === 'proficiency' ? 'Proficiency Levels' : tab}
-                    </button>
-                  ))}
-                </div>
+              <div className="px-6 bg-surface-muted/30">
+                <PageTabs tabs={DRAWER_TABS} active={activeTab} onChange={(id) => setActiveTab(id as DrawerTab)} label="Competency sections" idPrefix="competency-drawer" />
               </div>
 
               {/* Sheet Body */}
-              <div className="flex-1 overflow-y-auto g2g-scrollbar p-6 flex flex-col gap-8">
+              <div className="flex-1 overflow-y-auto g2g-scrollbar p-6">
+                <TabPanel id={activeTab} active={activeTab} idPrefix="competency-drawer">
+                  <div className="flex flex-col gap-8">
                 {activeTab === 'overview' ? (
                   <>
                     {/* Summary - what this competency is and where it is in use */}
                     <div className="flex flex-col gap-4">
-                      <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">Summary</h3>
+                      <h3 className="text-sm font-medium text-foreground">Summary</h3>
                       <p className="text-sm text-foreground leading-relaxed">
                         {dash(selectedItem.description)}
                       </p>
@@ -1314,12 +1323,12 @@ export function CmCompetencyLibrary() {
                           record. A count with no destination is a dead end. */}
                       <div className="grid grid-cols-3 gap-3">
                         {[
-                          { label: 'Mapped Roles', value: detail?.summary.role_count, tab: 'associations' as const, go: null },
+                          { label: 'Mapped roles', value: detail?.summary.role_count, tab: 'associations' as const, go: null },
                           { label: 'Frameworks', value: detail?.summary.framework_count, tab: 'associations' as const, go: null },
-                          { label: 'Employees Rated', value: detail?.summary.rated_employees, tab: null, go: 'cm-employee-profiles' },
-                          { label: 'Development Plans', value: detail?.summary.plan_count, tab: null, go: 'cm-development-career' },
+                          { label: 'Employees rated', value: detail?.summary.rated_employees, tab: null, go: 'cm-employee-profiles' },
+                          { label: 'Development plans', value: detail?.summary.plan_count, tab: null, go: 'cm-development-career' },
                           { label: 'Certifications', value: detail?.summary.certification_count, tab: null, go: 'cm-certifications' },
-                          { label: 'Learning Assigned', value: detail?.summary.learning_count, tab: null, go: 'cm-development-career' },
+                          { label: 'Learning assigned', value: detail?.summary.learning_count, tab: null, go: 'cm-development-career' },
                         ].map((stat) => {
                           const count = stat.value ?? 0
                           // Nothing to drill into when the count is zero.
@@ -1335,9 +1344,9 @@ export function CmCompetencyLibrary() {
                                 else if (stat.go) openInSubmodule(stat.go, selectedItem)
                               }}
                               className={cn(
-                                'rounded-xl border border-primary/10 bg-background/40 px-4 py-3 text-left transition-colors',
+                                'rounded-xl border border-border bg-background px-4 py-3 text-left transition-colors',
                                 target
-                                  ? 'hover:border-primary/40 hover:bg-primary/5 cursor-pointer'
+                                  ? 'hover:border-primary/40 hover:bg-primary/5 cursor-pointer focus-visible:ring-2 focus-visible:ring-ring outline-none'
                                   : 'cursor-default',
                               )}
                               title={
@@ -1348,10 +1357,10 @@ export function CmCompetencyLibrary() {
                                   : undefined
                               }
                             >
-                              <p className="text-lg font-bold text-foreground leading-none">
+                              <p className="text-lg font-semibold text-foreground leading-none tabular-nums">
                                 {detailLoading ? '…' : count}
                               </p>
-                              <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mt-1.5">
+                              <p className="text-xs text-muted-foreground mt-1.5">
                                 {stat.label}
                               </p>
                             </button>
@@ -1363,9 +1372,7 @@ export function CmCompetencyLibrary() {
                     {/* Top Associated Roles */}
                     <div className="flex flex-col gap-4">
                       <div className="flex items-baseline justify-between gap-3">
-                        <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">
-                          Top Associated Roles
-                        </h3>
+                        <h3 className="text-sm font-medium text-foreground">Top associated roles</h3>
                         {(detail?.associations.role_count ?? 0) > 5 && (
                           <button
                             onClick={() => setActiveTab('associations')}
@@ -1389,7 +1396,7 @@ export function CmCompetencyLibrary() {
                           {detail?.top_roles.map((role) => (
                             <div
                               key={role.jobrole}
-                              className="flex items-center justify-between gap-3 rounded-xl border border-primary/10 bg-background/40 px-4 py-3"
+                              className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-3"
                             >
                               <div className="flex items-center gap-3 min-w-0">
                                 <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -1400,14 +1407,14 @@ export function CmCompetencyLibrary() {
                                   <p className="text-xs text-muted-foreground truncate">{dash(role.department)}</p>
                                 </div>
                               </div>
-                              <span className="text-xs font-bold text-foreground bg-muted rounded-lg px-2.5 py-1 shrink-0">
+                              <span className="text-xs font-semibold text-foreground bg-muted rounded-lg px-2.5 py-1 shrink-0">
                                 {role.proficiency_level ? `Level ${role.proficiency_level}` : '—'}
                               </span>
                             </div>
                           ))}
                           {/* Ranked by required level because there is no
                               employee-to-role edge on this tenant to count. */}
-                          <p className="text-[11px] text-muted-foreground mt-0.5">
+                          <p className="text-xs text-muted-foreground mt-0.5">
                             Ranked by the proficiency level each role requires.
                           </p>
                         </div>
@@ -1415,10 +1422,10 @@ export function CmCompetencyLibrary() {
                     </div>
 
                     <div className="flex flex-col gap-4">
-                      <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">Basic Information</h3>
+                      <h3 className="text-sm font-medium text-foreground">Basic information</h3>
                       <div className="grid grid-cols-[140px_1fr] gap-y-4 text-sm">
                         <span className="text-muted-foreground font-medium">Competency</span>
-                        <span className="text-foreground font-semibold">{selectedItem.name}</span>
+                        <span className="text-foreground font-medium">{selectedItem.name}</span>
 
                         {/* Labels match the table: `category` is the FRAMEWORK name, `competency_type` is the competency's category
                             (technical / clinical / ...; "KASA" was the old 4-kind model), and the API's `proficiency_level` is the criticality. */}
@@ -1448,12 +1455,12 @@ export function CmCompetencyLibrary() {
                         <span className="text-foreground">{dash(selectedItem.owner)}</span>
 
                         <span className="text-muted-foreground font-medium">Status</span>
-                        <div><StatusBadge status={statusLabel(selectedItem)}>{statusDisplay(statusLabel(selectedItem))}</StatusBadge></div>
+                        <div><StatusBadge status={statusLabel(selectedItem)} className="whitespace-nowrap">{statusDisplay(statusLabel(selectedItem))}</StatusBadge></div>
 
-                        <span className="text-muted-foreground font-medium">Created On</span>
+                        <span className="text-muted-foreground font-medium">Created on</span>
                         <span className="text-foreground">{formatDate(selectedItem.created_at)}</span>
 
-                        <span className="text-muted-foreground font-medium">Last Updated</span>
+                        <span className="text-muted-foreground font-medium">Last updated</span>
                         <span className="text-foreground">{formatDate(selectedItem.updated_at || selectedItem.created_at)}</span>
                       </div>
                     </div>
@@ -1470,28 +1477,32 @@ export function CmCompetencyLibrary() {
                 ) : (
                   <HistoryTab detail={detail} trail={approvalTrail} />
                 )}
+                  </div>
+                </TabPanel>
               </div>
 
               {/* Sheet Footer */}
-              <div className="p-6 border-t border-primary/5 flex items-center justify-between bg-muted/10 mt-auto">
-                <Button
-                  variant="ghost"
-                  onClick={() => setArchiveTarget(selectedItem)}
-                  disabled={saving}
-                  className={cn(
-                    'font-semibold text-sm h-9 px-4',
-                    isArchived(selectedItem)
-                      ? 'text-foreground hover:bg-muted'
-                      : 'text-destructive hover:bg-destructive/10 hover:text-destructive',
-                  )}
-                >
-                  {isArchived(selectedItem) ? (
-                    <><ArchiveRestore className="w-4 h-4 mr-2" /> Restore competency</>
-                  ) : (
-                    <><Archive className="w-4 h-4 mr-2" /> Archive competency</>
-                  )}
-                </Button>
-                <Button variant="outline" onClick={() => setSelectedItem(null)} className="h-9 px-6 rounded-lg font-bold border-border bg-background">
+              <div className="p-6 border-t border-border flex items-center justify-between gap-3 bg-muted/10 mt-auto">
+                {rights.write ? (
+                  <Button
+                    variant="ghost"
+                    onClick={() => archiveItem(selectedItem)}
+                    disabled={saving}
+                    className={cn(
+                      'text-sm h-9 px-4',
+                      isArchived(selectedItem)
+                        ? 'text-foreground hover:bg-muted'
+                        : 'text-destructive hover:bg-destructive/10 hover:text-destructive',
+                    )}
+                  >
+                    {isArchived(selectedItem) ? (
+                      <><ArchiveRestore className="w-4 h-4 mr-2" /> Restore competency</>
+                    ) : (
+                      <><Archive className="w-4 h-4 mr-2" /> Archive competency</>
+                    )}
+                  </Button>
+                ) : <span />}
+                <Button variant="outline" onClick={() => setSelectedItem(null)} className="h-9 px-6">
                   Close
                 </Button>
               </div>
@@ -1502,7 +1513,7 @@ export function CmCompetencyLibrary() {
 
       {/* Create / Edit Dialog */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="sm:max-w-[720px] p-0 overflow-hidden">
+        <DialogContent onCloseAutoFocus={onCloseAutoFocus} className="sm:max-w-[720px] p-0 overflow-hidden">
           {formOpen && (
             // Remounted once the full record arrives, so the detail fields
             // populate instead of initialising blank.
@@ -1528,7 +1539,8 @@ export function CmCompetencyLibrary() {
       <Sheet open={taxonomyOpen} onOpenChange={setTaxonomyOpen}>
         <SheetContent
           side="right"
-          className="flex w-full flex-col border-l border-primary/10 bg-card p-0 shadow-2xl sm:w-[560px] sm:max-w-none"
+          onCloseAutoFocus={onCloseAutoFocus}
+          className="flex w-full flex-col border-l border-border bg-card p-0 shadow-lg sm:w-[560px] sm:max-w-none [&>button]:flex [&>button]:size-6 [&>button]:items-center [&>button]:justify-center"
         >
           <TaxonomyManager
             config={SKILL_LIBRARY_CONFIG}
@@ -1557,7 +1569,8 @@ export function CmCompetencyLibrary() {
       <Sheet open={competencyTaxonomyOpen} onOpenChange={setCompetencyTaxonomyOpen}>
         <SheetContent
           side="right"
-          className="flex w-full flex-col border-l border-primary/10 bg-card p-0 shadow-2xl sm:w-[560px] sm:max-w-none"
+          onCloseAutoFocus={onCloseAutoFocus}
+          className="flex w-full flex-col border-l border-border bg-card p-0 shadow-lg sm:w-[560px] sm:max-w-none [&>button]:flex [&>button]:size-6 [&>button]:items-center [&>button]:justify-center"
         >
           <CompetencyTaxonomyManager
             taxonomy={competencyTaxonomy}
@@ -1574,48 +1587,8 @@ export function CmCompetencyLibrary() {
         </SheetContent>
       </Sheet>
 
-      {/* Archive / Restore Confirmation */}
-      <Dialog open={!!archiveTarget} onOpenChange={(open) => !open && setArchiveTarget(null)}>
-        <DialogContent className="sm:max-w-[460px]">
-          <DialogHeader>
-            <DialogTitle>
-              {archiveTarget && isArchived(archiveTarget) ? 'Restore competency' : 'Archive competency'}
-            </DialogTitle>
-            <DialogDescription>
-              {/* QF2b: only what is true. The sentences live in lib/competency/archive-wording.ts, where a test pins them. */}
-              {archiveTarget && isArchived(archiveTarget) ? (
-                <>
-                  Restore <span className="font-semibold text-foreground">{archiveTarget?.name}</span>?{' '}
-                  {RESTORE_EFFECT}
-                </>
-              ) : (
-                <>
-                  Archive <span className="font-semibold text-foreground">{archiveTarget?.name}</span>?{' '}
-                  {ARCHIVE_EFFECT} {ARCHIVE_UNDO}
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setArchiveTarget(null)} disabled={saving}>Cancel</Button>
-            <Button
-              onClick={confirmArchive}
-              disabled={saving}
-              className={cn(
-                archiveTarget && isArchived(archiveTarget)
-                  ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                  : 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
-              )}
-            >
-              {saving
-                ? 'Working…'
-                : archiveTarget && isArchived(archiveTarget)
-                  ? 'Restore'
-                  : 'Archive'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Archive / restore: asked through the project's ConfirmDialog (lib/competency/library-ask-first-copy.ts holds the words; archive-wording.ts pins the sentences). */}
+      {confirmDialog}
 
       {/* Save Current View */}
       <Dialog open={saveViewOpen} onOpenChange={setSaveViewOpen}>
@@ -1623,7 +1596,7 @@ export function CmCompetencyLibrary() {
           <DialogHeader>
             <DialogTitle>Save current view</DialogTitle>
             <DialogDescription>
-              Saves the active search and filters under a name you can pick from the Saved Views menu.
+              Saves the active search and filters under a name you can pick from the Saved views menu.
               Views are kept in this browser.
             </DialogDescription>
           </DialogHeader>
@@ -1667,7 +1640,12 @@ function CategoryText({ place, oldType, ready }: { place: TaxonomyFiling | null;
   return (
     <>
       <span className={cell.filed ? 'font-medium text-foreground' : undefined}>{cell.text}</span>
-      {cell.needsCategory && <span className="ml-2 text-xs font-medium text-warning">{NEEDS_CATEGORY}</span>}
+      {cell.needsCategory && (
+        <span className="ml-2 inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-muted-foreground">
+          <span className="size-1.5 rounded-full bg-warning" aria-hidden="true" />
+          {NEEDS_CATEGORY}
+        </span>
+      )}
     </>
   )
 }
@@ -1714,11 +1692,11 @@ function AssociationsTab({ detail }: { detail: CompetencyDetail | null }) {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
-        <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">Job Roles Requiring This ({roles.length})</h3>
+        <h3 className="text-sm font-medium text-foreground">Job roles requiring this ({roles.length})</h3>
         {roles.length === 0 ? (
           <p className="text-sm text-muted-foreground">No roles require this competency.</p>
         ) : (
-          <div className="flex flex-col divide-y divide-primary/5 border border-border rounded-xl overflow-hidden">
+          <div className="flex flex-col divide-y divide-border border border-border rounded-xl overflow-hidden">
             {roles.map((r, i) => (
               <div key={i} className="flex items-center justify-between px-4 py-2.5 bg-background">
                 <span className="text-sm text-foreground truncate pr-4">{r.jobrole}</span>
@@ -1729,7 +1707,7 @@ function AssociationsTab({ detail }: { detail: CompetencyDetail | null }) {
         )}
       </div>
       <div className="flex flex-col gap-3">
-        <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">In Frameworks ({frameworks.length})</h3>
+        <h3 className="text-sm font-medium text-foreground">In frameworks ({frameworks.length})</h3>
         {frameworks.length === 0 ? (
           <p className="text-sm text-muted-foreground">Not part of any framework.</p>
         ) : (
@@ -1759,7 +1737,7 @@ function AttachmentsTab({ detail }: { detail: CompetencyDetail | null }) {
     <div className="flex flex-col gap-3">
       {attachments.map((a, i) => (
         <div key={i} className="flex flex-col gap-1 p-4 border border-border rounded-xl bg-background">
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{a.type}</p>
+          <p className="text-xs font-medium text-muted-foreground">{a.type}</p>
           <p className="text-sm text-foreground leading-relaxed break-words whitespace-pre-wrap">{a.value}</p>
         </div>
       ))}
@@ -1778,9 +1756,9 @@ function HistoryTab({ detail, trail }: { detail: CompetencyDetail | null; trail:
           opens this tab to find. */}
       {trail.length > 0 && (
         <div className="flex flex-col gap-3">
-          <h4 className="text-sm font-bold text-foreground uppercase tracking-wider">Approvals</h4>
+          <h4 className="text-sm font-medium text-foreground">Approvals</h4>
           {trail.map((entry) => (
-            <div key={entry.id} className="rounded-xl border border-border bg-background/40 p-3">
+            <div key={entry.id} className="rounded-xl border border-border bg-background p-3">
               <div className="flex items-center justify-between gap-3">
                 <StatusBadge status={entry.status} label={entry.status} size="sm" />
                 <span className="text-xs text-muted-foreground">{entry.reviewed_at || entry.submitted_at || '—'}</span>

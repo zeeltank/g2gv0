@@ -127,6 +127,13 @@ export interface LearningCourseDetail {
   time_spent_seconds: number
   content_categories: string[]
   certificate_available?: boolean
+  /**
+   * Track EV-B / EV-A: the learner finished every lesson and the course has no valid assessment yet. Progress is kept, nothing is issued, and the server will tell them
+   * when the assessment is ready. All three are optional: an older server sends none of them.
+   */
+  awaiting_assessment?: boolean
+  awaiting_since?: string | null
+  certificate_blocked_reason?: string | null
 }
 
 export interface CompleteCourseResult {
@@ -147,6 +154,9 @@ export interface CompleteCourseResult {
   quiz_passed: boolean
   /** Why the certificate is not available yet, in the server's own words. */
   certificate_blocked_reason: string | null
+  /** The course has no valid assessment yet and this learner has finished the lessons. Optional: an older server does not send it. */
+  awaiting_assessment?: boolean
+  awaiting_since?: string | null
 }
 
 export interface SaveProgressPayload {
@@ -165,6 +175,8 @@ export interface SaveProgressResult {
   total_content: number
   completed_content: number
   progress_percent: number
+  /** True when this save finished the last lesson of a course with no valid assessment yet. Optional: an older server does not send it. */
+  awaiting_assessment?: boolean
 }
 
 export interface LearningAttempt {

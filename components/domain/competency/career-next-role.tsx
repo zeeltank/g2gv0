@@ -79,7 +79,7 @@ export function CareerNextRole({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs font-medium text-muted-foreground">{own ? 'Your next step' : 'Next step'}</p>
-          <h4 className="truncate text-base font-bold text-foreground">{next.jobrole}</h4>
+          <h4 className="truncate text-base font-semibold text-foreground">{next.jobrole}</h4>
         </div>
         <StatusBadge variant={readinessVariant(next.readiness)} label={readinessLabel(next)} data-testid="next-role-label" />
       </div>
@@ -125,7 +125,7 @@ export function CareerNextRole({
         )}
         {next.requirement_count === 0 && requirementsHref && onOpen && (
           <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => onOpen(requirementsHref)}>
-            Open Role Requirements
+            Open role requirements
           </Button>
         )}
       </div>

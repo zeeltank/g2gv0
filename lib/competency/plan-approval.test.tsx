@@ -364,7 +364,7 @@ async function mountForm(initial: DevelopmentPlan | null, owners: { value: strin
     await wait(k)
   }
   const save = async () => {
-    const button = k.withText('Save Changes')
+    const button = k.withText('Save changes')
     assert.ok(button)
     await k.click(button)
     await wait(k)

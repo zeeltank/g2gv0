@@ -84,14 +84,14 @@ describe('reconciliation after FO9 - "no framework" says which kind and how it c
     assert.match(t, /Its framework is gone/)
     assert.match(text('recon-no_framework-clear'), /open the competency in the Competency Library and file it under a framework/)
     assert.doesNotMatch(text('recon-no_framework-clear'), /cannot be cleared from a screen yet/)
-    await k.click(k.withText('Open Competency Library')!)
+    await k.click(k.withText('Open competency library')!)
     assert.equal(library.opened, 1)
   })
 
   it('against an older back end the older, true-there sentence stays and the Library button is not added to this list', async () => {
     const { k, text } = await mount(data({ no_framework: noFramework() }))
     assert.match(text('recon-no_framework-clear'), /cannot be cleared from a screen yet/)
-    assert.equal(k.all('button').filter((b) => b.textContent?.trim() === 'Open Competency Library').length, 0)
+    assert.equal(k.all('button').filter((b) => b.textContent?.trim() === 'Open competency library').length, 0)
     assert.doesNotMatch(text('recon-no_framework'), /Filed under no framework/)
   })
 })

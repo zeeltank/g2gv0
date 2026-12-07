@@ -87,7 +87,7 @@ export function PlanClosingBlock({ plan, saving, onClose }: PlanClosingBlockProp
 
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/20 p-3" data-testid="plan-closing">
-      <p className="text-[10px] font-bold uppercase text-muted-foreground">Closing</p>
+      <p className="text-xs font-medium text-muted-foreground">Closing</p>
 
       <p className="text-xs font-medium text-foreground">{view.awaiting ? RE_MEASURE_SENTENCE : HOW_A_PLAN_CLOSES}</p>
       {view.awaiting && !view.canClose && <p className="text-xs text-muted-foreground">{NOT_YOURS_TO_CLOSE}</p>}
@@ -107,20 +107,20 @@ export function PlanClosingBlock({ plan, saving, onClose }: PlanClosingBlockProp
 
       {refusal && (
         <div role="alert" className="flex flex-col gap-0.5 text-xs">
-          {refusal.verdict && <p className="font-bold text-foreground">{verdictWord(refusal.verdict)}</p>}
+          {refusal.verdict && <p className="font-semibold text-foreground">{verdictWord(refusal.verdict)}</p>}
           <p className="font-medium text-destructive">{refusal.message}</p>
           {view.canOverride && refusal.verdict && (
-            <p className="text-muted-foreground">You can still close it with a reason. The reason is kept in the plan&apos;s history.</p>
+            <p className="text-muted-foreground">You can still close it with a reason. The reason is kept in the plan’s history.</p>
           )}
         </div>
       )}
 
       <Dialog open={dialogOpen} onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())}>
-        <DialogContent className="max-w-md p-0 gap-0 rounded-2xl overflow-hidden">
-          <DialogHeader className="p-6 pb-4 border-b border-primary/10 m-0">
-            <DialogTitle className="text-lg font-bold text-foreground">Close this plan with a reason</DialogTitle>
+        <DialogContent className="max-w-md p-0 gap-0 rounded-xl overflow-hidden">
+          <DialogHeader className="p-6 pb-4 border-b border-border m-0">
+            <DialogTitle className="text-lg font-semibold text-foreground">Close this plan with a reason</DialogTitle>
             <DialogDescription>
-              The capability does not show the gap as met. Say why you are closing the plan anyway. The reason is kept in the plan&apos;s history.
+              The capability does not show the gap as met. Say why you are closing the plan anyway. The reason is kept in the plan’s history.
             </DialogDescription>
           </DialogHeader>
 
@@ -134,7 +134,7 @@ export function PlanClosingBlock({ plan, saving, onClose }: PlanClosingBlockProp
               onChange={(event) => setReason(event.target.value)}
               placeholder="For example: the person moved to another team, so this gap no longer applies."
               aria-invalid={problem !== null}
-              className="min-h-[100px] bg-background border-border"
+              className="min-h-24 bg-background border-border"
             />
             <div className="flex items-start justify-between gap-3">
               <p role={problem ? 'alert' : undefined} className="text-xs font-medium text-destructive">
@@ -146,7 +146,7 @@ export function PlanClosingBlock({ plan, saving, onClose }: PlanClosingBlockProp
             </div>
           </div>
 
-          <DialogFooter className="p-6 pt-4 border-t border-primary/5 bg-muted/10 m-0">
+          <DialogFooter className="p-6 pt-4 border-t border-border bg-muted/10 m-0">
             <Button variant="outline" onClick={closeDialog} disabled={disabled}>
               Cancel
             </Button>

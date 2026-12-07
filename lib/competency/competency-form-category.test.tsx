@@ -76,7 +76,7 @@ async function mount(initial: CompetencyLibraryItem | null, taxonomy?: { options
     await k.click(button)
     await k.tick(10)
   }
-  const save = () => press(initial ? 'Save Changes' : 'Create')
+  const save = () => press(initial ? 'Save changes' : 'Create')
   const typeName = async (text: string) => {
     const el = k.one('input[aria-label="Competency name"]') as HTMLInputElement
     const set = Object.getOwnPropertyDescriptor(k.w.HTMLInputElement.prototype, 'value')!.set!

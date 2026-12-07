@@ -81,7 +81,7 @@ describe('reconciliation - the real tenant 6 shape (0 / 17 / 0 / 11)', () => {
     const clear = text(k, 'recon-orphan_targets-clear')
     assert.match(clear, /open the competency in the Competency Library and file it under the framework named here/)
     assert.match(clear, /cannot be removed from a screen yet/)
-    const open = k.withText('Open Competency Library')
+    const open = k.withText('Open competency library')
     assert.ok(open, 'the section offers the Competency Library')
     await k.click(open!)
     assert.equal(flags.library, 1)

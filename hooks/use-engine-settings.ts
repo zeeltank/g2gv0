@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
-import { isHrAdmin } from '@/types/role'
+import { mayChangeSwitches } from '@/lib/competency/switch-rights'
 import {
   engineSettingsService,
   type EnginePreview,
@@ -36,7 +36,7 @@ export interface UseEngineSettingsState {
 /**
  * The three capability-engine switches and their preview (FO1d).
  *
- * Reading is for everybody who can open the screen; changing is for HR and administrators, and the server has the last word. If the settings read fails for ANY reason the panel is hidden and
+ * Reading is for everybody who can open the screen; changing is for HR Managers and administrators (not HR Executives: P1, lib/competency/switch-rights.ts), and the server has the last word. If the settings read fails for ANY reason the panel is hidden and
  * the rest of the screen goes on working. If only the preview fails (an older back end has no such route) the switches show without numbers. Nothing here ever turns a switch on by itself:
  * `save` is called by the panel only after its confirm step.
  */
@@ -110,7 +110,7 @@ export function useEngineSettings(enabled = true): UseEngineSettingsState {
     loading,
     settings,
     preview,
-    canEdit: isHrAdmin(user?.role),
+    canEdit: mayChangeSwitches(user?.role),
     saving,
     message,
     error,

@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import {
   SUGGESTED_STALE_DAYS,
   SWITCH_COPY,
@@ -50,6 +51,8 @@ type Pending = { key: EngineSwitchKey; patch: Partial<EngineSettings>; days?: nu
  */
 export function EngineSettingsPanel({ settings, canEdit, saving, preview, message, error, onSave, onPreviewDays }: EngineSettingsPanelProps) {
   const [pending, setPending] = useState<Pending | null>(null)
+  // TE4 (d): the question has no Radix trigger, so Escape or Cancel dropped the focus to the page; it goes back to the switch or the button that opened it.
+  const { remember, onCloseAutoFocus } = useReturnFocus()
   const [days, setDays] = useState(String(settings.stale_after_days))
   // When the saved number changes (after a save), the box follows it. Done while rendering, guarded by the number it last saw, which is React's own pattern for state that tracks a prop.
   const [seenDays, setSeenDays] = useState(settings.stale_after_days)
@@ -86,9 +89,9 @@ export function EngineSettingsPanel({ settings, canEdit, saving, preview, messag
   ]
 
   return (
-    <section aria-label="Capability engine switches" className="flex min-w-0 flex-col gap-4 rounded-2xl border border-primary/10 bg-card/90 p-6 shadow-sm" data-testid="engine-settings-panel">
+    <section aria-label="Capability engine switches" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-6 shadow-sm" data-testid="engine-settings-panel">
       <div>
-        <h2 className="text-lg font-bold text-foreground">How ratings are read</h2>
+        <h2 className="text-lg font-semibold text-foreground">How ratings are read</h2>
         <p className="mt-1 text-sm text-muted-foreground" data-testid="engine-summary">
           {summaryLine(settings)}
         </p>
@@ -103,7 +106,10 @@ export function EngineSettingsPanel({ settings, canEdit, saving, preview, messag
                 <Switch
                   checked={settings[key]}
                   disabled={!canEdit || saving}
-                  onChange={(event) => toggle(key, event.target.checked)}
+                  onChange={(event) => {
+                    remember(event.target)
+                    toggle(key, event.target.checked)
+                  }}
                   className="mt-0.5 shrink-0"
                   data-testid={testId}
                 />
@@ -146,7 +152,10 @@ export function EngineSettingsPanel({ settings, canEdit, saving, preview, messag
               <Button
                 variant="outline"
                 disabled={!canEdit || saving || !daysChanged}
-                onClick={saveDays}
+                onClick={(event) => {
+                  remember(event.currentTarget)
+                  saveDays()
+                }}
                 className="h-9 font-semibold"
                 data-testid="engine-days-save"
               >
@@ -175,15 +184,16 @@ export function EngineSettingsPanel({ settings, canEdit, saving, preview, messag
 
       {!canEdit && (
         <p className="text-xs text-muted-foreground" data-testid="engine-read-only">
-          Only an administrator or HR can change these.
+          Only an HR Manager or an administrator can change these.
         </p>
       )}
 
       {(message || error) && (
         <p
+          role={error ? 'alert' : 'status'}
           className={cn(
-            'rounded-lg border px-3 py-2 text-xs font-medium',
-            error ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-600',
+            'rounded-lg border px-3 py-2 text-xs font-medium text-foreground',
+            error ? 'border-destructive/40 bg-destructive/5' : 'border-border bg-muted/40',
           )}
         >
           {error || message}
@@ -191,7 +201,7 @@ export function EngineSettingsPanel({ settings, canEdit, saving, preview, messag
       )}
 
       <Dialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
-        <DialogContent className="sm:max-w-[480px]" data-testid="engine-confirm">
+        <DialogContent className="sm:max-w-[480px]" data-testid="engine-confirm" onCloseAutoFocus={onCloseAutoFocus}>
           <DialogHeader>
             <DialogTitle>{confirm?.title}</DialogTitle>
             <DialogDescription>{confirm?.body[0]}</DialogDescription>
@@ -204,7 +214,7 @@ export function EngineSettingsPanel({ settings, canEdit, saving, preview, messag
             ))}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPending(null)} className="font-bold">
+            <Button variant="outline" onClick={() => setPending(null)} className="font-semibold">
               Cancel
             </Button>
             <Button
@@ -213,7 +223,7 @@ export function EngineSettingsPanel({ settings, canEdit, saving, preview, messag
                 if (pending) onSave(pending.patch)
                 setPending(null)
               }}
-              className="font-bold"
+              className="font-semibold"
             >
               {pending?.key === 'stale_after_days' && settings.stale_after_days > 0 ? `Change to ${pending.days} days` : 'Turn on'}
             </Button>

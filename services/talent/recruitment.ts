@@ -1,6 +1,7 @@
 import { apiClient } from '@/services/core'
 import { buildApiUrl } from '@/services/core/api-client'
 import { getLaravelContext, withLaravelParams } from '@/lib/laravel-context'
+import { collectAllPages, type EmployeeOptionsPage } from '@/services/competency/employee-options'
 import type {
   CandidateKanbanResponse, CandidateProfileApi, CandidateScreeningResponse, FeedbackApi, FeedbackPayload, FunnelResponse, InterviewApi, InterviewerApi, InterviewPanelApi,
   JobApplicationApi, JobPostingApi, LaravelId, RequisitionPage,
@@ -384,10 +385,11 @@ export const recruitmentService = {
    * same thing is how two lists end up disagreeing about who works here.
    */
   async getEmployeeOptions(search?: string) {
-    return apiClient.get<{ status: number; data: EmployeeOptionApi[] }>(
-      '/competency/employee-options',
-      contextParams(search ? { search } : undefined),
+    // every page, not the first 500 (P1, owner decision 3)
+    const data = await collectAllPages((page) =>
+      apiClient.get<EmployeeOptionsPage>('/competency/employee-options', contextParams({ ...(search ? { search } : {}), page: String(page), per_page: '500' })),
     )
+    return { status: 1, data: data as unknown as EmployeeOptionApi[] }
   },
 
   /** The global job-role catalogue: 3,347 roles across 44 sectors. */

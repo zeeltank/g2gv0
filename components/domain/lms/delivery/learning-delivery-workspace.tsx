@@ -61,6 +61,8 @@ import {
   LearningNote,
 } from '@/services/lms'
 import { isHrAdmin } from '@/types/role'
+import { isAwaitingAssessment } from '@/lib/lms/awaiting-assessment'
+import { AwaitingAssessmentBadge, AwaitingAssessmentBanner, CertificateAction } from './awaiting-assessment'
 
 /* ─── Helpers ──────────────────────────────────────────────────────────────── */
 
@@ -1170,6 +1172,8 @@ export function LearningDeliveryWorkspace() {
   const due = formatDate(detail?.enrollment?.end_date ?? null)
   const courseComplete =
     (detail?.total_content ?? 0) > 0 && (detail?.completed_content ?? 0) === (detail?.total_content ?? 0)
+  // Finished the lessons of a course that has no valid assessment yet: progress is kept, nothing is issued, and the Claim button would only come back refused (EV-B)
+  const awaiting = isAwaitingAssessment(detail) && !courseCertificate
 
   const tabs = [
     { id: 'learn', label: 'Learn', icon: PlayCircle },
@@ -1208,22 +1212,15 @@ export function LearningDeliveryWorkspace() {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          {(courseCertificate || courseComplete || (detail as any)?.certificate_available) && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="gap-2 text-emerald-700 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-800 dark:hover:bg-emerald-950/50"
-              disabled={downloadingCert || claimingCertificate}
-              onClick={() => void handleDownloadCertificate()}
-            >
-              {downloadingCert || claimingCertificate ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Award className="size-3.5 text-emerald-600" />
-              )}
-              {courseCertificate ? 'Download certificate' : 'Claim certificate'}
-            </Button>
-          )}
+          {awaiting && <AwaitingAssessmentBadge />}
+          <CertificateAction
+            hasCertificate={Boolean(courseCertificate)}
+            courseComplete={courseComplete}
+            certificateAvailable={Boolean((detail as any)?.certificate_available)}
+            awaiting={awaiting}
+            busy={downloadingCert || claimingCertificate}
+            onClick={() => void handleDownloadCertificate()}
+          />
           {due && (
             <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
               <Clock className="size-3.5" /> Due {due}
@@ -1283,7 +1280,9 @@ export function LearningDeliveryWorkspace() {
                     onPositionSave={(seconds) => void markLesson(currentLesson, 'in-progress', seconds)}
                   />
 
-                  {courseComplete && (
+                  {awaiting && courseComplete && <AwaitingAssessmentBanner detail={detail} />}
+
+                  {courseComplete && !awaiting && (
                     <Card className="w-full min-w-0 overflow-hidden border-emerald-500/20 bg-gradient-to-r from-emerald-500/[0.08] via-card to-card shadow-sm">
                       <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-start gap-3">

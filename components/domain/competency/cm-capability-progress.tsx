@@ -108,6 +108,12 @@ export function CapabilityProgressRowView({ row }: { row: CapabilityProgressRow 
       >
         {engineStateLabel(row.state) ?? (row.state === 'met' ? 'Met' : row.state === 'gap' ? 'Gap' : 'Unmeasured')}
       </StatusBadge>
+      {/* EV-C: the strength of the evidence behind the row, e.g. "3 verified tasks"; nothing is drawn when the server has nothing to say */}
+      {row.task_evidence?.line && (
+        <p className="basis-full text-xs text-muted-foreground" data-testid="task-evidence-line">
+          {row.task_evidence.line}
+        </p>
+      )}
     </li>
   )
 }
@@ -116,11 +122,14 @@ export function CmCapabilityProgress({
   userId,
   competencyId,
   title = 'Capability progress',
+  hideWhenEmpty = false,
 }: {
   /** Omit for the signed-in person's own record. */
   userId?: number
   competencyId?: number
   title?: string
+  /** P2: draw nothing (rather than the empty box) when it LOADED and there are no requirements. A load that failed is still shown. */
+  hideWhenEmpty?: boolean
 }) {
   const { user } = useAuth()
   const [data, setData] = useState<CapabilityProgress | null>(null)
@@ -172,6 +181,7 @@ export function CmCapabilityProgress({
   const improved = competencies.filter((row) => row.changes > 0)
 
   if (competencies.length === 0) {
+    if (hideWhenEmpty) return null
     return (
       <EmptyState
         icon={<History className="size-8" />}

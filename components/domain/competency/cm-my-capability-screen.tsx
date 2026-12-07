@@ -50,7 +50,7 @@ import { competencyGapService, type CompetencyGap } from '@/services/competency/
 import { myRatingService, type MyNextStep } from '@/services/competency/my-rating'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { LMS_MY_LEARNING_ACCESS_LINK } from '@/lib/gtg-navigation'
-import type { Load } from '@/lib/competency/my-capability-view'
+import { hidesEmptyPanels, type Load } from '@/lib/competency/my-capability-view'
 import { useMyCapabilityComingUp } from '@/hooks/use-my-capability-coming-up'
 import { useProficiencyNames } from '@/hooks/use-proficiency-names'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
@@ -202,9 +202,9 @@ function ReadyPage({
        */}
       <CmGapLearningPanel gap={gap} />
       {/* Takes no props. It cannot be pointed at another person because it accepts no subject — the endpoints behind it have no user_id. */}
-      <div ref={selfRatingRef}>{selfRating}</div>
-      <div ref={assessmentRef}>{assessment}</div>
-      {progress}
+      <div ref={selfRatingRef} className="empty:hidden">{selfRating}</div>
+      <div ref={assessmentRef} className="empty:hidden">{assessment}</div>
+      <div className="empty:hidden">{progress}</div>
     </div>
   )
 }
@@ -288,7 +288,9 @@ export function CmMyCapabilityScreen() {
    * `/competency/ai-assessment/mine` answers for itself: it returns its own
    * empty state with its own reason, and needs nothing this screen fetched.
    */
-  const assessment = <CmMyAssessment />
+  // P2: on the ready page of a role with no requirements, the three panels below hide when they loaded and are empty; in every other state they stay exactly as they were
+  const hideEmpty = hidesEmptyPanels(state, gap)
+  const assessment = <CmMyAssessment hideWhenEmpty={hideEmpty} />
 
   /*
    * SELF-RATING SURVIVES EVERY BRANCH BELOW, for the same reason the
@@ -301,7 +303,7 @@ export function CmMyCapabilityScreen() {
    * repeat exactly the coupling the assessment was moved out of.
    */
   // `onSaved`: a rating just saved here changes the numbers drawn above it, so they are read again.
-  const selfRating = <CmSelfRatingPanel onSaved={refresh} />
+  const selfRating = <CmSelfRatingPanel onSaved={refresh} hideWhenEmpty={hideEmpty} />
   /*
    * How each of those numbers got there.
    *
@@ -313,7 +315,7 @@ export function CmMyCapabilityScreen() {
    * No userId — the endpoint defaults to the caller, so this cannot be pointed
    * at anybody else however the page is loaded.
    */
-  const progress = <CmCapabilityProgress title="How your capability has changed" />
+  const progress = <CmCapabilityProgress title="How your capability has changed" hideWhenEmpty={hideEmpty} />
 
   if (state === 'loading') {
     // SKELETON, NOT A SENTENCE. The design system ships one; a hand-written

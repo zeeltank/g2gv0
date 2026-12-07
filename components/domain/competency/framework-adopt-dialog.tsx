@@ -63,10 +63,12 @@ export interface FrameworkAdoptDialogProps {
   onOpenRoleRequirements: (roleId: number) => void
   /** Back to the role picker after a result. */
   onStartOver: () => void
+  /** Hands the focus back to the button that opened the dialog (hooks/use-return-focus.ts): a dialog opened from state has no Radix trigger to give it back to. */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 export function FrameworkAdoptDialog({
-  open, onOpenChange, framework, roles, roleId, onRoleChange, loading, preview, error, applying, applyError, result, levelName, onApply, onOpenRoleRequirements, onStartOver,
+  open, onOpenChange, framework, roles, roleId, onRoleChange, loading, preview, error, applying, applyError, result, levelName, onApply, onOpenRoleRequirements, onStartOver, onCloseAutoFocus,
 }: FrameworkAdoptDialogProps) {
   const [ticked, setTicked] = useState<number[]>(() => initialSelection(preview))
   const [step, setStep] = useState<'choose' | 'confirm'>('choose')
@@ -99,7 +101,7 @@ export function FrameworkAdoptDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl" data-testid="adopt-dialog">
+      <DialogContent className="max-w-2xl" data-testid="adopt-dialog" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Use this framework for a role</DialogTitle>
           <DialogDescription>
@@ -154,9 +156,6 @@ export function FrameworkAdoptDialog({
             {preview && !loading && (
               <>
                 <p className="text-sm text-foreground" data-testid="adopt-people">{peopleSentence(preview.people_in_role, preview.role.name)}</p>
-                {preview.framework.status === 'draft' && (
-                  <p className="text-xs text-muted-foreground" data-testid="adopt-draft">This framework is still a draft.</p>
-                )}
                 {preview.message && <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-foreground" data-testid="adopt-message">{preview.message}</p>}
 
                 {preview.proposals.length > 0 && (
@@ -169,7 +168,7 @@ export function FrameworkAdoptDialog({
                           key={p.competency_id}
                           data-testid={`adopt-row-${p.competency_id}`}
                           data-status={p.status}
-                          className={`flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2 ${locked ? 'opacity-70' : ''}`}
+                          className={`flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 ${locked ? 'bg-muted/40' : 'bg-background'}`}
                         >
                           <label className="flex min-w-0 items-center gap-3">
                             <Checkbox
@@ -214,7 +213,7 @@ export function FrameworkAdoptDialog({
             )}
 
             {step === 'confirm' && preview && (
-              <p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm text-foreground" data-testid="adopt-confirm-text">
+              <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-foreground" data-testid="adopt-confirm-text">
                 {confirmSentence(toSend.length, preview.role.name, preview.people_in_role)}
               </p>
             )}
@@ -233,7 +232,7 @@ export function FrameworkAdoptDialog({
             <>
               <Button variant="outline" disabled={applying} onClick={() => setStep('choose')} data-testid="adopt-back">Back</Button>
               <Button disabled={applying || toSend.length === 0} onClick={() => onApply(toSend)} data-testid="adopt-apply">
-                {applying ? 'Adding...' : `Add ${toSend.length} ${toSend.length === 1 ? 'requirement' : 'requirements'}`}
+                {applying ? 'Adding…' : `Add ${toSend.length} ${toSend.length === 1 ? 'requirement' : 'requirements'}`}
               </Button>
             </>
           ) : (

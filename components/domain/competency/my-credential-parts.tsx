@@ -83,7 +83,8 @@ export function MyCredentialActions({
         <Paperclip className="w-4 h-4 mr-1.5" />
         Attach a file
       </Button>
-      <Button variant="outline" size="sm" onClick={() => onWithdraw(item)} aria-label={`Withdraw ${name}`}>
+      {/* Withdraw removes the credential, so it is set apart from the two that change it. */}
+      <Button variant="outline" size="sm" className="sm:ml-auto" onClick={() => onWithdraw(item)} aria-label={`Withdraw ${name}`}>
         <Trash2 className="w-4 h-4 mr-1.5" />
         Withdraw
       </Button>
@@ -129,7 +130,7 @@ export function CredentialCertificateAction({
     <div className={`${className} space-y-1.5`} data-testid="credential-certificate">
       <Button variant="outline" size="sm" onClick={() => onDownload(item)} disabled={busy} aria-label={`${CERTIFICATE_BUTTON} for ${name}`}>
         <FileCheck2 className="w-4 h-4 mr-1.5" />
-        {busy ? 'Preparing certificate...' : CERTIFICATE_BUTTON}
+        {busy ? 'Preparing certificate…' : CERTIFICATE_BUTTON}
       </Button>
       {refusal ? (
         <p role="alert" className="text-xs text-destructive">
@@ -234,6 +235,7 @@ export function MyCredentialDialog({ open, onOpenChange, initial, competencies, 
               onChange={set('certificationType')}
               options={CREDENTIAL_TYPE_OPTIONS}
               placeholder="Select type"
+              aria-label="Credential type"
               className="mt-1 w-full"
             />
           </div>
@@ -298,7 +300,7 @@ export function MyCredentialDialog({ open, onOpenChange, initial, competencies, 
             Cancel
           </Button>
           <Button onClick={submit} disabled={saving}>
-            {saving ? 'Saving...' : editing ? 'Save changes' : 'Submit for verification'}
+            {saving ? 'Saving…' : editing ? 'Save changes' : 'Submit for verification'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -361,7 +363,7 @@ export function MyCredentialAttachDialog({ open, onOpenChange, name, saving, onS
             Cancel
           </Button>
           <Button onClick={submit} disabled={saving}>
-            {saving ? 'Attaching...' : 'Attach'}
+            {saving ? 'Attaching…' : 'Attach'}
           </Button>
         </DialogFooter>
       </DialogContent>

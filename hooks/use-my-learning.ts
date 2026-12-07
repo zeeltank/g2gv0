@@ -318,6 +318,8 @@ export function useMyLearning(): MyLearningState {
             chapters,
             completed_content: response.data.completed_content,
             progress_percent: response.data.progress_percent,
+            // the save that finishes the last lesson of a course with nothing to be assessed on says so: the banner appears now, not after a reload (EV-B)
+            ...(typeof response.data.awaiting_assessment === 'boolean' ? { awaiting_assessment: response.data.awaiting_assessment } : {}),
           }
         })
 
@@ -486,6 +488,14 @@ export function useMyLearning(): MyLearningState {
           ? ` (${result.completed_content} of ${result.total_content} lessons opened)`
           : ''
       void loadCourses()
+      // a declaration that finishes a course with nothing to be assessed on says so: the banner and the missing Claim button follow at once (EV-B)
+      if (result && typeof result.awaiting_assessment === 'boolean') {
+        setDetail((current) =>
+          current
+            ? { ...current, awaiting_assessment: result.awaiting_assessment, awaiting_since: result.awaiting_since ?? null, certificate_blocked_reason: result.certificate_blocked_reason ?? null }
+            : current,
+        )
+      }
       setMessage(`Marked complete${note}`)
       return { ok: true, message: `Marked complete${note}` }
     } catch (completeError) {

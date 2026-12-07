@@ -40,15 +40,22 @@ const RESULT: AdoptionResult = {
 
 const LEVELS: Record<number, string> = { 1: 'Awareness', 2: 'Working Knowledge', 3: 'Applied Expertise', 4: 'Advanced Practice', 5: 'Strategic Leadership' }
 
-interface Over { preview?: AdoptionPreview | null; roleId?: number | null; loading?: boolean; error?: string | null; result?: AdoptionResult | null; applyError?: string | null; applying?: boolean }
+interface Over { preview?: AdoptionPreview | null; roleId?: number | null; loading?: boolean; error?: string | null; result?: AdoptionResult | null; applyError?: string | null; applying?: boolean; onCloseAutoFocus?: (event: Event) => void; controlled?: boolean }
 
 async function mount(over: Over = {}) {
   const k = await kit()
   const { FrameworkAdoptDialog } = await import('../../components/domain/competency/framework-adopt-dialog')
   const calls = { applied: [] as number[][], requirements: [] as number[], closed: 0, startedOver: 0, picked: [] as number[] }
-  await k.render(k.h(FrameworkAdoptDialog, {
+  // `controlled`: the host keeps `open` in state, so Cancel really closes the dialog (needed to see what Radix does with the focus on closing).
+  function Host({ props }: { props: Record<string, unknown> }) {
+    const [open, setOpen] = k.React.useState(true)
+    return k.h(FrameworkAdoptDialog, { ...props, open, onOpenChange: (o: boolean) => { if (!o) calls.closed++; setOpen(o) } } as never)
+  }
+  const Dialog = over.controlled ? (props: Record<string, unknown>) => k.h(Host, { props }) : FrameworkAdoptDialog
+  await k.render(k.h(Dialog as never, {
     open: true,
     onOpenChange: (o: boolean) => { if (!o) calls.closed++ },
+    onCloseAutoFocus: over.onCloseAutoFocus,
     framework: { id: 7, name: 'Analytics model', jobrole_id: 10 },
     roles: [{ id: 11, jobrole: 'Designer', department: 'Design' }, { id: 10, jobrole: 'Analyst', department: 'Data' }],
     roleId: over.roleId === undefined ? 10 : over.roleId,
@@ -164,9 +171,20 @@ describe('adoption dialog - nothing to add, loading, error, result', () => {
     assert.match(failed.t('adopt-error'), /add rights on Competency Framework/)
   })
 
-  it('a draft framework says so', async () => {
-    const { t } = await mount({ preview: { ...PREVIEW, framework: { ...PREVIEW.framework, status: 'draft' } } })
-    assert.match(t('adopt-draft'), /still a draft/)
+  it('a draft framework is not described a second time: the sentence from the server says why it cannot be used, and the dialog adds no "still a draft" line (P1, request R2c)', async () => {
+    const sentence = 'This framework is still a draft, so no role can use it yet. Set its status to active first.'
+    const { k, t } = await mount({ preview: { ...PREVIEW, framework: { ...PREVIEW.framework, status: 'draft' }, adoptable: false, message: sentence, proposals: [] } })
+    assert.equal(t('adopt-message'), sentence, 'the sentence from the server is shown once')
+    assert.ok(!k.one('[data-testid="adopt-draft"]'), 'and nothing repeats it')
+    assert.equal((k.one('[data-testid="adopt-review"]') as HTMLButtonElement).disabled, true, 'there is nothing to add')
+  })
+
+  it('gives the focus back to the button that opened it when it closes (TE4 d): the host passes its handler to the dialog content', async () => {
+    const seen: Event[] = []
+    const { k } = await mount({ controlled: true, onCloseAutoFocus: (event: Event) => { event.preventDefault(); seen.push(event) } })
+    await k.click(k.one('[data-testid="adopt-cancel"]')!)
+    await k.tick(80)
+    assert.equal(seen.length, 1, 'Radix asked the host what to focus once, on closing')
   })
 
   it('the result lists what was added in words, what was left, and leads to Role requirements on that role', async () => {

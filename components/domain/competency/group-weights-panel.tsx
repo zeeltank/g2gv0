@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import {
   NOT_FILED,
   NOT_FILED_LABEL,
@@ -61,6 +62,8 @@ export function GroupWeightsPanel({ data, canEdit, saving, preview, message, err
   // When the saved numbers change (after a save), the boxes follow them. Done while rendering, guarded by the signature it last saw, which is React's own pattern for state that tracks a prop.
   const [seen, setSeen] = useState(() => signatureOf(data))
   const [confirming, setConfirming] = useState(false)
+  // TE4 (d): the question has no Radix trigger, so Escape or Cancel dropped the focus to the page; it goes back to the switch that opened it.
+  const { remember, onCloseAutoFocus } = useReturnFocus()
   if (seen !== signatureOf(data)) {
     setSeen(signatureOf(data))
     setDraft(draftFrom(data.groups))
@@ -80,11 +83,11 @@ export function GroupWeightsPanel({ data, canEdit, saving, preview, message, err
   return (
     <section
       aria-label="Weight by competency group"
-      className="flex min-w-0 flex-col gap-4 rounded-2xl border border-primary/10 bg-card/90 p-6 shadow-sm"
+      className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-6 shadow-sm"
       data-testid="group-weights-panel"
     >
       <div>
-        <h2 className="text-lg font-bold text-foreground">Weight by competency group</h2>
+        <h2 className="text-lg font-semibold text-foreground">Weight by competency group</h2>
         <p className="mt-1 text-sm text-muted-foreground" data-testid="group-weights-intro">
           Give each group of competencies a number to say how much it counts in the overall role fit. The numbers are relative: there is no total to add up, we scale them to 100% for you.
         </p>
@@ -99,7 +102,7 @@ export function GroupWeightsPanel({ data, canEdit, saving, preview, message, err
           {data.groups.map((group) => (
             <div
               key={group.id}
-              className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/60 p-3 sm:flex-row sm:items-center"
+              className="flex min-w-0 flex-col gap-2 rounded-xl border border-border p-3 sm:flex-row sm:items-center"
               data-testid={`group-weight-row-${group.id}`}
             >
               <div className="min-w-0 flex-1">
@@ -126,7 +129,7 @@ export function GroupWeightsPanel({ data, canEdit, saving, preview, message, err
           ))}
 
           {hasNotFiled && data.not_filed && (
-            <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-border/60 p-3 sm:flex-row sm:items-center" data-testid="group-weight-row-not-filed">
+            <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-border p-3 sm:flex-row sm:items-center" data-testid="group-weight-row-not-filed">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-foreground">{NOT_FILED_LABEL}</p>
                 <p className="text-xs text-muted-foreground">
@@ -179,6 +182,7 @@ export function GroupWeightsPanel({ data, canEdit, saving, preview, message, err
             checked={on}
             disabled={disabled}
             onChange={(event) => {
+              remember(event.target)
               if (!event.target.checked) {
                 onSave({ role_fit_uses_weights: false })
                 return
@@ -213,9 +217,10 @@ export function GroupWeightsPanel({ data, canEdit, saving, preview, message, err
 
       {(message || error) && (
         <p
+          role={error ? 'alert' : 'status'}
           className={cn(
-            'rounded-lg border px-3 py-2 text-xs font-medium',
-            error ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-600',
+            'rounded-lg border px-3 py-2 text-xs font-medium text-foreground',
+            error ? 'border-destructive/40 bg-destructive/5' : 'border-border bg-muted/40',
           )}
         >
           {error || message}
@@ -223,7 +228,7 @@ export function GroupWeightsPanel({ data, canEdit, saving, preview, message, err
       )}
 
       <Dialog open={confirming} onOpenChange={(open) => !open && setConfirming(false)}>
-        <DialogContent className="sm:max-w-[480px]" data-testid="group-weights-confirm">
+        <DialogContent className="sm:max-w-[480px]" data-testid="group-weights-confirm" onCloseAutoFocus={onCloseAutoFocus}>
           <DialogHeader>
             <DialogTitle>{confirm.title}</DialogTitle>
             <DialogDescription>{confirm.body[0]}</DialogDescription>
@@ -237,7 +242,7 @@ export function GroupWeightsPanel({ data, canEdit, saving, preview, message, err
             {changes.length > 0 && <p className="text-xs text-muted-foreground">Numbers you typed but did not save are not part of this.</p>}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirming(false)} className="font-bold">
+            <Button variant="outline" onClick={() => setConfirming(false)} className="font-semibold">
               Cancel
             </Button>
             <Button
@@ -246,7 +251,7 @@ export function GroupWeightsPanel({ data, canEdit, saving, preview, message, err
                 onSave({ role_fit_uses_weights: true })
                 setConfirming(false)
               }}
-              className="font-bold"
+              className="font-semibold"
             >
               Turn on
             </Button>

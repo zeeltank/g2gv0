@@ -178,6 +178,19 @@ describe('the group weights panel', () => {
     assert.deepEqual(saved, [{ role_fit_uses_weights: true }], 'one key, and only after the confirm')
   })
 
+  it('gives the focus back to the switch that opened the question when Escape closes it (TE4 d)', async () => {
+    const { k } = await mountPanel()
+    const toggle = k.one('[data-testid="group-weights-switch"]') as HTMLInputElement
+    toggle.focus()
+    await k.click(toggle)
+    await k.tick(30)
+    assert.ok(k.one('[data-testid="group-weights-confirm"]'), 'the question is open')
+    await k.press('Escape', k.one('[data-testid="group-weights-confirm"]')!)
+    await k.tick(100)
+    assert.ok(!k.one('[data-testid="group-weights-confirm"]'), 'Escape closed it')
+    assert.equal(k.w.document.activeElement, toggle, 'the focus is on the switch')
+  })
+
   it('warns in the confirm step when there are numbers typed but not saved', async () => {
     const { k, saved } = await mountPanel()
     await type(k, k.one('[data-testid="group-weight-input-12"]')!, '40')
@@ -207,7 +220,7 @@ describe('the group weights panel', () => {
     assert.equal((k.one('[data-testid="group-weights-switch"]') as HTMLInputElement).disabled, true, 'disabled, not hidden')
     assert.equal((k.one('[data-testid="group-weight-input-12"]') as HTMLInputElement).disabled, true)
     assert.equal((k.one('[data-testid="group-weights-save"]') as HTMLButtonElement).disabled, true)
-    assert.match(text(k, 'group-weights-read-only'), /Only an administrator or HR can change these\./)
+    assert.match(text(k, 'group-weights-read-only'), /^Only an HR Manager or an administrator can change these\.$/)
     assert.match(k.bodyText(), /changes the role fit of 2 of 2 people/, 'the numbers are still theirs to read')
 
     await k.click(k.one('[data-testid="group-weights-switch"]')!)

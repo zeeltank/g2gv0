@@ -33,9 +33,13 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, Save, AlertTriangle, Loader2, ShieldCheck } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useAuth } from '@/hooks/use-auth'
+import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
+import { frameworkRights } from '@/lib/competency/framework-rights'
+import { removeRoleRequirementQuestion } from '@/lib/competency/framework-ask-first-copy'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { useProficiencyNames } from '@/hooks/use-proficiency-names'
 import { useRoleNeeds } from '@/hooks/use-role-needs'
@@ -64,6 +68,10 @@ const LEVELS = [1, 2, 3, 4, 5]
 
 export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?: number | null } = {}) {
   const { user } = useAuth()
+  // UI-3 (owner decisions 3 and 6): saving, adding and removing a requirement are drawn only for the roles the server lets use them (POST and DELETE /competency/role-map are `profile:admin,hr`),
+  // and every removal of a SAVED requirement asks first. A person who may only read sees the list as text.
+  const { write } = frameworkRights(user?.role)
+  const { confirm, confirmDialog } = useConfirm()
   // QF18: "3 · Applied Expertise" instead of a bare "Level 3".
   const levelWords = useProficiencyNames()
 
@@ -173,6 +181,8 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
     const isLastPersisted = rows.length === 1 && target?.id != null
 
     if (!isLastPersisted) {
+      // Added a moment ago and never saved: nothing is lost, so it just goes. A SAVED one asks first (it is deleted from the role when the list is saved).
+      if (target?.id != null && !(await confirm(removeRoleRequirementQuestion(target.competency_name, false)))) return
       // Unsaved, or one of several: local edit, applied by the next save.
       setRows((p) => p.filter((_, j) => j !== index))
       return
@@ -181,10 +191,7 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
     const ctx = getLaravelContext(user)
     if (!isLaravelContextReady(ctx)) return
 
-    if (!window.confirm(
-      `Remove "${target.competency_name}"? It is the only requirement on this role, `
-      + 'so it is deleted straight away rather than on save.',
-    )) return
+    if (!(await confirm(removeRoleRequirementQuestion(target.competency_name, true)))) return
 
     setSaving(true)
     setError(null)
@@ -227,12 +234,10 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
       // who dropped a row should be told the row is gone.
       const written = res.data?.written ?? 0
       const removed = res.data?.removed ?? 0
-      setNotice(
-        removed > 0
-          ? `${written} requirement(s) saved. ${removed} removed from this role.`
-          : `${written} requirement(s) saved.`,
-      )
+      const saved = `${written} ${written === 1 ? 'requirement' : 'requirements'} saved.`
+      // The list is read again FIRST: `load` clears the notice as it starts, so a notice set before it was wiped in the same turn and "saved" was never shown (found by the UI-3 test).
       await load(roleId)
+      setNotice(removed > 0 ? `${saved} ${removed} removed from this role.` : saved)
       setNeedsRefresh((n) => n + 1)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed.')
@@ -247,7 +252,7 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
     <div className="space-y-4">
       <div className="rounded-lg border border-border bg-card p-4">
         <div className="flex items-start gap-3">
-          <ShieldCheck className="w-5 h-5 text-primary mt-0.5 shrink-0" />
+          <ShieldCheck className="w-5 h-5 text-primary mt-0.5 shrink-0" aria-hidden="true" />
           <div className="text-sm text-muted-foreground">
             <p className="font-medium text-foreground">What a role requires</p>
             <p className="mt-1">
@@ -262,6 +267,7 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
         <div className="min-w-[260px]">
           <label className="block text-xs font-medium text-muted-foreground mb-1">Job role</label>
           <Select
+            aria-label="Job role"
             value={roleId === null ? '' : String(roleId)}
             placeholder="Select a job role…"
             onChange={(v) => setRoleId(v ? Number(v) : null)}
@@ -272,11 +278,12 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
           />
         </div>
 
-        {roleId !== null && (
+        {roleId !== null && write && (
           <>
             <div className="min-w-[260px]">
               <label className="block text-xs font-medium text-muted-foreground mb-1">Add a competency</label>
               <Select
+                aria-label="Add a competency"
                 value={addId}
                 onChange={setAddId}
                 disabled={available.length === 0}
@@ -308,9 +315,9 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
         first; the copy changed second. That order is the point.
       */}
       {competencies.length === 0 && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4">
+        <div className="rounded-lg border border-border bg-muted/40 p-4">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-500" />
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-foreground" aria-hidden="true" />
             <div className="text-sm">
               <p className="font-medium text-foreground">No competencies are defined for this organisation</p>
               <p className="mt-1 text-muted-foreground">
@@ -327,17 +334,17 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
         </div>
       )}
 
-      {error && <p className="text-sm text-destructive flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />{error}</p>}
-      {notice && <p className="text-sm text-emerald-600 dark:text-emerald-500">{notice}</p>}
+      {error && <p role="alert" className="text-sm text-destructive flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />{error}</p>}
+      {notice && <p role="status" className="text-sm text-foreground" data-testid="requirements-notice">{notice}</p>}
 
       {roleId === null ? (
-        <EmptyState title="Select a job role" description="Pick a role to see and edit what it requires." />
+        <EmptyState title="Select a job role" description={write ? 'Pick a role to see and edit what it requires.' : 'Pick a role to see what it requires.'} />
       ) : loading ? (
         <div className="py-10 text-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></div>
       ) : rows.length === 0 ? (
         <EmptyState
           title="No requirements yet"
-          description={`Nothing is required for ${selectedRole?.jobrole ?? 'this role'}, so nobody holding it will show a gap. Add a competency above.`}
+          description={`Nothing is required for ${selectedRole?.jobrole ?? 'this role'}, so nobody holding it will show a gap.${write ? ' Add a competency above.' : ''}`}
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
@@ -347,7 +354,7 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
                 <th className="text-left font-medium px-4 py-2">Competency</th>
                 <th className="text-left font-medium px-4 py-2 w-44">Required level</th>
                 <th className="text-left font-medium px-4 py-2 w-32">Mandatory</th>
-                <th className="w-16 px-4 py-2" />
+                {write && <th className="w-16 px-4 py-2"><span className="sr-only">Remove</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -356,40 +363,49 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
                 <tr className="border-t border-border">
                   <td className="px-4 py-2">{r.competency_name}</td>
                   <td className="px-4 py-2">
-                    <Select
-                      aria-label={`Required level for ${r.competency_name}`}
-                      value={String(r.required_proficiency)}
-                      onChange={(v) => setRows((p) => p.map((x, j) => j === i ? { ...x, required_proficiency: Number(v) } : x))}
-                      options={LEVELS.map((l) => ({ value: String(l), label: `${l} · ${levelWords[l] ?? `Level ${l}`}` }))}
-                    />
+                    {write ? (
+                      <Select
+                        aria-label={`Required level for ${r.competency_name}`}
+                        value={String(r.required_proficiency)}
+                        onChange={(v) => setRows((p) => p.map((x, j) => j === i ? { ...x, required_proficiency: Number(v) } : x))}
+                        options={LEVELS.map((l) => ({ value: String(l), label: `${l} · ${levelWords[l] ?? `Level ${l}`}` }))}
+                      />
+                    ) : (
+                      <span data-testid={`requirement-level-${r.competency_id}`}>{`${r.required_proficiency} · ${levelWords[r.required_proficiency] ?? `Level ${r.required_proficiency}`}`}</span>
+                    )}
                   </td>
                   <td className="px-4 py-2">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4"
-                      checked={r.is_mandatory}
-                      onChange={(e) => setRows((p) => p.map((x, j) => j === i ? { ...x, is_mandatory: e.target.checked } : x))}
-                    />
+                    {write ? (
+                      <Checkbox
+                        aria-label={`Mandatory: ${r.competency_name}`}
+                        checked={r.is_mandatory}
+                        onCheckedChange={(on) => setRows((p) => p.map((x, j) => j === i ? { ...x, is_mandatory: on } : x))}
+                      />
+                    ) : (
+                      <span>{r.is_mandatory ? 'Mandatory' : '—'}</span>
+                    )}
                   </td>
-                  <td className="px-4 py-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={saving}
-                      onClick={() => dropRow(i)}
-                      aria-label={`Remove ${r.competency_name}`}
-                      title={rows.length === 1 && r.id != null
-                        ? 'Delete this requirement now - it is the last one on this role'
-                        : 'Remove from this role (applied when you save)'}
-                    >
-                      <Trash2 className="w-4 h-4 text-destructive" />
-                    </Button>
-                  </td>
+                  {write && (
+                    <td className="px-4 py-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => dropRow(i)}
+                        aria-label={`Remove ${r.competency_name}`}
+                        title={rows.length === 1 && r.id != null
+                          ? 'Delete this requirement now - it is the last one on this role'
+                          : 'Remove from this role (applied when you save)'}
+                      >
+                        <Trash2 className="w-4 h-4 text-destructive" aria-hidden="true" />
+                      </Button>
+                    </td>
+                  )}
                 </tr>
                 {/* FO7: what the chosen required level looks like for THIS competency, one quiet line under the row's control; nothing when it has no description for that level. */}
                 {descriptionFor(descriptions, r.competency_id, r.required_proficiency) !== null && (
                   <tr>
-                    <td colSpan={4} className="px-4 pb-2">
+                    <td colSpan={write ? 4 : 3} className="px-4 pb-2">
                       <LevelDescriptionLine level={r.required_proficiency} text={descriptionFor(descriptions, r.competency_id, r.required_proficiency)} names={levelWords} testId={`role-level-line-${r.competency_id}`} />
                     </td>
                   </tr>
@@ -398,10 +414,12 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
               ))}
             </tbody>
           </table>
-          <p className="px-4 py-2 text-xs text-muted-foreground border-t border-border">
-            Saving replaces this role’s whole list. Rows you remove here are deleted when you save —
-            except the last one, which is deleted straight away, because a role cannot be saved with an empty list.
-          </p>
+          {write && (
+            <p className="px-4 py-2 text-xs text-muted-foreground border-t border-border">
+              Saving replaces this role’s whole list. Rows you remove here are deleted when you save —
+              except the last one, which is deleted straight away, because a role cannot be saved with an empty list.
+            </p>
+          )}
         </div>
       )}
 
@@ -409,6 +427,8 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
       {roleId !== null && (
         <CmRoleNeedsView scope="role" loading={needs.loading} error={needs.error} onRetry={needs.retry} data={needs.data} levelWords={levelWords} />
       )}
+
+      {confirmDialog}
     </div>
   )
 }

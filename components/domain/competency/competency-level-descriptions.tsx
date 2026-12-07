@@ -101,8 +101,8 @@ export function CompetencyLevelDescriptions({ rows, names, readOnly = false, dis
         return (
           <div key={row.level} className="min-w-0 space-y-2 rounded-lg border border-border bg-background p-3" data-testid={`level-row-${row.level}`}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-foreground">{title}</span>
-              <span className="text-[11px] font-medium text-muted-foreground">{described ? 'Described for this competency' : 'Uses the organisation wording'}</span>
+              <span className="text-xs font-semibold text-foreground">{title}</span>
+              <span className="text-xs text-muted-foreground">{described ? 'Described for this competency' : 'Uses the organisation wording'}</span>
             </div>
 
             {readOnly ? (
@@ -124,13 +124,13 @@ export function CompetencyLevelDescriptions({ rows, names, readOnly = false, dis
                   disabled={disabled}
                   aria-label={`${title} description`}
                   aria-invalid={over ? true : undefined}
-                  placeholder={row.default_descriptor ?? 'What someone at this level can do'}
+                  placeholder="What someone at this level can do"
                   data-testid={`level-input-${row.level}`}
                   onChange={(event) => onChange?.(row.level, event.target.value)}
                   className="bg-background"
                 />
                 <div className="flex items-center justify-between gap-2">
-                  <span className={cn('text-[11px] tabular-nums', over ? 'font-semibold text-destructive' : 'text-muted-foreground')} data-testid={`level-count-${row.level}`}>
+                  <span className={cn('text-xs tabular-nums', over ? 'font-semibold text-destructive' : 'text-muted-foreground')} data-testid={`level-count-${row.level}`}>
                     {length} of {DESCRIPTION_LIMIT} characters
                   </span>
                 </div>
@@ -140,13 +140,13 @@ export function CompetencyLevelDescriptions({ rows, names, readOnly = false, dis
                   </p>
                 )}
                 {!described && row.default_descriptor && (
-                  <p className="text-[11px] leading-relaxed text-muted-foreground">Organisation wording: {row.default_descriptor}</p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">Organisation wording: {row.default_descriptor}</p>
                 )}
               </>
             )}
 
             {row.indicators.trim() !== '' && (
-              <p className="text-[11px] leading-relaxed text-muted-foreground" data-testid={`level-signs-${row.level}`}>
+              <p className="text-xs leading-relaxed text-muted-foreground" data-testid={`level-signs-${row.level}`}>
                 Observable signs: {row.indicators}
               </p>
             )}
@@ -190,7 +190,7 @@ export function CompetencyLevelsSection({ levels, names, canEdit, saving, messag
   return (
     <section aria-label="What each level looks like" className="flex min-w-0 flex-col gap-3" data-testid="level-descriptions">
       <div>
-        <h3 className="text-sm font-bold text-foreground">What each level looks like</h3>
+        <h3 className="text-sm font-medium text-foreground">What each level looks like</h3>
         <p className="mt-1 text-xs text-muted-foreground" data-testid="level-intro">
           Say in a sentence what someone at each level can do for this competency, so two people who give a 3 mean the same thing. A level you leave empty keeps the organisation&apos;s wording.
         </p>
@@ -226,7 +226,7 @@ export function CompetencyLevelsSection({ levels, names, canEdit, saving, messag
         <p
           className={cn(
             'rounded-lg border px-3 py-2 text-xs font-medium',
-            error ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-600',
+            error ? 'border-destructive/30 bg-destructive/10 text-foreground' : 'border-success/30 bg-success/10 text-foreground',
           )}
           data-testid="level-message"
         >
@@ -245,7 +245,7 @@ export function LevelDescriptionLine({ level, text, names, testId, className }: 
   const line = descriptionLine(level, text, names)
   if (line === null) return null
   return (
-    <p className={cn('text-[11px] leading-relaxed text-muted-foreground', className)} data-testid={testId ?? 'level-line'}>
+    <p className={cn('text-xs leading-relaxed text-muted-foreground', className)} data-testid={testId ?? 'level-line'}>
       {line}
     </p>
   )

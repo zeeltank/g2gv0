@@ -25,7 +25,7 @@
  * The copy that drifted from these would be the one nobody tested.
  */
 
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -140,6 +140,8 @@ export function CompetencyForm({
   onSaved,
 }: CompetencyFormProps) {
   const editing = Boolean(initial)
+  // UI-2: every label is tied to its box (a screen reader named the description box by nothing at all).
+  const ids = useId()
 
   // FO2: the Category field's value - the id of the category as text, '' for none. Starts where the competency is filed now.
   const [categoryValue, setCategoryValue] = useState(() => (taxonomy && taxonomy.currentCategoryId !== null ? String(taxonomy.currentCategoryId) : ''))
@@ -358,9 +360,9 @@ export function CompetencyForm({
 
   return (
     <>
-      <DialogHeader className="p-6 pb-4 border-b border-primary/10 m-0">
-        <DialogTitle className="text-xl font-bold text-foreground">
-          {initial ? 'Edit Competency' : 'Create Competency'}
+      <DialogHeader className="p-6 pb-4 border-b border-border m-0">
+        <DialogTitle className="text-xl font-semibold text-foreground">
+          {initial ? 'Edit competency' : 'Create competency'}
         </DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
           {initial
@@ -371,12 +373,12 @@ export function CompetencyForm({
 
       <div className="p-6 flex flex-col gap-5 max-h-[65vh] overflow-y-auto g2g-scrollbar">
         <div className="space-y-2">
-          <label className="text-sm font-semibold text-foreground">Competency Name<span className="text-destructive"> *</span></label>
-          <Input value={values.name} onChange={(e) => set('name', e.target.value)} placeholder="Enter name" className="bg-background border-border" aria-label="Competency name" />
+          <label htmlFor={`${ids}-name`} className="text-sm font-medium text-foreground">Competency name<span className="text-destructive"> *</span></label>
+          <Input id={`${ids}-name`} value={values.name} onChange={(e) => set('name', e.target.value)} placeholder="Enter name" className="bg-background border-border" aria-label="Competency name" />
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-semibold text-foreground">Framework</label>
+          <label className="text-sm font-medium text-foreground">Framework</label>
           <Select
             value={values.framework_id}
             onChange={(v) => set('framework_id', v)}
@@ -396,7 +398,7 @@ export function CompetencyForm({
             endpoint after the competency itself, so choosing one never re-opens its approval. The old free-text category is not touched: it stays in the record. */}
         {taxonomy && (
           <div className="space-y-2">
-            <label className="text-sm font-semibold text-foreground">Category</label>
+            <label className="text-sm font-medium text-foreground">Category</label>
             <Select
               value={categoryValue}
               onChange={setCategoryValue}
@@ -429,7 +431,7 @@ export function CompetencyForm({
               * are left untouched; the form simply stops overwriting a category
               * with a dimension.
               */}
-            <label className="text-sm font-semibold text-foreground">Dimensions</label>
+            <label className="text-sm font-medium text-foreground">Dimensions</label>
             <div className="flex h-9 items-center rounded-md border border-border bg-muted/30 px-3">
               {bundledDimensions.length === 0 ? (
                 <span className="text-sm text-muted-foreground">Set by the KASBA items below</span>
@@ -442,7 +444,7 @@ export function CompetencyForm({
           </div>
           {detailsVisible && (
             <div className="space-y-2">
-              <label className="text-sm font-semibold text-foreground">{DEPARTMENT_FIELD.label}</label>
+              <label className="text-sm font-medium text-foreground">{DEPARTMENT_FIELD.label}</label>
               <Select value={detailValues.department} onChange={(v) => setDetail('department', v)} options={departmentOptions} placeholder="Select department" className="bg-background border-border h-9" aria-label={DEPARTMENT_FIELD.label} />
             </div>
           )}
@@ -451,8 +453,9 @@ export function CompetencyForm({
         {detailsVisible && (
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-sm font-semibold text-foreground">{PROFICIENCY_NOTE_FIELD.label}</label>
+              <label htmlFor={`${ids}-scale`} className="text-sm font-medium text-foreground">{PROFICIENCY_NOTE_FIELD.label}</label>
               <Input
+                id={`${ids}-scale`}
                 value={detailValues.proficiency_scale}
                 onChange={(e) => setDetail('proficiency_scale', e.target.value)}
                 placeholder={PROFICIENCY_NOTE_FIELD.placeholder}
@@ -474,12 +477,13 @@ export function CompetencyForm({
         )}
 
         <div className="space-y-2">
-          <label className="text-sm font-semibold text-foreground">Description</label>
+          <label htmlFor={`${ids}-description`} className="text-sm font-medium text-foreground">Description</label>
           <textarea
+            id={`${ids}-description`}
             value={values.description}
             onChange={(e) => set('description', e.target.value)}
-            className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary min-h-[90px] resize-none"
-            placeholder="Enter description..."
+            className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary min-h-24 resize-none"
+            placeholder="What this competency covers"
           />
         </div>
 
@@ -506,8 +510,9 @@ export function CompetencyForm({
             <div className="grid grid-cols-1 gap-4 border-t border-border p-4 md:grid-cols-2">
               {EVIDENCE_FIELDS.map((field) => (
                 <div key={field.key} className="space-y-2">
-                  <label className="text-sm font-semibold text-foreground">{field.label}</label>
+                  <label htmlFor={`${ids}-ev-${field.key}`} className="text-sm font-medium text-foreground">{field.label}</label>
                   <Input
+                    id={`${ids}-ev-${field.key}`}
                     value={detailValues[field.key]}
                     onChange={(e) => setDetail(field.key, e.target.value)}
                     placeholder={field.placeholder}
@@ -527,13 +532,13 @@ export function CompetencyForm({
           <div className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h4 className="text-sm font-semibold text-foreground">Capability items</h4>
+                <h4 className="text-sm font-medium text-foreground">Capability items</h4>
                 <p className="mt-1 text-xs text-muted-foreground">
                   What this competency is made of. People are rated on these, not on the competency
                   itself — so a competency with none cannot be measured.
                 </p>
               </div>
-              <Button variant="outline" onClick={addItem} className="h-8 shrink-0 px-3 text-xs font-semibold">
+              <Button variant="outline" onClick={addItem} className="h-8 shrink-0 px-3 text-xs">
                 Add item
               </Button>
             </div>
@@ -648,15 +653,15 @@ export function CompetencyForm({
           )}
         </div>
 
-        {error && <p className="text-sm font-medium text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
       </div>
 
-      <DialogFooter className="p-6 pt-4 border-t border-primary/5 bg-muted/10 m-0">
-        <Button variant="outline" onClick={onCancel} disabled={saving} className="h-9 px-6 rounded-lg font-bold border-border bg-background">
+      <DialogFooter className="p-6 pt-4 border-t border-border bg-muted/10 m-0">
+        <Button variant="outline" onClick={onCancel} disabled={saving} className="h-9 px-6">
           Cancel
         </Button>
-        <Button onClick={handleSubmit} disabled={saving} className="h-9 px-6 rounded-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90">
-          {saving ? 'Saving…' : initial ? 'Save Changes' : 'Create'}
+        <Button onClick={handleSubmit} disabled={saving} className="h-9 px-6">
+          {saving ? 'Saving…' : initial ? 'Save changes' : 'Create'}
         </Button>
       </DialogFooter>
     </>

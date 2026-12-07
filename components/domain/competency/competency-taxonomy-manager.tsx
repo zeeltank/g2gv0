@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, ChevronDown, ChevronRight, FolderPlus, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { AlertCircle, Check, ChevronDown, ChevronRight, FolderPlus, Pencil, Plus, Trash2, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,8 +10,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { SheetTitle } from '@/components/ui/sheet'
+import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
 import { cn } from '@/lib/utils'
 import { cleanNodeName, nameProblem, summarySentence } from '@/lib/competency/competency-taxonomy'
+import { removeTaxonomyCategoryQuestion, removeTaxonomyGroupQuestion } from '@/lib/competency/library-ask-first-copy'
 import type { UseCompetencyTaxonomyState } from '@/hooks/use-competency-taxonomy'
 
 /** What the manager needs from the taxonomy hook - and nothing more, so a test can hand it plain values. */
@@ -41,6 +43,8 @@ const competenciesText = (n: number) => `${n} ${n === 1 ? 'competency' : 'compet
  */
 export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: CompetencyTaxonomyManagerProps) {
   const { loading, available, groups, needsCategory, competenciesTotal, error, saving, actionMessage, actionError } = taxonomy
+  // UI-2 (owner decision 6): removing a group or a category asks first - the project's one ConfirmDialog, Cancel focused - instead of acting on the click.
+  const { confirm, confirmDialog } = useConfirm()
 
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [addingGroup, setAddingGroup] = useState(false)
@@ -106,9 +110,9 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-start justify-between gap-4 border-b border-border p-6">
-        <div className="space-y-1">
-          <SheetTitle className="text-xl font-bold text-foreground">Competency taxonomy</SheetTitle>
+      <div className="flex items-start justify-between gap-4 border-b border-border p-6 pr-14">
+        <div className="min-w-0 space-y-1">
+          <SheetTitle className="text-xl font-semibold text-foreground">Competency taxonomy</SheetTitle>
           <p className="text-sm text-muted-foreground">
             Organise competencies into groups and categories. A competency is filed under a category and written Group › Category.
           </p>
@@ -120,7 +124,7 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
               setProblem(null)
               setAddingGroup(true)
             }}
-            className="h-9 shrink-0 gap-2 rounded-lg bg-primary font-bold text-primary-foreground hover:bg-primary/90"
+            className="h-9 shrink-0 gap-2"
           >
             <FolderPlus className="h-4 w-4" /> Add group
           </Button>
@@ -129,13 +133,17 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
 
       {(actionMessage || actionError) && (
         <div
+          role={actionError ? 'alert' : 'status'}
           className={cn(
-            'mx-6 mt-4 flex items-center justify-between rounded-xl border px-4 py-2.5 text-sm font-medium',
-            actionError ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-success/30 bg-success/5 text-success',
+            'mx-6 mt-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-sm font-medium text-foreground',
+            actionError ? 'border-destructive/30 bg-destructive/10' : 'border-success/30 bg-success/10',
           )}
         >
-          <span>{actionError || actionMessage}</span>
-          <button onClick={taxonomy.clearMessages} className="text-xs opacity-70 hover:opacity-100">
+          <span className="flex items-center gap-2">
+            {actionError ? <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" /> : <Check className="size-4 shrink-0 text-success" aria-hidden="true" />}
+            {actionError || actionMessage}
+          </span>
+          <button type="button" onClick={taxonomy.clearMessages} className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
             Dismiss
           </button>
         </div>
@@ -146,7 +154,7 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3">
             <p className="text-sm text-foreground">{summarySentence(needsCategory, competenciesTotal)}</p>
             {needsCategory > 0 && (
-              <Button variant="outline" onClick={onShowQueue} className="h-8 rounded-lg px-3 text-xs font-semibold">
+              <Button variant="outline" onClick={onShowQueue} className="h-8 px-3 text-xs">
                 {`Show the ${needsCategory} that need a category`}
               </Button>
             )}
@@ -154,7 +162,7 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
         )}
 
         {addingGroup && canManage && (
-          <div className="space-y-1.5 rounded-xl border border-primary/30 bg-primary/5 p-3">
+          <div className="space-y-1.5 rounded-xl border border-border bg-muted/30 p-3">
             <div className="flex items-center gap-2">
               <Input
                 autoFocus
@@ -168,7 +176,7 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
                 aria-label="New group name"
                 className="h-9 bg-background"
               />
-              <Button onClick={submitGroup} disabled={saving} className="h-9 px-4 font-bold">
+              <Button onClick={submitGroup} disabled={saving} className="h-9 px-4">
                 Add
               </Button>
               <Button variant="outline" onClick={() => setAddingGroup(false)} className="h-9 px-3" aria-label="Cancel adding a group">
@@ -201,7 +209,7 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
             const removable = group.categories.length === 0
 
             return (
-              <div key={group.id} data-testid="taxonomy-group" className="rounded-xl border border-border bg-card/60">
+              <div key={group.id} data-testid="taxonomy-group" className="rounded-xl border border-border bg-card">
                 <div className="flex items-center gap-2 p-3">
                   <button
                     type="button"
@@ -236,7 +244,7 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
                   ) : (
                     <>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-foreground">{group.name}</p>
+                        <p className="truncate text-sm font-semibold text-foreground">{group.name}</p>
                         <p className="text-xs text-muted-foreground">
                           {competenciesText(group.competencies)} · {group.categories.length} {group.categories.length === 1 ? 'category' : 'categories'}
                         </p>
@@ -267,9 +275,9 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           taxonomy.clearMessages()
-                          taxonomy.remove(group.id)
+                          if (await confirm(removeTaxonomyGroupQuestion(group.name))) taxonomy.remove(group.id)
                         }}
                         disabled={saving || !removable}
                         className="rounded-lg p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
@@ -300,7 +308,7 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
                             aria-label={`New category name in ${group.name}`}
                             className="h-8 bg-background text-sm"
                           />
-                          <Button onClick={() => submitCategory(group.id)} disabled={saving} className="h-8 px-3 text-xs font-bold">
+                          <Button onClick={() => submitCategory(group.id)} disabled={saving} className="h-8 px-3 text-xs">
                             Add
                           </Button>
                           <Button variant="outline" onClick={() => setAddingCategoryFor(null)} className="h-8 px-2" aria-label="Cancel adding a category">
@@ -359,7 +367,7 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
                             <button
                               type="button"
                               onClick={() => startEdit({ id: category.id, kind: 'category', groupId: group.id }, category.name)}
-                              className="shrink-0 rounded p-1 text-muted-foreground hover:text-foreground"
+                              className="shrink-0 rounded p-1.5 text-muted-foreground hover:text-foreground"
                               title="Rename or move"
                               aria-label={`Rename ${category.name}`}
                             >
@@ -367,12 +375,12 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
                                 taxonomy.clearMessages()
-                                taxonomy.remove(category.id)
+                                if (await confirm(removeTaxonomyCategoryQuestion(category.name))) taxonomy.remove(category.id)
                               }}
                               disabled={saving || !removableCategory}
-                              className="shrink-0 rounded p-1 text-muted-foreground hover:text-destructive disabled:opacity-40"
+                              className="shrink-0 rounded p-1.5 text-muted-foreground hover:text-destructive disabled:opacity-40"
                               title={removableCategory ? 'Remove this empty category' : 'Only an empty category can be removed'}
                               aria-label={`Remove ${category.name}`}
                             >
@@ -391,10 +399,11 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
       </div>
 
       <div className="border-t border-border p-4">
-        <Button variant="outline" onClick={onClose} className="h-9 w-full rounded-lg font-bold">
+        <Button variant="outline" onClick={onClose} className="h-9 w-full">
           Done
         </Button>
       </div>
+      {confirmDialog}
     </div>
   )
 }

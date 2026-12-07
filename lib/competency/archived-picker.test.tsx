@@ -148,10 +148,13 @@ describe('the archive and restore dialogs promise only what is true', () => {
     assert.ok(!/active library/i.test(all))
   })
 
-  it('and the real screen shows exactly those sentences and asks the list for archived rows (read from the source, like the other wiring tests)', () => {
+  it('and the real screen asks through the archive question, which is built from exactly those sentences, and asks the list for archived rows (read from the source, like the other wiring tests)', () => {
+    // UI-2 (7 Dec 2026): the question is the project's ConfirmDialog (lib/competency/library-ask-first-copy.ts builds its words from archive-wording.ts); the screen no longer renders the constants itself.
     const src = readFileSync(join(__dirname, '..', '..', 'components/domain/competency/cm-competency-library.tsx'), 'utf8').replace(/\r\n/g, '\n')
-    for (const used of ['{ARCHIVE_EFFECT}', '{ARCHIVE_UNDO}', '{RESTORE_EFFECT}']) assert.ok(src.includes(used), `the dialog renders ${used}`)
-    assert.ok(!/hidden from active use|appear in pickers and reports again/.test(src), 'the two old sentences are gone from the screen')
+    const copy = readFileSync(join(__dirname, 'library-ask-first-copy.ts'), 'utf8').replace(/\r\n/g, '\n')
+    for (const used of ['ARCHIVE_EFFECT', 'ARCHIVE_UNDO', 'RESTORE_EFFECT']) assert.ok(copy.includes(used), `the question is built from ${used}`)
+    assert.ok(src.includes('archiveCompetencyQuestion('), 'the screen asks the archive question')
+    assert.ok(!/hidden from active use|appear in pickers and reports again/.test(src + copy), 'the two old sentences are gone from the screen')
     assert.match(src, /include_archived: '1'/, 'the Library asks for archived competencies (the list hides them for every picker)')
   })
 })

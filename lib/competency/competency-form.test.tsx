@@ -146,7 +146,7 @@ describe('editing a record that carried the stored details', () => {
     assert.equal(input('Assessment method')?.value, '', 'nothing recorded is an empty box')
     assert.ok(k.bodyText().includes('Operations'), 'the stored department is shown')
 
-    await press('Save Changes')
+    await press('Save changes')
 
     assert.equal(sent.length, 1)
     assert.equal('details' in sent[0], false, 'nothing changed, so nothing is sent over what is stored')
@@ -157,7 +157,7 @@ describe('editing a record that carried the stored details', () => {
 
     await type('Tags', 'core, new')
     await type('Business link', '')
-    await press('Save Changes')
+    await press('Save changes')
 
     assert.deepEqual(sent[0].details, { tags: 'core, new', business_link: '' })
   })
@@ -173,7 +173,7 @@ describe('editing a record that did NOT carry the details block', () => {
     assert.doesNotMatch(k.bodyText(), /Evidence and resources/)
     assert.ok(k.all('input').every((el) => (el as HTMLInputElement).value !== 'High'), 'the criticality is not in any box')
 
-    await press('Save Changes')
+    await press('Save changes')
 
     assert.equal(sent.length, 1)
     for (const key of ['details', 'department', 'proficiency_level']) assert.equal(key in sent[0], false, `no "${key}" key`)

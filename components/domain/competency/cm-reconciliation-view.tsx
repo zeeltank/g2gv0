@@ -74,7 +74,7 @@ function Section<T>({
   return (
     <div data-testid={`recon-${listKey}`}>
       <div className="flex items-start justify-between gap-3 mb-2">
-        <h3 className="text-sm font-bold text-foreground">{title}</h3>
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
         {action}
       </div>
       <p className="text-xs text-muted-foreground mb-2">{intro}</p>
@@ -145,7 +145,7 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
           ['Orphan targets', count('orphan_targets'), 'Target rows the competency does not claim'],
         ] as [string, number, string][]).map(([label, n, hint]) => (
           <div key={label} className="rounded-xl border border-border bg-background p-3" title={hint}>
-            <p className="text-2xl font-bold text-foreground tabular-nums">{fmt(n)}</p>
+            <p className="text-2xl font-semibold text-foreground tabular-nums">{fmt(n)}</p>
             <p className="text-xs font-semibold text-muted-foreground mt-0.5">{label}</p>
           </div>
         ))}
@@ -227,7 +227,7 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
         total={count('no_framework')}
         limit={limits.no_framework}
         onMore={more('no_framework')}
-        action={canonical ? <Button variant="outline" size="sm" className="shrink-0" onClick={onOpenCompetencyLibrary}>Open Competency Library</Button> : undefined}
+        action={canonical ? <Button variant="outline" size="sm" className="shrink-0" onClick={onOpenCompetencyLibrary}>Open competency library</Button> : undefined}
         renderRow={(r, i) => (
           <div key={`nf-${i}`} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2">
             <span className="text-sm text-foreground truncate">
@@ -258,7 +258,7 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
         total={count('orphan_targets')}
         limit={limits.orphan_targets}
         onMore={more('orphan_targets')}
-        action={<Button variant="outline" size="sm" className="shrink-0" onClick={onOpenCompetencyLibrary}>Open Competency Library</Button>}
+        action={<Button variant="outline" size="sm" className="shrink-0" onClick={onOpenCompetencyLibrary}>Open competency library</Button>}
         renderRow={(r, i) => (
           <div key={`ot-${i}`} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2">
             <span className="text-sm text-foreground truncate">

@@ -2,26 +2,36 @@ import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
+/*
+ * READABLE TEXT ON A TINT (UI-3, 7 Dec 2026; owner decision 1).
+ *
+ * The coloured variants drew the status colour itself as text on a 10% tint of the same colour. Measured from app/globals.css (a card, the page and a muted row, both themes):
+ * success 2.11 to 1, warning 1.98, destructive 3.85 and primary 4.49 in the light theme, destructive 4.06 and primary 3.81 in the dark one; WCAG wants 4.5.
+ * The text is now half the status colour and half the theme's own text colour (`color-mix` in oklab, the way Tailwind's `/10` is made): it keeps its hue, turns darker than the
+ * colour in the light theme, and measures 5.4 to 1 or better on every surface (lib/competency/status-badge-contrast.test.ts holds the numbers). In the dark theme success and warning
+ * already read at 7.9 to 1 or better, so they keep their own colour there (`dark:`); destructive and primary use the mix in both themes.
+ * The class names are written out in full because Tailwind only generates a class it can read in the source.
+ */
 const statusBadgeVariants = cva(
-  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
+  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium',
   {
     variants: {
       variant: {
         default:
           'border border-border bg-background text-foreground',
-        active: 'border border-success/30 bg-success/10 text-success',
-        success: 'border border-success/30 bg-success/10 text-success',
+        active: 'border border-success/30 bg-success/10 text-[color-mix(in_oklab,var(--success)_50%,var(--foreground))] dark:text-success',
+        success: 'border border-success/30 bg-success/10 text-[color-mix(in_oklab,var(--success)_50%,var(--foreground))] dark:text-success',
         inactive:
           'border border-muted-foreground/30 bg-muted text-muted-foreground',
         pending:
-          'border border-warning/30 bg-warning/10 text-warning',
+          'border border-warning/30 bg-warning/10 text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))] dark:text-warning',
         warning:
-          'border border-warning/30 bg-warning/10 text-warning',
+          'border border-warning/30 bg-warning/10 text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))] dark:text-warning',
         error:
-          'border border-destructive/30 bg-destructive/10 text-destructive',
+          'border border-destructive/30 bg-destructive/10 text-[color-mix(in_oklab,var(--destructive)_50%,var(--foreground))]',
         processing:
-          'border border-primary/30 bg-primary/10 text-primary',
-        primary: 'border border-primary/30 bg-primary/10 text-primary',
+          'border border-primary/30 bg-primary/10 text-[color-mix(in_oklab,var(--primary)_50%,var(--foreground))]',
+        primary: 'border border-primary/30 bg-primary/10 text-[color-mix(in_oklab,var(--primary)_50%,var(--foreground))]',
       },
       size: {
         sm: 'text-xs px-2 py-0.5',

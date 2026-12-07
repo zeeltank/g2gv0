@@ -79,7 +79,7 @@ export function PlanApprovalBlock({ plan, viewer, saving, onDecide }: PlanApprov
 
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/20 p-3" data-testid="plan-approval">
-      <p className="text-[10px] font-bold uppercase text-muted-foreground">Approval</p>
+      <p className="text-xs font-medium text-muted-foreground">Approval</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge variant={chip.tone} label={chip.label} className="h-auto whitespace-normal text-left" />
@@ -103,9 +103,9 @@ export function PlanApprovalBlock({ plan, viewer, saving, onDecide }: PlanApprov
       )}
 
       <Dialog open={rejecting} onOpenChange={(open) => (open ? setRejecting(true) : closeDialog())}>
-        <DialogContent className="max-w-md p-0 gap-0 rounded-2xl overflow-hidden">
-          <DialogHeader className="p-6 pb-4 border-b border-primary/10 m-0">
-            <DialogTitle className="text-lg font-bold text-foreground">Reject this plan</DialogTitle>
+        <DialogContent className="max-w-md p-0 gap-0 rounded-xl overflow-hidden">
+          <DialogHeader className="p-6 pb-4 border-b border-border m-0">
+            <DialogTitle className="text-lg font-semibold text-foreground">Reject this plan</DialogTitle>
             <DialogDescription>Say why. The reason is kept with the decision and shown on the plan.</DialogDescription>
           </DialogHeader>
 
@@ -119,7 +119,7 @@ export function PlanApprovalBlock({ plan, viewer, saving, onDecide }: PlanApprov
               onChange={(event) => setReason(event.target.value)}
               placeholder="For example: too broad, narrow it to one competency."
               aria-invalid={problem !== null}
-              className="min-h-[100px] bg-background border-border"
+              className="min-h-24 bg-background border-border"
             />
             <div className="flex items-start justify-between gap-3">
               <p role={problem ? 'alert' : undefined} className="text-xs font-medium text-destructive">
@@ -131,7 +131,7 @@ export function PlanApprovalBlock({ plan, viewer, saving, onDecide }: PlanApprov
             </div>
           </div>
 
-          <DialogFooter className="p-6 pt-4 border-t border-primary/5 bg-muted/10 m-0">
+          <DialogFooter className="p-6 pt-4 border-t border-border bg-muted/10 m-0">
             <Button variant="outline" onClick={closeDialog} disabled={disabled}>
               Cancel
             </Button>
@@ -147,7 +147,7 @@ export function PlanApprovalBlock({ plan, viewer, saving, onDecide }: PlanApprov
 
 const ACTION_STATUSES = [
   { label: 'Pending', value: 'pending' },
-  { label: 'In Progress', value: 'in_progress' },
+  { label: 'In progress', value: 'in_progress' },
   { label: 'Completed', value: 'completed' },
   { label: 'Blocked', value: 'blocked' },
 ]

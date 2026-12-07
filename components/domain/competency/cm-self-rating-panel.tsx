@@ -124,7 +124,7 @@ export function RatingRow({
   )
 }
 
-export function CmSelfRatingPanel({ onSaved }: { onSaved?: () => void } = {}) {
+export function CmSelfRatingPanel({ onSaved, hideWhenEmpty = false }: { onSaved?: () => void; /** P2: draw nothing (rather than "Nothing to rate yet") when it LOADED and the role has no items. */ hideWhenEmpty?: boolean } = {}) {
   const [competencies, setCompetencies] = useState<MyCapabilityCompetency[] | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'no-role' | 'error'>('loading')
   const [emptyReason, setEmptyReason] = useState<string | null>(null)
@@ -215,6 +215,7 @@ export function CmSelfRatingPanel({ onSaved }: { onSaved?: () => void } = {}) {
   const items = (competencies ?? []).flatMap((c) => Object.values(c.by_type ?? {}).flat())
 
   if (items.length === 0) {
+    if (hideWhenEmpty) return null
     return (
       <Card className="p-5">
         <EmptyState
