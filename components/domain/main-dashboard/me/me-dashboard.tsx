@@ -665,7 +665,7 @@ export function MeDashboard() {
           title="My capability against my role"
           icon={Target}
           className="lg:col-span-2"
-          action={<Go to={link('capability_explorer')} size="xs">Capability Explorer</Go>}
+          action={<Go to={link('my_capability')} size="xs">My Capability</Go>}
         >
           {growthLoading ? (
             <Loading rows={5} />
@@ -679,7 +679,7 @@ export function MeDashboard() {
             <Empty
               icon={Target}
               reason={capability?.empty_reason ?? 'Your job role does not have any competencies mapped to it yet.'}
-              action={<Go to={link('capability_explorer')}>Capability Explorer</Go>}
+              action={<Go to={link('my_capability')}>My Capability</Go>}
             />
           ) : (
             <>
@@ -1140,6 +1140,7 @@ export function MeDashboard() {
         <Go to={link('my_tasks')}>My Tasks</Go>
         <Go to={link('my_learning')}>My Learning</Go>
         <Go to={link('my_assessment')}>My Assessment</Go>
+        <Go to={link('my_capability')}>My Capability</Go>
         <Go to={link('capability_explorer')}>Capability Explorer</Go>
         <Go to={link('my_learning_report')}>My Learning Report</Go>
         <Go to={link('leave_requests')}>Leave</Go>

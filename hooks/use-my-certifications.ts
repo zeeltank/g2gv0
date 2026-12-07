@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { expiryWindowDays } from '@/lib/competency/expiry-window'
 import {
   myCertificationsService,
   type MyCertificationItem,
@@ -30,6 +31,8 @@ interface UseMyCertificationsState {
   summary: MyCertificationsSummary | null
   /** True when the server's 200-row backstop clipped the list. */
   truncated: boolean
+  /** The server's "expiring soon" window (QF14), or the default for an older server. */
+  windowDays: number
   reload: () => void
 }
 
@@ -51,6 +54,7 @@ export function useMyCertifications(): UseMyCertificationsState {
   const [items, setItems] = useState<MyCertificationItem[]>([])
   const [summary, setSummary] = useState<MyCertificationsSummary | null>(null)
   const [truncated, setTruncated] = useState(false)
+  const [windowDays, setWindowDays] = useState(expiryWindowDays(undefined))
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -61,6 +65,7 @@ export function useMyCertifications(): UseMyCertificationsState {
       setItems(response.data ?? [])
       setSummary(response.summary ?? null)
       setTruncated(Boolean(response.meta?.truncated))
+      setWindowDays(expiryWindowDays(response.meta?.window_days))
     } catch (loadError) {
       setError(toMessage(loadError, 'Could not load your certifications.'))
       setItems([])
@@ -84,5 +89,5 @@ export function useMyCertifications(): UseMyCertificationsState {
     void load()
   }, [load])
 
-  return { loading, error, items, summary, truncated, reload }
+  return { loading, error, items, summary, truncated, windowDays, reload }
 }

@@ -70,6 +70,7 @@ import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { apiClient } from '@/services/core'
 import { competencyLibrariesService } from '@/services/competency/libraries'
 import { useAuth } from '@/hooks/use-auth'
+import { readsEveryone } from '@/lib/competency/record-readers'
 import { SKILL_LIBRARY_CONFIG } from './libraries/library-config'
 import { TaxonomyManager } from './libraries/taxonomy-manager'
 // ONE editor, shared with the employee drawer - see competency-form.tsx for
@@ -81,9 +82,14 @@ import type {
   CompetencyLibraryPayload,
   CompetencySortField,
   CompetencyDetail,
-  CompetencyImportRow,
-  CompetencyImportResult,
 } from '@/services/competency'
+import {
+  EXPORT_COLUMNS, TEMPLATE_COLUMNS, TEMPLATE_SAMPLE, normalizeImportResult, parseCompetencyCsv, type ImportOutcome,
+} from '@/lib/competency/competency-import'
+import { CompetencyImportResultDialog } from './competency-import-result-dialog'
+import { PICKER_PAGE_SIZE, loadPickerItems } from '@/lib/competency/picker-items'
+import { overviewRows } from '@/lib/competency/competency-details'
+import { ARCHIVE_EFFECT, ARCHIVE_UNDO, RESTORE_EFFECT } from '@/lib/competency/archive-wording'
 
 /* ------------------------------------------------------------------ *
  * Static option maps (Type = KASA; Status = approve_status)
@@ -200,38 +206,7 @@ function isArchived(item: CompetencyLibraryItem): boolean {
  * CSV import / export
  * ------------------------------------------------------------------ */
 
-/** Column order shared by the export file and the import template. */
-const CSV_COLUMNS = [
-  'Name',
-  'Description',
-  'Category',
-  'Sub Category',
-  'Type (KASA)',
-  'Proficiency Scale',
-  'Status',
-  'Owner',
-  'Created On',
-] as const
-
-/** Header -> import payload key. Anything else in the file is ignored. */
-const IMPORT_HEADER_MAP: Record<string, keyof CompetencyImportRow> = {
-  name: 'name',
-  'competency name': 'name',
-  competency: 'name',
-  title: 'name',
-  description: 'description',
-  category: 'category',
-  'sub category': 'sub_category',
-  sub_category: 'sub_category',
-  'sub-category': 'sub_category',
-  type: 'competency_type',
-  'type (kasa)': 'competency_type',
-  competency_type: 'competency_type',
-  kasa: 'competency_type',
-  'proficiency scale': 'proficiency_level',
-  proficiency: 'proficiency_level',
-  proficiency_level: 'proficiency_level',
-}
+// Export / template columns and the import rules live in lib/competency/competency-import.ts (QF26): one place, tested.
 
 function csvCell(value: string | number | null | undefined): string {
   const text = value === null || value === undefined ? '' : String(value)
@@ -250,84 +225,6 @@ function downloadCsv(filename: string, header: readonly string[], rows: (string 
   link.download = filename
   link.click()
   URL.revokeObjectURL(url)
-}
-
-/**
- * Minimal RFC-4180 CSV reader: handles quoted fields, escaped quotes and
- * newlines inside quotes. Written inline rather than pulling in a parser
- * dependency for one screen.
- */
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = []
-  let row: string[] = []
-  let field = ''
-  let quoted = false
-
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i]
-
-    if (quoted) {
-      if (char === '"') {
-        if (text[i + 1] === '"') {
-          field += '"'
-          i++
-        } else {
-          quoted = false
-        }
-      } else {
-        field += char
-      }
-      continue
-    }
-
-    if (char === '"') {
-      quoted = true
-    } else if (char === ',') {
-      row.push(field)
-      field = ''
-    } else if (char === '\n' || char === '\r') {
-      // Swallow the \n of a \r\n pair.
-      if (char === '\r' && text[i + 1] === '\n') i++
-      row.push(field)
-      field = ''
-      if (row.some((cell) => cell.trim() !== '')) rows.push(row)
-      row = []
-    } else {
-      field += char
-    }
-  }
-
-  row.push(field)
-  if (row.some((cell) => cell.trim() !== '')) rows.push(row)
-
-  return rows
-}
-
-/** Map a parsed CSV into import rows, ignoring unknown columns. */
-function csvToImportRows(text: string): { rows: CompetencyImportRow[]; error: string | null } {
-  const table = parseCsv(text)
-  if (table.length < 2) {
-    return { rows: [], error: 'The file needs a header row and at least one skill.' }
-  }
-
-  const headers = table[0].map((h) => h.trim().toLowerCase().replace(/^﻿/, ''))
-  const keys = headers.map((h) => IMPORT_HEADER_MAP[h] ?? null)
-
-  if (!keys.includes('name')) {
-    return { rows: [], error: 'No "Name" column found. Download the template to see the expected columns.' }
-  }
-
-  const rows = table.slice(1).map((cells) => {
-    const row: CompetencyImportRow = { name: '' }
-    keys.forEach((key, index) => {
-      if (!key) return
-      const value = (cells[index] ?? '').trim()
-      if (value !== '') row[key] = value
-    })
-    return row
-  })
-
-  return { rows, error: null }
 }
 
 /* ------------------------------------------------------------------ *
@@ -489,6 +386,9 @@ export function CmCompetencyLibrary() {
       ...(sort ? { sort, direction } : {}),
       page,
       per_page: perPage,
+      // QF2b: the list leaves archived competencies out for every picker. THIS screen is where an archive is undone, so it asks for them (and so does its export, which
+      // reuses these params). An older back end ignores the key and lists everything, as it always did.
+      include_archived: '1',
     }),
     [search, selectedFrameworkId, type, status, sort, direction, page, perPage],
   )
@@ -528,6 +428,8 @@ export function CmCompetencyLibrary() {
   // `frameworkOptionsForForm` is declared above `params`, which needs it to
   // resolve the selected framework name to the id the API filters on.
   const [itemOptionsByType, setItemOptionsByType] = useState<Record<string, { id: number; title: string }[]>>({})
+  // QF26: how many items each library really holds, so the form can say when its picker is not showing them all.
+  const [itemTotalsByType, setItemTotalsByType] = useState<Record<string, number>>({})
 
   useEffect(() => {
     const ctx = getLaravelContext(user)
@@ -544,22 +446,27 @@ export function CmCompetencyLibrary() {
     // All five dimensions, each loaded independently so one failure does not
     // blank the others. Same approach as the composer screen this replaces.
     for (const kind of ['skill', 'knowledge', 'ability', 'attitude', 'behaviour'] as const) {
-      competencyLibrariesService
-        .list(ctx, kind as any, { per_page: 500 })
-        .then((res: any) => {
-          const opts = ((res?.data ?? []) as Array<Record<string, unknown>>)
-            .map((r) => ({ id: Number(r.id), title: String(r.title ?? '') }))
-            .filter((o) => o.id && o.title)
-          setItemOptionsByType((prev) => ({ ...prev, [kind]: opts }))
+      // The server caps a page at 200 rows (this used to ask for 500 and silently get 200). Follow the pages up to a ceiling and keep the real total. See lib/competency/picker-items.ts.
+      loadPickerItems(async (page) => {
+        const res: any = await competencyLibrariesService.list(ctx, kind as any, { per_page: PICKER_PAGE_SIZE, page })
+        const rows = (res?.data ?? []) as Array<Record<string, unknown>>
+        return { rows, lastPage: Number(res?.pagination?.last_page ?? 1), total: Number(res?.pagination?.total ?? rows.length) }
+      })
+        .then(({ options, total }) => {
+          setItemOptionsByType((prev) => ({ ...prev, [kind]: options }))
+          setItemTotalsByType((prev) => ({ ...prev, [kind]: total }))
         })
         .catch(() => setItemOptionsByType((prev) => ({ ...prev, [kind]: [] })))
     }
   }, [user])
   const { meta } = useLibraryMeta()
   const { submit: submitForApproval, submitting } = useSubmitForApproval()
-  const approvalTrail = useApprovalTrail('competency', selectedItem?.id ?? null)
+  // QF24: the trail (who submitted, who reviewed, the reviewer's note) is read only by the people who read people records. Somebody who may only VIEW this library (an employee) is not asked
+  // for it, so no request is made and refused; the History tab already shows no Approvals block when there is no trail.
+  const approvalTrail = useApprovalTrail('competency', readsEveryone(user?.role) ? selectedItem?.id ?? null : null)
   const [archiveTarget, setArchiveTarget] = useState<CompetencyLibraryItem | null>(null)
-  const [importResult, setImportResult] = useState<CompetencyImportResult | null>(null)
+  // QF26: what happened to each row of the last import (already normalised from the server's answer), shown when anything was skipped, rejected or ignored.
+  const [importOutcome, setImportOutcome] = useState<ImportOutcome | null>(null)
   // Parse failures happen before the request, so they need their own surface.
   const [importError, setImportError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -637,7 +544,7 @@ export function CmCompetencyLibrary() {
     items.forEach((it) => { if (it.competency_type?.trim()) set.add(it.competency_type.trim()) })
     if (type !== 'all') set.add(type)
     return [
-      { label: 'All Types', value: 'all' },
+      { label: 'All categories', value: 'all' },
       ...Array.from(set).sort().map((t) => ({ label: t, value: t })),
     ]
   }, [items, type])
@@ -719,7 +626,8 @@ export function CmCompetencyLibrary() {
       const response = await competencyLibraryService.get(getLaravelContext(user), item.id)
       setFormInitial(response.data)
     } catch {
-      // Fall back to the list row: the core fields are all present on it.
+      // Fall back to the list row: the core fields are all present on it. It carries no `details` block (FO3), so the form shows no detail box and sends no detail key -
+      // a save from this fallback cannot blank what is stored.
     } finally {
       setFormLoading(false)
     }
@@ -758,12 +666,24 @@ export function CmCompetencyLibrary() {
     if (result.ok) {
       // Keep the panel open and reflect the new state rather than closing it -
       // archiving is reversible, so the user may well want to undo it.
+      //
+      // WHAT THE PANEL SHOWS IS READ FROM THE SERVER, NOT GUESSED (QF2b).
+      // A restore used to clear approve_status to NULL, so this mirrored "Not
+      // submitted" (QF2a: it had said 'Pending', a state the database never held,
+      // and the panel changed its answer on reload). Now a restore puts back the
+      // review state the archive recorded - Approved stays Approved - so the one
+      // honest source is the competency itself. The guess below is only the
+      // fallback if that read fails; the list has been reloaded either way.
+      let approveStatus: string | null = restoring ? null : 'Cancelled'
+      try {
+        const fresh = await competencyLibraryService.get(getLaravelContext(user), archiveTarget.id)
+        approveStatus = fresh.data?.approve_status ?? null
+      } catch {
+        // keep the fallback
+      }
       setSelectedItem((current) =>
         current && current.id === archiveTarget.id
-          // Restore returns the item to Pending, not Approved (G-COMP-01):
-          // housekeeping must never grant approval. Mirror the server exactly,
-          // or the panel shows a state the database does not hold.
-          ? { ...current, approve_status: restoring ? 'Pending' : 'Cancelled' }
+          ? { ...current, approve_status: approveStatus }
           : current,
       )
       setArchiveTarget(null)
@@ -784,14 +704,14 @@ export function CmCompetencyLibrary() {
 
     downloadCsv(
       `competency-library-${new Date().toISOString().slice(0, 10)}.csv`,
-      CSV_COLUMNS,
+      EXPORT_COLUMNS,
       rows.map((row) => [
         row.name,
+        row.code,
         row.description,
-        row.category,
-        row.sub_category,
-        row.competency_type,
-        row.proficiency_level,
+        row.category,            // the framework it is filed under (the column is headed "Framework")
+        row.competency_type,     // what the library calls its Category
+        row.proficiency_level,   // its criticality
         row.approve_status,
         row.owner,
         formatDate(row.created_at),
@@ -803,9 +723,9 @@ export function CmCompetencyLibrary() {
   const handleExportOne = (item: CompetencyLibraryItem, competencyDetail: CompetencyDetail | null) => {
     const rows: (string | null | undefined)[][] = [[
       item.name,
+      item.code,
       item.description,
       item.category,
-      item.sub_category,
       item.competency_type,
       item.proficiency_level,
       item.approve_status,
@@ -813,7 +733,7 @@ export function CmCompetencyLibrary() {
       formatDate(item.created_at),
     ]]
 
-    const header = [...CSV_COLUMNS, 'Mapped Roles', 'Frameworks']
+    const header = [...EXPORT_COLUMNS, 'Mapped Roles', 'Frameworks']
     rows[0].push(
       (competencyDetail?.associations.roles ?? []).map((role) => role.jobrole).join(' | '),
       (competencyDetail?.associations.frameworks ?? []).map((framework) => framework.name).join(' | '),
@@ -825,8 +745,8 @@ export function CmCompetencyLibrary() {
   const handleDownloadTemplate = () => {
     downloadCsv(
       'competency-import-template.csv',
-      ['Name', 'Description', 'Category', 'Sub Category', 'Type (KASA)', 'Proficiency Scale'],
-      [['Stakeholder Management', 'Builds and maintains stakeholder relationships.', 'Soft Skills', 'Interpersonal', 'Skill', 'Level 1-6']],
+      TEMPLATE_COLUMNS,
+      [[...TEMPLATE_SAMPLE]],
     )
   }
 
@@ -839,9 +759,9 @@ export function CmCompetencyLibrary() {
     if (!file) return
 
     clearMessages()
-    setImportResult(null)
+    setImportOutcome(null)
 
-    const { rows, error: parseError } = csvToImportRows(await file.text())
+    const { rows, ignoredColumns, error: parseError } = parseCompetencyCsv(await file.text())
     if (parseError) {
       setImportError(parseError)
       return
@@ -852,7 +772,8 @@ export function CmCompetencyLibrary() {
     }
 
     const result = await importRows(rows)
-    if (result.result) setImportResult(result.result)
+    // The server's answer is normalised in one place (lib/competency/competency-import.ts); the dialog used to read fields the server never sent and crashed.
+    if (result.result) setImportOutcome(normalizeImportResult(result.result, ignoredColumns))
   }
 
   const total = pagination?.total ?? 0
@@ -875,10 +796,13 @@ export function CmCompetencyLibrary() {
             className="h-10 gap-2 rounded-xl font-semibold"
           >
             {/* NAMED FOR WHAT IT EDITS. It opens TaxonomyManager with
-                SKILL_LIBRARY_CONFIG, so on a screen called Competency Library a
-                button labelled just "Taxonomy" read as the competency taxonomy —
-                which is the framework, managed on Competency Framework. */}
-            <FolderTree className="w-4 h-4" /> Skill Taxonomy
+                SKILL_LIBRARY_CONFIG, i.e. the SKILL categories. On a screen
+                called Competency Library a button labelled "Taxonomy" or "Skill
+                Taxonomy" read as the competency taxonomy, which does not exist
+                yet (a competency's "category" is a free-text type; its
+                "framework" is managed on Competency Framework). Renamed
+                "Skill categories" until the Competency Taxonomy is built (FO2). */}
+            <FolderTree className="w-4 h-4" /> Skill categories
           </Button>
           <Button onClick={openCreate} className="bg-primary text-primary-foreground hover:bg-primary/90 font-bold rounded-xl h-10 px-4 shadow-md shadow-primary/20 flex items-center gap-2">
             <Plus className="w-4 h-4 stroke-[3]" /> Create Competency
@@ -967,7 +891,7 @@ export function CmCompetencyLibrary() {
               <Select value={category} onChange={changeFilter(setCategory)} options={categoryOptions} placeholder="All Frameworks" className="bg-background/50 border-border h-9 rounded-lg" aria-label="Filter by framework" />
             </div>
             <div className="w-40">
-              <Select value={type} onChange={changeFilter(setType)} options={typeOptions} placeholder="All Types" className="bg-background/50 border-border h-9 rounded-lg" />
+              <Select value={type} onChange={changeFilter(setType)} options={typeOptions} placeholder="All categories" className="bg-background/50 border-border h-9 rounded-lg" aria-label="Filter by category" />
             </div>
             {hasFilters && (
               <button onClick={clearAll} className="text-sm font-medium text-primary hover:underline ml-1">Clear All</button>
@@ -983,8 +907,8 @@ export function CmCompetencyLibrary() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuItem onClick={clearAll}>Default View</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { setStatus('Approved'); setPage(1) }}>Approved Skills</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { setStatus('Cancelled'); setPage(1) }}>Archived Skills</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { setStatus('Approved'); setPage(1) }}>Approved competencies</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { setStatus('Cancelled'); setPage(1) }}>Archived competencies</DropdownMenuItem>
 
               {savedViews.length > 0 && <DropdownMenuSeparator />}
               {savedViews.map((view) => (
@@ -1032,8 +956,9 @@ export function CmCompetencyLibrary() {
                   <TableRow className="hover:bg-transparent">
                     <SortableHead label="Competency" field="title" activeField={sort} direction={direction} onSort={handleSort} className="rounded-tl-2xl" />
                     <SortableHead label="Framework" field="category" activeField={sort} direction={direction} onSort={handleSort} />
-                    <SortableHead label="Type" field="competency_type" activeField={sort} direction={direction} onSort={handleSort} />
-                    <TableHead className="px-6 py-4">Proficiency Scale</TableHead>
+                    <SortableHead label="Category" field="competency_type" activeField={sort} direction={direction} onSort={handleSort} />
+                    {/* The value is the competency's `criticality` (the API names the field proficiency_level, CompetencyLibraryCrudController.php:1360). */}
+                    <TableHead className="px-6 py-4">Criticality</TableHead>
                     <SortableHead label="Status" field="approve_status" activeField={sort} direction={direction} onSort={handleSort} />
                     <TableHead className="px-6 py-4">Owner</TableHead>
                     <SortableHead label="Last Updated" field="updated_at" activeField={sort} direction={direction} onSort={handleSort} className="rounded-tr-2xl" />
@@ -1347,17 +1272,28 @@ export function CmCompetencyLibrary() {
                         <span className="text-muted-foreground font-medium">Competency</span>
                         <span className="text-foreground font-semibold">{selectedItem.name}</span>
 
-                        <span className="text-muted-foreground font-medium">Category</span>
+                        {/* Labels match the table: `category` is the FRAMEWORK name, `competency_type` is the competency's category
+                            (technical / clinical / ...; "KASA" was the old 4-kind model), and the API's `proficiency_level` is the criticality. */}
+                        <span className="text-muted-foreground font-medium">Framework</span>
                         <span className="text-foreground">{dash(selectedItem.category)}</span>
 
-                        <span className="text-muted-foreground font-medium">Type (KASA)</span>
+                        <span className="text-muted-foreground font-medium">Category</span>
                         <span className="text-foreground">{dash(selectedItem.competency_type)}</span>
 
-                        <span className="text-muted-foreground font-medium">Proficiency Scale</span>
+                        <span className="text-muted-foreground font-medium">Criticality</span>
                         <span className="text-foreground">{dash(selectedItem.proficiency_level)}</span>
 
                         <span className="text-muted-foreground font-medium">Description</span>
                         <span className="text-foreground leading-relaxed pr-4">{dash(selectedItem.description)}</span>
+
+                        {/* FO3: the stored details - department, proficiency scale note, related competencies, tags. Only once the server has sent them: a row of dashes would claim
+                            "nothing recorded" where the truth is "this server does not keep them yet". The other six (learning resources ... business link) are on the Attachments tab. */}
+                        {!detailLoading && overviewRows(detail?.details).map((row) => (
+                          <div key={row.key} className="contents" data-testid="competency-detail-row">
+                            <span className="text-muted-foreground font-medium">{row.label}</span>
+                            <span className="text-foreground leading-relaxed pr-4 break-words">{dash(row.value)}</span>
+                          </div>
+                        ))}
 
                         <span className="text-muted-foreground font-medium">Owner</span>
                         <span className="text-foreground">{dash(selectedItem.owner)}</span>
@@ -1401,9 +1337,9 @@ export function CmCompetencyLibrary() {
                   )}
                 >
                   {isArchived(selectedItem) ? (
-                    <><ArchiveRestore className="w-4 h-4 mr-2" /> Restore Skill</>
+                    <><ArchiveRestore className="w-4 h-4 mr-2" /> Restore competency</>
                   ) : (
-                    <><Archive className="w-4 h-4 mr-2" /> Archive Skill</>
+                    <><Archive className="w-4 h-4 mr-2" /> Archive competency</>
                   )}
                 </Button>
                 <Button variant="outline" onClick={() => setSelectedItem(null)} className="h-9 px-6 rounded-lg font-bold border-border bg-background">
@@ -1427,6 +1363,7 @@ export function CmCompetencyLibrary() {
               saving={saving || formLoading}
               frameworks={frameworkOptionsForForm}
               itemOptionsByType={itemOptionsByType}
+              itemTotalsByType={itemTotalsByType}
               departments={meta.departments}
               onSubmit={submitForm}
               onCancel={() => setFormOpen(false)}
@@ -1474,16 +1411,16 @@ export function CmCompetencyLibrary() {
               {archiveTarget && isArchived(archiveTarget) ? 'Restore competency' : 'Archive competency'}
             </DialogTitle>
             <DialogDescription>
+              {/* QF2b: only what is true. The sentences live in lib/competency/archive-wording.ts, where a test pins them. */}
               {archiveTarget && isArchived(archiveTarget) ? (
                 <>
-                  Restore <span className="font-semibold text-foreground">{archiveTarget?.name}</span> to the
-                  active library? It will appear in pickers and reports again.
+                  Restore <span className="font-semibold text-foreground">{archiveTarget?.name}</span>?{' '}
+                  {RESTORE_EFFECT}
                 </>
               ) : (
                 <>
-                  Archive <span className="font-semibold text-foreground">{archiveTarget?.name}</span>? It will be
-                  hidden from active use but keeps every existing role mapping, framework entry and assessment
-                  intact. You can restore it at any time.
+                  Archive <span className="font-semibold text-foreground">{archiveTarget?.name}</span>?{' '}
+                  {ARCHIVE_EFFECT} {ARCHIVE_UNDO}
                 </>
               )}
             </DialogDescription>
@@ -1542,44 +1479,8 @@ export function CmCompetencyLibrary() {
         </DialogContent>
       </Dialog>
 
-      {/* Import result - only shown when rows were skipped */}
-      <Dialog
-        open={Boolean(importResult && importResult.skipped > 0)}
-        onOpenChange={(open) => !open && setImportResult(null)}
-      >
-        <DialogContent className="sm:max-w-[560px]">
-          <DialogHeader>
-            <DialogTitle>Import finished</DialogTitle>
-            <DialogDescription>
-              {importResult?.imported ?? 0} imported, {importResult?.skipped ?? 0} skipped. Skipped rows were
-              left untouched - nothing existing was overwritten.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="max-h-[320px] overflow-y-auto g2g-scrollbar rounded-xl border border-border">
-            <Table className="text-sm">
-              <TableHeader className="bg-muted/30 sticky top-0">
-                <TableRow>
-                  <TableHead className="px-4 py-2 w-16">Row</TableHead>
-                  <TableHead className="px-4 py-2">Name</TableHead>
-                  <TableHead className="px-4 py-2">Reason</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {importResult?.details.map((skip) => (
-                  <TableRow key={`${skip.row}-${skip.name}`}>
-                    <TableCell className="px-4 py-2 text-muted-foreground">{skip.row}</TableCell>
-                    <TableCell className="px-4 py-2 text-foreground">{skip.name || '—'}</TableCell>
-                    <TableCell className="px-4 py-2 text-muted-foreground">{skip.reason}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <DialogFooter>
-            <Button onClick={() => setImportResult(null)}>Done</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* QF26: what happened to each row - skipped, rejected - and which columns of the file were not imported. */}
+      <CompetencyImportResultDialog outcome={importOutcome} onClose={() => setImportOutcome(null)} />
     </div>
   )
 }
@@ -1635,7 +1536,7 @@ function AssociationsTab({ detail }: { detail: CompetencyDetail | null }) {
       <div className="flex flex-col gap-3">
         <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">Job Roles Requiring This ({roles.length})</h3>
         {roles.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No roles require this skill.</p>
+          <p className="text-sm text-muted-foreground">No roles require this competency.</p>
         ) : (
           <div className="flex flex-col divide-y divide-primary/5 border border-border rounded-xl overflow-hidden">
             {roles.map((r, i) => (

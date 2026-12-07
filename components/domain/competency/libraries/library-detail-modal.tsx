@@ -13,7 +13,7 @@
  *    levels and applications; a knowledge item does not, and showing it an
  *    empty "Proficiency Level" card teaches people the screen is broken.
  *
- * 2. The KASA cards actually load. In the old app the popup declared state for
+ * 2. The Knowledge, Ability, Attitude and Behaviour cards actually load. In the old app the popup declared state for
  *    jobroleData / proficiencyLevel / abilityLevel and never fetched any of
  *    it, so those panels were permanently empty. They are answered here by the
  *    usage endpoint, which walks s_skill_knowledge_ability back to the skills
@@ -91,7 +91,7 @@ interface CardDef {
   hint: string
 }
 
-/** The KASA tabs share one shape, so they share one card set. */
+/** The five KASBA kinds. Skill has its own richer card set (handled first, above); the other four share one shape, so they share one card set. */
 const KASA_IDS = ['knowledge', 'ability', 'skill', 'attitude', 'behaviour'] as const
 
 function cardsFor(config: LibraryTabConfig): CardDef[] {
@@ -138,7 +138,7 @@ function cardsFor(config: LibraryTabConfig): CardDef[] {
       { id: 'details', label: `${noun} Details`, icon: Info, hint: 'Every recorded field' },
       { id: 'cwf', label: 'Work Functions & Tasks', icon: Gauge, hint: 'Critical work functions and key tasks' },
       { id: 'skills', label: 'Competency', icon: Zap, hint: 'Technical, functional and soft skills' },
-      { id: 'competencies', label: 'KASA Attributes', icon: Layers, hint: 'Knowledge, ability, attitude, behaviour' },
+      { id: 'competencies', label: 'KASBA Attributes', icon: Layers, hint: 'Knowledge, ability, behaviour, attitude. Skills are on the Competency card.' },
     ]
   }
 
@@ -387,7 +387,7 @@ export function LibraryDetailModal({
             ) : active === 'execution' ? (
               /* Above the loading branch on purpose: this panel loads its own
                  data, and the modal's `loading` flag only tracks the skill and
-                 KASA fetches, which never run for a job role task. */
+                 KASBA fetches, which never run for a job role task. */
               <TaskExecutionPanel
                 taskId={rowId}
                 jobrole={String(record.jobrole ?? '').trim() || null}
@@ -496,7 +496,7 @@ function FieldValue({ value }: { value: unknown }) {
 }
 
 /* ------------------------------------------------------------------ *
- * Job role panels — CWF/Tasks, Skills, Competencies (KASA)
+ * Job role panels — CWF/Tasks, Skills, Competencies (KASBA)
  * Mirrors the three sections the old frontend showed in JobDescriptionModal.
  * ------------------------------------------------------------------ */
 
@@ -634,7 +634,7 @@ function JobrolePanels({ active, detail }: { active: string; detail: JobroleDeta
     ]
 
     const hasAny = kasa && sections.some(({ key }) => (kasa[key]?.length ?? 0) > 0)
-    if (!hasAny) return <Empty message="No competency items (knowledge, ability, attitude, behaviour) have been mapped to this role yet." />
+    if (!hasAny) return <Empty message="No KASBA items (knowledge, ability, behaviour, attitude) have been mapped to this role yet." />
 
     return (
       <div className="space-y-6">
@@ -797,7 +797,7 @@ function ItemList({ items }: { items: ClassificationItem[] }) {
 }
 
 /* ------------------------------------------------------------------ *
- * KASA panels — the ones the old popup left empty
+ * KASBA panels — the ones the old popup left empty
  * ------------------------------------------------------------------ */
 
 function KasaPanels({ active, usage, noun }: { active: string; usage: KasaUsage | null; noun: string }) {

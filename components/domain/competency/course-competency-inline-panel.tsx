@@ -74,7 +74,7 @@ export function CourseCompetencyInlinePanel({
       const context = getLaravelContext(user)
       const [current, library] = await Promise.all([
         courseCompetenciesService.list(context, courseId),
-        competencyLibraryService.list(context),
+        competencyLibraryService.list(context, { per_page: 200 }),   // the server's default is 25 (newest first): the picker must see them all (cap 200)
       ])
       setMapped(current.data ?? [])
       onCountChange?.((current.data ?? []).length)

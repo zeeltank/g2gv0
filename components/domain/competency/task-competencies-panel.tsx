@@ -47,12 +47,24 @@ import {
   type TaskMapTask,
 } from '@/services/competency/task-competencies'
 import { competencyDefinitionsService } from '@/services/competency/definitions'
+import { pickedCompetencyName } from '@/lib/competency/picked-name'
 import { isHrAdmin } from '@/types/role'
+import { useTaskNeeds } from '@/hooks/use-role-needs'
+import { CmRoleNeedsView } from './cm-role-needs-view'
+
+/** FO6: what the OPEN task needs, by Knowledge, Ability, Skill, Behaviour and Attitude (read only). Its own component so the read happens only while a task is open, one at a time. */
+function OpenTaskNeeds({ taskId, canEdit }: { taskId: number; canEdit: boolean }) {
+  const needs = useTaskNeeds(taskId)
+  return <CmRoleNeedsView scope="task" loading={needs.loading} error={needs.error} onRetry={needs.retry} data={needs.data} canEdit={canEdit} />
+}
 
 export function TaskCompetenciesPanel() {
   const { user } = useAuth()
 
   const [roles, setRoles] = useState<TaskMapRole[]>([])
+  // QF6: say what the list is doing. A failed load used to be swallowed into an empty list, and the box said "No roles match" while it was still loading.
+  const [rolesStatus, setRolesStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [rolesReload, setRolesReload] = useState(0)
   const [roleFilter, setRoleFilter] = useState('')
   const [jobrole, setJobrole] = useState<string>('')
 
@@ -75,13 +87,14 @@ export function TaskCompetenciesPanel() {
   useEffect(() => {
     const ctx = getLaravelContext(user)
     if (!isLaravelContextReady(ctx)) return
+    // rolesStatus starts as 'loading'; "Try again" sets it back before bumping rolesReload (no setState in the effect body)
     taskCompetenciesService.roles(ctx)
-      .then((res) => setRoles(res?.data ?? []))
-      .catch(() => setRoles([]))
+      .then((res) => { setRoles(res?.data ?? []); setRolesStatus('ready') })
+      .catch(() => { setRoles([]); setRolesStatus('error') })
     competencyDefinitionsService.list(ctx)
       .then((res) => setCompetencies((res?.data ?? []).map((c) => ({ id: c.id, name: c.name }))))
       .catch(() => setCompetencies([]))
-  }, [user])
+  }, [user, rolesReload])
 
   const load = useCallback(async (role: string) => {
     const ctx = getLaravelContext(user)
@@ -106,13 +119,17 @@ export function TaskCompetenciesPanel() {
 
   useEffect(() => { if (jobrole) load(jobrole) }, [jobrole, load])
 
-  /* The role list is 2,761 long, so it is filtered by typing rather than
-     scrolled. This is a filter over a LIST OF ROLES, not a search over 55,961
-     tasks - the map keys on the task and the role is already in the key. */
+  /* The role list is the whole catalogue (thousands of roles from every industry), so it is filtered by typing rather than scrolled. This is a filter over a
+     LIST OF ROLES, not a search over 55,961 tasks - the map keys on the task and the role is already in the key.
+     QF6: the server puts THIS ORGANISATION'S roles first (`mine`). With nothing typed we show ALL of those, then the first 200 of the rest, so "Full Stack Developer"
+     is on top instead of number 999; once you type, every catalogue role is searched, own roles first, capped at 200. */
+  const ownRoleCount = useMemo(() => roles.filter((r) => r.mine).length, [roles])
   const shownRoles = useMemo(() => {
     const q = roleFilter.trim().toLowerCase()
-    const base = q ? roles.filter((r) => r.jobrole.toLowerCase().includes(q)) : roles
-    return base.slice(0, 200)
+    if (q) return roles.filter((r) => r.jobrole.toLowerCase().includes(q)).slice(0, 200)
+    const own = roles.filter((r) => r.mine)
+    const others = roles.filter((r) => !r.mine)
+    return [...own, ...others.slice(0, 200)]
   }, [roles, roleFilter])
 
   const saveTask = async (taskId: number) => {
@@ -139,7 +156,10 @@ export function TaskCompetenciesPanel() {
     }
   }
 
-  const nameOf = (id: number) => competencies.find((c) => c.id === id)?.name ?? `#${id}`
+  // QF2b: the picker list no longer holds ARCHIVED competencies, but a task can still carry one. Its name is read from the mapping the server sent for these tasks (every
+  // mapped row names its competency), never from the picker list alone - that printed "#id". See lib/competency/picked-name.ts.
+  const mappedNames = useMemo(() => tasks.flatMap((t) => t.competencies), [tasks])
+  const nameOf = (id: number) => pickedCompetencyName(id, competencies, mappedNames)
 
   return (
     <div className="space-y-4">
@@ -164,7 +184,7 @@ export function TaskCompetenciesPanel() {
           <Input
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            placeholder="Type to filter 2,761 roles…"
+            placeholder={rolesStatus === 'ready' ? `Type to filter ${roles.length.toLocaleString()} roles…` : 'Type to filter roles…'}
             className="h-9"
           />
         </div>
@@ -172,11 +192,15 @@ export function TaskCompetenciesPanel() {
           <label className="block text-xs font-medium text-muted-foreground mb-1">Job role</label>
           <Select
             value={jobrole}
-            placeholder={shownRoles.length === 0 ? 'No roles match' : 'Select a job role…'}
+            placeholder={
+              rolesStatus === 'loading' ? 'Loading roles…'
+                : rolesStatus === 'error' ? 'Could not load roles'
+                  : shownRoles.length === 0 ? 'No roles match' : 'Select a job role…'
+            }
             onChange={setJobrole}
             options={shownRoles.map((r) => ({
               value: r.jobrole,
-              label: `${r.jobrole} (${r.task_count})`,
+              label: `${r.jobrole} (${r.task_count})${r.mine ? ' · your role' : ''}`,
             }))}
           />
         </div>
@@ -188,6 +212,18 @@ export function TaskCompetenciesPanel() {
         )}
       </div>
 
+      {rolesStatus === 'error' && (
+        <p className="text-sm text-destructive flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          The role list could not be loaded.
+          <button type="button" onClick={() => { setRolesStatus('loading'); setRolesReload((n) => n + 1) }} className="font-semibold underline underline-offset-2">Try again</button>
+        </p>
+      )}
+      {rolesStatus === 'ready' && ownRoleCount > 0 && !roleFilter.trim() && (
+        <p className="text-xs text-muted-foreground">
+          Your organisation&apos;s roles come first ({ownRoleCount}). Type to search all {roles.length.toLocaleString()} roles in the catalogue.
+        </p>
+      )}
       {error && <p className="text-sm text-destructive flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />{error}</p>}
       {notice && <p className="text-sm text-emerald-600 dark:text-emerald-500">{notice}</p>}
 
@@ -297,6 +333,7 @@ export function TaskCompetenciesPanel() {
                     <p className="text-xs text-muted-foreground">
                       Saving replaces this task’s whole list. Rows removed here are deleted on save.
                     </p>
+                    <OpenTaskNeeds taskId={t.jobrole_task_id} canEdit={canEdit} />
                   </div>
                 )}
               </div>

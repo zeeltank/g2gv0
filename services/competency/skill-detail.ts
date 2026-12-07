@@ -83,7 +83,7 @@ export interface SkillDetailResponse {
   userViewApplication: ProficiencyGroup[]
 }
 
-/** One skill that references a KASA item, and at what level. */
+/** One skill that references a Knowledge, Ability, Attitude or Behaviour item, and at what level. */
 export interface KasaUsageSkill {
   id: number
   skill_id: number

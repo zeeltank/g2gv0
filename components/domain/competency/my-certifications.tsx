@@ -18,6 +18,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { MyCourseCertificates } from './my-course-certificates'
+import { isInsideWindow, withinWindowHint } from '@/lib/competency/expiry-window'
 import { useMyCertifications } from '@/hooks/use-my-certifications'
 import type { MyCertificationItem, MyComplianceKey } from '@/services/competency/my-certifications'
 
@@ -128,7 +130,7 @@ function SummaryTile({
  * `days_to_expiry` null and 0 mean different things and are never conflated:
  * null is "does not expire", 0 is "expires today".
  */
-function ExpiryLine({ item }: { item: MyCertificationItem }) {
+function ExpiryLine({ item, windowDays }: { item: MyCertificationItem; windowDays: number }) {
   if (!item.expiry_date) {
     return <span className="text-muted-foreground">Does not expire</span>
   }
@@ -151,7 +153,8 @@ function ExpiryLine({ item }: { item: MyCertificationItem }) {
   }
 
   return (
-    <span className={days <= 60 ? 'text-amber-600 font-medium' : 'text-foreground'}>
+    // Amber inside the server's "expiring soon" window (QF14: one window, 90 days), not a number typed here.
+    <span className={isInsideWindow(days, windowDays) ? 'text-amber-600 font-medium' : 'text-foreground'}>
       {label} · {days} {days === 1 ? 'day' : 'days'} left
     </span>
   )
@@ -192,7 +195,7 @@ function DocumentButton({ doc }: { doc: MyCertificationItem['documents'][number]
   )
 }
 
-function CertificationCard({ item }: { item: MyCertificationItem }) {
+function CertificationCard({ item, windowDays }: { item: MyCertificationItem; windowDays: number }) {
   const presentation = COMPLIANCE_PRESENTATION[item.compliance_key] ?? COMPLIANCE_PRESENTATION.compliant
 
   const facts: Array<{ label: string; value: React.ReactNode }> = [
@@ -200,7 +203,7 @@ function CertificationCard({ item }: { item: MyCertificationItem }) {
     { label: 'Type', value: item.certification_type || '--' },
     { label: 'Credential ID', value: item.credential_id || '--' },
     { label: 'Issued on', value: item.issued_date_label ?? '--' },
-    { label: 'Expires', value: <ExpiryLine item={item} /> },
+    { label: 'Expires', value: <ExpiryLine item={item} windowDays={windowDays} /> },
     {
       label: 'Verification',
       value: item.verification_status ? (
@@ -265,7 +268,7 @@ function CertificationCard({ item }: { item: MyCertificationItem }) {
 }
 
 export function MyCertifications() {
-  const { loading, error, items, summary, truncated, reload } = useMyCertifications()
+  const { loading, error, items, summary, truncated, windowDays, reload } = useMyCertifications()
 
   /**
    * Which compliance group the tiles have narrowed to, or null for all.
@@ -292,13 +295,20 @@ export function MyCertifications() {
             My Certifications
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            The credentials recorded against you, and the certificate files attached to them.
+            Your professional credentials, recorded by HR, and the certificates you earned by completing courses.
           </p>
         </div>
         <Button variant="outline" onClick={reload} disabled={loading}>
           <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
           Refresh
         </Button>
+      </div>
+
+      <div>
+        <h2 className="text-lg font-semibold text-foreground">Professional credentials</h2>
+        <p className="text-sm text-muted-foreground mt-1">
+          Recorded by HR against your name: who issued it, its number and, where it applies, a valid-until date.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -317,7 +327,7 @@ export function MyCertifications() {
           tone="bg-amber-500/10 text-amber-600"
           label="Expiring Soon"
           value={summary?.expiring ?? null}
-          hint="Within the next 60 days"
+          hint={withinWindowHint(windowDays)}
           loading={loading}
           active={focus === 'expiring'}
           onClick={() => toggle('expiring')}
@@ -355,8 +365,8 @@ export function MyCertifications() {
       ) : items.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck className="w-10 h-10" />}
-          title="No certifications recorded yet"
-          description="Certifications are issued and recorded by HR. Once one is added against your name it appears here, with any certificate file attached to it."
+          title="No professional credentials recorded yet"
+          description="When HR records a credential against your name it appears here, with any certificate file attached to it. Certificates you earn by completing a course are listed below."
         />
       ) : visible.length === 0 ? (
         <EmptyState
@@ -372,10 +382,13 @@ export function MyCertifications() {
       ) : (
         <div className="space-y-4">
           {visible.map((item) => (
-            <CertificationCard key={item.id} item={item} />
+            <CertificationCard key={item.id} item={item} windowDays={windowDays} />
           ))}
         </div>
       )}
+
+      {/* QF15: the certificates the LMS issues on completing a course, with the PDF - they never appeared on this page. */}
+      <MyCourseCertificates />
     </div>
   )
 }

@@ -83,6 +83,21 @@ export interface DevelopmentPlan {
   framework_id: number | null
   career_path_id: number | null
   completed_at: string | null
+  /*
+   * PL1 - where the plan started, where it must get to, where it came from. ALL FIVE ARE OPTIONAL BECAUSE THEY ARE ABSENT FROM AN OLDER BACK END (and from a database whose
+   * migration has not run): the server sends them together or not at all, so the PRESENCE of `starting_level` (even as null) is the proof that this server keeps them.
+   * `null` then means "nothing recorded", never "zero".
+   */
+  /** The competency's name, resolved in this organisation (a legacy skill id is named from the skills table, never blank). */
+  competency_name?: string | null
+  /** Where that name came from: `skill` = an older plan whose saved number is a skill, not a competency. */
+  competency_source?: 'competency' | 'skill' | null
+  /** The person's level on the competency when the plan was made (1-5, up to two decimals), recorded by the server. */
+  starting_level?: number | null
+  /** The level the plan must reach (1-5). */
+  target_level?: number | null
+  /** Where the plan came from. */
+  source?: string | null
 }
 
 export interface PlanMilestone {
@@ -119,6 +134,9 @@ export interface DevelopmentPlanListParams {
   per_page?: number
 }
 
+/** PL1: where a plan came from. Only `manual` has a writer on screen today; the other words are for the career-path and assessment steps and other clients. */
+export type PlanSource = 'manual' | 'gap' | 'career_path' | 'assessment'
+
 export interface DevelopmentPlanPayload {
   title: string
   objective?: string
@@ -129,12 +147,21 @@ export interface DevelopmentPlanPayload {
   department_id?: number | string
   approver_id?: number | string
   career_path_id?: number | string
+  /** A number to link it; an empty string to unlink it (on an edit). Leave the key out to leave the plan's competency exactly as it is. */
   competency_id?: number | string
   framework_id?: number | string
   status?: PlanStatus
   progress?: number
   start_date?: string
   due_date?: string
+  /** PL1: only on a create - an edit never changes where a plan came from. */
+  source?: PlanSource
+  /**
+   * PL1: the server records these itself from the engine when a plan is made with a competency; send one only when you hold a real value (a screen that opens a plan from a known gap).
+   * The plan form never sends them.
+   */
+  starting_level?: number
+  target_level?: number
 }
 
 export interface PlanMetrics {

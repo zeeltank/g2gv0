@@ -23,6 +23,8 @@ export interface EmployeeCompetencyCategory {
   items: EmployeeCompetencyItem[]
 }
 
+import type { CardFacts } from '@/lib/competency/employee-card'
+
 export interface EmployeeProfileData {
   employee: {
     id: string
@@ -36,6 +38,8 @@ export interface EmployeeProfileData {
     reports_to: string
     experience: string
     type: string
+    /** QF9: each fact a value or null (not recorded), from the Employee Directory. Absent from an older server, which sends only the strings above. */
+    facts?: CardFacts | null
   }
   metrics: {
     latest_assessment: string
@@ -217,6 +221,7 @@ export const employeeProfileService = {
     apiClient.post<CompetencyApiResponse<{ id: number }>>('/competency/development-plans', {
       ...withLaravelParams(context),
       status: 'active',
+      source: 'manual',   // PL1: where a plan came from; this dialog is a person typing it in by hand
       ...payload,
     }),
 

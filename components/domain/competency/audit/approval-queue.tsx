@@ -5,32 +5,24 @@ import { useRouter } from 'next/navigation'
 import { BookOpen, Check, ExternalLink, Layers, ListChecks, Network, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { useApprovalQueue } from '@/hooks/use-competency-approvals'
+import { useApprovalGate, useApprovalQueue } from '@/hooks/use-competency-approvals'
+import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { recordDestination, recordHref } from '@/lib/competency/approval-record-link'
 import type { ApprovalRequest, ApprovalStatus, ApprovalSubjectType } from '@/services/competency'
+import { ApprovalGatePanel } from './approval-gate-panel'
+import { ApprovalRejectDialog } from './approval-reject-dialog'
 
 const STATUSES: ApprovalStatus[] = ['pending', 'approved', 'rejected']
 
-const SUBJECT_META: Record<
-  ApprovalSubjectType,
-  { label: string; icon: typeof BookOpen; submenu: string }
-> = {
-  competency: { label: 'Competency', icon: BookOpen, submenu: 'cm-competency-library' },
-  framework: { label: 'Framework', icon: Layers, submenu: 'cm-framework-mapping' },
-  'role-mapping': { label: 'Role Mapping', icon: Network, submenu: 'cm-framework-mapping' },
+const SUBJECT_META: Record<ApprovalSubjectType, { label: string; icon: typeof BookOpen }> = {
+  competency: { label: 'Competency', icon: BookOpen },
+  framework: { label: 'Framework', icon: Layers },
+  'role-mapping': { label: 'Role Mapping', icon: Network },
 }
 
 const FILTERS: { label: string; value: ApprovalSubjectType | 'all' }[] = [
@@ -49,6 +41,7 @@ const FILTERS: { label: string; value: ApprovalSubjectType | 'all' }[] = [
  */
 export function ApprovalQueue() {
   const router = useRouter()
+  const { resolveAccessLink } = useSidebarNavigation()
 
   const [status, setStatus] = useState<ApprovalStatus>('pending')
   const [subject, setSubject] = useState<ApprovalSubjectType | 'all'>('all')
@@ -62,19 +55,13 @@ export function ApprovalQueue() {
 
   const actionable = items.filter((item) => item.source === 'approval' && item.status === 'pending')
 
-  const openSubject = (item: ApprovalRequest) => {
-    const meta = SUBJECT_META[item.subject_type]
-    if (!meta) return
-    const params =
-      item.subject_type === 'competency'
-        ? `?${new URLSearchParams({ competency_id: String(item.subject_id) }).toString()}`
-        : ''
-    router.push(`/module/m2/${meta.submenu}/${meta.submenu}${params}`)
-  }
+  // The two approval switches and "Approve existing" (FO10). Hidden when the back end does not have them yet or the person may not read them: the queue works without.
+  const gate = useApprovalGate(retry)
 
   const confirmReject = async () => {
-    if (!rejecting) return
-    const result = await decide(rejecting.id, 'reject', note.trim() || undefined)
+    // A rejection needs a reason (the server refuses an empty one too).
+    if (!rejecting || note.trim() === '') return
+    const result = await decide(rejecting.id, 'reject', note.trim())
     if (result.ok) {
       setRejecting(null)
       setNote('')
@@ -83,6 +70,23 @@ export function ApprovalQueue() {
 
   return (
     <div className="flex flex-col gap-4">
+      {gate.available && (
+        <ApprovalGatePanel
+          settings={gate.settings}
+          canEdit={gate.canEdit}
+          saving={gate.saving}
+          preview={gate.preview}
+          message={gate.message}
+          error={gate.error}
+          onSetSwitch={(key, value) => {
+            gate.setSwitch(key, value)
+          }}
+          onApproveExisting={() => {
+            gate.approveExisting()
+          }}
+        />
+      )}
+
       {/* Status + subject filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -172,6 +176,9 @@ export function ApprovalQueue() {
             const meta = SUBJECT_META[item.subject_type]
             const Icon = meta?.icon ?? BookOpen
             const canAct = item.source === 'approval' && item.status === 'pending'
+            // The button goes to the real screen, or is not shown when this person's profile cannot see it (see lib/competency/approval-record-link.ts).
+            const destination = recordDestination(item)
+            const href = recordHref(destination, resolveAccessLink)
 
             return (
               <div
@@ -241,12 +248,12 @@ export function ApprovalQueue() {
                         <X className="mr-2 h-4 w-4" /> Reject
                       </Button>
                     </>
-                  ) : (
-                    <Button variant="outline" onClick={() => openSubject(item)} className="flex-1 gap-2 font-semibold">
+                  ) : href ? (
+                    <Button variant="outline" onClick={() => router.push(href)} className="flex-1 gap-2 font-semibold">
                       <ExternalLink className="h-4 w-4" />
-                      {item.source === 'mapping-review' ? 'Review in Role Mapping' : 'Open record'}
+                      {destination?.label}
                     </Button>
-                  )}
+                  ) : null}
                 </div>
               </div>
             )
@@ -254,35 +261,17 @@ export function ApprovalQueue() {
         </div>
       )}
 
-      {/* Reject asks for a reason: the submitter's next move depends on it. */}
-      <Dialog open={Boolean(rejecting)} onOpenChange={(open) => !open && setRejecting(null)}>
-        <DialogContent className="sm:max-w-[460px]">
-          <DialogHeader>
-            <DialogTitle>Reject “{rejecting?.subject_name}”?</DialogTitle>
-            <DialogDescription>
-              It stays unpublished and returns to whoever submitted it. Add a reason so they know what to change.
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="Reason (optional)"
-            className="bg-background"
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRejecting(null)} disabled={saving} className="font-bold">
-              Cancel
-            </Button>
-            <Button
-              onClick={confirmReject}
-              disabled={saving}
-              className="bg-destructive font-bold text-destructive-foreground hover:bg-destructive/90"
-            >
-              {saving ? 'Rejecting…' : 'Reject'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Reject asks for a reason and will not send without one: the submitter's next move depends on it. */}
+      <ApprovalRejectDialog
+        open={Boolean(rejecting)}
+        subjectName={rejecting?.subject_name ?? null}
+        note={note}
+        saving={saving}
+        error={rejecting ? actionError : null}
+        onNoteChange={setNote}
+        onCancel={() => setRejecting(null)}
+        onConfirm={confirmReject}
+      />
     </div>
   )
 }

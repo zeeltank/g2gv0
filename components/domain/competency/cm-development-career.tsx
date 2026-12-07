@@ -69,6 +69,7 @@ import {
   useCourseOptions,
   useDevelopmentPlans,
   useLearningAssignments,
+  usePlanCompetencies,
   usePlanDetail,
   usePlanMetrics,
   useRoleOptions,
@@ -90,6 +91,8 @@ import type {
 // The two arms of the gaps tab. Imported from the module rather than the
 // barrel because these were added with it.
 import type { GapItemState, GapSummary } from '@/services/competency/development-career'
+// PL1: the plan's competency, and where it started - the rules live in one pure module.
+import { competencyChoices, planOriginPayload, planOriginView, type OfferedCompetency } from '@/lib/competency/plan-origin'
 
 /* ------------------------------------------------------------------ *
  * Option maps - values are the raw ones the Laravel API filters on
@@ -437,13 +440,18 @@ interface PlanFormProps {
   owners: { value: string; label: string }[]
   departments: { value: string; label: string }[]
   careerPaths: CareerPathSummary[]
+  /** PL1: the competencies the picker may offer (the plan's own competency is kept even when it is not among them). */
+  competencies?: OfferedCompetency[]
   saving: boolean
   onSubmit: (payload: DevelopmentPlanPayload) => Promise<{ ok: boolean; message: string }>
   onCancel: () => void
   onSaved: () => void
 }
 
-function PlanForm({ initial, employees, owners, departments, careerPaths, saving, onSubmit, onCancel, onSaved }: PlanFormProps) {
+/** One shared empty list, so an omitted `competencies` prop does not make the memo below recompute on every render. */
+const NO_COMPETENCIES: OfferedCompetency[] = []
+
+export function PlanForm({ initial, employees, owners, departments, careerPaths, competencies = NO_COMPETENCIES, saving, onSubmit, onCancel, onSaved }: PlanFormProps) {
   const [title, setTitle] = useState(initial?.title ?? '')
   const [employeeId, setEmployeeId] = useState(initial?.user_id ? String(initial.user_id) : '')
   const [ownerId, setOwnerId] = useState(initial?.approver_id ? String(initial.approver_id) : '')
@@ -455,6 +463,13 @@ function PlanForm({ initial, employees, owners, departments, careerPaths, saving
   const [objective, setObjective] = useState(initial?.objective ?? '')
   const [focusAreas, setFocusAreas] = useState((initial?.focus_areas ?? []).join(', '))
   const [error, setError] = useState<string | null>(null)
+
+  /*
+   * PL1 - THE PLAN'S COMPETENCY. `pickedCompetency` stays null until the person actually chooses, and a save says nothing about the competency while it is null: the list may not offer
+   * the competency the plan already holds (an older plan that holds a skill id, one archived since), and "No competency" shown for it must never be sent as if it were a choice.
+   */
+  const [pickedCompetency, setPickedCompetency] = useState<string | null>(null)
+  const competency = useMemo(() => competencyChoices(initial, competencies), [initial, competencies])
 
   // The employee's own job role travels with the plan so gaps can be computed.
   const selectedEmployee = employees.find((employee) => String(employee.id) === employeeId)
@@ -498,6 +513,8 @@ function PlanForm({ initial, employees, owners, departments, careerPaths, saving
       // them; on create an omitted key just leaves the column null.
       ...(editing || objective.trim() ? { objective: objective.trim() } : {}),
       ...(editing || parsedFocusAreas.length ? { focus_areas: parsedFocusAreas } : {}),
+      // PL1: the competency only when the person chose one (or chose to clear it), and on a create the source `manual`. Never a level - the server records those.
+      ...planOriginPayload(initial, pickedCompetency),
     }
 
     const result = await onSubmit(payload)
@@ -583,6 +600,19 @@ function PlanForm({ initial, employees, owners, departments, careerPaths, saving
             placeholder="Select career path"
             className="bg-background border-border h-9"
           />
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-sm font-semibold text-foreground">Competency</label>
+          <Select
+            aria-label="Competency"
+            value={pickedCompetency ?? competency.defaultValue}
+            onChange={setPickedCompetency}
+            options={competency.options}
+            placeholder="Select competency"
+            className="bg-background border-border h-9"
+          />
+          <p className="text-xs text-muted-foreground">The competency this plan is meant to build. Leave it empty if the plan is general.</p>
         </div>
 
         <div className="space-y-2">
@@ -1483,6 +1513,9 @@ function PlanDetailPanel({
     )
   }
 
+  // PL1: where the plan started. `origin.stored` is false for an older back end, and then the card is not drawn at all.
+  const origin = planOriginView(detail)
+
   return (
     <Card className="flex-1 flex flex-col overflow-hidden h-full">
       <div className="p-5 border-b border-border flex flex-col gap-4 bg-card z-10 shrink-0 relative">
@@ -1585,6 +1618,30 @@ function PlanDetailPanel({
                 <p className="text-sm text-muted-foreground italic">No focus areas set.</p>
               )}
             </div>
+
+            {origin.stored && (
+              <div>
+                <h4 className="text-sm font-bold text-foreground mb-2">Where this plan started</h4>
+                <dl className="grid grid-cols-2 gap-4 bg-muted/20 p-3 rounded-xl border border-border">
+                  <div>
+                    <dt className="text-[10px] text-muted-foreground uppercase font-bold mb-1">Competency</dt>
+                    <dd className="text-xs font-semibold text-foreground">{origin.competency}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] text-muted-foreground uppercase font-bold mb-1">Came from</dt>
+                    <dd className="text-xs font-semibold text-foreground">{origin.source}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] text-muted-foreground uppercase font-bold mb-1">Level when the plan was made</dt>
+                    <dd className="text-xs font-semibold text-foreground">{origin.startingLevel}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] text-muted-foreground uppercase font-bold mb-1">Level to reach</dt>
+                    <dd className="text-xs font-semibold text-foreground">{origin.targetLevel}</dd>
+                  </div>
+                </dl>
+              </div>
+            )}
 
             <div className="p-4 bg-primary/5 rounded-xl border border-primary/20">
               <div className="flex items-start justify-between gap-3">
@@ -2304,6 +2361,9 @@ export function CmDevelopmentCareer() {
   // Career paths are needed in the plan form's "Linked Career Path" picker.
   const { paths: careerPaths } = useCareerPaths({}, refreshKey)
 
+  // PL1: the competencies the plan form's picker offers - loaded the first time the form opens.
+  const { competencies: planCompetencies } = usePlanCompetencies(planDialog.open)
+
   const selectedPlan = plans.find((plan) => plan.id === selectedPlanId) ?? null
 
   const handleSort = (field: PlanSortField) => {
@@ -2748,6 +2808,7 @@ export function CmDevelopmentCareer() {
             owners={owners}
             departments={departments}
             careerPaths={careerPaths}
+            competencies={planCompetencies}
             saving={saving}
             onSubmit={async (payload) => {
               const result = planDialog.plan ? await update(planDialog.plan.id, payload) : await create(payload)

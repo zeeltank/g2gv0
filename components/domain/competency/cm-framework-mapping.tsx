@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   Info, Copy, Download, Upload, Plus, ChevronDown, ChevronRight,
   LayoutGrid, Users, Calendar, Search, Layers, Edit2, Trash2, ListChecks, Send,
-  Check, X, Folder, FileText, PieChart, Map as MapIcon,
+  Check, X, Folder, FileText, Map as MapIcon,
   DownloadCloud, Loader2, MoreVertical, Settings, Filter,
 } from 'lucide-react'
 import { Select } from '@/components/ui/select'
@@ -28,7 +29,9 @@ import {
 import { useCompetencyStudio } from '@/hooks/use-competency-studio'
 import { competencyLibraryService, competencyLibrariesService } from '@/services/competency'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { engineScale, hiddenLevelsNote } from '@/lib/competency/proficiency-scale'
 import { RoleRequirementsPanel } from './role-requirements-panel'
+import { CmReconciliationView } from './cm-reconciliation-view'
 import { TaskCompetenciesPanel } from './task-competencies-panel'
 import { useAuth } from '@/hooks/use-auth'
 import type {
@@ -167,7 +170,13 @@ export function CmFrameworkMapping() {
   const { user } = useAuth()
   const studio = useCompetencyStudio()
 
-  const [activeTab, setActiveTab] = useState('matrix')
+  // `?tab=requirements` opens that tab, so a shortcut (the capability dashboard's "Set role requirements") lands where the work is. Read once, on open;
+  // an unknown value falls back to the matrix rather than to a blank pane.
+  const requestedTab = useSearchParams().get('tab')
+  const router = useRouter()
+  // QF16: the role a Reconciliation row sends you to; Role Requirements opens on it.
+  const [requirementsRoleId, setRequirementsRoleId] = useState<number | null>(null)
+  const [activeTab, setActiveTab] = useState(() => (TABS.some((t) => t.id === requestedTab) ? (requestedTab as string) : 'matrix'))
   // Framework ids now, not skill-category names. The Structure tab lists the
   // competency taxonomy (frameworks); it used to list s_users_skills categories.
   const [selectedFrameworkId, setSelectedFrameworkId] = useState<number | null>(null)
@@ -192,7 +201,7 @@ export function CmFrameworkMapping() {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const {
-    loading, error, summary, structure, structureMeta, proficiency, weights, frameworks, roles, retry,
+    loading, error, summary, structure, structureMeta, proficiency, frameworks, roles, retry,
     reconciliation, reconciliationMeta, reconciliationLoading, reconciliationError, loadReconciliation,
     requirements, requirementsMeta, requirementsLoading, requirementsError, loadRequirements,
     matrix, matrixLoading, loadMatrix,
@@ -201,19 +210,33 @@ export function CmFrameworkMapping() {
     // `clearCell` and `submitReview` are deliberately NOT destructured: their
     // callers went when the Matrix tab became a view. They remain on the hook
     // for the skill matrix and the review workflow that still use them.
-    saveCell, saveWeights, createFramework, updateFramework,
+    saveCell, createFramework, updateFramework,
     cloneFramework, deleteFramework, approveReview, rejectReview, bulkApproveReviews,
-    createLevel, updateLevel, deleteLevel,
+    updateLevel,
   } = studio
 
-  const levels: ProficiencyLevel[] = proficiency?.levels?.length
-    ? proficiency.levels
-    : [1, 2, 3, 4, 5].map(n => ({ level: n, label: `Level ${n}`, name: null, description: null }))
+  // QF18 (owner points 6 and 19, DEC4 = A): the system rates and requires levels 1-5 only, so that is what is shown, with the organisation's own words or the five defaults
+  // (Awareness ... Strategic Leadership). A stored level 6 ("Ecosystem Influence") stays in the data and is mentioned in a note, never offered. See lib/competency/proficiency-scale.ts.
+  const scale = engineScale(proficiency?.levels)
+  const levels: ProficiencyLevel[] = scale.levels.map(l => ({ id: l.id ?? undefined, level: l.level, label: `Level ${l.level}`, name: l.name, description: l.description }))
+  const hiddenLevelsText = hiddenLevelsNote(scale)
 
   // Derive the effective selections during render (defaults follow the loaded
   // data) so there is no setState-in-effect. Explicit user picks win.
   const effectiveFrameworkId = selectedFrameworkId ?? structure[0]?.framework_id ?? null
   const effectiveFramework = structure.find(n => n.framework_id === effectiveFrameworkId) ?? null
+  // QF19 (owner point 13): Clone used to copy `summary.active_framework` - the most recently touched PUBLISHED framework - whatever was on screen. It now copies the framework
+  // the person is looking at (the one selected in Framework Structure), falling back to that published one only when nothing is selected. The server copies the framework row
+  // as a new draft plus its competency targets (`s_competency_framework_items`); the competencies themselves stay where they are.
+  const cloneSource = effectiveFramework
+    ? { id: effectiveFramework.framework_id, name: effectiveFramework.name }
+    : summary?.active_framework ? { id: summary.active_framework.id, name: summary.active_framework.name } : null
+  // QF19: deleting a framework had no question. The server soft-deletes the framework row only; its competencies are not touched and there is no restore on this screen.
+  const confirmDeleteFramework = (fw: { id: number; name: string }) => {
+    if (window.confirm(`Delete the framework "${fw.name}"?\n\nIt disappears from every list and cannot be brought back from this screen. The competencies filed under it are not deleted.`)) {
+      void deleteFramework(fw.id)
+    }
+  }
   /*
    * The SKILL matrix's columns — the first five roles, always.
    *
@@ -397,52 +420,56 @@ export function CmFrameworkMapping() {
     if (res.ok) setFrameworkDialog({ open: false, editing: null })
   }
 
-  /* -- Add category (creates the first competency under it) ------------ */
-  const [catForm, setCatForm] = useState({ category: '', competency: '' })
+  /* -- Add competency (QF4, 5 Dec 2026) --------------------------------
+   * This dialog was titled "Add Category" and asked for a "Category Name" plus a "First Competency". The create endpoint saves the NAME only: `category` and
+   * `status` were thrown away, so the category the user typed was lost and the competency was filed under no framework. It now asks for exactly what the server
+   * saves - a name, the framework it is filed under (the active one is preselected) and an optional category (the competency's `competency_type`).
+   * The name `catForm` / `categoryDialog` is kept to keep this change small. */
+  const [catForm, setCatForm] = useState({ name: '', frameworkId: '', category: '' })
   const [catSaving, setCatSaving] = useState(false)
   const [catError, setCatError] = useState<string | null>(null)
+  const openAddCompetency = () => {
+    setCatError(null)
+    setCatForm({ name: '', frameworkId: summary?.active_framework?.id ? String(summary.active_framework.id) : '', category: '' })
+    setCategoryDialog(true)
+  }
   const submitCategory = async () => {
-    if (!catForm.category.trim() || !catForm.competency.trim()) return
+    if (!catForm.name.trim()) return
     setCatSaving(true)
     setCatError(null)
     try {
       await competencyLibraryService.create(getLaravelContext(user), {
-        name: catForm.competency.trim(),
-        category: catForm.category.trim(),
-        status: 'Approved',
+        name: catForm.name.trim(),
+        ...(catForm.frameworkId ? { framework_id: Number(catForm.frameworkId) } : {}),
+        ...(catForm.category.trim() ? { competency_type: catForm.category.trim() } : {}),
       })
       setCategoryDialog(false)
-      setCatForm({ category: '', competency: '' })
+      setCatForm({ name: '', frameworkId: '', category: '' })
       retry()
     } catch (e) {
-      setCatError(e instanceof Error ? e.message : 'Failed to add category.')
+      setCatError(e instanceof Error ? e.message : 'Failed to add the competency.')
     } finally {
       setCatSaving(false)
     }
   }
 
   /* -- Proficiency scale level dialog --------------------------------- */
-  const openLevelDialog = (editing: ProficiencyLevel | null) => {
-    setLevelForm(editing ? { name: editing.name ?? '', description: editing.description ?? '' } : { name: '', description: '' })
+  // QF18: a level can be reworded, not added or removed - there are exactly five, because every rating and every requirement runs from 1 to 5. The old "Create New Scale"
+  // and "Edit Scale" buttons opened an "Add Proficiency Level" dialog that would have added a sixth level nothing can rate.
+  const openLevelDialog = (editing: ProficiencyLevel) => {
+    setLevelForm({ name: editing.name ?? '', description: editing.description ?? '' })
     setLevelDialog({ open: true, editing })
   }
   const submitLevel = async () => {
-    if (!levelForm.name.trim()) return
-    const res = levelDialog.editing?.id
-      ? await updateLevel(levelDialog.editing.id, { name: levelForm.name, description: levelForm.description })
-      : await createLevel({ name: levelForm.name, description: levelForm.description })
+    if (!levelForm.name.trim() || !levelDialog.editing?.id) return
+    const res = await updateLevel(levelDialog.editing.id, { name: levelForm.name, description: levelForm.description })
     if (res.ok) setLevelDialog({ open: false, editing: null })
   }
 
-  /* -- Weighting editor ----------------------------------------------- */
-  // Overrides layer over the loaded weights; no setState-in-effect sync.
-  const [weightEdits, setWeightEdits] = useState<Record<string, number>>({})
-  const weightValue = (category: string) =>
-    weightEdits[category] ?? (weights.find(w => w.category === category)?.weight ?? 0)
-  const weightTotal = weights.reduce((s, w) => s + (Number(weightValue(w.category)) || 0), 0)
-  const handleSaveWeights = () => {
-    saveWeights(weights.map(w => ({ category: w.category, weight: Number(weightValue(w.category)) || 0 })))
-  }
+  /* -- Weighting ------------------------------------------------------- */
+  // QF17 (owner point 18): the editor that stood here listed the SKILL categories (tenant 6: 8, all 0%) under a "competency category" title and saved numbers that nothing
+  // reads - no score, gap or dashboard uses a weight, and the total was only coloured. It is replaced by a plain statement; a real per-group weighting feeding a role-fit score
+  // is planned with the Competency Taxonomy (FO2 / FO8, decision DEC5). The weights endpoints and their hook functions are left alone.
 
   /* -- CSV export / import -------------------------------------------- */
   const exportMatrix = () => {
@@ -553,11 +580,12 @@ export function CmFrameworkMapping() {
         <div className="flex items-center gap-3">
           <Button
             variant="outline"
-            disabled={!summary?.active_framework || saving}
-            onClick={() => summary?.active_framework && cloneFramework(summary.active_framework.id)}
+            disabled={!cloneSource || saving}
+            onClick={() => cloneSource && cloneFramework(cloneSource.id)}
+            title={cloneSource ? `Copy "${cloneSource.name}" and its competency targets as a new draft` : undefined}
             className="h-10 px-4 rounded-xl font-semibold border-border bg-background gap-2"
           >
-            <Copy className="w-4 h-4" /> Clone Framework
+            <Copy className="w-4 h-4" /> Clone framework
           </Button>
           <input
             ref={fileInputRef}
@@ -595,10 +623,10 @@ export function CmFrameworkMapping() {
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem onClick={() => openFrameworkDialog(null)}>New Empty Framework</DropdownMenuItem>
               <DropdownMenuItem
-                disabled={!summary?.active_framework}
-                onClick={() => summary?.active_framework && cloneFramework(summary.active_framework.id)}
+                disabled={!cloneSource}
+                onClick={() => cloneSource && cloneFramework(cloneSource.id)}
               >
-                From Active (Clone)
+                {cloneSource ? `Clone "${cloneSource.name.length > 22 ? `${cloneSource.name.slice(0, 22)}…` : cloneSource.name}"` : 'Clone framework'}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -610,14 +638,14 @@ export function CmFrameworkMapping() {
         {/* Active Framework */}
         <div className="bg-card border border-primary/10 rounded-2xl p-4 flex flex-col gap-2 shadow-sm relative overflow-hidden">
           <div className="absolute top-0 left-0 w-1 h-full bg-primary" />
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Active Framework</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Latest published framework</p>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
                 <Layers className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground truncate">{summary?.active_framework?.name ?? 'No active framework'}</p>
+                <p className="text-sm font-bold text-foreground truncate">{summary?.active_framework?.name ?? 'No published framework'}</p>
                 <div className="flex items-center gap-2 mt-1">
                   {summary?.active_framework && (
                     <StatusBadge variant={frameworkStatusVariant(summary.active_framework.status)} label={summary.active_framework.status === 'active' ? 'Published' : summary.active_framework.status} size="sm" />
@@ -646,7 +674,8 @@ export function CmFrameworkMapping() {
                             </button>
                           )}
                           <button onClick={() => openFrameworkDialog(fw)} aria-label={`Edit ${fw.name}`} className="text-muted-foreground hover:text-primary"><Edit2 className="w-3.5 h-3.5" /></button>
-                          <button onClick={() => deleteFramework(fw.id)} aria-label={`Delete ${fw.name}`} className="text-muted-foreground hover:text-destructive"><Trash2 className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => cloneFramework(fw.id)} disabled={saving} title="Clone as a new draft" aria-label={`Clone ${fw.name}`} className="text-muted-foreground hover:text-primary disabled:opacity-40"><Copy className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => confirmDeleteFramework(fw)} aria-label={`Delete ${fw.name}`} className="text-muted-foreground hover:text-destructive"><Trash2 className="w-3.5 h-3.5" /></button>
                         </div>
                       ))}
                     </DropdownMenuContent>
@@ -675,7 +704,7 @@ export function CmFrameworkMapping() {
           </div>
         </div>
         <div className="bg-card border border-primary/10 rounded-2xl p-4 flex flex-col justify-between shadow-sm">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Last Published</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Last updated</p>
           <div className="flex items-center justify-between mt-2">
             <p className="text-lg font-bold text-foreground">{summary?.last_published ?? '—'}</p>
             <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center text-muted-foreground"><Calendar className="w-4 h-4" /></div>
@@ -848,7 +877,7 @@ export function CmFrameworkMapping() {
       {/* ---- Role Requirements — writes jobrole_competency_map ---- */}
       {activeTab === 'requirements' && (
         <div className="w-full flex-1 bg-card/90 border border-primary/10 rounded-2xl shadow-sm p-4">
-          <RoleRequirementsPanel />
+          <RoleRequirementsPanel key={requirementsRoleId ?? 'none'} initialRoleId={requirementsRoleId} />
         </div>
       )}
 
@@ -1002,130 +1031,19 @@ export function CmFrameworkMapping() {
       )}
 
       {/* ---- Reconciliation — the framework/role broken links, as ROWS ----
-           A count tells you something is wrong; a list tells you what to fix.
-           Each row carries enough identity to act on without a second lookup. */}
+           A count tells you something is wrong; a list tells you what to fix. The view is its own component (cm-reconciliation-view.tsx, QF16) so it can be tested
+           with data the real tenants do not have. */}
       {activeTab === 'reconciliation' && (
         <div className="w-full flex-1 bg-card/90 border border-primary/10 rounded-2xl shadow-sm p-4 overflow-y-auto g2g-scrollbar">
-          {reconciliationLoading ? (
-            <div className="space-y-3 p-2">
-              {[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full rounded-xl" />)}
-            </div>
-          ) : reconciliationError ? (
-            <ErrorState title="Couldn't load reconciliation" description={reconciliationError} retry={loadReconciliation} className="m-6" />
-          ) : reconciliationMeta?.clean ? (
-            <EmptyState
-              icon={<Check className="w-10 h-10" />}
-              title="Frameworks and roles agree"
-              description="Every framework competency is required by the role it applies to, every role requirement is backed by a framework, and no targets contradict each other."
-            />
-          ) : (
-            <div className="flex flex-col gap-6">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                {([
-                  ['Not applied', reconciliationMeta?.not_applied ?? 0, 'The framework expects it; the role does not require it'],
-                  ['No framework', reconciliationMeta?.no_framework ?? 0, 'A role target no standard backs'],
-                  ['Contradicts', reconciliationMeta?.contradicts ?? 0, 'Role target differs from the framework default'],
-                  ['Orphan targets', reconciliationMeta?.orphan_targets ?? 0, 'Target rows the competency does not claim'],
-                ] as [string, number, string][]).map(([label, count, hint]) => (
-                  <div key={label} className="rounded-xl border border-border bg-background p-3" title={hint}>
-                    <p className="text-2xl font-bold text-foreground">{count}</p>
-                    <p className="text-xs font-semibold text-muted-foreground mt-0.5">{label}</p>
-                  </div>
-                ))}
-              </div>
-
-              {(reconciliation?.not_applied?.length ?? 0) > 0 && (
-                <div>
-                  <h3 className="text-sm font-bold text-foreground mb-2">Framework expects it, the role does not require it</h3>
-                  <p className="text-xs text-muted-foreground mb-3">Gap analysis will never test for these, so the role looks compliant when it is not.</p>
-                  <div className="flex flex-col gap-1.5">
-                    {reconciliation!.not_applied.slice(0, 50).map((r, i) => (
-                      <div key={`na-${i}`} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2">
-                        <span className="text-sm text-foreground truncate">
-                          <span className="font-semibold">{r.jobrole ?? `Role #${r.jobrole_id}`}</span>
-                          <span className="text-muted-foreground"> needs </span>
-                          <span className="font-semibold">{r.competency_name ?? `Competency #${r.competency_id}`}</span>
-                        </span>
-                        <StatusBadge variant="warning" label={r.framework_target ? `Framework L${r.framework_target}` : 'No target'} size="sm" />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {(reconciliation?.contradicts?.length ?? 0) > 0 && (
-                <div>
-                  <h3 className="text-sm font-bold text-foreground mb-2">Role target contradicts its framework</h3>
-                  <p className="text-xs text-muted-foreground mb-3">Legitimate as a deliberate override — but it should be a choice somebody made, not a divergence nobody noticed.</p>
-                  <div className="flex flex-col gap-1.5">
-                    {reconciliation!.contradicts.slice(0, 50).map((r, i) => (
-                      <div key={`co-${i}`} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2">
-                        <span className="text-sm text-foreground truncate">
-                          <span className="font-semibold">{r.jobrole ?? `Role #${r.jobrole_id}`}</span>
-                          <span className="text-muted-foreground"> · </span>
-                          <span className="font-semibold">{r.competency_name ?? `Competency #${r.competency_id}`}</span>
-                        </span>
-                        <span className="flex items-center gap-2 shrink-0">
-                          <StatusBadge variant="default" label={`Framework L${r.framework_target}`} size="sm" />
-                          <StatusBadge variant="processing" label={`Role L${r.role_target}`} size="sm" />
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {(reconciliation?.no_framework?.length ?? 0) > 0 && (
-                <div>
-                  <h3 className="text-sm font-bold text-foreground mb-2">Role requirement with no framework behind it</h3>
-                  <p className="text-xs text-muted-foreground mb-3">A target nobody can trace to a standard. File the competency under a framework, or accept it as role-specific.</p>
-                  <div className="flex flex-col gap-1.5">
-                    {reconciliation!.no_framework.slice(0, 50).map((r, i) => (
-                      <div key={`nf-${i}`} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2">
-                        <span className="text-sm text-foreground truncate">
-                          <span className="font-semibold">{r.jobrole ?? `Role #${r.jobrole_id}`}</span>
-                          <span className="text-muted-foreground"> needs </span>
-                          <span className="font-semibold">{r.competency_name ?? `Competency #${r.competency_id}`}</span>
-                        </span>
-                        <StatusBadge variant="processing" label={r.role_target ? `L${r.role_target}` : 'No level'} size="sm" />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {(reconciliation?.orphan_targets?.length ?? 0) > 0 && (
-                <div>
-                  <h3 className="text-sm font-bold text-foreground mb-2">Target rows the competency does not claim</h3>
-                  <p className="text-xs text-muted-foreground mb-3">
-                    A competency belongs to exactly one framework — the one on the competency itself. These target rows name a different framework, so they are read but never applied.
-                    Rows marked <span className="font-semibold text-destructive">missing</span> point at a competency that no longer exists at all, which is a different repair.
-                  </p>
-                  <div className="flex flex-col gap-1.5">
-                    {reconciliation!.orphan_targets.slice(0, 50).map((r, i) => (
-                      <div key={`ot-${i}`} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2">
-                        <span className="text-sm text-foreground truncate">
-                          <span className="font-semibold">{r.framework_name ?? `Framework #${r.framework_id}`}</span>
-                          <span className="text-muted-foreground"> claims </span>
-                          <span className="font-semibold">{r.competency_name ?? `Competency #${r.competency_id}`}</span>
-                        </span>
-                        {r.competency_missing ? (
-                          <StatusBadge variant="error" label="Competency missing" size="sm" />
-                        ) : (
-                          <StatusBadge variant="warning" label={r.competency_filed_under ? `Filed under #${r.competency_filed_under}` : 'Filed under nothing'} size="sm" />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {reconciliation!.orphan_targets.length > 50 && (
-                    <p className="text-xs text-muted-foreground mt-2">
-                      Showing 50 of {reconciliation!.orphan_targets.length}. The rest are the same shape.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+          <CmReconciliationView
+            loading={reconciliationLoading}
+            error={reconciliationError}
+            onRetry={loadReconciliation}
+            data={reconciliation}
+            meta={reconciliationMeta}
+            onOpenRoleRequirements={(roleId) => { setRequirementsRoleId(roleId); setActiveTab('requirements') }}
+            onOpenCompetencyLibrary={() => router.push('/module/capability-intelligence/competency-library')}
+          />
         </div>
       )}
 
@@ -1155,7 +1073,7 @@ export function CmFrameworkMapping() {
             <div className="bg-card/50 border border-primary/10 rounded-2xl p-5 shadow-sm">
               <h3 className="text-sm font-bold text-foreground mb-4">Quick Actions</h3>
               <div className="flex flex-col gap-2">
-                <Button variant="ghost" onClick={() => setCategoryDialog(true)} className="justify-start gap-3 p-2 text-sm font-medium text-foreground"><Plus className="w-4 h-4 text-primary" /> Add Competency</Button>
+                <Button variant="ghost" onClick={openAddCompetency} className="justify-start gap-3 p-2 text-sm font-medium text-foreground"><Plus className="w-4 h-4 text-primary" /> Add Competency</Button>
                 {/* Points at Role Requirements, not the Matrix: that is the tab
                     that writes `jobrole_competency_map`, which is what a gap or a
                     9-box position is actually calculated from. */}
@@ -1167,39 +1085,17 @@ export function CmFrameworkMapping() {
               </div>
             </div>
           </div>
-          {/* Weighting editor */}
-          <div className="flex-1 bg-card/90 border border-primary/10 rounded-2xl shadow-sm p-6">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-lg font-bold text-foreground">Category Weighting</h2>
-                <p className="text-sm text-muted-foreground mt-1">Relative weight of each competency category in scoring.</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className={`text-sm font-bold ${Math.round(weightTotal) === 100 ? 'text-success' : 'text-warning'}`}>Total: {weightTotal}%</span>
-                <Button onClick={handleSaveWeights} disabled={saving} className="gap-2">{saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save</Button>
-              </div>
+          {/* Weighting: not active yet (QF17) */}
+          <div className="flex-1 bg-card/90 border border-primary/10 rounded-2xl shadow-sm p-6" data-testid="weighting-not-active">
+            <div className="flex items-center gap-3 mb-3">
+              <h2 className="text-lg font-bold text-foreground">Weighting</h2>
+              <StatusBadge status="inactive" label="Not active yet" />
             </div>
-            {weights.length === 0 ? (
-              <EmptyState icon={<PieChart className="w-10 h-10" />} title="No categories" description="Add competencies to define weighting." />
-            ) : (
-              <div className="flex flex-col gap-3">
-                {weights.map(w => (
-                  <div key={w.category} className="flex items-center gap-4">
-                    <span className="text-sm font-medium text-foreground flex-1 truncate">{w.category}</span>
-                    <div className="w-40 h-2 bg-muted rounded-full overflow-hidden"><div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(Number(weightValue(w.category)) || 0, 100)}%` }} /></div>
-                    <Input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={weightValue(w.category)}
-                      onChange={e => setWeightEdits(prev => ({ ...prev, [w.category]: Number(e.target.value) }))}
-                      className="w-20 h-9 text-center"
-                    />
-                    <span className="text-sm text-muted-foreground w-4">%</span>
-                  </div>
-                ))}
-              </div>
-            )}
+            <p className="text-sm text-foreground">Nothing in the system reads a weight today, so there is nothing to set here.</p>
+            <p className="text-sm text-muted-foreground mt-2">
+              A gap compares each requirement with the level measured for it, on its own. A weight per group of competencies, feeding an overall role-fit score, is planned
+              together with the competency taxonomy. The list that used to stand here showed skill categories, not competency categories, and saving it changed nothing.
+            </p>
           </div>
         </div>
       )}
@@ -1209,24 +1105,22 @@ export function CmFrameworkMapping() {
         <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-0">
           <div className="lg:w-80 shrink-0 bg-card/50 border border-primary/10 rounded-2xl p-4 shadow-sm">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-bold text-foreground">Proficiency Scales</h2>
+              <h2 className="text-base font-bold text-foreground">Proficiency scale</h2>
             </div>
-            <Button onClick={() => openLevelDialog(null)} className="w-full gap-2 mb-3"><Plus className="w-4 h-4" /> Create New Scale</Button>
             <div className="p-3 border border-primary text-primary bg-primary/10 rounded-xl">
               <div className="flex justify-between items-start mb-1">
-                <span className="font-bold text-sm">Global Proficiency Scale</span>
-                <span className="text-xs bg-background px-2 py-0.5 rounded-md font-semibold">Default</span>
+                <span className="font-bold text-sm">Your organisation</span>
               </div>
-              <p className="text-xs text-primary/70">{levels.length}-level tenant scale</p>
+              <p className="text-xs text-primary/70">{levels.length} levels, used by every rating and requirement</p>
             </div>
           </div>
           <div className="flex-1 bg-card/90 border border-primary/10 rounded-2xl shadow-sm overflow-hidden">
             <div className="p-6 border-b border-primary/10 flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold text-foreground">Global Proficiency Scale</h2>
-                <p className="text-sm text-muted-foreground mt-1">Standard proficiency levels for all competencies.</p>
+                <h2 className="text-xl font-bold text-foreground">Proficiency scale</h2>
+                <p className="text-sm text-muted-foreground mt-1">The five levels every rating and every requirement uses. Use the pencil to reword a level.</p>
+                {hiddenLevelsText && <p className="text-xs text-muted-foreground mt-1" data-testid="hidden-levels-note">{hiddenLevelsText}</p>}
               </div>
-              <Button variant="outline" onClick={() => openLevelDialog(null)} className="gap-2"><Edit2 className="w-4 h-4" /> Edit Scale</Button>
             </div>
             <div className="p-6 flex flex-col gap-4">
               {levels.map(lvl => (
@@ -1240,8 +1134,7 @@ export function CmFrameworkMapping() {
                   </div>
                   {lvl.id && (
                     <div className="flex flex-col gap-2 shrink-0">
-                      <button onClick={() => openLevelDialog(lvl)} className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-primary" title="Edit level"><Edit2 className="w-4 h-4" /></button>
-                      <button onClick={() => { if (lvl.id && window.confirm(`Delete "${lvl.name ?? lvl.label}"?`)) deleteLevel(lvl.id) }} className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-destructive/10 text-muted-foreground hover:text-destructive" title="Delete level"><Trash2 className="w-4 h-4" /></button>
+                      <button onClick={() => openLevelDialog(lvl)} className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-primary" title="Reword this level" aria-label={`Reword level ${lvl.level}`}><Edit2 className="w-4 h-4" /></button>
                     </div>
                   )}
                 </div>
@@ -1409,28 +1302,41 @@ export function CmFrameworkMapping() {
         </DialogContent>
       </Dialog>
 
-      {/* Add Category Dialog */}
+      {/* Add Competency Dialog (QF4: was titled "Add Category" and lost the category typed into it) */}
       <Dialog open={categoryDialog} onOpenChange={setCategoryDialog}>
         <DialogContent className="sm:max-w-[460px] p-0 overflow-hidden">
           <DialogHeader className="p-6 pb-4 border-b border-primary/10 m-0">
-            <DialogTitle className="text-xl font-bold text-foreground">Add Category</DialogTitle>
+            <DialogTitle className="text-xl font-bold text-foreground">Add competency</DialogTitle>
           </DialogHeader>
           <div className="p-6 flex flex-col gap-4">
-            <p className="text-xs text-muted-foreground">A category is created by adding its first competency.</p>
+            <p className="text-xs text-muted-foreground">
+              Adds the competency to the library, not yet submitted for approval. Add its knowledge, skill and other items afterwards in the Competency Library.
+            </p>
             <div className="space-y-2">
-              <label className="text-sm font-semibold text-foreground">Category Name</label>
-              <Input placeholder="e.g. Digital & Data Skills" value={catForm.category} onChange={e => setCatForm(p => ({ ...p, category: e.target.value }))} className="bg-background border-border" />
+              <label className="text-sm font-semibold text-foreground">Competency name<span className="text-destructive"> *</span></label>
+              <Input placeholder="e.g. Data Governance" value={catForm.name} onChange={e => setCatForm(p => ({ ...p, name: e.target.value }))} className="bg-background border-border" />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-semibold text-foreground">First Competency</label>
-              <Input placeholder="e.g. Data Governance" value={catForm.competency} onChange={e => setCatForm(p => ({ ...p, competency: e.target.value }))} className="bg-background border-border" />
+              <label className="text-sm font-semibold text-foreground">Framework</label>
+              <Select
+                value={catForm.frameworkId}
+                onChange={(v) => setCatForm(p => ({ ...p, frameworkId: v }))}
+                options={[{ label: 'No framework', value: '' }, ...frameworks.map(fw => ({ label: fw.name, value: String(fw.id) }))]}
+                placeholder="Select framework"
+                className="bg-background border-border h-9"
+                aria-label="Framework"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-semibold text-foreground">Category (optional)</label>
+              <Input placeholder="e.g. technical" value={catForm.category} onChange={e => setCatForm(p => ({ ...p, category: e.target.value }))} className="bg-background border-border" />
             </div>
             {catError && <p className="text-xs text-destructive">{catError}</p>}
           </div>
           <DialogFooter className="p-6 pt-4 border-t border-primary/5 bg-muted/10 m-0">
             <Button variant="outline" onClick={() => setCategoryDialog(false)} className="h-9 px-6 rounded-lg font-bold border-border bg-background">Cancel</Button>
-            <Button onClick={submitCategory} disabled={catSaving || !catForm.category.trim() || !catForm.competency.trim()} className="h-9 px-6 rounded-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90">
-              {catSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Add'}
+            <Button onClick={submitCategory} disabled={catSaving || !catForm.name.trim()} className="h-9 px-6 rounded-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90">
+              {catSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Add competency'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1478,11 +1384,11 @@ export function CmFrameworkMapping() {
       <Dialog open={levelDialog.open} onOpenChange={open => setLevelDialog(prev => ({ ...prev, open }))}>
         <DialogContent className="sm:max-w-[460px] p-0 overflow-hidden">
           <DialogHeader className="p-6 pb-4 border-b border-primary/10 m-0">
-            <DialogTitle className="text-xl font-bold text-foreground">{levelDialog.editing ? `Edit ${levelDialog.editing.label}` : 'Add Proficiency Level'}</DialogTitle>
+            <DialogTitle className="text-xl font-bold text-foreground">{levelDialog.editing ? `Edit level ${levelDialog.editing.level}` : 'Edit level'}</DialogTitle>
           </DialogHeader>
           <div className="p-6 flex flex-col gap-4">
             <div className="space-y-2">
-              <label className="text-sm font-semibold text-foreground">Level Name</label>
+              <label className="text-sm font-semibold text-foreground">Level name</label>
               <Input placeholder="e.g. Advanced Practice" value={levelForm.name} onChange={e => setLevelForm(p => ({ ...p, name: e.target.value }))} className="bg-background border-border" />
             </div>
             <div className="space-y-2">
@@ -1493,7 +1399,7 @@ export function CmFrameworkMapping() {
           <DialogFooter className="p-6 pt-4 border-t border-primary/5 bg-muted/10 m-0">
             <Button variant="outline" onClick={() => setLevelDialog({ open: false, editing: null })} className="h-9 px-6 rounded-lg font-bold border-border bg-background">Cancel</Button>
             <Button onClick={submitLevel} disabled={saving || !levelForm.name.trim()} className="h-9 px-6 rounded-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90">
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : (levelDialog.editing ? 'Save' : 'Add Level')}
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Save'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -7,6 +7,8 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Target, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { isLaravelContextReady, getLaravelContext } from '@/lib/laravel-context'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { scaleLegend } from '@/lib/competency/proficiency-scale'
 import {
   myRatingService,
   type MyCapabilityCompetency,
@@ -40,11 +42,13 @@ const SCALE = [1, 2, 3, 4, 5]
 function RatingRow({
   item,
   busy,
+  names,
   onRate,
   onClear,
 }: {
   item: MyCapabilityItem
   busy: boolean
+  names: Record<number, string>
   onRate: (value: number) => void
   onClear: () => void
 }) {
@@ -72,7 +76,8 @@ function RatingRow({
             key={n}
             type="button"
             disabled={busy || assessed}
-            aria-label={`Rate ${item.item_label} ${n} out of 5`}
+            aria-label={`Rate ${item.item_label} ${n} out of 5, ${names[n]}`}
+            title={`${n} · ${names[n]}`}
             aria-pressed={item.rating === n}
             onClick={() => onRate(n)}
             className={cn(
@@ -103,13 +108,15 @@ function RatingRow({
   )
 }
 
-export function CmSelfRatingPanel() {
+export function CmSelfRatingPanel({ onSaved }: { onSaved?: () => void } = {}) {
   const [competencies, setCompetencies] = useState<MyCapabilityCompetency[] | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'no-role' | 'error'>('loading')
   const [emptyReason, setEmptyReason] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // QF18: the words for levels 1-5 (the organisation's own, or Awareness ... Strategic Leadership), so a number is never alone.
+  const names = useProficiencyNames()
 
   const load = useCallback(async () => {
     if (!isLaravelContextReady(getLaravelContext())) {
@@ -144,6 +151,8 @@ export function CmSelfRatingPanel() {
       // stored — it can refuse, and it stamps source and rated_at. Trusting the
       // local guess would show a rating that may not exist.
       await load()
+      // QF8: a screen that shows the same levels elsewhere (the Employee Profile grid) re-reads them from the engine.
+      onSaved?.()
       setMessage(value === null ? 'Rating withdrawn.' : 'Saved as your own view.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That rating was not saved.')
@@ -212,11 +221,14 @@ export function CmSelfRatingPanel() {
 
       {/* SAID BEFORE THEY RATE, NOT AFTER. What this is and is not. */}
       <p className="mb-3 max-w-[70ch] text-xs leading-relaxed text-muted-foreground">
-        This records <span className="font-medium text-foreground">your own view</span> of where you
-        stand. It is stored as a self-rating, kept separate from an assessor&apos;s judgement, and it
+        This records <span className="font-medium text-foreground">your own view</span>{' '}
+        {/* The explicit space is deliberate: this paragraph contains &apos;, and Next's compiler drops the leading space of a JSX text that contains an HTML entity ("viewof"). */}
+        of where you stand. It is stored as a self-rating, kept separate from an assessor&apos;s judgement, and it
         never replaces one — an item already rated by an assessor is shown here but cannot be
         changed from this screen.
       </p>
+
+      <p className="mb-3 text-xs text-muted-foreground" data-testid="level-legend">Levels: {scaleLegend(names)}</p>
 
       {message && <p className="mb-2 text-xs text-success">{message}</p>}
       {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
@@ -248,6 +260,7 @@ export function CmSelfRatingPanel() {
                     key={item.kasba_item_id}
                     item={item}
                     busy={busyId === item.kasba_item_id}
+                    names={names}
                     onRate={(value) => void apply(item, value)}
                     onClear={() => void apply(item, null)}
                   />

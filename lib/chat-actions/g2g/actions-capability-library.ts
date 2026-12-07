@@ -1,5 +1,5 @@
 /**
- * Capability Library chat actions: add a skill, a job role, or a KASA entry (knowledge, ability,
+ * Capability Library chat actions: add a skill, a job role, or a KASBA entry (knowledge, ability,
  * attitude, behaviour).
  *
  * Each calls the same endpoint the Capability Library's own form (or, for a job role, the department
@@ -14,7 +14,7 @@
  * any token, and a plain gate would have broken the two screens that legitimately call them, so the
  * rule is "any door that is genuinely used":
  *
- *   skills, KASA   administrator/HR role, or the `add` right on the Capability Library page
+ *   skills, KASBA  administrator/HR role, or the `add` right on the Capability Library page
  *   job roles      the same, OR the `edit` right on Department Management (the in-place "add a role"
  *                  in a department's panel - department heads hold it)
  *
@@ -37,7 +37,7 @@ const MODULE_KEY = 'capability_intelligence'
 export type KasaType = 'knowledge' | 'ability' | 'attitude' | 'behaviour'
 export type LibraryEntryTab = 'skill' | KasaType
 
-/** The four the library's KASA route accepts; a protocol choice, not organisation data. */
+/** The four kinds the library's `kasa` route accepts (Skill, the fifth KASBA kind, has its own route); a protocol choice, not organisation data. */
 export const KASA_TYPES: Array<{ value: KasaType; label: string }> = [
   { value: 'knowledge', label: 'Knowledge' },
   { value: 'ability', label: 'Ability' },
@@ -86,7 +86,7 @@ function entryInputs(titleLabel: string) {
   ]
 }
 
-/** Shared create + read-back for the skill and the four KASA kinds. */
+/** Shared create + read-back for the skill and the four other KASBA kinds. */
 function entryAction(
   deps: CapabilityLibraryDeps,
   spec: {
@@ -184,13 +184,15 @@ export function createSkillAction(deps: CapabilityLibraryDeps): ChatActionDefini
 export function createKasaEntryAction(deps: CapabilityLibraryDeps): ChatActionDefinition<G2gActionApp> {
   return entryAction(deps, {
     key: 'create_kasa_entry',
-    label: 'Add a KASA entry',
-    description: 'Add a knowledge, ability, attitude or behaviour entry to the Capability Library.',
+    label: 'Add a KASBA entry',
+    description: 'Add a knowledge, ability, behaviour or attitude entry to the Capability Library. A skill is added with "Add a skill".',
     phrases: [
-      'create kasa entry', 'add kasa entry', 'new kasa entry', 'add knowledge', 'add a knowledge entry',
+      'create kasba entry', 'create a kasba entry', 'add kasba entry', 'add a kasba entry', 'new kasba entry', 'add knowledge', 'add a knowledge entry',
       'add ability', 'add an ability', 'add attitude', 'add an attitude', 'add behaviour', 'add a behaviour',
+      // Typed before the rename: still matched, never shown.
+      'create kasa entry', 'add kasa entry', 'new kasa entry',
     ],
-    noun: 'KASA entry',
+    noun: 'KASBA entry',
     titleLabel: 'Title',
     extraInputs: [
       {
@@ -203,7 +205,7 @@ export function createKasaEntryAction(deps: CapabilityLibraryDeps): ChatActionDe
     ],
     extraValidate: (values): Record<string, string> =>
       values.kasa_type && !KASA_TYPES.some((kind) => kind.value === values.kasa_type)
-        ? { kasa_type: 'Choose knowledge, ability, attitude or behaviour.' }
+        ? { kasa_type: 'Choose knowledge, ability, behaviour or attitude. A skill is added with "Add a skill".' }
         : {},
     tab: (values) => (KASA_TYPES.some((kind) => kind.value === values.kasa_type) ? (values.kasa_type as KasaType) : 'knowledge'),
     kindLabel: (values, labels) => labels.kasa_type ?? values.kasa_type,

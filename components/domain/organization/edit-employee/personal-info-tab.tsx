@@ -19,6 +19,7 @@ import { User, MapPin, Building2, Clock, Wallet, AlertCircle, Loader2, SlidersHo
 import { CustomFieldsSection } from '@/domain/organization/edit-employee/custom-fields-section';
 import { saveCustomFieldValues } from '@/lib/platform/custom-field-values';
 import { describePlatformError } from '@/lib/platform/client';
+import { EMPLOYEE_NO_HELP_EDIT, EXPERIENCE_HELP, experienceError, experienceForSave, joinedDateHint } from '@/lib/organization/employee-record-fields';
 
 interface PersonalInfoTabProps {
   employee: any;
@@ -47,6 +48,10 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
     mobile: '',
     birthdate: '',
     gender: 'M',
+    // The three facts the Employee Profile card reads from the Directory (QF13).
+    employee_no: '',
+    joined_date: '',
+    total_experience: '',
     location_id: '',
     department_id: '',
     allocated_standards: '',
@@ -87,6 +92,9 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
         // negative-offset timezone - on a person's identity record.
         birthdate: toDateOnly(employee.birthdate),
         gender: employee.gender || 'M',
+        employee_no: employee.employee_no || '',
+        joined_date: toDateOnly(employee.joined_date),
+        total_experience: employee.total_experience != null ? String(employee.total_experience) : '',
         location_id: String(employee.location_id || ''),
         department_id: String(employee.department_id || ''),
         allocated_standards: String(employee.allocated_standards || employee.jobrole_id || ''),
@@ -142,14 +150,23 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
     setSaveError('');
+    // Optional, but when something is typed it must be a plain number of years (the server's own rule), so say so here instead of after a round trip.
+    const experienceProblem = experienceError(formData.total_experience);
+    if (experienceProblem) {
+      setActiveSection('personal');
+      setSaveError(experienceProblem);
+      return;
+    }
+    setIsSubmitting(true);
     try {
       // The center is sent ONLY when the person changed it. This form always carries the whole record, and a center this screen could not read (an older
       // backend, a row loaded before centers) must never be saved back as "no center".
-      const { location_id: chosenCenter, ...rest } = formData;
+      const { location_id: chosenCenter, total_experience: typedExperience, ...rest } = formData;
+      // Experience is sent only when it was loaded or typed: this form carries the whole record, so a box that is empty merely because nothing was loaded must not erase the stored value.
+      const experience = experienceForSave(employee?.total_experience, typedExperience);
       const centerChanged = chosenCenter !== String(employee?.location_id || '');
-      await onSave({ ...rest, ...(centerChanged ? { location_id: chosenCenter } : {}), schedule });
+      await onSave({ ...rest, ...(experience !== undefined ? { total_experience: experience } : {}), ...(centerChanged ? { location_id: chosenCenter } : {}), schedule });
 
       /*
        * The custom fields go to their own endpoint, AFTER the profile.
@@ -285,6 +302,33 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                       value: String(r.id || r)
                     })) || []} 
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Employee Number</Label>
+                  <Input value={formData.employee_no} onChange={(e) => handleChange('employee_no', e.target.value)} placeholder="e.g. EMP014" />
+                  <p className="text-xs text-muted-foreground">{EMPLOYEE_NO_HELP_EDIT}</p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Joined Date</Label>
+                  <DatePicker
+                    value={fromDateOnly(formData.joined_date)}
+                    onChange={(d) => handleChange('joined_date', toDateOnly(d))}
+                  />
+                  {joinedDateHint(formData.joined_date) && <p className="text-xs text-muted-foreground">{joinedDateHint(formData.joined_date)}</p>}
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Experience (years)</Label>
+                  <Input
+                    value={formData.total_experience}
+                    inputMode="decimal"
+                    onChange={(e) => handleChange('total_experience', e.target.value)}
+                    placeholder="e.g. 5 or 2.5"
+                    aria-invalid={Boolean(experienceError(formData.total_experience))}
+                  />
+                  <p className={experienceError(formData.total_experience) ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{experienceError(formData.total_experience) ?? EXPERIENCE_HELP}</p>
                 </div>
 
                 <div className="space-y-2">

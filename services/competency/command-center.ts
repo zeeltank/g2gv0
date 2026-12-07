@@ -1,14 +1,17 @@
 /**
  * Competency Command Center service.
  *
- * Backed by the Laravel /api/competency/* endpoints added alongside the
- * existing read-only competency analytics:
+ * Backed by the Laravel /api/competency/* endpoints:
  *   GET  /competency/command-center          - full dashboard payload
- *   GET  /competency/command-center/filters  - the five filter dropdowns
- *   POST /competency/{competencies|frameworks|assessments|certifications|development-plans}
+ *   GET  /competency/command-center/filters  - the filter dropdowns (five role filters + Centers)
  *
  * Every call carries the standard Laravel context (token, sub_institute_id,
  * user_id, syear) via withLaravelParams, exactly like services/hrms/leave.ts.
+ *
+ * There is deliberately no "create" call here any more. The dashboard used to POST
+ * assessments, plans and certificates with no person attached, and a flat skill
+ * row in place of a competency; creating those now happens on the screens that
+ * do it properly (the dashboard's shortcuts open them).
  */
 
 import { apiClient } from '@/services/core'
@@ -26,27 +29,39 @@ export interface CompetencyApiResponse<T> {
  * Dashboard payload
  * ------------------------------------------------------------------ */
 
+/**
+ * What the Center filter does to a figure.
+ *  - institute: the same whichever Center is chosen (a definition has no Center)
+ *  - center:    follows the Center filter (it is about people)
+ *  - you:       personal to the signed-in user, never narrowed
+ */
+export type CommandCenterFigureScope = 'institute' | 'center' | 'you'
+
 export interface CommandCenterSummaryTile {
   key: string
   label: string
   value: number
   desc: string
   total?: number
+  scope?: CommandCenterFigureScope
 }
 
 export interface CommandCenterProgressRing {
   key: string
   title: string
-  percent: number
+  /** null = there is nothing to measure yet. It is NOT 0%. */
+  percent: number | null
   current: number
   total: number
   sub: string
+  scope?: CommandCenterFigureScope
 }
 
 export interface CommandCenterWorkQueue {
   key: string
   label: string
   count: number
+  scope?: CommandCenterFigureScope
 }
 
 export interface CommandCenterActivity {
@@ -71,9 +86,106 @@ export interface CommandCenterCalendar {
   upcoming_count: number
 }
 
+/** What the filters actually did - so the screen never has to guess. */
+export interface CommandCenterScope {
+  centers_ready: boolean
+  location_id: number | null
+  center: string | null
+  people_in_scope: number | null
+  filter_applied: boolean
+}
+
+export interface CapabilityPeople {
+  in_scope: number
+  with_role: number
+  /** Their role states what the job needs (at least one requirement with a level). */
+  assessable: number
+  /** At least one required competency has been rated. */
+  measured: number
+  with_gap: number
+  meeting_all: number
+}
+
+/** met / gap / unmeasured as in the gap report; no_target = the role requirement has NO level (never counted as met). */
+export interface CapabilityRequirements {
+  total: number
+  met: number
+  gap: number
+  unmeasured: number
+  no_target: number
+  /**
+   * Requirement rows whose only ratings are the person's own. Present ONLY when the organisation has an engine switch on (FO1b); an older server, or an organisation with every switch
+   * off, sends no such key, and the screen then says nothing about it.
+   */
+  unverified?: number
+  /** Requirement rows whose newest rating is older than the organisation's window. Present only when a switch is on (FO1c). */
+  stale?: number
+}
+
+/** The organisation's three engine switches (FO1a-c). All off by default; the capability block carries them ONLY when at least one is on. */
+export interface CapabilityEngineSwitches {
+  no_target_is_not_met: boolean
+  self_rating_is_unverified: boolean
+  /** 0 = a rating never goes stale. */
+  stale_after_days: number
+}
+
+export interface CapabilityByCenter {
+  /** null = people with no (active) center. */
+  center_id: number | null
+  center: string
+  people: number
+  assessable: number
+  measured: number
+  with_gap: number
+  meeting_all: number
+}
+
+export interface CapabilityTopGap {
+  competency_id: number
+  name: string
+  required: number | null
+  mandatory: boolean
+  people_below: number
+  people_unmeasured: number
+  worst_gap: number
+  /** A live course is mapped to this competency, so the gap can be closed by assigning it. */
+  has_course: boolean
+}
+
+export interface CapabilityEvidence {
+  ratings: number
+  self_reported: number
+  assessor_rated: number
+  last_rated_at: string | null
+}
+
+export interface CapabilityDiagnostics {
+  people_without_role: number
+  /** null = this institute has no centers, so "no center" is not a problem to report. */
+  people_without_center: number | null
+  roles_in_use_without_requirements: number
+  requirements_without_level: number
+}
+
+export interface CapabilityHealth {
+  people: CapabilityPeople
+  requirements: CapabilityRequirements
+  roles: { in_use: number; with_requirements: number }
+  by_center: CapabilityByCenter[]
+  top_gaps: CapabilityTopGap[]
+  evidence: CapabilityEvidence
+  diagnostics: CapabilityDiagnostics
+  /** Present only when at least one engine switch is on for this organisation (FO1d). Absent = today's behaviour. */
+  engine?: CapabilityEngineSwitches
+}
+
 export interface CommandCenterData {
+  scope: CommandCenterScope
   summary: CommandCenterSummaryTile[]
   progress: CommandCenterProgressRing[]
+  /** null = the capability block could not be measured (the rest of the dashboard still loaded). */
+  capability: CapabilityHealth | null
   work_queues: CommandCenterWorkQueue[]
   recent_activity: CommandCenterActivity[]
   assessment_calendar: CommandCenterCalendar
@@ -91,9 +203,14 @@ export interface CompetencyFilterOption {
 export interface CompetencyFilterOptions {
   departments: CompetencyFilterOption[]
   jobroles: CompetencyFilterOption[]
+  /** Free text recorded on job roles - NOT a Center. */
   locations: CompetencyFilterOption[]
   business_units: CompetencyFilterOption[]
   job_families: CompetencyFilterOption[]
+  /** Real places inside the institute that people are assigned to (Organization Setup > Centers). */
+  centers?: CompetencyFilterOption[]
+  centers_available?: boolean
+  centers_reason?: string | null
 }
 
 export interface CompetencyFilters {
@@ -102,23 +219,8 @@ export interface CompetencyFilters {
   location?: string
   business_unit?: string
   job_family?: string
-}
-
-/* ------------------------------------------------------------------ *
- * Create payloads (quick actions)
- * ------------------------------------------------------------------ */
-
-export type QuickCreateKind =
-  | 'competency'
-  | 'framework'
-  | 'assessment'
-  | 'certification'
-  | 'development-plan'
-  /** M-03: role→competency requirements. Added once a create path existed. */
-  | 'role-map'
-
-export interface CreateResult {
-  id: number
+  /** A Center (tbluser.location_id). Different from `location`. */
+  location_id?: string
 }
 
 /** Drops 'all' / '0' / empty so Laravel's filled() checks skip the param. */
@@ -141,20 +243,8 @@ function filterParams(filters?: CompetencyFilters) {
     ...optionalParam('location', filters.location),
     ...optionalParam('business_unit', filters.business_unit),
     ...optionalParam('job_family', filters.job_family),
+    ...optionalParam('location_id', filters.location_id),
   }
-}
-
-const CREATE_ENDPOINTS: Record<QuickCreateKind, string> = {
-  // ⚠ '/competency/competencies' writes a flat SKILL row into s_users_skills
-  // (G-RBAC-02b). A competency in Q-A2's sense is created through
-  // services/competency/definitions.ts, not here.
-  competency: '/competency/competencies',
-  /** M-03 / G-MAP-01 — jobrole_competency_map, keyed, no text. */
-  'role-map': '/competency/role-map',
-  framework: '/competency/frameworks',
-  assessment: '/competency/assessments',
-  certification: '/competency/certifications',
-  'development-plan': '/competency/development-plans',
 }
 
 export const competencyCommandCenterService = {
@@ -169,10 +259,4 @@ export const competencyCommandCenterService = {
       '/competency/command-center/filters',
       withLaravelParams(context),
     ),
-
-  create: (context: LaravelContext, kind: QuickCreateKind, payload: Record<string, unknown>) =>
-    apiClient.post<CompetencyApiResponse<CreateResult>>(CREATE_ENDPOINTS[kind], {
-      ...withLaravelParams(context),
-      ...payload,
-    }),
 }

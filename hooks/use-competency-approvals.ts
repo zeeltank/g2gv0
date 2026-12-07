@@ -7,10 +7,12 @@ import { getLaravelContext } from '@/lib/laravel-context'
 import {
   competencyApprovalService,
   type ApprovalCounts,
+  type ApprovalGateSettings,
   type ApprovalRequest,
   type ApprovalStatus,
   type ApprovalSubjectType,
   type ApprovalTrailEntry,
+  type ApproveExistingPreview,
 } from '@/services/competency'
 
 function toMessage(error: unknown, fallback: string) {
@@ -199,4 +201,118 @@ export function useApprovalTrail(
   }, [resolveContext, subjectId, subjectType])
 
   return trail
+}
+
+const TODAYS_SWITCHES: ApprovalGateSettings = { gate_on: false, self_approval_allowed: true }
+
+export interface UseApprovalGateState {
+  /** False when the back end does not have the switches yet (an older deploy), or the caller may not read them: the panel is then simply not shown. */
+  available: boolean
+  loading: boolean
+  settings: ApprovalGateSettings
+  canEdit: boolean
+  preview: ApproveExistingPreview | null
+  saving: boolean
+  message: string | null
+  error: string | null
+  setSwitch: (key: keyof ApprovalGateSettings, value: boolean) => Promise<ApprovalMutationResult>
+  approveExisting: () => Promise<ApprovalMutationResult>
+}
+
+/**
+ * The two approval switches and "Approve existing" (FO10, DEC6 = A).
+ *
+ * Reading them is for everybody who sees the queue; changing them is for the people who approve (`can_edit` from the server, so no button is offered that would come back 403).
+ * If the read fails for ANY reason (an older back end has no such route, no right, a network error) the panel is hidden and the queue goes on working: the switches are a
+ * convenience on top of the queue, never a condition of it. `onChanged` runs after "Approve existing" so the queue reloads what it just approved.
+ */
+export function useApprovalGate(onChanged?: () => void, enabled = true): UseApprovalGateState {
+  const resolveContext = useLaravelContext()
+
+  const [available, setAvailable] = useState(false)
+  const [loading, setLoading] = useState(enabled)
+  const [settings, setSettings] = useState<ApprovalGateSettings>(TODAYS_SWITCHES)
+  const [canEdit, setCanEdit] = useState(false)
+  const [preview, setPreview] = useState<ApproveExistingPreview | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const loadPreview = useCallback(async () => {
+    try {
+      const response = await competencyApprovalService.approveExistingPreview(resolveContext())
+      setPreview(response.data ?? null)
+    } catch {
+      // The count is supporting information: a failure must not blank the panel.
+      setPreview(null)
+    }
+  }, [resolveContext])
+
+  const load = useCallback(async () => {
+    if (!enabled) return
+
+    setLoading(true)
+    try {
+      const response = await competencyApprovalService.settings(resolveContext())
+      setSettings({ ...TODAYS_SWITCHES, ...response.data.settings })
+      const mayEdit = Boolean(response.data.can_edit)
+      setCanEdit(mayEdit)
+      setAvailable(true)
+      if (mayEdit) await loadPreview()
+    } catch {
+      setAvailable(false)
+    } finally {
+      setLoading(false)
+    }
+  }, [enabled, loadPreview, resolveContext])
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      load()
+    })
+  }, [load])
+
+  const run = useCallback(async (action: () => Promise<{ message: string }>, fallback: string): Promise<ApprovalMutationResult> => {
+    setSaving(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const response = await action()
+      setMessage(response.message)
+      return { ok: true, message: response.message }
+    } catch (mutationError) {
+      const failure = toMessage(mutationError, fallback)
+      setError(failure)
+      return { ok: false, message: failure }
+    } finally {
+      setSaving(false)
+    }
+  }, [])
+
+  return {
+    available,
+    loading,
+    settings,
+    canEdit,
+    preview,
+    saving,
+    message,
+    error,
+    setSwitch: (key, value) =>
+      run(async () => {
+        const response = await competencyApprovalService.saveSettings(resolveContext(), { [key]: value })
+        setSettings({ ...TODAYS_SWITCHES, ...response.data.settings })
+        return response
+      }, 'Failed to save the approval setting.'),
+    approveExisting: async () => {
+      const result = await run(
+        () => competencyApprovalService.approveExisting(resolveContext(), preview?.would_approve),
+        'Failed to approve the existing competencies.',
+      )
+      // Success or a 409 ("the number changed"): either way the number on screen must be the real one now.
+      await loadPreview()
+      if (result.ok) onChanged?.()
+      return result
+    },
+  }
 }

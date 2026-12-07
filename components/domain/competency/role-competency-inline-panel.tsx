@@ -48,7 +48,7 @@ export function RoleCompetencyInlinePanel({
       const context = getLaravelContext(user)
       const [current, lib] = await Promise.all([
         roleRequirementsService.list(context, jobroleId),
-        competencyLibraryService.list(context),
+        competencyLibraryService.list(context, { per_page: 200 }),   // the server's default is 25 (newest first): the picker must see them all (cap 200)
       ])
       setRows(current.data ?? [])
       setLibrary((lib.data ?? []).map((c) => ({ id: c.id, name: c.name })))

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import type { OfferedCompetency } from '@/lib/competency/plan-origin'
+import { competencyDefinitionsService } from '@/services/competency/definitions'
 import {
   developmentCareerService,
   competencyCommandCenterService,
@@ -123,6 +125,43 @@ export function useWorkspaceLookups() {
   }, [resolveContext])
 
   return { departments, owners, employees, loading }
+}
+
+/* ------------------------------------------------------------------ *
+ * The competencies the plan form may offer (PL1)
+ * ------------------------------------------------------------------ */
+
+/**
+ * Loaded the first time the plan form opens, not with the workspace - most visits never create a plan, and the list carries every competency with its items. A failed load leaves
+ * the picker offering only "No competency" and what the plan already holds, so the form still saves. Whatever the shared list endpoint leaves out (archived competencies, once it
+ * says so) is simply not offered; the plan keeps the name of what it already holds.
+ */
+export function usePlanCompetencies(enabled: boolean) {
+  const resolveContext = useLaravelContext()
+
+  const [competencies, setCompetencies] = useState<OfferedCompetency[]>([])
+  const [loaded, setLoaded] = useState(false)
+
+  useEffect(() => {
+    if (!enabled || loaded) return
+    let cancelled = false
+    queueMicrotask(async () => {
+      try {
+        const response = await competencyDefinitionsService.list(resolveContext())
+        if (cancelled) return
+        setCompetencies((response.data ?? []).map((competency) => ({ id: competency.id, name: competency.name })))
+      } catch {
+        if (cancelled) return
+        setCompetencies([])
+      }
+      setLoaded(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled, loaded, resolveContext])
+
+  return { competencies, loaded }
 }
 
 /* ------------------------------------------------------------------ *

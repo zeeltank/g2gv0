@@ -37,6 +37,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useCompetencyFocus } from '@/hooks/use-competency-focus'
 import { CompetencyFocusBanner } from './competency-focus-banner'
+import { RecordReadersOnly } from './record-readers-only'
+import { useRecordReadersGate } from '@/hooks/use-record-readers-gate'
+import { MY_CERTIFICATIONS_LINK } from '@/lib/competency/record-readers'
 import { ErrorState } from '@/components/ui/error-state'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import {
@@ -65,6 +68,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 
 import { useAuth } from '@/hooks/use-auth'
+import { NEVER_EXPIRES_HELP, expiryWindowDays, withinWindowHint } from '@/lib/competency/expiry-window'
 import {
   useCertifications,
   useCertificationDetail,
@@ -243,7 +247,7 @@ function CertificationDialog({
 
   const submit = async () => {
     if (!name.trim()) {
-      setError('Certification name is required.')
+      setError('Credential name is required.')
       return
     }
     const result = await onSubmit({
@@ -267,15 +271,15 @@ function CertificationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{initial ? 'Edit Certification' : 'Add Employee Certification'}</DialogTitle>
+          <DialogTitle>{initial ? 'Edit professional credential' : 'Add professional credential'}</DialogTitle>
           <DialogDescription>
-            Record a credential an employee holds, with its validity window and issuing authority.
+            Record a professional credential an employee holds: who issued it, its number and, where it applies, how long it is valid. Certificates earned by completing a course are issued by the LMS and appear on My Certifications.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid grid-cols-2 gap-4">
           <div className="col-span-2">
-            <label className="text-xs font-semibold text-muted-foreground">Certification Name *</label>
+            <label className="text-xs font-semibold text-muted-foreground">Credential name *</label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -294,7 +298,7 @@ function CertificationDialog({
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">Certification Type</label>
+            <label className="text-xs font-semibold text-muted-foreground">Credential type</label>
             <Select
               value={certType}
               onChange={setCertType}
@@ -313,7 +317,7 @@ function CertificationDialog({
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">Certification ID</label>
+            <label className="text-xs font-semibold text-muted-foreground">Credential ID</label>
             <Input
               value={credentialId}
               onChange={(e) => setCredentialId(e.target.value)}
@@ -328,6 +332,7 @@ function CertificationDialog({
           <div>
             <label className="text-xs font-semibold text-muted-foreground">Valid Until</label>
             <Input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} className="mt-1" />
+            <p className="mt-1 text-xs text-muted-foreground">{NEVER_EXPIRES_HELP}</p>
           </div>
           <div>
             <label className="text-xs font-semibold text-muted-foreground">Status</label>
@@ -342,7 +347,7 @@ function CertificationDialog({
             Cancel
           </Button>
           <Button onClick={submit} disabled={saving}>
-            {saving ? 'Saving...' : initial ? 'Save Changes' : 'Add Certification'}
+            {saving ? 'Saving...' : initial ? 'Save Changes' : 'Add credential'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -699,7 +704,7 @@ function NoteDialog({
  * Screen
  * ------------------------------------------------------------------ */
 
-export function CmCertifications() {
+function CertificationsScreen() {
   const { user } = useAuth()
 
   const [activeTab, setActiveTab] = useState<ListTabId>('all')
@@ -737,7 +742,8 @@ export function CmCertifications() {
   // The tab pills are just preset filters on top of the filter bar.
   const tabParams: Partial<CertificationListParams> = useMemo(() => {
     if (activeTab === 'my') return { user_id_filter: user?.id ? String(user.id) : undefined }
-    if (activeTab === 'soon') return { expiry_window: '60' }
+    // QF14: `soon` is the server's ONE shared "expiring soon" window (90 days), not a number typed here.
+    if (activeTab === 'soon') return { expiry_window: 'soon' }
     if (activeTab === 'expired') return { expiry_window: 'expired' }
     return {}
   }, [activeTab, user?.id])
@@ -946,12 +952,12 @@ export function CmCertifications() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button className="h-10 px-4 rounded-xl font-bold gap-2">
-                <Plus className="w-4 h-4" /> Add Certification Requirement <ChevronDown className="w-4 h-4 ml-1" />
+                <Plus className="w-4 h-4" /> Add <ChevronDown className="w-4 h-4 ml-1" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => setRequirementDialogOpen(true)}>
-                Certification Requirement
+                Certification requirement
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => {
@@ -959,7 +965,7 @@ export function CmCertifications() {
                   setCertDialogOpen(true)
                 }}
               >
-                Employee Certification
+                Professional credential
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -1014,11 +1020,11 @@ export function CmCertifications() {
           tone="bg-orange-500/10 text-orange-500"
           label="Expiring Soon"
           value={metrics?.expiring_soon ?? null}
-          hint={`Within ${metrics?.expiring_window_days ?? 60} days`}
+          hint={withinWindowHint(expiryWindowDays(metrics?.expiring_window_days))}
           loading={metricsLoading}
-          active={effectiveExpiry === '60'}
+          active={effectiveExpiry === 'soon'}
           onClick={() => {
-            setExpiryFilter(effectiveExpiry === '60' ? ALL : '60')
+            setExpiryFilter(effectiveExpiry === 'soon' ? ALL : 'soon')
             resetPage()
           }}
         />
@@ -1283,8 +1289,8 @@ export function CmCertifications() {
             ) : items.length === 0 ? (
               <EmptyState
                 icon={<FileBadge className="w-10 h-10" />}
-                title="No certifications found"
-                description="No credential matches the current filters. Adjust the filters or add a certification."
+                title="No credentials found"
+                description="No credential matches the current filters. Adjust the filters or add a credential."
                 className="border-0 h-full"
                 action={
                   <Button
@@ -1294,7 +1300,7 @@ export function CmCertifications() {
                     }}
                     className="gap-2"
                   >
-                    <Plus className="w-4 h-4" /> Add Certification
+                    <Plus className="w-4 h-4" /> Add credential
                   </Button>
                 }
               />
@@ -2018,5 +2024,19 @@ export function CmCertifications() {
       />
       <NoteDialog open={noteDialogOpen} onOpenChange={setNoteDialogOpen} onSubmit={detail.addNote} />
     </div>
+  )
+}
+
+/**
+ * The register lists every credential in the organisation, so the server answers it only to the people who read people records (QF23/QF24). Somebody else is told where their own
+ * credentials are (My Certifications) and the register never starts, so it never asks for what it would be refused.
+ */
+export function CmCertifications() {
+  const { allowed, openOwn } = useRecordReadersGate(MY_CERTIFICATIONS_LINK)
+
+  return (
+    <RecordReadersOnly allowed={allowed} screen="The certification register" own={{ label: 'My Certifications', holds: 'your own certifications', onOpen: openOwn }}>
+      <CertificationsScreen />
+    </RecordReadersOnly>
   )
 }

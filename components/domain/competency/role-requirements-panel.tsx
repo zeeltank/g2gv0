@@ -37,6 +37,9 @@ import { Select } from '@/components/ui/select'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { useRoleNeeds } from '@/hooks/use-role-needs'
+import { CmRoleNeedsView } from './cm-role-needs-view'
 import {
   roleRequirementsService,
   type RoleRequirement,
@@ -56,12 +59,18 @@ interface DraftRow {
 
 const LEVELS = [1, 2, 3, 4, 5]
 
-export function RoleRequirementsPanel() {
+export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?: number | null } = {}) {
   const { user } = useAuth()
+  // QF18: "3 · Applied Expertise" instead of a bare "Level 3".
+  const levelWords = useProficiencyNames()
 
   const [roles, setRoles] = useState<{ id: number; jobrole: string; department: string }[]>([])
   const [competencies, setCompetencies] = useState<{ id: number; name: string }[]>([])
-  const [roleId, setRoleId] = useState<number | null>(null)
+  // QF16: Reconciliation rows open this panel on THEIR role (initialRoleId); everywhere else it starts with nothing picked, as before.
+  const [roleId, setRoleId] = useState<number | null>(initialRoleId)
+  // FO6: "What this role needs" - the read-only breakdown by Knowledge, Ability, Skill, Behaviour and Attitude, read from the SAVED requirements. Bumped after a save or a removal so it follows the table.
+  const [needsRefresh, setNeedsRefresh] = useState(0)
+  const needs = useRoleNeeds(roleId, needsRefresh)
 
   const [rows, setRows] = useState<DraftRow[]>([])
   const [loading, setLoading] = useState(false)
@@ -178,6 +187,7 @@ export function RoleRequirementsPanel() {
     try {
       await roleRequirementsService.remove(ctx, target.id as number)
       setRows([])
+      setNeedsRefresh((n) => n + 1)
       setNotice('Requirement removed. This role now has none.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The requirement could not be removed.')
@@ -218,6 +228,7 @@ export function RoleRequirementsPanel() {
           : `${written} requirement(s) saved.`,
       )
       await load(roleId)
+      setNeedsRefresh((n) => n + 1)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed.')
     } finally {
@@ -343,7 +354,7 @@ export function RoleRequirementsPanel() {
                       aria-label={`Required level for ${r.competency_name}`}
                       value={String(r.required_proficiency)}
                       onChange={(v) => setRows((p) => p.map((x, j) => j === i ? { ...x, required_proficiency: Number(v) } : x))}
-                      options={LEVELS.map((l) => ({ value: String(l), label: `Level ${l}` }))}
+                      options={LEVELS.map((l) => ({ value: String(l), label: `${l} · ${levelWords[l] ?? `Level ${l}`}` }))}
                     />
                   </td>
                   <td className="px-4 py-2">
@@ -377,6 +388,11 @@ export function RoleRequirementsPanel() {
             except the last one, which is deleted straight away, because a role cannot be saved with an empty list.
           </p>
         </div>
+      )}
+
+      {/* FO6: what the chosen role needs, by Knowledge, Ability, Skill, Behaviour and Attitude. Read only; no new screen, the same panel. */}
+      {roleId !== null && (
+        <CmRoleNeedsView scope="role" loading={needs.loading} error={needs.error} onRetry={needs.retry} data={needs.data} levelWords={levelWords} />
       )}
     </div>
   )

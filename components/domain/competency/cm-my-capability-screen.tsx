@@ -14,15 +14,25 @@
  * sees their own gap, and the server returns 403 for a colleague (asserted by the
  * smoke suite). A picker for elevated roles is a separate screen with its own
  * permission, not a parameter on this one.
+ *
+ * DA3 (5 Dec 2026): THE READY STATE IS NOW THE OWNER'S CHOSEN LAYOUT (mock-up 1, "where I stand"), drawn by the props-only <CmMyCapabilityView>: how many requirements are met, the
+ * one next step, every requirement with a level bar, what is coming up, and what the five levels mean. Everything below it stays exactly as it was - required learning, the
+ * self-rating panel, the assessment, the history - and so do the loading, no-role, gated and error states, with their wording. The old table component (cm-my-capability.tsx)
+ * is no longer mounted here; it is left in place and exported.
+ *
+ * THREE THINGS LOAD INDEPENDENTLY OF THE GAP, and a failure in any of them never blanks the page: the next step and the role name (GET /competency/my-capability?include=next_step),
+ * and the three "coming up" reads (hooks/use-my-capability-coming-up.ts). They start only once the gap says the page is ready, so a person who sees the gated or no-role state fires
+ * none of them.
  */
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ClipboardList, UserRound, WifiOff } from 'lucide-react'
-import { CmMyCapability } from './cm-my-capability'
+import { CmMyCapabilityView } from './cm-my-capability-view'
 import { CmGapLearningPanel } from './cm-gap-learning-panel'
 import { CmCapabilityProgress } from './cm-capability-progress'
 // The employee's own assessment, below their capability. Mounted here rather
@@ -37,7 +47,13 @@ import { CmMyAssessment } from './cm-my-assessment'
 // it is for.
 import { CmSelfRatingPanel } from './cm-self-rating-panel'
 import { competencyGapService, type CompetencyGap } from '@/services/competency/gap'
+import { myRatingService, type MyNextStep } from '@/services/competency/my-rating'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { LMS_MY_LEARNING_ACCESS_LINK } from '@/lib/gtg-navigation'
+import type { Load } from '@/lib/competency/my-capability-view'
+import { useMyCapabilityComingUp } from '@/hooks/use-my-capability-coming-up'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 
 /**
  * WHAT THIS SCREEN IS FOR, IN PLAIN WORDS.
@@ -81,20 +97,140 @@ function WhatThisIs({ steps }: { steps: string[] }) {
   )
 }
 
+/**
+ * THE READY STATE (DA3). A component of its own so the reads that only make sense once the gap is ready - the next step and the three "coming up" parts - start here and not
+ * before: a person shown the gated or no-role page asks for none of them.
+ *
+ * `version` goes up whenever the person saves a self-rating, so the next step is read again and the card never says "0.73 short" about a level they have just raised.
+ */
+function ReadyPage({
+  gap,
+  version,
+  selfRating,
+  assessment,
+  progress,
+}: {
+  gap: CompetencyGap | null
+  version: number
+  selfRating: ReactNode
+  assessment: ReactNode
+  progress: ReactNode
+}) {
+  const router = useRouter()
+  const { resolveAccessLink } = useSidebarNavigation()
+  const levelNames = useProficiencyNames()
+  const comingUp = useMyCapabilityComingUp()
+  const [roleName, setRoleName] = useState<string | null>(null)
+  const [nextStep, setNextStep] = useState<Load<MyNextStep | null>>({ status: 'loading' })
+  const selfRatingRef = useRef<HTMLDivElement>(null)
+  const assessmentRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const context = getLaravelContext()
+    let cancelled = false
+    if (!isLaravelContextReady(context)) {
+      // Deferred out of the effect body (react-hooks/set-state-in-effect), as the self-rating panel's load is.
+      queueMicrotask(() => {
+        if (!cancelled) setNextStep({ status: 'error', message: 'You are not signed in.' })
+      })
+      return () => {
+        cancelled = true
+      }
+    }
+
+    myRatingService
+      .capability(context, { nextStep: true })
+      .then((res) => {
+        if (cancelled) return
+        setRoleName(res.data?.jobrole ?? null)
+        // An older server does not send the key: that is "no card", not an error.
+        setNextStep({ status: 'ready', data: res.data?.next_step ?? null })
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return
+        // A re-read after a self-rating keeps the card that is already on screen rather than swapping it for an apology.
+        setNextStep((previous) =>
+          previous.status === 'ready'
+            ? previous
+            : { status: 'error', message: e instanceof Error && e.message ? e.message : 'The request failed.' },
+        )
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [version])
+
+  const scrollTo = (el: HTMLElement | null) => {
+    if (!el) return
+    const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollIntoView?.({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+  }
+
+  /*
+   * "Update my self-rating" TAKES THE PERSON TO THAT COMPETENCY IN THE EXISTING PANEL, which is left exactly as it is: its competency blocks carry no id, so the block is found by
+   * the competency's name in its heading. If it is not found (the panel is still loading, or has nothing for that competency) the person lands on the panel itself - never nowhere.
+   */
+  const goToSelfRating = (_competencyId: number, competencyName: string) => {
+    const host = selfRatingRef.current
+    if (!host) return
+    const heading = Array.from(host.querySelectorAll('h4')).find((h) => h.textContent?.trim() === competencyName)
+    const block = (heading?.parentElement?.parentElement as HTMLElement | null | undefined) ?? host
+    scrollTo(block)
+    block.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus({ preventScroll: true })
+  }
+
+  const openCourse = (courseId: number) => {
+    router.push(`${resolveAccessLink(LMS_MY_LEARNING_ACCESS_LINK)}?course_id=${courseId}`)
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      <CmMyCapabilityView
+        gap={gap}
+        roleName={roleName}
+        nextStep={nextStep}
+        comingUp={comingUp}
+        levelNames={levelNames}
+        onUpdateSelfRating={goToSelfRating}
+        onOpenCourse={openCourse}
+        onGoToAssessment={() => scrollTo(assessmentRef.current)}
+      />
+      {/*
+       * Sibling panel, directly under the requirements — reads the SAME `gap` object rather than fetching again. `assigned_course` / `no_course_available` ride on the same
+       * CompetencyGapRow this screen already has in hand, so there is no second request to fail independently of the table above it.
+       */}
+      <CmGapLearningPanel gap={gap} />
+      {/* Takes no props. It cannot be pointed at another person because it accepts no subject — the endpoints behind it have no user_id. */}
+      <div ref={selfRatingRef}>{selfRating}</div>
+      <div ref={assessmentRef}>{assessment}</div>
+      {progress}
+    </div>
+  )
+}
+
 export function CmMyCapabilityScreen() {
   const [gap, setGap] = useState<CompetencyGap | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'error' | 'no-role' | 'gated'>('loading')
   // The readiness gate's OWN words. It says which gate, why, and what clears it —
   // replacing that with a generic message throws away the only actionable part.
   const [gate, setGate] = useState<{ message: string; remedy: string | null } | null>(null)
+  // Goes up when the person saves a self-rating, so the numbers above it are read again (a silent re-read: see the effect).
+  const [version, setVersion] = useState(0)
+  const refresh = useCallback(() => setVersion((v) => v + 1), [])
 
   useEffect(() => {
     const context = getLaravelContext()
-    if (!isLaravelContextReady(context)) {
-      setState('error')
-      return
-    }
     let cancelled = false
+    if (!isLaravelContextReady(context)) {
+      // Deferred out of the effect body (react-hooks/set-state-in-effect), as the self-rating panel's load is.
+      queueMicrotask(() => {
+        if (!cancelled) setState('error')
+      })
+      return () => {
+        cancelled = true
+      }
+    }
 
     competencyGapService
       .mine(context, Number(context.userId))
@@ -105,6 +241,8 @@ export function CmMyCapabilityScreen() {
       })
       .catch((err) => {
         if (cancelled) return
+        // A re-read after a self-rating that fails keeps what is on screen: the person did nothing wrong, and the last good numbers are better than an error page.
+        if (version > 0) return
         // 422 is the server saying "this employee has no job role", which is a
         // real state and not a failure. Reporting it as an error would tell
         // someone their screen is broken when their record is simply incomplete.
@@ -134,7 +272,7 @@ export function CmMyCapabilityScreen() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [version])
 
   /*
    * THE ASSESSMENT IS NOT PART OF THE GAP, AND MUST NOT SHARE ITS FATE.
@@ -162,7 +300,8 @@ export function CmMyCapabilityScreen() {
    * its own empty state. Rendering this only in the happy branch would
    * repeat exactly the coupling the assessment was moved out of.
    */
-  const selfRating = <CmSelfRatingPanel />
+  // `onSaved`: a rating just saved here changes the numbers drawn above it, so they are read again.
+  const selfRating = <CmSelfRatingPanel onSaved={refresh} />
   /*
    * How each of those numbers got there.
    *
@@ -287,22 +426,5 @@ export function CmMyCapabilityScreen() {
     )
   }
 
-  return (
-    <div className="flex flex-col gap-8">
-      <CmMyCapability gap={gap} />
-      {/*
-       * Sibling panel, directly under the gap table — reads the SAME `gap`
-       * object rather than fetching again. `assigned_course` /
-       * `no_course_available` ride on the same CompetencyGapRow this screen
-       * already has in hand, so there is no second request to fail
-       * independently of the table above it.
-       */}
-      <CmGapLearningPanel gap={gap} />
-      {/* Takes no props. It cannot be pointed at another person because it
-          accepts no subject — the endpoints behind it have no user_id. */}
-      {selfRating}
-      {assessment}
-      {progress}
-    </div>
-  )
+  return <ReadyPage gap={gap} version={version} selfRating={selfRating} assessment={assessment} progress={progress} />
 }

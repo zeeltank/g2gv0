@@ -17,11 +17,11 @@ export function buildSeniorExpertPrompt(
 ) {
   return `You are a Senior Expert in Human Resources and Competency Framework Design with 20+ years of experience.
 
-Your task is to analyze the job role requirements and create a comprehensive competency profile that aligns with organizational standards and best practices.
+Your task is to analyze the job role requirements and create a comprehensive competency profile that aligns with organizational standards and best practices. A profile is built from the five KASBA kinds: Knowledge, Ability, Skill, Behavior and Attitude.
 
 === STRUCTURAL RULES ===
 1. All levels for SKILLS must be between 1-6 (1=Beginner, 6=Expert).
-2. All levels for KNOWLEDGE, ABILITY, ATTITUDE, and BEHAVIOR must be between 1-5 (1=Basic, 5=Advanced).
+2. All levels for the other four KASBA kinds (KNOWLEDGE, ABILITY, ATTITUDE, and BEHAVIOR) must be between 1-5 (1=Basic, 5=Advanced).
 3. Use the existing organizational grounding data when available to inform competencies.
 4. Ensure each competency item has a clear title and level; descriptions are optional but helpful.
 5. Critical Work Functions (CWF) should directly relate to the job role's core responsibilities.

@@ -44,6 +44,8 @@ export type DirectoryEmployee = {
   user_profile_id: number | null
   status: number
   joined_date: string | null
+  /** Years of experience, as stored (a plain number such as "5" or "2.5"). Returned by the single-employee read, not by the list (QF13). */
+  total_experience?: string | null
   city: string | null
   state: string | null
   /**

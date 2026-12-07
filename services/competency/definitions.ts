@@ -69,6 +69,19 @@ export interface CompetencyDefinition {
   items: KasbaItem[]
   /** Feeds the capability-coverage metric. */
   unresolved_items: number
+  /**
+   * QF2b: true when the competency is archived. Only a list asked for with `includeArchived` can hold an archived one; without the switch the server leaves them out.
+   * Optional: an older back end does not send it (and ignores the switch), so absent reads as "not archived".
+   */
+  archived?: boolean
+}
+
+export interface CompetencyDefinitionListOptions {
+  /**
+   * Ask for archived competencies too. Leave it off for a PICKER - an archived competency must not be offered for a new choice. The name of something already picked does
+   * not need it: the role, course and task mapping reads carry their own names.
+   */
+  includeArchived?: boolean
 }
 
 export interface CompetencyDefinitionInput {
@@ -101,10 +114,13 @@ interface Envelope<T> {
 }
 
 export const competencyDefinitionsService = {
-  list: (context: LaravelContext) =>
+  /**
+   * The competency list the pickers offer. ARCHIVED competencies are left out by the server unless `includeArchived` is set (QF2b).
+   */
+  list: (context: LaravelContext, options?: CompetencyDefinitionListOptions) =>
     apiClient.get<Envelope<CompetencyDefinition[]>>(
       '/competency/definitions',
-      withLaravelParams(context),
+      withLaravelParams(context, options?.includeArchived ? { include_archived: '1' } : undefined),
     ),
 
   /**

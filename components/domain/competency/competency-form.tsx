@@ -29,6 +29,17 @@ import { useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { pickerNote } from '@/lib/competency/picker-items'
+import {
+  DEPARTMENT_FIELD,
+  EVIDENCE_FIELDS,
+  PROFICIENCY_NOTE_FIELD,
+  detailsForSave,
+  detailsFromRecord,
+  recordCarriesDetails,
+  type DetailKey,
+  type DetailValues,
+} from '@/lib/competency/competency-details'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import {
@@ -59,37 +70,44 @@ export interface CompetencyFormProps {
   frameworks: { id: number; name: string }[]
   /** Canonical library items per dimension, so an item resolves to an id. */
   itemOptionsByType: Record<string, { id: number; title: string }[]>
+  /** How many items each library really holds (QF26); the form says when its picker shows fewer. Optional: an older caller shows no note. */
+  itemTotalsByType?: Record<string, number>
   departments: string[]
   onSubmit: (payload: CompetencyLibraryPayload) => Promise<{ ok: boolean; message: string }>
   onCancel: () => void
   onSaved: () => void
 }
 
-/** Free text that is long enough to want its own row in the form grid. */
-const DETAIL_FIELDS: { key: keyof CompetencyLibraryPayload; label: string; help?: string; placeholder?: string }[] = [
-  { key: 'bussiness_links', label: 'Business Link', placeholder: 'https://…' },
-  { key: 'learning_resources', label: 'Learning Resources', placeholder: 'Courses, guides, internal material' },
-  { key: 'assesment_method', label: 'Assessment Method', placeholder: 'e.g. Observation + MCQ' },
-  { key: 'certification_qualifications', label: 'Certifications / Qualifications' },
-  { key: 'experience_project', label: 'Experience / Projects' },
-  { key: 'sop_practice_link', label: 'SOP / Practice Link' },
-  { key: 'related_skills', label: 'Related Competencies', help: 'Comma separated.' },
-  { key: 'custom_tags', label: 'Tags', help: 'Comma separated.' },
-]
+/**
+ * THE TEN DETAIL FIELDS - SHOWN AGAIN, BECAUSE THE SERVER STORES THEM NOW (FO3, 5 Dec 2026; QF4 had hidden them).
+ *
+ * `department`, a proficiency-scale note and eight evidence fields (business link, learning resources, assessment method, certifications, experience, SOP link, related
+ * competencies, tags) used to be shown, typed, POSTED and thrown away - the `competency` table has no column for them (Docs/capability-intelligence GAP7). QF4 hid them until
+ * the owner's decision (DEC12 = "store them") was built: they live in the side table `competency_detail` and travel in ONE block called `details`, in both directions.
+ *
+ * THE SWITCH. Flipped on in FO3 together with the "type it, save it, read it back" test (tests/Feature/CompetencyDetailsTest.php). Set it to `false` to hide all ten again;
+ * nothing is deleted either way.
+ *
+ * THE PROOF, PER RECORD. A switch is not enough: the form is deployed separately from the back end and from the database migration. An EXISTING record shows the boxes only if it
+ * arrived with the `details` block (the proof that this server stores them); a record that did not - an older back end, a database without the table, or the list row used when the
+ * single read fails - shows no box and sends no detail key, so a save can never throw away what was typed or blank what is stored. A NEW competency has no record to prove it, so it
+ * shows them; the server then answers `details_stored: false` and says so in its message when it cannot keep them.
+ *
+ * WHAT A SAVE SAYS (lib/competency/competency-details.ts, detailsForSave): only the keys that changed, or - for a record that never carried a key - only what was typed.
+ */
+const SHOW_DETAIL_FIELDS = true
 
 /**
  * Create / edit a competency.
  *
- * Carries the full column set. The five "Evidence & Resources" fields are what
- * the detail drawer's Attachments tab is built from - while they were only
- * editable on a separate screen, that tab could never show anything for a
- * competency created here.
+ * Saves what the server persists: name, framework, category, description, the KASBA bundle with its level descriptors, and the ten stored details.
  */
 export function CompetencyForm({
   initial,
   saving,
   frameworks,
   itemOptionsByType,
+  itemTotalsByType,
   departments,
   onSubmit,
   onCancel,
@@ -196,13 +214,20 @@ export function CompetencyForm({
     name: initial?.name ?? '',
     framework_id: initial?.framework_id ? String(initial.framework_id) : '',
     competency_type: initial?.competency_type ?? '',
-    department: initial?.department ?? '',
-    proficiency_level: initial?.proficiency_level ?? '',
     status: initial?.approve_status?.trim() || 'Approved',
     description: initial?.description ?? '',
-    ...Object.fromEntries(DETAIL_FIELDS.map((f) => [f.key, (initial?.[f.key as keyof CompetencyLibraryItem] as string) ?? ''])),
   }))
-  const [showDetails, setShowDetails] = useState(false)
+
+  /*
+   * THE TEN DETAILS (FO3). Kept apart from `values` on purpose: they start from the record's `details` block - never from `initial.department` (null on every list row)
+   * or `initial.proficiency_level` (the competency's CRITICALITY, which would otherwise land in the "Proficiency scale note" box) - and a save says only what changed.
+   */
+  const [detailValues, setDetailValues] = useState<DetailValues>(() => detailsFromRecord(initial?.details))
+  const setDetail = (key: DetailKey, value: string) => setDetailValues((current) => ({ ...current, [key]: value }))
+  // An existing record shows the boxes only with the server's proof that it stores them; a new competency has nothing to prove it with, so it shows them.
+  const detailsVisible = SHOW_DETAIL_FIELDS && (!initial || recordCarriesDetails(initial))
+  // Closed by default: eight optional fields would bury the five that identify the competency. Open from the start when the record already holds something in them.
+  const [showDetails, setShowDetails] = useState(() => EVIDENCE_FIELDS.some((field) => detailsFromRecord(initial?.details)[field.key] !== ''))
   const [error, setError] = useState<string | null>(null)
 
   const set = (key: string, value: string) =>
@@ -222,7 +247,7 @@ export function CompetencyForm({
   ]
   const departmentOptions = [
     { label: 'Select department', value: '' },
-    ...withCurrent(departments, values.department).map((d) => ({ label: d, value: d })),
+    ...withCurrent(departments, detailValues.department).map((d) => ({ label: d, value: d })),
   ]
 
   const handleSubmit = async () => {
@@ -270,20 +295,19 @@ export function CompetencyForm({
       // correctly discarded - so the field the user filled in went nowhere and
       // 209 of 226 competencies ended up with no framework at all.
       ...(values.framework_id ? { framework_id: Number(values.framework_id) } : {}),
-      ...optional('department'),
       ...(values.competency_type ? { competency_type: values.competency_type } : {}),
       ...optional('description'),
-      ...optional('proficiency_level'),
       // G-COMP-01: `status` is no longer sent. approve_status is server-owned -
       // the API ignores it, and sending a field the server discards is the
       // silent-data-loss pattern this audit exists to remove. Approval moves
       // through "Submit for Approval" and the approval queue.
-      ...Object.fromEntries(
-        DETAIL_FIELDS.map((f) => [f.key, text(f.key as string)]).filter(([, value]) => {
-          // On edit send blanks too, so a field can be cleared.
-          return editing || value !== ''
-        }),
-      ),
+    }
+
+    // The ten stored details (FO3): ONE block, ONLY the keys that changed (or, for a record that never carried the block, only what was typed). A record that did not arrive
+    // with the block has no boxes on screen and says nothing here - never "clear everything".
+    if (detailsVisible) {
+      const details = detailsForSave(initial?.details, detailValues)
+      if (details) payload.details = details
     }
 
     const result = await onSubmit(payload)
@@ -299,7 +323,7 @@ export function CompetencyForm({
         </DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
           {initial
-            ? 'Update this competency. Evidence & resources feed the Attachments tab.'
+            ? 'Update this competency, its framework and its capability items.'
             : 'Add a competency to the library. You can add its capability items after saving.'}
         </DialogDescription>
       </DialogHeader>
@@ -307,7 +331,7 @@ export function CompetencyForm({
       <div className="p-6 flex flex-col gap-5 max-h-[65vh] overflow-y-auto g2g-scrollbar">
         <div className="space-y-2">
           <label className="text-sm font-semibold text-foreground">Competency Name<span className="text-destructive"> *</span></label>
-          <Input value={values.name} onChange={(e) => set('name', e.target.value)} placeholder="Enter name" className="bg-background border-border" />
+          <Input value={values.name} onChange={(e) => set('name', e.target.value)} placeholder="Enter name" className="bg-background border-border" aria-label="Competency name" />
         </div>
 
         <div className="space-y-2">
@@ -327,7 +351,7 @@ export function CompetencyForm({
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className={cn('grid gap-4', detailsVisible ? 'grid-cols-2' : 'grid-cols-1')}>
           <div className="space-y-2">
             {/*
               * DERIVED, NOT ASKED FOR.
@@ -354,26 +378,38 @@ export function CompetencyForm({
               )}
             </div>
           </div>
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-foreground">Department</label>
-            <Select value={values.department} onChange={(v) => set('department', v)} options={departmentOptions} placeholder="Select department" className="bg-background border-border h-9" aria-label="Department" />
-          </div>
+          {detailsVisible && (
+            <div className="space-y-2">
+              <label className="text-sm font-semibold text-foreground">{DEPARTMENT_FIELD.label}</label>
+              <Select value={detailValues.department} onChange={(v) => setDetail('department', v)} options={departmentOptions} placeholder="Select department" className="bg-background border-border h-9" aria-label={DEPARTMENT_FIELD.label} />
+            </div>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-foreground">Proficiency Scale</label>
-            <Input value={values.proficiency_level} onChange={(e) => set('proficiency_level', e.target.value)} placeholder="e.g. 1-5 Level Scale" className="bg-background border-border" />
+        {detailsVisible && (
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm font-semibold text-foreground">{PROFICIENCY_NOTE_FIELD.label}</label>
+              <Input
+                value={detailValues.proficiency_scale}
+                onChange={(e) => setDetail('proficiency_scale', e.target.value)}
+                placeholder={PROFICIENCY_NOTE_FIELD.placeholder}
+                maxLength={PROFICIENCY_NOTE_FIELD.max}
+                className="bg-background border-border"
+                aria-label={PROFICIENCY_NOTE_FIELD.label}
+              />
+              <p className="text-xs text-muted-foreground">{PROFICIENCY_NOTE_FIELD.help}</p>
+            </div>
+            {/*
+              G-COMP-01: the Status dropdown was removed. It wrote straight to
+              approve_status with no reviewer, which bypassed the whole approval
+              workflow from an edit form. The server now owns that field, so
+              leaving the control would show a dropdown that silently does
+              nothing. Approval moves through Submit for Approval and the
+              approval queue.
+            */}
           </div>
-          {/*
-            G-COMP-01: the Status dropdown was removed. It wrote straight to
-            approve_status with no reviewer, which bypassed the whole approval
-            workflow from an edit form. The server now owns that field, so
-            leaving the control would show a dropdown that silently does
-            nothing. Approval moves through Submit for Approval and the
-            approval queue.
-          */}
-        </div>
+        )}
 
         <div className="space-y-2">
           <label className="text-sm font-semibold text-foreground">Description</label>
@@ -385,8 +421,9 @@ export function CompetencyForm({
           />
         </div>
 
-        {/* Collapsed by default: eight optional fields would otherwise bury the
-            five that identify the competency. */}
+        {/* Collapsed by default (open from the start when the record already holds something in it): eight optional fields would otherwise bury the five that
+            identify the competency. Shown only when the server stores them (see SHOW_DETAIL_FIELDS and detailsVisible). */}
+        {detailsVisible && (
         <div className="rounded-xl border border-border">
           <button
             type="button"
@@ -395,9 +432,9 @@ export function CompetencyForm({
             className="flex w-full items-center justify-between px-4 py-3 text-left"
           >
             <span>
-              <span className="block text-sm font-semibold text-foreground">Evidence &amp; Resources</span>
+              <span className="block text-sm font-semibold text-foreground">Evidence and resources</span>
               <span className="block text-xs text-muted-foreground">
-                Learning material, assessment method, certifications — these fill the Attachments tab.
+                Learning material, assessment method, certifications. These fill the Attachments tab of the competency panel.
               </span>
             </span>
             <ChevronDown className={cn('w-4 h-4 text-muted-foreground transition-transform', showDetails && 'rotate-180')} />
@@ -405,14 +442,16 @@ export function CompetencyForm({
 
           {showDetails && (
             <div className="grid grid-cols-1 gap-4 border-t border-border p-4 md:grid-cols-2">
-              {DETAIL_FIELDS.map((field) => (
+              {EVIDENCE_FIELDS.map((field) => (
                 <div key={field.key} className="space-y-2">
                   <label className="text-sm font-semibold text-foreground">{field.label}</label>
                   <Input
-                    value={values[field.key as string] ?? ''}
-                    onChange={(e) => set(field.key as string, e.target.value)}
+                    value={detailValues[field.key]}
+                    onChange={(e) => setDetail(field.key, e.target.value)}
                     placeholder={field.placeholder}
+                    maxLength={field.max}
                     className="bg-background border-border"
+                    aria-label={field.label}
                   />
                   {field.help && <p className="text-xs text-muted-foreground">{field.help}</p>}
                 </div>
@@ -420,6 +459,7 @@ export function CompetencyForm({
             </div>
           )}
         </div>
+        )}
 
         {(
           <div className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-4">
@@ -435,6 +475,14 @@ export function CompetencyForm({
                 Add item
               </Button>
             </div>
+
+            {/* QF26: say so when a picker is not listing everything the library holds (the server sends 200 a page; the screen follows five pages). */}
+            {(['skill', 'knowledge', 'ability', 'attitude', 'behaviour'] as const)
+              .map((kind) => pickerNote(kind, (itemOptionsByType[kind] ?? []).length, itemTotalsByType?.[kind]))
+              .filter((note): note is string => Boolean(note))
+              .map((note) => (
+                <p key={note} className="text-xs text-muted-foreground" data-testid="picker-note">{note}</p>
+              ))}
 
             {items.length === 0 ? (
               <p className="text-xs text-muted-foreground">

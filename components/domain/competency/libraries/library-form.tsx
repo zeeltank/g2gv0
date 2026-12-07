@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import type { LibraryMeta, LibraryPayload, LibraryRow } from '@/services/competency'
 
-import { FORM_KEY_OVERRIDES, type LibraryFieldDef, type LibraryTabConfig } from './library-config'
+import { FORM_KEY_OVERRIDES, formFieldsOf, type LibraryFieldDef, type LibraryTabConfig } from './library-config'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { competencyLibraryService } from '@/services/competency/library'
@@ -248,7 +248,7 @@ export function LibraryForm({
   useEffect(() => {
     if (!isJobRole || editing) return
     void competencyLibraryService
-      .list(getLaravelContext(user))
+      .list(getLaravelContext(user), { per_page: 200 })
       .then((res) => {
         setRoleLibrary((res.data ?? []).map((c) => ({ id: c.id, name: c.name })))
         setRoleLibraryError(null)
@@ -258,7 +258,9 @@ export function LibraryForm({
         setRoleLibraryError(e instanceof Error ? e.message : 'Could not load the competency library.')
       })
   }, [isJobRole, editing, user])
-  const editable = useMemo(() => config.fields.filter((field) => !field.readOnly), [config])
+  // Only what the form offers is ever sent (FO5): a field hidden from the form is never in this list, so a save cannot blank it.
+  const editable = useMemo(() => formFieldsOf(config), [config])
+  const hasHiddenFields = useMemo(() => config.fields.some((field) => field.formHidden), [config])
   const essentials = useMemo(() => editable.filter((field) => !field.advanced), [editable])
   const advanced = useMemo(() => editable.filter((field) => field.advanced), [editable])
 
@@ -474,7 +476,8 @@ export function LibraryForm({
     for (const field of editable) {
       const value = (values[field.key] ?? '').trim()
       const original = initial?.[field.key]
-      const originalText = original === null || original === undefined ? '' : String(original)
+      // Compared trimmed on both sides: a stored value with a stray trailing line break (an import leaves them) is not a change the person made.
+      const originalText = (original === null || original === undefined ? '' : String(original)).trim()
 
       // On edit only send what changed, so a partial form never blanks a column
       // it did not show. On create send everything that has a value.
@@ -572,6 +575,13 @@ export function LibraryForm({
               </div>
             )}
           </div>
+        )}
+
+        {hasHiddenFields && (
+          <p className="text-xs text-muted-foreground">
+            Other details recorded for a {config.singular.toLowerCase()}, such as its proficiency level, assessment method and learning resources, are not edited here.
+            They stay as they are and appear under {config.singular} Details.
+          </p>
         )}
 
         {/* ── WHAT THIS ROLE REQUIRES ──────────────────────────────────────

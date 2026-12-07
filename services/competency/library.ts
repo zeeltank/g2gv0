@@ -18,6 +18,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import type { CompetencyDetailFields, DetailsPayload } from '@/lib/competency/competency-details'
 
 export interface CompetencyLibraryApiResponse<T> {
   status: number
@@ -49,6 +50,8 @@ export interface CompetencyKasbaItem {
 export interface CompetencyLibraryItem {
   id: number
   name: string
+  /** The competency's own code, unique within the organisation (made from the name when none was given). */
+  code?: string | null
   description: string | null
   /**
    * The competency's own taxonomy: which framework it is filed under.
@@ -77,7 +80,9 @@ export interface CompetencyLibraryItem {
   category: string | null
   sub_category: string | null
   competency_type: string | null
+  /** ⚠ NOT the free-text "Proficiency scale note": on every response this key is the competency's CRITICALITY (the list column). The note is `details.proficiency_scale`. */
   proficiency_level: string | null
+  /** Always null on a list row; the stored department is `details.department`. */
   department: string | null
   department_id: number | null
   /** s_users_skills.status - Active | Inactive */
@@ -89,21 +94,14 @@ export interface CompetencyLibraryItem {
   updated_at: string | null
   created_by?: number | null
   /**
-   * Detail columns, present only on the single-record show() response.
+   * The ten stored details (department, proficiency scale note, business link, learning resources, assessment method, certifications, experience, SOP link, related
+   * competencies, tags), present only on the single-record show() response - and only when the server has the table that stores them (FO3).
    *
-   * They are deliberately off the list payload: the table never shows them and
-   * they are long free text. The edit form fetches the record to prefill them.
-   * Five of them are what the drawer's Attachments tab is built from.
+   * Deliberately off the list payload: the table never shows them and they are long free text. The edit form fetches the record to prefill them, and takes the block's
+   * PRESENCE as the proof that this server keeps them (lib/competency/competency-details.ts). Missing = an older back end, a database not migrated yet, or a list row:
+   * never "loaded and empty".
    */
-  job_titles?: string | null
-  related_skills?: string | null
-  learning_resources?: string | null
-  bussiness_links?: string | null
-  assesment_method?: string | null
-  certification_qualifications?: string | null
-  experience_project?: string | null
-  sop_practice_link?: string | null
-  custom_tags?: string | null
+  details?: CompetencyDetailFields
 }
 
 export type CompetencySortField =
@@ -197,24 +195,32 @@ export interface CompetencyDetail {
     role_count: number
     framework_count: number
   }
+  /** Built by the server from the stored details (learning resources, assessment method, certifications, experience, SOP link, business link); empty when none is filled in. */
   attachments: CompetencyAttachment[]
   history: CompetencyHistoryEntry[]
+  /** The stored details, for the panel's Basic information. Absent while the server does not keep them (see CompetencyLibraryItem.details). */
+  details?: CompetencyDetailFields
 }
 
 /** One row of a parsed import file. */
+/** What the server's import reads from a row: name, code (made from the name when blank), description and category (`competency_type`). Nothing else is stored. */
 export interface CompetencyImportRow {
   name: string
+  code?: string
   description?: string
-  category?: string
-  sub_category?: string
   competency_type?: string
-  proficiency_level?: string
 }
 
+/**
+ * What `POST /competency-library/competency-import` answers. This type used to describe `{imported, skipped, details}`, which the server never sent, so the result dialog
+ * read `undefined.map` and crashed (QF26). The screen turns this into its own shape with `normalizeImportResult` (lib/competency/competency-import.ts).
+ * `skipped_rows` (names of rows already in the library) is new; an older server sends only the counts, so it is optional.
+ */
 export interface CompetencyImportResult {
-  imported: number
+  created: number
   skipped: number
-  details: { row: number; name: string; reason: string }[]
+  skipped_rows?: { row: number; name: string; reason: string }[]
+  errors: { row: number; name?: string; reason: string }[]
 }
 
 /**
@@ -282,20 +288,14 @@ export interface CompetencyLibraryPayload {
   category?: string
   sub_category?: string
   competency_type?: string
-  proficiency_level?: string
-  department?: string
   department_id?: string | number
   /** approve_status: Approved | Pending | Cancelled */
   status?: string
-  /* Detail columns folded in from the old separate skill library screen. */
-  bussiness_links?: string
-  learning_resources?: string
-  assesment_method?: string
-  certification_qualifications?: string
-  experience_project?: string
-  sop_practice_link?: string
-  related_skills?: string
-  custom_tags?: string
+  /**
+   * The ten stored details, ONLY the keys there is something to say about (FO3): a key that is not here is left exactly as stored; an empty string clears it.
+   * Build it with `detailsForSave` (lib/competency/competency-details.ts) - never by hand, and never from a record that did not carry the block.
+   */
+  details?: DetailsPayload
 }
 
 /**

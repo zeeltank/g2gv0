@@ -30,6 +30,8 @@ import { withLaravelParams } from '@/lib/laravel-context'
 export interface TaskMapRole {
   jobrole: string
   task_count: number
+  /** QF6: true when the role is one of this organisation's own job roles. Optional: an older backend does not send it. */
+  mine?: boolean
 }
 
 export interface TaskMapCompetency {

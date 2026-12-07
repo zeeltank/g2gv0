@@ -34,6 +34,8 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
     taxonomy
 
   const hasSubLevel = tree?.has_sub_level ?? Boolean(config.subCategoryKey)
+  // QF5: the skill library stores a third level; show it (read-only) when the server sends it. An older backend omits the flag and the drawer stays two-level.
+  const hasMicroLevel = tree?.has_micro_level === true
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [addingCategory, setAddingCategory] = useState(false)
@@ -98,11 +100,16 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
     <div className="flex h-full flex-col">
       <div className="flex items-start justify-between gap-4 border-b border-border p-6">
         <div className="space-y-1">
-          <SheetTitle className="text-xl font-bold text-foreground">{config.singular} Taxonomy</SheetTitle>
+          {/* The skill drawer is opened by the "Skill categories" button (QF1), so it carries the same name; the other library tabs keep "<Type> Taxonomy". */}
+          <SheetTitle className="text-xl font-bold text-foreground">
+            {config.id === 'skill' ? 'Skill categories' : `${config.singular} Taxonomy`}
+          </SheetTitle>
           <p className="text-sm text-muted-foreground">
-            {hasSubLevel
-              ? `Organise ${config.plural.toLowerCase()} into categories and sub-categories.`
-              : `Organise ${config.plural.toLowerCase()} into ${config.categoryLabel.toLowerCase()} groups.`}
+            {hasMicroLevel
+              ? `Organise ${config.plural.toLowerCase()} into categories and sub-categories. A third level is shown under each sub-category.`
+              : hasSubLevel
+                ? `Organise ${config.plural.toLowerCase()} into categories and sub-categories.`
+                : `Organise ${config.plural.toLowerCase()} into ${config.categoryLabel.toLowerCase()} groups.`}
           </p>
         </div>
         <Button
@@ -296,6 +303,11 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
                       </div>
                     )}
 
+                    {hasMicroLevel && node.sub_categories.length > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        The third level is set on each skill, so it is shown here but changed by editing the skill.
+                      </p>
+                    )}
                     {node.sub_categories.length === 0 && addingSubFor !== node.category ? (
                       <p className="text-xs text-muted-foreground">No sub-categories yet.</p>
                     ) : (
@@ -327,36 +339,46 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
                             </Button>
                           </div>
                         ) : (
-                          <div
-                            key={sub.name}
-                            className="group flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2"
-                          >
-                            <span className="min-w-0 flex-1 truncate text-sm text-foreground">{sub.name}</span>
-                            <span className="shrink-0 text-xs text-muted-foreground">{sub.total}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                clearMessages()
-                                setSubDraft(sub.name)
-                                setEditingSub({ category: node.category, name: sub.name })
-                              }}
-                              className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
-                              title="Rename"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                clearMessages()
-                                deleteNode(node.category, sub.name)
-                              }}
-                              disabled={saving}
-                              className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 disabled:opacity-40"
-                              title={sub.total > 0 ? 'Only an empty sub-category can be removed' : 'Remove'}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                          <div key={sub.name} className="space-y-1">
+                            <div className="group flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2">
+                              <span className="min-w-0 flex-1 truncate text-sm text-foreground">{sub.name}</span>
+                              <span className="shrink-0 text-xs text-muted-foreground">{sub.total}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  clearMessages()
+                                  setSubDraft(sub.name)
+                                  setEditingSub({ category: node.category, name: sub.name })
+                                }}
+                                className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+                                title="Rename"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  clearMessages()
+                                  deleteNode(node.category, sub.name)
+                                }}
+                                disabled={saving}
+                                className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 disabled:opacity-40"
+                                title={sub.total > 0 ? 'Only an empty sub-category can be removed' : 'Remove'}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            {/* QF5: the third level, read-only. A level that only repeats its parent is already left out by the server. */}
+                            {hasMicroLevel && (sub.micro_categories?.length ?? 0) > 0 && (
+                              <ul className="ml-4 space-y-0.5 border-l border-border pl-3" aria-label={`Third level under ${sub.name}`}>
+                                {sub.micro_categories!.map((micro) => (
+                                  <li key={micro.name} className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
+                                    <span className="min-w-0 flex-1 truncate">{micro.name}</span>
+                                    <span className="shrink-0">{micro.total}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                           </div>
                         )
                       })

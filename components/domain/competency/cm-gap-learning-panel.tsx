@@ -34,6 +34,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { cn } from '@/lib/utils'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { LMS_MY_LEARNING_ACCESS_LINK } from '@/lib/gtg-navigation'
+import { learningEmptyState } from '@/lib/competency/gap-learning-state'
 import type { CompetencyGap, CompetencyGapRow, GapRemediationAssignment } from '@/services/competency/gap'
 
 const VISIBLE_CAP = 3
@@ -223,6 +224,40 @@ export function CmGapLearningPanel({ gap }: { gap: CompetencyGap | null }) {
   }
 
   if (assignedRows.length === 0 && noCourseRows.length === 0) {
+    // QF30 (GAP22): "no course assigned" is not "no gap". This used to say "You're meeting every requirement" in every case - under a 2.27-of-3 row for user 63, and for
+    // user 42 whose role has no requirements at all. See lib/competency/gap-learning-state.ts.
+    const empty = learningEmptyState(gap)
+
+    // Nothing to claim: the gap is not loaded, or the role has no requirements (the card above already says so).
+    if (empty.kind === 'unknown' || empty.kind === 'no-requirements') return null
+
+    if (empty.kind === 'gap-no-course') {
+      const n = empty.below.length
+      return (
+        <div className="flex flex-col gap-3">
+          <h3 className="text-sm font-bold text-foreground">Your required learning</h3>
+          <EmptyState
+            icon={<AlertTriangle className="size-8 text-warning" />}
+            title={`You are below the required level in ${n} ${n === 1 ? 'competency' : 'competencies'}, and no course is linked yet`}
+            description={`${empty.below.join(', ')}. Ask your manager or HR what to do next. If your level has grown, update it under “Rate my own capability”.`}
+          />
+        </div>
+      )
+    }
+
+    if (empty.kind === 'unmeasured') {
+      return (
+        <div className="flex flex-col gap-3">
+          <h3 className="text-sm font-bold text-foreground">Your required learning</h3>
+          <EmptyState
+            icon={<Info className="size-8 text-muted-foreground" />}
+            title="Some requirements are not measured yet"
+            description={`${empty.count} of your requirements ${empty.count === 1 ? 'has' : 'have'} no rating yet, so nothing is known to be below the level. Rate yourself under “Rate my own capability” to see where you stand.`}
+          />
+        </div>
+      )
+    }
+
     return (
       <div className="flex flex-col gap-3">
         <h3 className="text-sm font-bold text-foreground">Your required learning</h3>

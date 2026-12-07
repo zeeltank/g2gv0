@@ -93,6 +93,8 @@ export interface MyCertificationsResponse {
     total: number
     /** True when the 200-row backstop clipped the list. */
     truncated: boolean
+    /** The "expiring soon" window the rows were classified with (QF14). An older server omits it; the screen then falls back to the default. */
+    window_days?: number
   }
 }
 
