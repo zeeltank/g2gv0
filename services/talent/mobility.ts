@@ -1,5 +1,6 @@
 import { apiClient } from '@/services/core'
 import { getLaravelContext, withLaravelParams } from '@/lib/laravel-context'
+import type { CompetencyGap } from '@/services/competency/gap'
 
 export interface MobilityJob {
   id: number
@@ -129,6 +130,50 @@ export interface TalentPoolMember {
     designation: string | null
     image: string | null
   } | null
+}
+
+export interface MobilityJobMatchCandidate {
+  rank: number
+  user_id: number
+  name: string
+  application_status: MobilityApplication['status']
+  applied_on: string
+  gap_summary: CompetencyGap
+}
+
+/**
+ * `GET /mobility/jobs/{id}/explain` - graph-grounded explanation of why the
+ * candidates for one internal posting are ordered as they are (Phase 7.4).
+ * The order itself is the existing recruitment pipeline stage, read - not
+ * recomputed - by the backend; `explanation` only narrates it.
+ */
+export interface MobilityJobMatchExplanation {
+  job_id: number
+  title: string
+  jobrole_id: number | null
+  candidates: MobilityJobMatchCandidate[]
+  /** NULL is a normal state (no active applicants, or no AI model configured) - never render it as an error. */
+  explanation: string | null
+}
+
+export interface MobilitySuccessionCandidate {
+  rank: number
+  successor_user_id: number
+  name: string
+  readiness: MobilitySuccessionPlan['readiness']
+  emergency_successor: boolean
+  gap_summary: CompetencyGap
+}
+
+/**
+ * `GET /mobility/successions/{criticalJobroleId}/explain` - same Phase 7.4
+ * pattern as the job-match explanation above, for a critical role's
+ * succession slate. The readiness ranking is read, never recomputed.
+ */
+export interface MobilitySuccessionExplanation {
+  critical_jobrole_id: number
+  successors: MobilitySuccessionCandidate[]
+  explanation: string | null
 }
 
 export interface MobilityOverviewData {
@@ -279,6 +324,26 @@ export const mobilityService = {
   },
   removePoolMember(poolId: number, userId: number) {
     return apiClient.delete<{ status: number }>(`/mobility/pools/${poolId}/members/${userId}`, contextParams())
+  },
+
+  /**
+   * CAN FAIL WHERE THE POSTING ITSELF LOADS FINE - no AI model configured
+   * (503), or generation failing (502). Callers should treat that as "no
+   * explanation available", never as "the candidate order is wrong".
+   */
+  explainJobMatch(jobId: number) {
+    return apiClient.get<{ status: number; message?: string; data: MobilityJobMatchExplanation }>(
+      `/mobility/jobs/${jobId}/explain`,
+      contextParams(),
+    )
+  },
+
+  /** Same failure shape as explainJobMatch() above - a missing explanation is never an error about the slate itself. */
+  explainSuccession(criticalJobroleId: number) {
+    return apiClient.get<{ status: number; message?: string; data: MobilitySuccessionExplanation }>(
+      `/mobility/successions/${criticalJobroleId}/explain`,
+      contextParams(),
+    )
   },
 }
 

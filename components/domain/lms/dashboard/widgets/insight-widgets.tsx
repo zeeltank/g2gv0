@@ -34,6 +34,7 @@ import type {
   WeeklyGoalData,
 } from '@/services/lms'
 import { WidgetLink, WidgetLoading, WidgetMessage, WidgetShell } from './shared'
+import { SkillDevelopmentExplain } from './skill-development-explain'
 
 /* ------------------------------------------------------------------ *
  * Recent activity
@@ -275,17 +276,22 @@ export function SkillProgressWidget({
   loading: boolean
   error: string | null
 }) {
+  const [explainOpen, setExplainOpen] = useState(false)
   const skills = skillProgress?.skill_progress ?? []
   const overall = skillProgress?.overall
 
   return (
+    <>
     <WidgetShell
       title="Skill Progress"
       headerAction={
         overall && overall.total_skills > 0 ? (
-          <span className="text-xs font-semibold text-muted-foreground">
-            {overall.overall_progress_percentage}% overall
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold text-muted-foreground">
+              {overall.overall_progress_percentage}% overall
+            </span>
+            <WidgetLink label="Why" onClick={() => setExplainOpen(true)} />
+          </div>
         ) : null
       }
     >
@@ -341,6 +347,17 @@ export function SkillProgressWidget({
         </CardContent>
       )}
     </WidgetShell>
+
+    <Sheet open={explainOpen} onOpenChange={setExplainOpen}>
+      <SheetContent className="overflow-y-auto p-0 sm:max-w-md">
+        <SheetHeader className="p-6 pb-2">
+          <SheetTitle>Why this development path</SheetTitle>
+          <SheetDescription>Graph-grounded, against your resolved job role&apos;s requirements.</SheetDescription>
+        </SheetHeader>
+        <SkillDevelopmentExplain />
+      </SheetContent>
+    </Sheet>
+    </>
   )
 }
 

@@ -35,7 +35,8 @@ import {
   CheckCircle2,
   XCircle,
   UserPlus,
-  Pencil
+  Pencil,
+  Sparkles
 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -82,6 +83,8 @@ import {
   type MobilityOverviewData,
   type MobilityFilterOptions,
 } from '@/services/talent/mobility'
+import { MobilityJobMatchExplain } from './mobility-job-match-explain'
+import { MobilitySuccessionExplain } from './mobility-succession-explain'
 
 export function MobilityCenter() {
   const [activeTab, setActiveTab] = useState<string>('Overview')
@@ -121,6 +124,7 @@ export function MobilityCenter() {
   const [selectedJob, setSelectedJob] = useState<MobilityJob | null>(null)
   const [selectedPool, setSelectedPool] = useState<MobilityTalentPool | null>(null)
   const [selectedJobs, setSelectedJobs] = useState<string[]>([])
+  const [explainSuccession, setExplainSuccession] = useState<MobilitySuccessionPlan | null>(null)
 
   // Search & Filtering
   const [search, setSearch] = useState('')
@@ -1693,7 +1697,7 @@ export function MobilityCenter() {
                   </div>
 
                   <div className="flex items-center gap-4 px-4 border-b border-border bg-muted/10 overflow-x-auto">
-                    {['Overview', 'Job Details', `Applicants (${selectedJob.applications_count ?? 0})`, 'Approvals', 'Activity'].map((tab) => {
+                    {['Overview', 'Job Details', `Applicants (${selectedJob.applications_count ?? 0})`, 'Approvals', 'Activity', 'Match Explain'].map((tab) => {
                       const cleanTab = tab.startsWith('Applicants') ? 'Applicants' : tab
                       return (
                         <button
@@ -1801,6 +1805,15 @@ export function MobilityCenter() {
                             ))}
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {sidebarTab === 'Match Explain' && (
+                      <div className="flex flex-col gap-3">
+                        <h4 className="flex items-center gap-1.5 font-bold text-foreground">
+                          <Sparkles className="size-3.5 text-primary" /> Why this candidate order
+                        </h4>
+                        <MobilityJobMatchExplain jobId={selectedJob.id} />
                       </div>
                     )}
 
@@ -2290,6 +2303,15 @@ export function MobilityCenter() {
                         </TableCell>
                         <TableCell className="text-center">
                           <div className="flex items-center justify-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-primary"
+                              onClick={() => setExplainSuccession(item)}
+                              title="Why this order? (graph-grounded explanation)"
+                            >
+                              <Sparkles className="size-4" />
+                            </Button>
                             <Button
                               variant="ghost"
                               size="icon"
@@ -3119,6 +3141,22 @@ export function MobilityCenter() {
           <DialogFooter className="pt-2">
             <Button type="button" onClick={() => setIsPoolMembersOpen(false)}>Close</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={explainSuccession !== null} onOpenChange={(open) => !open && setExplainSuccession(null)}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-1.5">
+              <Sparkles className="size-4 text-primary" /> Why this order
+            </DialogTitle>
+            <DialogDescription>
+              {explainSuccession?.critical_jobrole_name} - graph-grounded explanation of the succession slate.
+            </DialogDescription>
+          </DialogHeader>
+          {explainSuccession && (
+            <MobilitySuccessionExplain criticalJobroleId={explainSuccession.critical_jobrole_id} />
+          )}
         </DialogContent>
       </Dialog>
 

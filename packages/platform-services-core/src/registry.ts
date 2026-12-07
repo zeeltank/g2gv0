@@ -282,6 +282,35 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     phase: 3,
   },
   {
+    /*
+     * THE ONE ENTRY NOT MIRRORED TO LMS K-12, ON PURPOSE.
+     *
+     * Every other row above answers "what does THIS product do about a concept both
+     * products have" — this one is a concept only G2G has. `g2g_graph_outbox` and its 144
+     * triggers live on `hp_erp`'s own 48 tables (Competency, CRM, HRMS, GTM, Agentic AI);
+     * there is no LMS K-12 equivalent to keep in step with, so this stays a thirteenth
+     * row rather than forcing a parity row LMS K-12 would have to leave empty.
+     */
+    id: 'platform.decentralized-knowledge-graph',
+    slug: 'decentralized-knowledge-graph',
+    name: 'Knowledge Graph',
+    section: 'setup',
+    icon: 'Network',
+    purpose:
+      'Keep every module’s own records syncing into the shared Neo4j graph as they change, captured at the source rather than by a central writer.',
+    whyCentral:
+      'Each source table captures its own graph-relevant changes the moment they happen, through a trigger that belongs to that table — not through one writer that has to be taught every module’s schema before it can project it, and re-taught every time a schema changes.',
+    todayInG2g:
+      '`g2g_graph_outbox` is fed by 144 AFTER INSERT/UPDATE/DELETE triggers (`g2g_kg_<table>_ai/au/ad`) across 48 source tables spanning Competency, CRM, HRMS, GTM and Agentic AI. `g2g:graph-drain` claims pending rows and projects them into Neo4j through `G2gGraphProjector`, scheduled every minute via `withoutOverlapping()->onOneServer()`. `Neo4jTargetGuard` refuses to connect to the wrong Neo4j instance, since this graph and LMS K-12’s run as two separate instances on the same host.',
+    toBuild: [
+      'A console screen for this service, so outbox backlog, dead-lettered rows and per-module sync health are visible without a direct database connection',
+    ],
+    status: 'in-progress',
+    destination: { kind: 'own-route', href: '/platform-services/decentralized-knowledge-graph' },
+    decentralizedModules: DECENTRALIZED_MODULES,
+    phase: 3,
+  },
+  {
     id: 'platform.mobile-app-rights',
     slug: 'mobile-app-rights',
     name: 'Mobile app rights',
