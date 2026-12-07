@@ -578,7 +578,8 @@ export const DATASETS: DatasetDefinition[] = [
     id: "reports.skill_coverage_matrix",
     moduleId: "m2",
     label: "Skill coverage matrix",
-    description: "Employee by skill coverage matrix with proficiency levels.",
+    description:
+      "Employee by skill coverage matrix with proficiency levels (the competency engine's skill ratings; an old matrix row only where a person has no rating for that skill).",
     path: "/reports/skill-coverage/matrix",
     // Matched against hrms_departments.department - send the name.
     supportedFilters: ["departmentName", "departmentId"],
@@ -605,7 +606,7 @@ export const DATASETS: DatasetDefinition[] = [
     moduleId: "m2",
     label: "Skill coverage KPIs",
     description:
-      "Overall skill coverage percentage, average skill gap, critical deficiencies and training urgency.",
+      "Overall skill coverage percentage, average skill gap, critical deficiencies and training urgency, from the competency engine's skill ratings.",
     path: "/kpis",
     // Unlike /skill-gaps in the same controller, this one compares `department`
     // against tbluser.department_id - so the id goes out here.
@@ -618,7 +619,7 @@ export const DATASETS: DatasetDefinition[] = [
     moduleId: "m2",
     label: "Skill gaps",
     description:
-      "Where measured skill levels fall below the expected proficiency, per skill and department.",
+      "Where measured skill levels (the competency engine's skill ratings) fall below the expected proficiency, per skill and department.",
     path: "/skill-gaps",
     // `department` here is matched against hrms_departments.department, so the
     // resolved *name* goes out, not the id.
@@ -630,7 +631,8 @@ export const DATASETS: DatasetDefinition[] = [
     id: "competency.skill_heatmap",
     moduleId: "m2",
     label: "Skill heatmap",
-    description: "Departments by skills heatmap of proficiency coverage.",
+    description:
+      "Departments by skills heatmap of proficiency coverage, counted from the competency engine's skill ratings and, for people it has none for, the older rating details.",
     path: "/skill-heatmap",
     supportedFilters: ["departmentId"],
     permission: "competency:data:read",
@@ -656,7 +658,7 @@ export const DATASETS: DatasetDefinition[] = [
     moduleId: "m2",
     label: "Skills of one employee",
     description:
-      "The recorded skills and proficiency levels of a single employee. Requires an employee.",
+      "The skills mapped to the job role of a single employee (the role-skill reference). Requires an employee.",
     path: "/user-skills/{userId}",
     supportedFilters: ["employeeId", "userId"],
     permission: "competency:data:read",
