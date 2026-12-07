@@ -9,8 +9,10 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Plus,
   RefreshCw,
   ShieldCheck,
+  X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -18,10 +20,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { MyCourseCertificates } from './my-course-certificates'
+import { CredentialCertificateAction, MyCredentialActions, MyCredentialAttachDialog, MyCredentialDialog, MyCredentialStatus } from './my-credential-parts'
 import { isInsideWindow, withinWindowHint } from '@/lib/competency/expiry-window'
-import { useMyCertifications } from '@/hooks/use-my-certifications'
-import type { MyCertificationItem, MyComplianceKey } from '@/services/competency/my-certifications'
+import { canChange, waitingCount } from '@/lib/competency/my-credentials'
+import { useCredentialCompetencies, useMyCertifications } from '@/hooks/use-my-certifications'
+import { useCredentialCertificate } from '@/hooks/use-credential-certificate'
+import { myCertificationsService, type MyCertificationItem, type MyComplianceKey, type MyCredentialPayload } from '@/services/competency/my-certifications'
 
 /**
  * MY CERTIFICATIONS — the employee's own credentials, read-only.
@@ -195,27 +201,35 @@ function DocumentButton({ doc }: { doc: MyCertificationItem['documents'][number]
   )
 }
 
-function CertificationCard({ item, windowDays }: { item: MyCertificationItem; windowDays: number }) {
+function CertificationCard({
+  item,
+  windowDays,
+  certificate,
+  onEdit,
+  onWithdraw,
+  onAttach,
+}: {
+  item: MyCertificationItem
+  windowDays: number
+  certificate: ReturnType<typeof useCredentialCertificate>
+  onEdit: (item: MyCertificationItem) => void
+  onWithdraw: (item: MyCertificationItem) => void
+  onAttach: (item: MyCertificationItem) => void
+}) {
   const presentation = COMPLIANCE_PRESENTATION[item.compliance_key] ?? COMPLIANCE_PRESENTATION.compliant
 
+  // PL4a: the verification state is no longer a bare word in the list of facts - it is the chip and the sentence below (waiting for HR / verified / rejected with the reason).
   const facts: Array<{ label: string; value: React.ReactNode }> = [
     { label: 'Issued by', value: item.issuing_body || '--' },
     { label: 'Type', value: item.certification_type || '--' },
     { label: 'Credential ID', value: item.credential_id || '--' },
     { label: 'Issued on', value: item.issued_date_label ?? '--' },
     { label: 'Expires', value: <ExpiryLine item={item} windowDays={windowDays} /> },
-    {
-      label: 'Verification',
-      value: item.verification_status ? (
-        <StatusBadge status={item.verification_status} label={item.verification_status} />
-      ) : (
-        '--'
-      ),
-    },
+    { label: 'With HR', value: <MyCredentialStatus item={item} /> },
   ]
 
   return (
-    <Card className="shadow-sm">
+    <Card className="shadow-sm" data-testid="my-credential">
       <CardContent className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
@@ -252,7 +266,9 @@ function CertificationCard({ item, windowDays }: { item: MyCertificationItem; wi
         <div className="mt-4 border-t border-border pt-3">
           {item.documents.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              No certificate file attached. HR records the document against this credential.
+              {canChange(item)
+                ? 'No certificate file attached yet. Attach the file so HR can verify it faster.'
+                : 'No certificate file attached. HR records the document against this credential.'}
             </p>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -262,13 +278,45 @@ function CertificationCard({ item, windowDays }: { item: MyCertificationItem; wi
             </div>
           )}
         </div>
+
+        {/* PL4c: the certificate PDF, once HR has verified the credential (the control renders nothing before that, or when the server has no such endpoint). */}
+        <CredentialCertificateAction
+          item={item}
+          busy={certificate.busyId === item.id}
+          unavailable={certificate.unavailable}
+          failure={certificate.failure}
+          onDownload={certificate.download}
+        />
+
+        {/* Only while the credential is the person's own and HR has not decided on it (MyCredentialActions renders nothing otherwise). */}
+        <MyCredentialActions item={item} onEdit={onEdit} onAttach={onAttach} onWithdraw={onWithdraw} />
       </CardContent>
     </Card>
   )
 }
 
 export function MyCertifications() {
-  const { loading, error, items, summary, truncated, windowDays, reload } = useMyCertifications()
+  const { loading, error, items, summary, truncated, windowDays, reload, saving, submit, save, withdraw, attach } = useMyCertifications()
+
+  /* PL4a: the person adds, changes, withdraws and attaches to their own credentials. `editing` is the one being changed (null = adding). */
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<MyCertificationItem | null>(null)
+  const [attaching, setAttaching] = useState<MyCertificationItem | null>(null)
+  const [withdrawing, setWithdrawing] = useState<MyCertificationItem | null>(null)
+  const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
+  const competencies = useCredentialCompetencies(formOpen)
+  const waiting = waitingCount(items)
+  // PL4c: the certificate of a verified credential, downloaded as a file with the header (never a token in an address).
+  const certificate = useCredentialCertificate(myCertificationsService.downloadCertificate)
+
+  const openAdd = () => {
+    setEditing(null)
+    setFormOpen(true)
+  }
+  const openEdit = (item: MyCertificationItem) => {
+    setEditing(item)
+    setFormOpen(true)
+  }
 
   /**
    * Which compliance group the tiles have narrowed to, or null for all.
@@ -295,19 +343,40 @@ export function MyCertifications() {
             My Certifications
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Your professional credentials, recorded by HR, and the certificates you earned by completing courses.
+            Your professional credentials, added by you or recorded by HR, and the certificates you earned by completing courses.
           </p>
         </div>
-        <Button variant="outline" onClick={reload} disabled={loading}>
-          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={openAdd}>
+            <Plus className="w-4 h-4 mr-2" />
+            Add a credential
+          </Button>
+          <Button variant="outline" onClick={reload} disabled={loading}>
+            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        </div>
       </div>
+
+      {notice ? (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${
+            notice.ok ? 'border-success/30 bg-success/10 text-success' : 'border-destructive/30 bg-destructive/10 text-destructive'
+          }`}
+        >
+          <span>{notice.message}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      ) : null}
 
       <div>
         <h2 className="text-lg font-semibold text-foreground">Professional credentials</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Recorded by HR against your name: who issued it, its number and, where it applies, a valid-until date.
+          Who issued it, its number and, where it applies, a valid-until date. HR verifies each one
+          {waiting > 0 ? `; ${waiting} ${waiting === 1 ? 'is' : 'are'} waiting for HR now.` : '.'}
         </p>
       </div>
 
@@ -365,8 +434,14 @@ export function MyCertifications() {
       ) : items.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck className="w-10 h-10" />}
-          title="No professional credentials recorded yet"
-          description="When HR records a credential against your name it appears here, with any certificate file attached to it. Certificates you earn by completing a course are listed below."
+          title="No professional credentials yet"
+          description="Add a credential you hold and HR will verify it, or wait for HR to record one against your name. Certificates you earn by completing a course are listed below."
+          action={
+            <Button onClick={openAdd}>
+              <Plus className="w-4 h-4 mr-2" />
+              Add a credential
+            </Button>
+          }
         />
       ) : visible.length === 0 ? (
         <EmptyState
@@ -382,13 +457,63 @@ export function MyCertifications() {
       ) : (
         <div className="space-y-4">
           {visible.map((item) => (
-            <CertificationCard key={item.id} item={item} windowDays={windowDays} />
+            <CertificationCard
+              key={item.id}
+              item={item}
+              windowDays={windowDays}
+              certificate={certificate}
+              onEdit={openEdit}
+              onAttach={setAttaching}
+              onWithdraw={setWithdrawing}
+            />
           ))}
         </div>
       )}
 
       {/* QF15: the certificates the LMS issues on completing a course, with the PDF - they never appeared on this page. */}
       <MyCourseCertificates />
+
+      <MyCredentialDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        initial={editing}
+        competencies={competencies}
+        saving={saving}
+        onSubmit={async (payload, attachment) => {
+          const result = editing ? await save(editing.id, payload, attachment) : await submit(payload as MyCredentialPayload, attachment)
+          if (result.ok) setNotice(result) // a refusal is shown inside the dialog, which stays open
+          return result
+        }}
+      />
+      <MyCredentialAttachDialog
+        open={attaching !== null}
+        onOpenChange={(open) => {
+          if (!open) setAttaching(null)
+        }}
+        name={attaching?.name ?? 'this credential'}
+        saving={saving}
+        onSubmit={async (attachment) => {
+          const result = attaching ? await attach(attaching.id, attachment) : { ok: false, message: 'Choose a credential first.' }
+          if (result.ok) setNotice(result) // a refusal is shown inside the dialog, which stays open
+          return result
+        }}
+      />
+      <ConfirmDialog
+        open={withdrawing !== null}
+        onOpenChange={(open) => {
+          if (!open) setWithdrawing(null)
+        }}
+        title="Withdraw this credential?"
+        description={`${withdrawing?.name ?? 'This credential'} and any file attached to it will be removed from your list. HR has not verified it yet, so nothing else is affected. You can add it again later.`}
+        confirmLabel="Withdraw"
+        busy={saving}
+        onConfirm={async () => {
+          if (!withdrawing) return
+          const result = await withdraw(withdrawing.id)
+          setNotice(result)
+          setWithdrawing(null)
+        }}
+      />
     </div>
   )
 }

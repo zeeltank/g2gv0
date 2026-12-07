@@ -206,7 +206,8 @@ describe('My capability - the rules that keep it honest', () => {
 
   it('never counts a requirement nobody rated as met or as a gap, and never draws it as a level', async () => {
     const unrated = row(446, 'Cloud Operations', null)
-    const unknown = row(447, 'Release Engineering', 3, { state: 'unverified' as never })
+    // FO1d (7 Dec 2026): "unverified", "stale" and "no_target" now have their own words (lib/competency/engine-state.test.tsx); this row is a state the page has never heard of
+    const unknown = row(447, 'Release Engineering', 3, { state: 'mystery' as never })
     const { k } = await mount({
       gap: { ...GAP_63, competencies: [BED, unrated, unknown], mandatory_below_required: [] },
       nextStep: ready<MyNextStep | null>({ kind: 'rate', competency_id: 446, competency_name: 'Cloud Operations', is_mandatory: true, required_proficiency: 3, measured_level: null, gap: null, items_below: 0, course: null }),

@@ -258,6 +258,20 @@ export function CmGapLearningPanel({ gap }: { gap: CompetencyGap | null }) {
       )
     }
 
+    // FO1d: an organisation that has turned an engine switch on can have requirements that are "no target", "unverified" or "stale": nobody is shown to be short, but nobody is shown to meet them either.
+    if (empty.kind === 'unconfirmed') {
+      return (
+        <div className="flex flex-col gap-3">
+          <h3 className="text-sm font-bold text-foreground">Your required learning</h3>
+          <EmptyState
+            icon={<Info className="size-8 text-muted-foreground" />}
+            title="Some requirements are not confirmed yet"
+            description={`${empty.count} of your requirements ${empty.count === 1 ? 'is' : 'are'} not confirmed as met: ${empty.count === 1 ? 'it has' : 'they have'} no target level, only your own rating, or an old one. Nothing is known to be below the level, and no course is needed yet.`}
+          />
+        </div>
+      )
+    }
+
     return (
       <div className="flex flex-col gap-3">
         <h3 className="text-sm font-bold text-foreground">Your required learning</h3>

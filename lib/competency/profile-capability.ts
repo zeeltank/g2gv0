@@ -1,4 +1,5 @@
 import type { CompetencyGap, CompetencyGapRow, MandatoryItemBelow } from '../../services/competency/gap'
+import { engineStateLabel } from './engine-state'
 
 /**
  * WHAT THE EMPLOYEE PROFILE SHOWS FOR A PERSON'S REQUIRED COMPETENCIES (QF8, 5 Dec 2026; owner point 20, gap GAP3).
@@ -24,7 +25,11 @@ export type GapLoad =
   | { status: 'gated'; message: string }
   | { status: 'ready'; gap: CompetencyGap | null | undefined }
 
-export type RequirementStatus = 'met' | 'below' | 'not-rated'
+/**
+ * `not-confirmed` (FO1d) is every state that is neither met, nor short, nor "nobody has rated it": `no_target`, `unverified`, `stale` once an organisation turns an engine switch on, and
+ * - so that this screen can never call a state it has not heard of "met" - any other. It is counted on its own and never as met.
+ */
+export type RequirementStatus = 'met' | 'below' | 'not-rated' | 'not-confirmed'
 
 export interface RequirementRowView {
   competencyId: number
@@ -32,7 +37,7 @@ export interface RequirementRowView {
   isMandatory: boolean
   required: number
   status: RequirementStatus
-  statusLabel: 'Met' | 'Below target' | 'Not rated yet'
+  statusLabel: 'Met' | 'Below target' | 'Not rated yet' | 'No target' | 'Unverified' | 'Stale: re-check first' | 'Not confirmed'
   /** The measured level as the server sent it, or "Not rated". Never "0" for a requirement nobody has rated. */
   currentText: string
   /** "0.73 short" when below target, otherwise an em dash. */
@@ -53,6 +58,8 @@ export type ProfileCapability =
       met: number
       below: number
       notRated: number
+      /** FO1d: requirements the engine will not call met or short yet (no target, unverified, stale). 0 while every switch is off. */
+      notConfirmed: number
       /** Whole-percent share of the requirements in each state, for the sidebar bars (a share of COUNTS, not of levels). */
       shares: { met: number; below: number; notRated: number }
       rows: RequirementRowView[]
@@ -63,12 +70,15 @@ const STATUS_LABEL: Record<RequirementStatus, RequirementRowView['statusLabel']>
   met: 'Met',
   below: 'Below target',
   'not-rated': 'Not rated yet',
+  'not-confirmed': 'Not confirmed',
 }
 
 function statusOf(row: CompetencyGapRow): RequirementStatus {
+  if (row.state === 'met') return 'met'
   if (row.state === 'gap') return 'below'
   if (row.state === 'unmeasured') return 'not-rated'
-  return 'met'
+  // no_target, unverified, stale - and a state this build has never heard of: never a pass
+  return 'not-confirmed'
 }
 
 function rowView(row: CompetencyGapRow): RequirementRowView {
@@ -79,7 +89,7 @@ function rowView(row: CompetencyGapRow): RequirementRowView {
     isMandatory: row.is_mandatory,
     required: row.required_proficiency,
     status,
-    statusLabel: STATUS_LABEL[status],
+    statusLabel: (engineStateLabel(row.state) as RequirementRowView['statusLabel'] | null) ?? STATUS_LABEL[status],
     currentText: status === 'not-rated' || row.measured_level === null ? 'Not rated' : String(row.measured_level),
     gapText: status === 'below' && row.gap !== null ? `${row.gap} short` : '—',
     ratedPercent: Math.round((row.coverage ?? 0) * 100),
@@ -99,6 +109,7 @@ export function profileCapabilityFor(load: GapLoad): ProfileCapability {
   const met = rows.filter((r) => r.status === 'met').length
   const below = rows.filter((r) => r.status === 'below').length
   const notRated = rows.filter((r) => r.status === 'not-rated').length
+  const notConfirmed = rows.filter((r) => r.status === 'not-confirmed').length
   const share = (n: number) => Math.round((n / rows.length) * 100)
   return {
     kind: 'ready',
@@ -106,6 +117,7 @@ export function profileCapabilityFor(load: GapLoad): ProfileCapability {
     met,
     below,
     notRated,
+    notConfirmed,
     shares: { met: share(met), below: share(below), notRated: share(notRated) },
     rows,
     mandatoryBelow: load.gap?.mandatory_below_required ?? [],
@@ -118,6 +130,7 @@ export function capabilityHeadline(cap: ProfileCapability): { primary: string; c
     const parts: string[] = []
     if (cap.below > 0) parts.push(`${cap.below} below target`)
     if (cap.notRated > 0) parts.push(`${cap.notRated} not rated yet`)
+    if (cap.notConfirmed > 0) parts.push(`${cap.notConfirmed} not confirmed`)
     return {
       primary: `${cap.met} of ${cap.total}`,
       caption: 'required competencies met',

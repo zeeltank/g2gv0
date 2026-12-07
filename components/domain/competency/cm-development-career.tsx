@@ -62,6 +62,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/hooks/use-auth'
 import {
   useCareerExplorer,
   useCareerPathDetail,
@@ -93,6 +94,27 @@ import type {
 import type { GapItemState, GapSummary } from '@/services/competency/development-career'
 // PL1: the plan's competency, and where it started - the rules live in one pure module.
 import { competencyChoices, planOriginPayload, planOriginView, type OfferedCompetency } from '@/lib/competency/plan-origin'
+// PL2a: who approves a plan and who ticks its actions - the rules (a mirror of the server's) and the two small components that draw them.
+import { approverChoices, approverForSave, tickRule } from '@/lib/competency/plan-approval'
+import { PlanActionStatus, PlanApprovalBlock } from './plan-approval-block'
+// PL2b: a plan closes only when the gap is met (or a manager gives a reason) - the block that says so and the call behind it.
+import { PlanClosingBlock } from './plan-closing-block'
+// FO1d: the words for the capability states a gap row can now have besides met / gap / not assessed.
+import { engineStateLabel } from '@/lib/competency/engine-state'
+// PL3: career-path steps carry requirements, and the person's next step is read for them - the rules (pure) and the two small components that draw them.
+import { useRouter } from 'next/navigation'
+import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import {
+  canStartPlan,
+  prefillOriginPayload,
+  requirementCountText,
+  roleRequirementsHref,
+  summariseRequirementCounts,
+  withPrefillCompetency,
+  type PlanPrefill,
+} from '@/lib/competency/career-readiness'
+import { RequirementsBadge, RequirementsSummaryLine } from './career-path-requirements-badge'
+import { CareerNextRole } from './career-next-role'
 
 /* ------------------------------------------------------------------ *
  * Option maps - values are the raw ones the Laravel API filters on
@@ -442,6 +464,8 @@ interface PlanFormProps {
   careerPaths: CareerPathSummary[]
   /** PL1: the competencies the picker may offer (the plan's own competency is kept even when it is not among them). */
   competencies?: OfferedCompetency[]
+  /** PL3: "Plan this move" opens a NEW plan with these values already in the form. Nothing is saved until the person presses Create. Ignored when editing. */
+  prefill?: PlanPrefill | null
   saving: boolean
   onSubmit: (payload: DevelopmentPlanPayload) => Promise<{ ok: boolean; message: string }>
   onCancel: () => void
@@ -451,16 +475,16 @@ interface PlanFormProps {
 /** One shared empty list, so an omitted `competencies` prop does not make the memo below recompute on every render. */
 const NO_COMPETENCIES: OfferedCompetency[] = []
 
-export function PlanForm({ initial, employees, owners, departments, careerPaths, competencies = NO_COMPETENCIES, saving, onSubmit, onCancel, onSaved }: PlanFormProps) {
-  const [title, setTitle] = useState(initial?.title ?? '')
-  const [employeeId, setEmployeeId] = useState(initial?.user_id ? String(initial.user_id) : '')
+export function PlanForm({ initial, employees, owners, departments, careerPaths, competencies = NO_COMPETENCIES, prefill = null, saving, onSubmit, onCancel, onSaved }: PlanFormProps) {
+  const [title, setTitle] = useState(initial?.title ?? prefill?.title ?? '')
+  const [employeeId, setEmployeeId] = useState(initial?.user_id ? String(initial.user_id) : prefill ? String(prefill.employeeId) : '')
   const [ownerId, setOwnerId] = useState(initial?.approver_id ? String(initial.approver_id) : '')
   const [departmentId, setDepartmentId] = useState(initial?.department_id ? String(initial.department_id) : '')
-  const [careerPathId, setCareerPathId] = useState(initial?.career_path_id ? String(initial.career_path_id) : '')
+  const [careerPathId, setCareerPathId] = useState(initial?.career_path_id ? String(initial.career_path_id) : prefill?.careerPathId ? String(prefill.careerPathId) : '')
   const [status, setStatus] = useState(initial?.status ?? 'active')
   const [startDate, setStartDate] = useState(initial?.start_date ?? '')
   const [dueDate, setDueDate] = useState(initial?.due_date ?? '')
-  const [objective, setObjective] = useState(initial?.objective ?? '')
+  const [objective, setObjective] = useState(initial?.objective ?? prefill?.objective ?? '')
   const [focusAreas, setFocusAreas] = useState((initial?.focus_areas ?? []).join(', '))
   const [error, setError] = useState<string | null>(null)
 
@@ -468,11 +492,14 @@ export function PlanForm({ initial, employees, owners, departments, careerPaths,
    * PL1 - THE PLAN'S COMPETENCY. `pickedCompetency` stays null until the person actually chooses, and a save says nothing about the competency while it is null: the list may not offer
    * the competency the plan already holds (an older plan that holds a skill id, one archived since), and "No competency" shown for it must never be sent as if it were a choice.
    */
-  const [pickedCompetency, setPickedCompetency] = useState<string | null>(null)
+  const [pickedCompetency, setPickedCompetency] = useState<string | null>(!initial && prefill?.competencyId ? String(prefill.competencyId) : null)
   const competency = useMemo(() => competencyChoices(initial, competencies), [initial, competencies])
 
   // The employee's own job role travels with the plan so gaps can be computed.
   const selectedEmployee = employees.find((employee) => String(employee.id) === employeeId)
+
+  // PL2a: anybody in the organisation can be named the approver (the list used to hold only people who already approve a plan)
+  const approverOptions = useMemo(() => approverChoices(employees, owners), [employees, owners])
 
   const employeeOptions = useMemo(
     () => [
@@ -505,7 +532,8 @@ export function PlanForm({ initial, employees, owners, departments, careerPaths,
       status: status as DevelopmentPlanPayload['status'],
       ...(selectedEmployee?.jobrole ? { jobrole: selectedEmployee.jobrole } : {}),
       ...(departmentId ? { department_id: departmentId } : {}),
-      ...(ownerId ? { approver_id: ownerId } : {}),
+      // PL2a: the approver is sent when one is chosen, and cleared ('') only when a plan that had one was set to "No approver named" on purpose
+      ...approverForSave(initial, ownerId),
       ...(careerPathId ? { career_path_id: careerPathId } : {}),
       ...(startDate ? { start_date: startDate } : {}),
       ...(dueDate ? { due_date: dueDate } : {}),
@@ -515,6 +543,8 @@ export function PlanForm({ initial, employees, owners, departments, careerPaths,
       ...(editing || parsedFocusAreas.length ? { focus_areas: parsedFocusAreas } : {}),
       // PL1: the competency only when the person chose one (or chose to clear it), and on a create the source `manual`. Never a level - the server records those.
       ...planOriginPayload(initial, pickedCompetency),
+      // PL3: a plan started from a named path's step says so, and holds the level the NEXT role asks of its competency (a create only; an edit never changes where a plan came from)
+      ...prefillOriginPayload(initial ? null : prefill),
     }
 
     const result = await onSubmit(payload)
@@ -549,12 +579,13 @@ export function PlanForm({ initial, employees, owners, departments, careerPaths,
             <Select value={employeeId} onChange={setEmployeeId} options={employeeOptions} placeholder="Select employee" className="bg-background border-border h-9" />
           </div>
           <div className="space-y-2">
-            <label className="text-sm font-semibold text-foreground">Plan Owner</label>
+            <label className="text-sm font-semibold text-foreground">Approver</label>
             <Select
+              aria-label="Approver"
               value={ownerId}
               onChange={setOwnerId}
-              options={[{ label: 'Unassigned', value: '' }, ...owners]}
-              placeholder="Select owner"
+              options={approverOptions}
+              placeholder="Select approver"
               className="bg-background border-border h-9"
             />
           </div>
@@ -666,6 +697,8 @@ interface CareerPathFormProps {
 function CareerPathForm({ initialId, saving, departments, onSubmit, onCancel, onSaved }: CareerPathFormProps) {
   const { roles, loading: rolesLoading } = useRoleOptions()
   const { detail, loading: detailLoading } = useCareerPathDetail(initialId)
+  const router = useRouter()
+  const { resolveAccessLink } = useSidebarNavigation()
 
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -697,6 +730,11 @@ function CareerPathForm({ initialId, saving, departments, onSubmit, onCancel, on
   const setStep = (index: number, value: string) => {
     setSteps((current) => current.map((step, stepIndex) => (stepIndex === index ? value : step)))
   }
+
+  // PL3: what each picked role needs (the list carries a count per role) and one sentence for the whole path, live as the admin picks. Both are null for an older back end.
+  const roleByName = useMemo(() => new Map(roles.map((role) => [role.jobrole, role])), [roles])
+  const pickedSteps = steps.map((step) => step.trim()).filter(Boolean)
+  const editorSummary = summariseRequirementCounts(pickedSteps.map((step) => roleByName.get(step)?.requirement_count))
 
   const handleSubmit = async () => {
     if (!name.trim()) {
@@ -776,21 +814,38 @@ function CareerPathForm({ initialId, saving, departments, onSubmit, onCancel, on
           {rolesLoading ? (
             <Skeleton className="h-9 w-full" />
           ) : (
-            steps.map((step, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <span className="text-xs font-bold text-muted-foreground w-6 shrink-0">{index + 1}.</span>
-                <Select value={step} onChange={(value) => setStep(index, value)} options={roleOptions} placeholder="Select role" className="bg-background border-border h-9 flex-1" />
-                <Button
-                  variant="ghost"
-                  className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive shrink-0"
-                  disabled={steps.length <= 2}
-                  onClick={() => setSteps((current) => current.filter((_, stepIndex) => stepIndex !== index))}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </Button>
-              </div>
-            ))
+            steps.map((step, index) => {
+              const picked = roleByName.get(step.trim())
+
+              return (
+                <div key={index} className="flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-muted-foreground w-6 shrink-0">{index + 1}.</span>
+                    <Select value={step} onChange={(value) => setStep(index, value)} options={roleOptions} placeholder="Select role" className="bg-background border-border h-9 flex-1" />
+                    <Button
+                      variant="ghost"
+                      className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                      disabled={steps.length <= 2}
+                      onClick={() => setSteps((current) => current.filter((_, stepIndex) => stepIndex !== index))}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                  {picked && (
+                    <div className="pl-8">
+                      <RequirementsBadge
+                        count={picked.requirement_count}
+                        href={roleRequirementsHref({ id: picked.id, name: picked.jobrole }, resolveAccessLink)}
+                        onOpen={(href) => router.push(href)}
+                      />
+                    </div>
+                  )}
+                </div>
+              )
+            })
           )}
+
+          <RequirementsSummaryLine summary={editorSummary} />
 
           <Button variant="outline" className="h-9 gap-2 text-xs border-dashed" onClick={() => setSteps((current) => [...current, ''])}>
             <Plus className="w-3.5 h-3.5" /> Add Role Step
@@ -1091,7 +1146,7 @@ const NODE_LABELS: Record<string, string> = {
   future: '(Future Role)',
 }
 
-function ExplorerNodeCard({ node }: { node: ExplorerNode }) {
+function ExplorerNodeCard({ node, requirementsHref, onOpen }: { node: ExplorerNode; requirementsHref?: string | null; onOpen?: (href: string) => void }) {
   const isCurrent = node.is_current
   const isPast = node.step_type === 'past'
 
@@ -1129,7 +1184,10 @@ function ExplorerNodeCard({ node }: { node: ExplorerNode }) {
         </p>
         <p className="text-[11px] text-muted-foreground mt-1">
           {NODE_LABELS[isCurrent ? 'current' : node.step_type] ?? NODE_LABELS.future}
-          {node.required_skills > 0 ? ` · ${node.required_skills} competencies` : ''}
+          {/* PL3: the number of REQUIREMENTS (what the engine measures) when the server sends it; the old text counted skills and called them competencies, so it stays only for an older back end */}
+          {node.requirement_count !== undefined
+            ? node.requirement_count > 0 ? ` · ${requirementCountText(node.requirement_count)}` : ''
+            : node.required_skills > 0 ? ` · ${node.required_skills} competencies` : ''}
         </p>
       </div>
 
@@ -1144,9 +1202,13 @@ function ExplorerNodeCard({ node }: { node: ExplorerNode }) {
       ) : !shown || shown.percent === null ? (
         /* Two different absences, and only one of them is about the person:
            nothing measured, versus no requirements to measure against. */
-        <p className="text-[10px] font-semibold text-muted-foreground">
-          {shown ? 'Not assessed for this role' : 'No requirements set'}
-        </p>
+        shown || node.requirement_count !== 0 ? (
+          <p className="text-[10px] font-semibold text-muted-foreground">
+            {shown ? 'Not assessed for this role' : 'No requirements set'}
+          </p>
+        ) : (
+          <RequirementsBadge count={0} href={requirementsHref} onOpen={onOpen} />
+        )
       ) : (
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between gap-3">
@@ -1171,14 +1233,35 @@ function CareerPathExplorerCard({
   planId,
   careerPathId,
   employeeId,
+  ownReading = false,
+  onPlanThisMove,
   onViewFullPath,
 }: {
   planId?: number | null
   careerPathId?: number | null
   employeeId?: number | null
+  /** PL3: read the path a SECOND time for the person looking (the Career Paths tab has no person of its own). The plans tab already reads it for the plan's person. */
+  ownReading?: boolean
+  /** PL3: "Plan this move" opens the existing create-plan dialog with these values. */
+  onPlanThisMove?: (prefill: PlanPrefill) => void
   onViewFullPath: (pathId: number | null) => void
 }) {
   const { explorer, loading, error, retry } = useCareerExplorer({ planId, careerPathId, employeeId })
+  const { user } = useAuth()
+  const router = useRouter()
+  const { resolveAccessLink } = useSidebarNavigation()
+  const viewerId = Number.isFinite(Number(user?.id)) && Number(user?.id) > 0 ? Number(user?.id) : null
+
+  // PL3: the reading of the next step. With a person in scope already (a plan's) it is in the same answer; otherwise it is read for the person looking, along the path the first read drew.
+  const own = useCareerExplorer({
+    careerPathId: explorer?.career_path_id ?? null,
+    employeeId: viewerId,
+    enabled: ownReading && viewerId !== null && !!explorer?.career_path_id,
+  })
+  const reading = ownReading ? own.explorer : explorer
+  const readingIsMine = ownReading || (viewerId !== null && reading?.employee_id === viewerId)
+  const nextRole = reading?.next_role ?? null
+  const nextRoleHref = nextRole ? roleRequirementsHref({ id: nextRole.jobrole_id, name: nextRole.jobrole }, resolveAccessLink) : null
 
   return (
     <Card className="mt-2">
@@ -1215,9 +1298,13 @@ function CareerPathExplorerCard({
           />
         ) : (
           <>
-            <div className="flex items-center justify-between mb-6">
-              <p className="text-sm font-semibold text-muted-foreground">{explorer.name}</p>
-              <p className="text-xs text-muted-foreground">{EXPLORER_SOURCE_NOTE[explorer.source] ?? ''}</p>
+            <div className="mb-6">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-muted-foreground">{explorer.name}</p>
+                <p className="text-xs text-muted-foreground">{EXPLORER_SOURCE_NOTE[explorer.source] ?? ''}</p>
+              </div>
+              {/* PL3: how many of the path's steps have requirements (an authored path only; nothing for an older back end) */}
+              <RequirementsSummaryLine summary={explorer.requirements_summary} className="mt-1 text-xs text-muted-foreground" />
             </div>
 
             <div className="flex items-center gap-4 w-full overflow-x-auto g2g-scrollbar pb-4 pt-2">
@@ -1228,10 +1315,24 @@ function CareerPathExplorerCard({
                       <ArrowRight className="w-4 h-4" />
                     </div>
                   )}
-                  <ExplorerNodeCard node={node} />
+                  <ExplorerNodeCard
+                    node={node}
+                    requirementsHref={roleRequirementsHref({ id: node.jobrole_id, name: node.jobrole }, resolveAccessLink)}
+                    onOpen={(href) => router.push(href)}
+                  />
                 </React.Fragment>
               ))}
             </div>
+
+            {/* PL3: what the next step asks, and how close this person is, in the engine's own words */}
+            <CareerNextRole
+              explorer={reading}
+              whose={readingIsMine ? 'you' : 'them'}
+              canPlan={canStartPlan(user?.role)}
+              onPlanThisMove={onPlanThisMove}
+              requirementsHref={nextRoleHref}
+              onOpen={(href) => router.push(href)}
+            />
 
             {explorer.lateral_roles.length > 0 && (
               <div className="mt-4 pt-4 border-t border-border">
@@ -1292,9 +1393,32 @@ const GAP_STATE: Record<GapItemState, { label: string; className: string }> = {
   not_assessed: { label: 'Not assessed', className: 'bg-muted text-muted-foreground border-border' },
   unmeasured:   { label: 'Not assessed', className: 'bg-muted text-muted-foreground border-border' },
   no_target:    { label: 'No target',    className: 'bg-amber-500/10 text-amber-600 border-amber-500/20' },
+  // FO1d: only present while an organisation has a capability-engine switch on. NEITHER is a pass and NEITHER is a shortfall, so both are neutral, in the words engine-state.ts gives them.
+  unverified:   { label: engineStateLabel('unverified') ?? 'Unverified',                 className: 'bg-muted text-muted-foreground border-border' },
+  stale:        { label: engineStateLabel('stale') ?? 'Stale: re-check first',            className: 'bg-muted text-muted-foreground border-border' },
 }
 
-function GapSection({
+/**
+ * The sentence under a gap section's counters. With every capability-engine switch off it is exactly what it always was; the two optional counts (rows only the person has rated, rows
+ * whose newest rating is old) are added only when there is one, and a section whose every row is one of those says "confirmed" rather than "assessed".
+ */
+export function gapSummaryLine(summary: GapSummary): string {
+  const unverified = summary.unverified ?? 0
+  const stale = summary.stale ?? 0
+  const unreliable = `${unverified > 0 ? ` · ${unverified} unverified` : ''}${stale > 0 ? ` · ${stale} to re-check` : ''}`
+
+  if (summary.measured === 0) {
+    return unverified + stale > 0
+      ? `Nothing has been confirmed yet, so no gap can be reported for these ${summary.total}${unreliable}.`
+      : `Nothing has been assessed yet, so no gap can be reported for these ${summary.total}.`
+  }
+
+  return `${summary.met_percent}% met of the ${summary.measured} assessed${
+    summary.not_assessed > 0 ? ` · ${summary.not_assessed} still unassessed` : ''
+  }${summary.no_target > 0 ? ` · ${summary.no_target} with no usable target level` : ''}${unreliable}.`
+}
+
+export function GapSection({
   title, subtitle, summary, rows, emptyTitle, emptyDescription,
 }: {
   title: string
@@ -1343,13 +1467,7 @@ function GapSection({
           {/* Stated in words, because "Met 2 of 30" and "Met 2 of the 4 we
               looked at" are very different claims and the counters alone do
               not distinguish them. */}
-          <p className="text-[11px] text-muted-foreground">
-            {summary.measured === 0
-              ? `Nothing has been assessed yet, so no gap can be reported for these ${summary.total}.`
-              : `${summary.met_percent}% met of the ${summary.measured} assessed${
-                  summary.not_assessed > 0 ? ` · ${summary.not_assessed} still unassessed` : ''
-                }${summary.no_target > 0 ? ` · ${summary.no_target} with no usable target level` : ''}.`}
-          </p>
+          <p className="text-[11px] text-muted-foreground">{gapSummaryLine(summary)}</p>
 
           <Table className="text-sm">
             <TableHeader className="bg-muted/30">
@@ -1484,12 +1602,36 @@ function PlanDetailPanel({
     })
   }
 
-  const { detail, gaps, actions, history, loading, error, saving, retry, createAction, updateAction, deleteAction } =
+  const { detail, gaps, actions, history, loading, error, saving, retry, createAction, updateAction, deleteAction, decide, close } =
     usePlanDetail(planId)
+
+  // PL2a: who is looking decides which approval buttons and which action controls are drawn (the rules mirror the server's; see lib/competency/plan-approval.ts)
+  const { user } = useAuth()
+  const viewer = { id: Number.isFinite(Number(user?.id)) && Number(user?.id) > 0 ? Number(user?.id) : null, role: user?.role ?? null }
 
   const handleToggleAction = async (action: PlanAction) => {
     await updateAction(action.id, { status: action.status === 'completed' ? 'pending' : 'completed' })
     onChanged()
+  }
+
+  /** The person ticks an action: the status list sends the status and nothing else (the server refuses any other key from them). */
+  const handleSetStatus = async (action: PlanAction, status: string) => {
+    if (status === action.status) return
+    await updateAction(action.id, { status: status as PlanActionPayload['status'] })
+    onChanged()
+  }
+
+  const handleDecide = async (payload: { decision: 'approve' | 'reject'; reason?: string }) => {
+    const result = await decide(payload)
+    if (result.ok) onChanged()
+    return result
+  }
+
+  /** PL2b: close the plan. A refusal comes back with the server's own sentence (and the capability's word) for the block to show; the list is refreshed only after a close. */
+  const handleClose = async (payload: { reason?: string }) => {
+    const result = await close(payload)
+    if (result.ok) onChanged()
+    return result
   }
 
   if (loading && !detail) {
@@ -1516,6 +1658,9 @@ function PlanDetailPanel({
   // PL1: where the plan started. `origin.stored` is false for an older back end, and then the card is not drawn at all.
   const origin = planOriginView(detail)
 
+  // PL2a: what this viewer may do with the plan's actions - a manager everything (as before), the plan's own person the status only, anybody else nothing - and why not, in one sentence.
+  const tick = tickRule(detail, viewer)
+
   return (
     <Card className="flex-1 flex flex-col overflow-hidden h-full">
       <div className="p-5 border-b border-border flex flex-col gap-4 bg-card z-10 shrink-0 relative">
@@ -1537,14 +1682,17 @@ function PlanDetailPanel({
               <p className="text-xs text-muted-foreground">{dash(detail.jobrole)}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" className="h-8 text-xs gap-1.5" onClick={() => onEdit(detail)}>
-              <Edit2 className="w-3.5 h-3.5" /> Edit
-            </Button>
-            <Button variant="outline" className="h-8 text-xs gap-1.5" onClick={() => onAssignLearning(detail)}>
-              <BookOpen className="w-3.5 h-3.5" /> Assign Learning
-            </Button>
-          </div>
+          {/* PL2a: Edit and Assign Learning are the people-managers' (the server refuses everybody else); the plan's own person gets the status controls instead */}
+          {tick.mode === 'manager' && (
+            <div className="flex items-center gap-2">
+              <Button variant="outline" className="h-8 text-xs gap-1.5" onClick={() => onEdit(detail)}>
+                <Edit2 className="w-3.5 h-3.5" /> Edit
+              </Button>
+              <Button variant="outline" className="h-8 text-xs gap-1.5" onClick={() => onAssignLearning(detail)}>
+                <BookOpen className="w-3.5 h-3.5" /> Assign Learning
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-4 mt-2 bg-muted/20 p-3 rounded-xl border border-border">
@@ -1559,14 +1707,14 @@ function PlanDetailPanel({
             </p>
           </div>
           <div>
-            <p className="text-[10px] text-muted-foreground uppercase font-bold mb-1">Plan Owner</p>
+            <p className="text-[10px] text-muted-foreground uppercase font-bold mb-1">Approver</p>
             {detail.owner_name ? (
               <div className="flex items-center gap-2">
                 <Avatar initials={detail.owner_initials} tone="secondary" />
                 <span className="text-xs font-semibold">{detail.owner_name}</span>
               </div>
             ) : (
-              <span className="text-xs text-muted-foreground">Unassigned</span>
+              <span className="text-xs text-muted-foreground">No approver named</span>
             )}
           </div>
           <div>
@@ -1574,6 +1722,10 @@ function PlanDetailPanel({
             <ProgressCell progress={detail.progress} />
           </div>
         </div>
+
+        <PlanApprovalBlock plan={detail} viewer={viewer} saving={saving} onDecide={handleDecide} />
+
+        <PlanClosingBlock plan={detail} saving={saving} onClose={handleClose} />
 
         <div className="flex items-center gap-6 mt-2 border-b border-border/50">
           {PLAN_TABS.map((entry) => (
@@ -1777,28 +1929,43 @@ function PlanDetailPanel({
               <p className="text-xs text-muted-foreground">
                 {detail.action_counts.completed} of {detail.action_counts.total} complete — progress recalculates automatically.
               </p>
-              <Button className="h-8 gap-2 text-xs" onClick={() => setActionDialog({ open: true, action: null, prefill: null })}>
-                <Plus className="w-3.5 h-3.5" /> Add Action
-              </Button>
+              {tick.mode === 'manager' && (
+                <Button className="h-8 gap-2 text-xs" onClick={() => setActionDialog({ open: true, action: null, prefill: null })}>
+                  <Plus className="w-3.5 h-3.5" /> Add Action
+                </Button>
+              )}
             </div>
+
+            {/* PL2a: the one sentence that says why the status controls are not available (never drawn for a manager) */}
+            {tick.reason && (
+              <p role="status" className="text-xs font-medium text-muted-foreground">
+                {tick.reason}
+              </p>
+            )}
 
             {actions.length === 0 ? (
               <EmptyState
                 icon={<ClipboardList className="w-8 h-8" />}
                 title="No actions yet"
-                description="Add milestones, training or projects that make up this plan."
+                description={
+                  tick.mode === 'manager'
+                    ? 'Add milestones, training or projects that make up this plan.'
+                    : 'A manager adds the milestones, training or projects that make up this plan.'
+                }
               />
             ) : (
               <div className="flex flex-col gap-2">
                 {actions.map((action) => (
-                  <div key={action.id} className="flex items-start gap-3 p-3 rounded-xl border border-border bg-card hover:bg-muted/20 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={action.status === 'completed'}
-                      disabled={saving}
-                      onChange={() => handleToggleAction(action)}
-                      className="mt-0.5 h-4 w-4 rounded border-border accent-primary shrink-0"
-                    />
+                  <div key={action.id} className="flex flex-wrap items-start gap-3 p-3 rounded-xl border border-border bg-card hover:bg-muted/20 transition-colors sm:flex-nowrap">
+                    {tick.mode === 'manager' && (
+                      <input
+                        type="checkbox"
+                        checked={action.status === 'completed'}
+                        disabled={saving}
+                        onChange={() => handleToggleAction(action)}
+                        className="mt-0.5 h-4 w-4 rounded border-border accent-primary shrink-0"
+                      />
+                    )}
                     <div className="flex-1 min-w-0">
                       <p className={cn('text-sm font-semibold text-foreground', action.status === 'completed' && 'line-through text-muted-foreground')}>
                         {action.title}
@@ -1811,24 +1978,35 @@ function PlanDetailPanel({
                         {action.owner_name && <span className="text-[11px] text-muted-foreground">· {action.owner_name}</span>}
                       </div>
                     </div>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground outline-none shrink-0">
-                        <MoreVertical className="w-4 h-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setActionDialog({ open: true, action, prefill: null })}>Edit Action</DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          className="text-destructive"
-                          onClick={async () => {
-                            await deleteAction(action.id)
-                            onChanged()
-                          }}
-                        >
-                          Delete Action
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {tick.mode === 'own' && (
+                      <PlanActionStatus
+                        title={action.title}
+                        status={action.status}
+                        rule={tick}
+                        saving={saving}
+                        onChange={(status) => handleSetStatus(action, status)}
+                      />
+                    )}
+                    {tick.mode === 'manager' && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground outline-none shrink-0">
+                          <MoreVertical className="w-4 h-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => setActionDialog({ open: true, action, prefill: null })}>Edit Action</DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-destructive"
+                            onClick={async () => {
+                              await deleteAction(action.id)
+                              onChanged()
+                            }}
+                          >
+                            Delete Action
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1892,12 +2070,14 @@ function CareerPathsTab({
   onChanged,
   focusedPathId,
   onFocusPath,
+  onPlanThisMove,
 }: {
   departments: { value: string; label: string }[]
   refreshKey: number
   onChanged: () => void
   focusedPathId: number | null
   onFocusPath: (id: number | null) => void
+  onPlanThisMove?: (prefill: PlanPrefill) => void
 }) {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
@@ -1965,6 +2145,8 @@ function CareerPathsTab({
                     <TableCell className="px-4 py-4 font-medium text-foreground">{path.name}</TableCell>
                     <TableCell className="px-4 py-4 text-xs text-muted-foreground">
                       {path.roles.length ? path.roles.join('  →  ') : '—'}
+                      {/* PL3: how many of the steps have requirements (nothing for an older back end) */}
+                      <RequirementsSummaryLine summary={path.requirements_summary} className="mt-1 text-[11px] text-muted-foreground" />
                     </TableCell>
                     <TableCell className="px-4 py-4 text-center text-muted-foreground">{path.step_count}</TableCell>
                     <TableCell className="px-4 py-4 text-center text-muted-foreground">{path.linked_plans}</TableCell>
@@ -2011,7 +2193,7 @@ function CareerPathsTab({
         </div>
       </Card>
 
-      <CareerPathExplorerCard careerPathId={focusedPathId} onViewFullPath={(id) => onFocusPath(id)} />
+      <CareerPathExplorerCard careerPathId={focusedPathId} ownReading onPlanThisMove={onPlanThisMove} onViewFullPath={(id) => onFocusPath(id)} />
 
       <Dialog
         open={dialog.open}
@@ -2306,7 +2488,7 @@ export function CmDevelopmentCareer() {
   const [perPage, setPerPage] = useState(10)
 
   /* -- Dialogs -- */
-  const [planDialog, setPlanDialog] = useState<{ open: boolean; plan: EditablePlan | null }>({ open: false, plan: null })
+  const [planDialog, setPlanDialog] = useState<{ open: boolean; plan: EditablePlan | null; prefill?: PlanPrefill | null }>({ open: false, plan: null })
   const [pathDialogOpen, setPathDialogOpen] = useState(false)
   const [learningDialog, setLearningDialog] = useState<{ open: boolean; employeeId: number | null; planId: number | null }>({
     open: false,
@@ -2363,6 +2545,9 @@ export function CmDevelopmentCareer() {
 
   // PL1: the competencies the plan form's picker offers - loaded the first time the form opens.
   const { competencies: planCompetencies } = usePlanCompetencies(planDialog.open)
+  // PL3: a plan started from a path's next step names a competency the list may not offer (archived, or the list still loading): the picker must still be able to show it
+  const dialogCompetencies = useMemo(() => withPrefillCompetency(planCompetencies, planDialog.prefill), [planCompetencies, planDialog.prefill])
+  const planThisMove = (prefill: PlanPrefill) => setPlanDialog({ open: true, plan: null, prefill })
 
   const selectedPlan = plans.find((plan) => plan.id === selectedPlanId) ?? null
 
@@ -2549,7 +2734,7 @@ export function CmDevelopmentCareer() {
                           setOwnerId(value)
                           setPage(1)
                         }}
-                        options={[{ label: 'Plan Owner: All', value: 'all' }, ...owners]}
+                        options={[{ label: 'Approver: All', value: 'all' }, ...owners]}
                         className="h-9 bg-background w-40"
                       />
                     </>
@@ -2580,14 +2765,14 @@ export function CmDevelopmentCareer() {
                         />
                       </div>
                       <div className="space-y-2">
-                        <label className="text-xs font-bold text-foreground uppercase">Plan Owner</label>
+                        <label className="text-xs font-bold text-foreground uppercase">Approver</label>
                         <Select
                           value={ownerId}
                           onChange={(value) => {
                             setOwnerId(value)
                             setPage(1)
                           }}
-                          options={[{ label: 'All owners', value: 'all' }, ...owners]}
+                          options={[{ label: 'All approvers', value: 'all' }, ...owners]}
                           className="h-9 bg-background w-full"
                         />
                       </div>
@@ -2635,7 +2820,7 @@ export function CmDevelopmentCareer() {
                         <SortableHead label="Due Date" field="due_date" activeField={sort} direction={direction} onSort={handleSort} />
                       )}
                       <SortableHead label="Progress" field="progress" activeField={sort} direction={direction} onSort={handleSort} />
-                      {!selectedPlanId && <TableHead className="px-4 py-3 font-bold text-foreground text-center">Plan Owner</TableHead>}
+                      {!selectedPlanId && <TableHead className="px-4 py-3 font-bold text-foreground text-center">Approver</TableHead>}
                       <TableHead className="w-12 text-center" />
                     </TableRow>
                   </TableHeader>
@@ -2673,7 +2858,7 @@ export function CmDevelopmentCareer() {
                           </TableCell>
                           {!selectedPlanId && (
                             <TableCell className="px-4 py-4 text-center">
-                              <div className="mx-auto w-fit" title={row.owner_name ?? 'Unassigned'}>
+                              <div className="mx-auto w-fit" title={row.owner_name ?? 'No approver named'}>
                                 <Avatar initials={row.owner_initials} tone="secondary" />
                               </div>
                             </TableCell>
@@ -2764,6 +2949,7 @@ export function CmDevelopmentCareer() {
           <CareerPathExplorerCard
             planId={selectedPlanId}
             employeeId={selectedPlan?.user_id ?? null}
+            onPlanThisMove={planThisMove}
             onViewFullPath={(pathId) => {
               setFocusedPathId(pathId)
               setActiveTab(TAB_CAREER)
@@ -2779,6 +2965,7 @@ export function CmDevelopmentCareer() {
           onChanged={refresh}
           focusedPathId={focusedPathId}
           onFocusPath={setFocusedPathId}
+          onPlanThisMove={planThisMove}
         />
       )}
 
@@ -2797,26 +2984,27 @@ export function CmDevelopmentCareer() {
         open={planDialog.open}
         onOpenChange={(open) => {
           if (!open) clearMessages()
-          setPlanDialog({ open, plan: open ? planDialog.plan : null })
+          setPlanDialog({ open, plan: open ? planDialog.plan : null, prefill: open ? planDialog.prefill : null })
         }}
       >
         <DialogContent className="max-w-2xl p-0 gap-0 rounded-2xl overflow-hidden">
           <PlanForm
-            key={planDialog.plan?.id ?? 'new'}
+            key={planDialog.plan?.id ?? (planDialog.prefill ? `move-${planDialog.prefill.employeeId}-${planDialog.prefill.title}` : 'new')}
             initial={planDialog.plan}
+            prefill={planDialog.prefill}
             employees={employees}
             owners={owners}
             departments={departments}
             careerPaths={careerPaths}
-            competencies={planCompetencies}
+            competencies={dialogCompetencies}
             saving={saving}
             onSubmit={async (payload) => {
               const result = planDialog.plan ? await update(planDialog.plan.id, payload) : await create(payload)
               if (result.ok) refresh()
               return result
             }}
-            onCancel={() => setPlanDialog({ open: false, plan: null })}
-            onSaved={() => setPlanDialog({ open: false, plan: null })}
+            onCancel={() => setPlanDialog({ open: false, plan: null, prefill: null })}
+            onSaved={() => setPlanDialog({ open: false, plan: null, prefill: null })}
           />
         </DialogContent>
       </Dialog>

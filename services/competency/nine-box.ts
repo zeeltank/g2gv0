@@ -38,6 +38,12 @@ export interface NineBoxEmployee {
   /** NULL means unplaceable, which is its own outcome, not a position. */
   box: NineBoxKey | null
   competencies_required: number
+  /**
+   * FO1d, present only while an engine switch is on: how many of this person's levels were left out of the capability axis because they rest only on the person's own
+   * ratings (and would pass) or are older than the organisation allows. Optional: an older back end does not send them.
+   */
+  competencies_unverified?: number
+  competencies_stale?: number
 }
 
 export interface NineBox {

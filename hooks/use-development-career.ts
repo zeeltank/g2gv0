@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { capabilityVerdict } from '@/lib/competency/plan-closing'
 import type { OfferedCompetency } from '@/lib/competency/plan-origin'
 import { competencyDefinitionsService } from '@/services/competency/definitions'
 import {
@@ -28,6 +29,8 @@ import {
   type LearningType,
   type PlanAction,
   type PlanActionPayload,
+  type PlanClosePayload,
+  type PlanDecisionPayload,
   type PlanGaps,
   type PlanHistoryEntry,
   type PlanMetrics,
@@ -47,6 +50,11 @@ function useLaravelContext() {
 export interface MutationResult {
   ok: boolean
   message: string
+}
+
+/** PL2b: the result of a close. `verdict` is the capability's word when the server refused BECAUSE of the capability (gap, unmeasured, ...); null for any other refusal or a success. */
+export interface CloseResult extends MutationResult {
+  verdict: string | null
 }
 
 /* ------------------------------------------------------------------ *
@@ -374,6 +382,28 @@ export function usePlanDetail(planId: number | null) {
         () => developmentCareerService.deleteAction(resolveContext(), planId as number, actionId),
         'Failed to delete the action.',
       ),
+    /** PL2a: approve or reject this plan. The message of a refusal is the server's own sentence. */
+    decide: (payload: PlanDecisionPayload) =>
+      runMutation(
+        () => developmentCareerService.decidePlan(resolveContext(), planId as number, payload),
+        'Failed to record the decision.',
+      ),
+    /**
+     * PL2b: close this plan. A refusal's message is the server's own sentence; `verdict` says whether it was the capability that refused (so the screen can offer "Close with a reason").
+     * The plan is reloaded after a success only; an older back end answers 404 and the message says so.
+     */
+    close: async (payload: PlanClosePayload): Promise<CloseResult> => {
+      setSaving(true)
+      try {
+        const response = await developmentCareerService.closePlan(resolveContext(), planId as number, payload)
+        await load()
+        return { ok: true, message: response.message, verdict: null }
+      } catch (closeError) {
+        return { ok: false, message: toMessage(closeError, 'Failed to close the plan.'), verdict: capabilityVerdict(closeError) }
+      } finally {
+        setSaving(false)
+      }
+    },
   }
 }
 
@@ -499,12 +529,16 @@ export function useCareerPathDetail(pathId: number | null) {
   return { detail, loading }
 }
 
-/** Career Path Explorer card. */
-export function useCareerExplorer(params: { planId?: number | null; careerPathId?: number | null; employeeId?: number | null }) {
+/**
+ * Career Path Explorer card. `enabled: false` (PL3) asks for nothing and answers nothing: the Career Paths tab reads the explorer a second time FOR THE PERSON LOOKING, but only once the
+ * first read has said which path it drew.
+ */
+export function useCareerExplorer(params: { planId?: number | null; careerPathId?: number | null; employeeId?: number | null; enabled?: boolean }) {
   const resolveContext = useLaravelContext()
+  const enabled = params.enabled !== false
 
   const [explorer, setExplorer] = useState<CareerExplorer | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(enabled)
   const [error, setError] = useState<string | null>(null)
 
   const key = `${params.planId ?? ''}|${params.careerPathId ?? ''}|${params.employeeId ?? ''}`
@@ -530,9 +564,15 @@ export function useCareerExplorer(params: { planId?: number | null; careerPathId
 
   useEffect(() => {
     queueMicrotask(() => {
-      load()
+      if (enabled) {
+        load()
+      } else {
+        setExplorer(null)
+        setError(null)
+        setLoading(false)
+      }
     })
-  }, [load])
+  }, [load, enabled])
 
   return { explorer, loading, error, retry: load }
 }

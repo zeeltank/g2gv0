@@ -8,7 +8,10 @@ import { Target, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { isLaravelContextReady, getLaravelContext } from '@/lib/laravel-context'
 import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { useLevelDescriptions } from '@/hooks/use-level-descriptions'
 import { scaleLegend } from '@/lib/competency/proficiency-scale'
+import { linesToPrint, textsOf } from '@/lib/competency/level-display'
+import { LevelDescriptionLine } from './competency-level-descriptions'
 import {
   myRatingService,
   type MyCapabilityCompetency,
@@ -39,16 +42,27 @@ import {
 
 const SCALE = [1, 2, 3, 4, 5]
 
-function RatingRow({
+/**
+ * One capability item with its 1-5 control.
+ *
+ * FO7: `levelTexts` is what THIS COMPETENCY says each level looks like (only the levels somebody described). It is shown in two quiet ways and never changes what is rated: on hover, beside the
+ * level's word, so a rater can read what a 3 means before choosing it; and as one line under the row when `showLine` is set (the rated level's description; the panel sets it for the first item
+ * of a competency at each level, so four items rated 3 do not print the same sentence four times). A competency with no descriptions shows nothing new.
+ */
+export function RatingRow({
   item,
   busy,
   names,
+  levelTexts,
+  showLine = false,
   onRate,
   onClear,
 }: {
   item: MyCapabilityItem
   busy: boolean
   names: Record<number, string>
+  levelTexts?: Record<number, string> | null
+  showLine?: boolean
   onRate: (value: number) => void
   onClear: () => void
 }) {
@@ -77,7 +91,7 @@ function RatingRow({
             type="button"
             disabled={busy || assessed}
             aria-label={`Rate ${item.item_label} ${n} out of 5, ${names[n]}`}
-            title={`${n} · ${names[n]}`}
+            title={levelTexts?.[n] ? `${n} · ${names[n]} - ${levelTexts[n]}` : `${n} · ${names[n]}`}
             aria-pressed={item.rating === n}
             onClick={() => onRate(n)}
             className={cn(
@@ -104,6 +118,8 @@ function RatingRow({
           Clear
         </button>
       </div>
+
+      {showLine && <LevelDescriptionLine level={item.rating} text={item.rating === null ? null : levelTexts?.[item.rating]} names={names} className="w-full" testId={`rating-level-line-${item.kasba_item_id}`} />}
     </div>
   )
 }
@@ -117,6 +133,8 @@ export function CmSelfRatingPanel({ onSaved }: { onSaved?: () => void } = {}) {
   const [error, setError] = useState<string | null>(null)
   // QF18: the words for levels 1-5 (the organisation's own, or Awareness ... Strategic Leadership), so a number is never alone.
   const names = useProficiencyNames()
+  // FO7: what each level looks like for the competencies shown here - ONE read for all of them. Nothing described, or no such route yet = nothing new on screen.
+  const descriptions = useLevelDescriptions((competencies ?? []).map((c) => c.competency_id).filter((id): id is number => id !== null))
 
   const load = useCallback(async () => {
     if (!isLaravelContextReady(getLaravelContext())) {
@@ -237,6 +255,8 @@ export function CmSelfRatingPanel({ onSaved }: { onSaved?: () => void } = {}) {
         {(competencies ?? []).map((competency) => {
           const own = Object.values(competency.by_type ?? {}).flat()
           if (own.length === 0) return null
+          const levelTexts = textsOf(descriptions, competency.competency_id)
+          const lines = linesToPrint(own.map((item) => item.rating), levelTexts)
 
           return (
             <div key={competency.competency_id ?? competency.competency_name}>
@@ -255,12 +275,14 @@ export function CmSelfRatingPanel({ onSaved }: { onSaved?: () => void } = {}) {
               </div>
 
               <div className="rounded-lg border border-border/60 px-3">
-                {own.map((item) => (
+                {own.map((item, index) => (
                   <RatingRow
                     key={item.kasba_item_id}
                     item={item}
                     busy={busyId === item.kasba_item_id}
                     names={names}
+                    levelTexts={levelTexts}
+                    showLine={index in lines}
                     onRate={(value) => void apply(item, value)}
                     onClear={() => void apply(item, null)}
                   />

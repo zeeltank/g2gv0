@@ -72,6 +72,10 @@ import { apiClient } from '@/services/core'
 import { competencyLibrariesService } from '@/services/competency/libraries'
 import { useAuth } from '@/hooks/use-auth'
 import { readsEveryone } from '@/lib/competency/record-readers'
+import { isHrAdmin } from '@/types/role'
+import { useCompetencyLevels } from '@/hooks/use-competency-levels'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { CompetencyLevelsSection } from './competency-level-descriptions'
 import { SKILL_LIBRARY_CONFIG } from './libraries/library-config'
 import { TaxonomyManager } from './libraries/taxonomy-manager'
 // FO2: the Competency Taxonomy (group, then category) - its manager, its hooks and its words.
@@ -1458,7 +1462,7 @@ export function CmCompetencyLibrary() {
                 ) : detailLoading ? (
                   <div className="flex flex-col gap-3">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full rounded-xl" />)}</div>
                 ) : activeTab === 'proficiency' ? (
-                  <ProficiencyTab detail={detail} />
+                  <ProficiencyTab competencyId={selectedItem.id} />
                 ) : activeTab === 'associations' ? (
                   <AssociationsTab detail={detail} />
                 ) : activeTab === 'attachments' ? (
@@ -1656,17 +1660,6 @@ export function CmCompetencyLibrary() {
  * Detail-panel tab bodies (backed by /skill_library/competency/{id}/detail)
  * ------------------------------------------------------------------ */
 
-function levelDot(level: number): string {
-  switch (level) {
-    case 1: return 'bg-destructive'
-    case 2: return 'bg-warning'
-    case 3: return 'bg-warning'
-    case 4: return 'bg-success'
-    case 5: return 'bg-primary'
-    default: return 'bg-primary'
-  }
-}
-
 /** The Category of one competency (FO2): "Group › Category" once it is filed; until then its OLD category, exactly as stored, with the words "Needs a category" beside it. */
 function CategoryText({ place, oldType, ready }: { place: TaxonomyFiling | null; oldType: string | null | undefined; ready: boolean }) {
   const cell = categoryCell(place, oldType, ready)
@@ -1679,28 +1672,36 @@ function CategoryText({ place, oldType, ready }: { place: TaxonomyFiling | null;
   )
 }
 
-function ProficiencyTab({ detail }: { detail: CompetencyDetail | null }) {
-  const levels = detail?.proficiency.levels ?? []
-  if (levels.length === 0) {
-    return <EmptyState icon={<BookOpen className="w-6 h-6" />} title="No proficiency levels" description="No scale is defined for this competency." className="border-0" />
+/**
+ * The Proficiency Levels tab (FO7): "What each level looks like". Five rows, each with the level's word (QF18) and, for this competency, a sentence of what someone at that level can do. HR and
+ * administrators edit them here (Save and Undo, through the competency's own levels endpoint); everybody else reads them. A level nobody described shows the organisation's wording.
+ *
+ * This tab used to be built from the drawer's detail read, which showed an authored text as the level's heading and "No description." under it; it reads the levels endpoint itself now, the
+ * same one the editing form and the Employee Profile read.
+ */
+function ProficiencyTab({ competencyId }: { competencyId: number }) {
+  const { user } = useAuth()
+  const names = useProficiencyNames()
+  const state = useCompetencyLevels(competencyId)
+
+  if (state.loading) {
+    return <div className="flex flex-col gap-3">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}</div>
+  }
+  if (!state.levels) {
+    return <EmptyState icon={<BookOpen className="w-6 h-6" />} title="The levels could not be loaded" description={state.loadError ?? 'Try opening this competency again.'} className="border-0" />
   }
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2 text-sm">
-        <span className="text-muted-foreground font-medium">Scale:</span>
-        <span className="font-semibold text-foreground">{dash(detail?.proficiency.scale_label)}</span>
-        <StatusBadge status="processing" size="sm">{detail?.proficiency.scope === 'competency' ? 'Competency-specific' : 'Global scale'}</StatusBadge>
-      </div>
-      {levels.map((lvl) => (
-        <div key={lvl.level} className="flex gap-4 p-4 rounded-xl border border-border bg-background">
-          <div className={cn('w-10 h-10 rounded-full flex items-center justify-center text-white font-bold shrink-0', levelDot(lvl.level))}>{lvl.level}</div>
-          <div className="flex-1">
-            <p className="text-sm font-bold text-foreground">{lvl.name ?? lvl.label}</p>
-            <p className="text-xs text-muted-foreground leading-relaxed mt-1">{lvl.description || 'No description.'}</p>
-          </div>
-        </div>
-      ))}
-    </div>
+    <CompetencyLevelsSection
+      levels={state.levels}
+      names={names}
+      canEdit={isHrAdmin(user?.role)}
+      saving={state.saving}
+      message={state.message}
+      error={state.error}
+      onSave={(rows) => {
+        void state.save(rows)
+      }}
+    />
   )
 }
 

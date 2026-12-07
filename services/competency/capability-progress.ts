@@ -20,9 +20,14 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import type { UnreliableState } from '@/lib/competency/engine-state'
 
-/** Three states, kept apart deliberately. `unmeasured` is not a score. */
-export type CapabilityState = 'met' | 'gap' | 'unmeasured'
+/**
+ * Three states, kept apart deliberately. `unmeasured` is not a score.
+ *
+ * FO1d: once an organisation turns an engine switch on, a row can also be `no_target`, `unverified` or `stale` (lib/competency/engine-state.ts).
+ */
+export type CapabilityState = 'met' | 'gap' | 'unmeasured' | UnreliableState
 
 export interface CapabilityProgressRow {
   competency_id: number
@@ -44,6 +49,11 @@ export interface CapabilityProgressRow {
    * no earlier point to draw from rather than a starting point of zero.
    */
   started_from: number | null
+  /** FO1d, present only while an engine switch is on. */
+  no_target?: boolean
+  self_rated_only?: boolean
+  newest_rated_at?: string | null
+  stale?: boolean
 }
 
 export interface CapabilityChange {

@@ -597,6 +597,11 @@ export interface SuggestedAudience {
   competencies: { competency_id: number; name: string | null }[]
   below: SuggestedAudienceRow[]
   unmeasured: SuggestedAudienceRow[]
+  /**
+   * FO1d, only while an engine switch is on and only from a back end that forwards it: people whose reading is rated but cannot be acted on yet - only their own rating, or an old
+   * one. Not a gap and not a pass, so never in `below`. Optional: an older back end does not send it.
+   */
+  unreliable?: SuggestedAudienceRow[]
   /** Set when there is nothing to match against, so the UI says why. */
   reason: string | null
 }

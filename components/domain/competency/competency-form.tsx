@@ -43,6 +43,8 @@ import {
 } from '@/lib/competency/competency-details'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { CompetencyLevelDescriptions, describedCount, firstOverLimit } from './competency-level-descriptions'
 import {
   DialogHeader,
   DialogTitle,
@@ -215,11 +217,14 @@ export function CompetencyForm({
 
   const [levelsOpen, setLevelsOpen] = useState(false)
 
-  const setLevel = (level: number, key: 'descriptor' | 'indicators', value: string) =>
-    setLevels((rows) => rows.map((r) => (r.level === level ? { ...r, [key]: value } : r)))
+  // FO7: the words for levels 1-5 (QF18) beside each box. The stored observable signs (`indicators`) are carried through every save untouched: this section edits the description only,
+  // and leaving them out of the payload would clear them.
+  const levelWords = useProficiencyNames()
+  const setLevelText = (level: number, value: string) =>
+    setLevels((rows) => rows.map((r) => (r.level === level ? { ...r, descriptor: value } : r)))
 
   /** How many levels this competency actually describes, for the section header. */
-  const authoredLevelCount = levels.filter((l) => l.descriptor.trim() || l.indicators.trim()).length
+  const authoredLevelCount = describedCount(levels)
 
   const addItem = () => setItems((x) => [...x, { kasba_type: 'knowledge', item_id: '', item_label: '', weight: '1' }])
   const setItem = (i: number, k: string, v: string) =>
@@ -280,6 +285,13 @@ export function CompetencyForm({
   const handleSubmit = async () => {
     if (!values.name.trim()) {
       setError('Competency name is required.')
+      return
+    }
+    // FO7: a description over 500 characters is refused here with the sentence the server would give, and the section is opened so the box can be seen. Nothing is sent.
+    const tooLong = firstOverLimit(levels)
+    if (tooLong) {
+      setLevelsOpen(true)
+      setError(tooLong)
       return
     }
     setError(null)
@@ -603,20 +615,20 @@ export function CompetencyForm({
           </div>
         )}
 
-        {/* PROFICIENCY SCALE — collapsed by default.
-            Five long fields expanded would bury the four things that actually
-            create a competency: name, framework, dimensions, bundle. */}
+        {/* WHAT EACH LEVEL LOOKS LIKE (FO7) - collapsed by default.
+            Five boxes expanded would bury the four things that actually create a competency: name, framework, dimensions, bundle. A level left empty keeps the organisation's wording. */}
         <div className="rounded-xl border border-border bg-background/50 p-4 space-y-3">
           <button
             type="button"
             onClick={() => setLevelsOpen((v) => !v)}
+            aria-expanded={levelsOpen}
             className="flex w-full items-center justify-between gap-3 text-left"
           >
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground">Proficiency Scale</p>
+              <p className="text-sm font-semibold text-foreground">What each level looks like</p>
               <p className="text-xs text-muted-foreground">
                 {authoredLevelCount === 0
-                  ? 'Using the organisation default for all five levels.'
+                  ? 'Using the organisation wording for all five levels.'
                   : `${authoredLevelCount} of 5 levels described for this competency.`}
               </p>
             </div>
@@ -628,47 +640,10 @@ export function CompetencyForm({
           {levelsOpen && (
             <div className="space-y-3 pt-1">
               <p className="text-xs text-muted-foreground">
-                What each level means <span className="font-semibold text-foreground">for this competency</span>.
-                Leave a level blank to keep the organisation default — clearing a description restores it.
+                What each level means <span className="font-semibold text-foreground">for this competency</span>, so two people who give a 3 mean the same thing.
+                Leave a level empty to keep the organisation wording; clearing a description restores it.
               </p>
-
-              {levels.map((l) => {
-                const authored = Boolean(l.descriptor.trim() || l.indicators.trim())
-                return (
-                  <div key={l.level} className="rounded-lg border border-border bg-background p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-foreground">Level {l.level}</span>
-                      <span className="text-[10px] font-semibold text-muted-foreground">
-                        {authored ? 'Described here' : 'Inherited'}
-                      </span>
-                    </div>
-
-                    <Input
-                      value={l.descriptor}
-                      onChange={(e) => setLevel(l.level, 'descriptor', e.target.value)}
-                      placeholder={l.default_descriptor ?? 'What someone at this level can do'}
-                      className="bg-background border-border text-sm"
-                      aria-label={`Level ${l.level} descriptor`}
-                    />
-
-                    {/* The inherited text shown in full, not just as a
-                        placeholder that vanishes the moment you type. */}
-                    {!authored && l.default_descriptor && (
-                      <p className="text-[11px] leading-relaxed text-muted-foreground">
-                        Inherits: {l.default_descriptor}
-                      </p>
-                    )}
-
-                    <Input
-                      value={l.indicators}
-                      onChange={(e) => setLevel(l.level, 'indicators', e.target.value)}
-                      placeholder="Observable indicators (optional)"
-                      className="bg-background border-border text-sm"
-                      aria-label={`Level ${l.level} indicators`}
-                    />
-                  </div>
-                )
-              })}
+              <CompetencyLevelDescriptions rows={levels} names={levelWords} disabled={saving} onChange={setLevelText} />
             </div>
           )}
         </div>

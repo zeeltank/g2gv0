@@ -265,6 +265,14 @@ export function CourseAudiencePanel({
               * on the grounds that nobody has assessed them is a different
               * decision from assigning it because they are behind.
               */}
+            {/* FO1d: rated, but only by the person or too long ago to act on - neither behind nor fine. Said, not folded into either count. */}
+            {(suggested?.unreliable ?? []).length > 0 && (
+              <p className="mt-3 border-t border-border/40 pt-3 text-xs text-muted-foreground" data-testid="audience-unreliable-note">
+                {new Set((suggested?.unreliable ?? []).map((r) => r.user_id)).size} more
+                {' '}whose role needs these capabilities have a rating that is only their own or is out of date, so
+                whether they are behind is not confirmed. They are not included above; re-check them first.
+              </p>
+            )}
             {(suggested?.unmeasured ?? []).length > 0 && (
               <p className="mt-3 border-t border-border/40 pt-3 text-xs text-muted-foreground">
                 {new Set((suggested?.unmeasured ?? []).map((r) => r.user_id)).size} more

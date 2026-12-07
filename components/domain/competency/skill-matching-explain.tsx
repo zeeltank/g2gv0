@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { engineStateLabel } from '@/lib/competency/engine-state'
 import { skillMatchingService, type SkillMatchExplanation } from '@/services/competency/skill-matching'
 
 export function SkillMatchingExplain() {
@@ -130,7 +131,7 @@ export function SkillMatchingExplain() {
                     >
                       {c.state === 'unmeasured'
                         ? 'unmeasured'
-                        : `measured ${c.measured_level ?? '—'} / required ${c.required_proficiency}`}
+                        : `${engineStateLabel(c.state) ? `${engineStateLabel(c.state)}: ` : ''}measured ${c.measured_level ?? '—'} / required ${c.required_proficiency}`}
                     </span>
                   </li>
                 ))}

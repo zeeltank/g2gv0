@@ -11,7 +11,8 @@ import type { CompetencyGap } from '../../services/competency/gap'
  *   no-requirements  the role has no requirements                      -> the card above already says so; say nothing more
  *   gap-no-course    at least one requirement is below the level, no course is linked  -> name them and say what to do
  *   unmeasured       nothing is below the level but some requirements have no rating   -> say that, never "met"
- *   all-met          every requirement is measured and met             -> the green tick, and only then
+ *   unconfirmed      (FO1d) nothing is below the level, but some requirement is "no target", "unverified" or "stale" once an organisation turns an engine switch on -> say that, never "met"
+ *   all-met          EVERY requirement is `met`                         -> the green tick, and only then (a state this build has never heard of is not `met`)
  *
  * Pure, so each state is tested without mounting the screen. Rows that DO carry an assigned course or a "no course available" flag are drawn by the panel itself;
  * this decides the empty case only.
@@ -21,6 +22,7 @@ export type LearningEmptyState =
   | { kind: 'no-requirements' }
   | { kind: 'gap-no-course'; below: string[] }
   | { kind: 'unmeasured'; count: number }
+  | { kind: 'unconfirmed'; count: number }
   | { kind: 'all-met' }
 
 export function learningEmptyState(gap: CompetencyGap | null | undefined): LearningEmptyState {
@@ -33,6 +35,9 @@ export function learningEmptyState(gap: CompetencyGap | null | undefined): Learn
 
   const unmeasured = rows.filter((r) => r.state === 'unmeasured').length
   if (unmeasured > 0) return { kind: 'unmeasured', count: unmeasured }
+
+  const unconfirmed = rows.filter((r) => r.state !== 'met').length
+  if (unconfirmed > 0) return { kind: 'unconfirmed', count: unconfirmed }
 
   return { kind: 'all-met' }
 }

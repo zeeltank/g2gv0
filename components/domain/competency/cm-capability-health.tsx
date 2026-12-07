@@ -5,6 +5,7 @@ import { AlertTriangle, Users } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import type { CapabilityHealth, CommandCenterScope } from '@/services/competency'
+import { emptyViewCopy } from '@/lib/competency/team-scope'
 import { NextCard, ReadyCard, TrustCard, type DashboardLinks, type OpenScreen } from './cm-dashboard-cards'
 import { BiggestGaps, ByCenterCard } from './cm-dashboard-gaps'
 
@@ -61,12 +62,8 @@ export function CmCapabilityHealth({ health, scope, selectedCenter, onSelectCent
         <Card className="p-6">
           <EmptyState
             icon={<Users className="w-6 h-6" />}
-            title="No active people in this view"
-            description={
-              scope?.filter_applied
-                ? 'Nobody is assigned to this center, or the other filters leave nobody. Choose "All" to widen it.'
-                : 'There are no active employees to assess for the current filters.'
-            }
+            title={emptyViewCopy(scope).title}
+            description={emptyViewCopy(scope).description}
             className="border-0 py-6"
           />
         </Card>

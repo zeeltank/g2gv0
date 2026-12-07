@@ -17,6 +17,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import { viewParams } from '@/lib/competency/team-scope'
 
 /** Every /api/competency/* endpoint replies with this envelope. */
 export interface CompetencyApiResponse<T> {
@@ -86,13 +87,24 @@ export interface CommandCenterCalendar {
   upcoming_count: number
 }
 
+/**
+ * Whose figures the Dashboard shows (DA4). 'organisation' is everybody and the default; 'my_reports' is the signed-in manager's direct reports only. It is a VIEW: it narrows what is
+ * shown and changes nothing about what the person may open.
+ */
+export type DashboardView = 'organisation' | 'my_reports'
+
 /** What the filters actually did - so the screen never has to guess. */
 export interface CommandCenterScope {
   centers_ready: boolean
   location_id: number | null
   center: string | null
   people_in_scope: number | null
+  /** True when a CENTER is chosen (not the team view). */
   filter_applied: boolean
+  /** DA4: which people the figures are about. Absent on an older server, which then answers for the whole organisation. */
+  view?: DashboardView
+  /** DA4: how many active direct reports the signed-in person has, whatever view or filters are on. Absent on an older server (no team toggle is offered then). */
+  my_reports_count?: number
 }
 
 export interface CapabilityPeople {
@@ -248,10 +260,11 @@ function filterParams(filters?: CompetencyFilters) {
 }
 
 export const competencyCommandCenterService = {
-  getCommandCenter: (context: LaravelContext, filters?: CompetencyFilters) =>
+  /** `view` 'my_reports' asks for the figures of the caller's direct reports only (DA4); anything else is the whole organisation and sends nothing extra, exactly as before. */
+  getCommandCenter: (context: LaravelContext, filters?: CompetencyFilters, view?: DashboardView) =>
     apiClient.get<CompetencyApiResponse<CommandCenterData>>(
       '/competency/command-center',
-      withLaravelParams(context, filterParams(filters)),
+      withLaravelParams(context, { ...filterParams(filters), ...viewParams(view) }),
     ),
 
   getFilters: (context: LaravelContext) =>

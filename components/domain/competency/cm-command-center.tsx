@@ -8,7 +8,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { isHrAdmin } from '@/types/role'
 import { useRecordReadersGate } from '@/hooks/use-record-readers-gate'
 import { MY_CAPABILITY_LINK } from '@/lib/competency/record-readers'
-import type { CompetencyFilters } from '@/services/competency'
+import type { CompetencyFilters, DashboardView } from '@/services/competency'
 import { CommandCenterView } from './cm-command-center-view'
 import { RecordReadersOnly } from './record-readers-only'
 
@@ -23,8 +23,11 @@ const ALL = 'all'
 function CommandCenterScreen() {
   const [filters, setFilters] = React.useState<CompetencyFilters>({})
   const [notice, setNotice] = React.useState<string | null>(null)
+  // DA4: whose figures. Kept apart from `filters` on purpose: it composes with the Center filter (a Center chosen while the team is shown means "my reports in that Center"), and
+  // Reset clears the filters but not the view. The default is the whole organisation, so nothing changes for anyone until a manager picks their team.
+  const [view, setView] = React.useState<DashboardView>('organisation')
 
-  const { loading, error, data, filterOptions, retry } = useCompetencyCommandCenter(filters)
+  const { loading, error, data, filterOptions, retry } = useCompetencyCommandCenter(filters, view)
 
   const router = useRouter()
   const { user } = useAuth()
@@ -64,6 +67,8 @@ function CommandCenterScreen() {
       onDismissNotice={() => setNotice(null)}
       onOpen={onOpen}
       canRateOthers={isHrAdmin(user?.role)}
+      view={view}
+      onViewChange={setView}
     />
   )
 }

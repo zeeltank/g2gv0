@@ -29,7 +29,7 @@
  * back — a silent deletion is worse than none.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, Save, AlertTriangle, Loader2, ShieldCheck } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -39,7 +39,10 @@ import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { useProficiencyNames } from '@/hooks/use-proficiency-names'
 import { useRoleNeeds } from '@/hooks/use-role-needs'
+import { useLevelDescriptions } from '@/hooks/use-level-descriptions'
+import { descriptionFor } from '@/lib/competency/level-display'
 import { CmRoleNeedsView } from './cm-role-needs-view'
+import { LevelDescriptionLine } from './competency-level-descriptions'
 import {
   roleRequirementsService,
   type RoleRequirement,
@@ -73,6 +76,8 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
   const needs = useRoleNeeds(roleId, needsRefresh)
 
   const [rows, setRows] = useState<DraftRow[]>([])
+  // FO7: what each level looks like for the competencies in this list - ONE read for all of them. A competency nobody described shows nothing new.
+  const descriptions = useLevelDescriptions(rows.map((r) => r.competency_id))
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -347,7 +352,8 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={r.competency_id} className="border-t border-border">
+                <Fragment key={r.competency_id}>
+                <tr className="border-t border-border">
                   <td className="px-4 py-2">{r.competency_name}</td>
                   <td className="px-4 py-2">
                     <Select
@@ -380,6 +386,15 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
                     </Button>
                   </td>
                 </tr>
+                {/* FO7: what the chosen required level looks like for THIS competency, one quiet line under the row's control; nothing when it has no description for that level. */}
+                {descriptionFor(descriptions, r.competency_id, r.required_proficiency) !== null && (
+                  <tr>
+                    <td colSpan={4} className="px-4 pb-2">
+                      <LevelDescriptionLine level={r.required_proficiency} text={descriptionFor(descriptions, r.competency_id, r.required_proficiency)} names={levelWords} testId={`role-level-line-${r.competency_id}`} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

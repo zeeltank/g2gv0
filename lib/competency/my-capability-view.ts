@@ -4,6 +4,7 @@ import type { MyTestResult } from '../../services/competency/ai-assessment'
 import type { MyCertificationItem } from '../../services/competency/my-certifications'
 import type { EmployeeDevelopmentPlan } from '../../services/competency/employee-profiles'
 import { dateText } from './date-text'
+import { engineStateLabel } from './engine-state'
 import { isInsideWindow } from './expiry-window'
 import { DEFAULT_LEVEL_NAMES, ENGINE_LEVELS } from './proficiency-scale'
 
@@ -20,7 +21,7 @@ import { DEFAULT_LEVEL_NAMES, ENGINE_LEVELS } from './proficiency-scale'
  *   not-rated  nobody has rated it. NEVER zero and never a gap: no number, no bar, no colour.
  * and a fourth that exists only so the page cannot lie about a state it does not know:
  *   other      a state the engine may send once an organisation turns a switch on (no target, unverified, stale - FO1a-c). It is never counted as met and never as a gap; it is drawn as a
- *              neutral "Not confirmed". The proper words for those states belong to the step that adds them (DA3b / DA2), not to this one.
+ *              neutral chip. FO1d (7 Dec 2026) added the words: "No target", "Unverified" and "Stale: re-check first" (lib/competency/engine-state.ts); a state this page has never heard of stays "Not confirmed".
  *
  * Pure, so every wording is tested without mounting the screen.
  */
@@ -44,6 +45,9 @@ export function statusOf(row: CompetencyGapRow): RowStatus {
 }
 
 const CHIP: Record<RowStatus, string> = { met: 'Met', below: 'Gap', 'not-rated': 'Not rated', other: 'Not confirmed' }
+
+/** What to add to a level the engine will not yet call met or short (FO1d). `no_target` already says so in its own detail line. */
+const REASON_TEXT = { unverified: 'only you have rated this', stale: 'due a re-check' } as const
 
 export interface RequirementRow {
   competencyId: number
@@ -79,6 +83,9 @@ export function requirementRow(row: CompetencyGapRow): RequirementRow {
   else if (required <= 0) detail = `${level} · no level has been set for this requirement`
   else if (status === 'below' && typeof row.gap === 'number') detail = `${level} of ${required} needed · ${levelText(row.gap)} short`
   else detail = `${level} of ${required} needed`
+  // FO1d: say why a reading the engine will not call met or short is not confirmed, in the person's own terms
+  const reason = row.state === 'unverified' || row.state === 'stale' ? REASON_TEXT[row.state] : null
+  if (reason && hasLevel) detail = `${detail} · ${reason}`
 
   return {
     competencyId: row.competency_id,
@@ -86,7 +93,8 @@ export function requirementRow(row: CompetencyGapRow): RequirementRow {
     isMandatory: row.is_mandatory,
     required,
     status,
-    chip: CHIP[status],
+    // FO1d: the three states an engine switch adds read "No target", "Unverified" and "Stale: re-check first"; a state this page has never heard of stays "Not confirmed"
+    chip: engineStateLabel(row.state) ?? CHIP[status],
     level: hasLevel ? Math.round((measured as number) * 100) / 100 : null,
     levelLabel: hasLevel ? level : null,
     barPercent: hasLevel ? percentOnScale(measured as number) : null,

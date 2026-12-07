@@ -19,6 +19,8 @@ import {
 } from '@/services/competency/library'
 import { CompetencyForm } from '@/domain/competency/competency-form'
 import { apiClient } from '@/services/core'
+import { engineStateLabel, isUnreliableState } from '@/lib/competency/engine-state'
+import { levelBand } from '@/lib/competency/level-display'
 import { competencyLibrariesService } from '@/services/competency/libraries'
 /**
  * ⚠ TWO TYPES DESCRIBE THIS ONE RESPONSE.
@@ -445,6 +447,9 @@ export function CompetencyAssessmentTab({
                     <StatusBadge variant="default" size="sm" label="Not assessed" />
                   ) : row.state === 'met' ? (
                     <StatusBadge variant="success" size="sm" label={`Met · L${row.measured_level}`} />
+                  ) : isUnreliableState(row.state) ? (
+                    /* FO1d: an engine switch is on and the reading is not confirmed yet - never a pass, never a gap, never "Not assessed". */
+                    <StatusBadge variant="default" size="sm" label={`${engineStateLabel(row.state)}${row.measured_level !== null ? ` · L${row.measured_level}` : ''}`} />
                   ) : (
                     <StatusBadge variant="warning" size="sm" label={`L${row.measured_level} · gap ${row.gap}`} />
                   )}
@@ -496,7 +501,8 @@ export function CompetencyAssessmentTab({
                     const scale = levels[row.competency_id]
                     if (!scale?.length) return null
 
-                    const at = row.measured_level == null ? null : Math.round(row.measured_level)
+                    // FO7: the level a person HAS REACHED, not the nearest one: 2.8 has reached 2 and is below a bar of 3, so "now" must not point at the level-3 text.
+                    const at = levelBand(row.measured_level)
                     const wanted = [at, row.required_proficiency].filter(
                       (l): l is number => l != null,
                     )

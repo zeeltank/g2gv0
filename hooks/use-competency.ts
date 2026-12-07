@@ -9,6 +9,7 @@ import {
   type CommandCenterData,
   type CompetencyFilterOptions,
   type CompetencyFilters,
+  type DashboardView,
 } from '@/services/competency'
 
 function toMessage(error: unknown, fallback: string) {
@@ -30,7 +31,10 @@ export interface CompetencyCommandCenterState {
   retry: () => void
 }
 
-export function useCompetencyCommandCenter(filters: CompetencyFilters): CompetencyCommandCenterState {
+/**
+ * `view` is DA4's "whose figures": 'my_reports' asks the server for the signed-in manager's direct reports only; omitted or 'organisation' is exactly the call this hook always made.
+ */
+export function useCompetencyCommandCenter(filters: CompetencyFilters, view: DashboardView = 'organisation'): CompetencyCommandCenterState {
   const resolveContext = useLaravelContext()
 
   const [loading, setLoading] = useState(true)
@@ -51,6 +55,7 @@ export function useCompetencyCommandCenter(filters: CompetencyFilters): Competen
       const response = await competencyCommandCenterService.getCommandCenter(
         resolveContext(),
         JSON.parse(filterKey) as CompetencyFilters,
+        view,
       )
       setData(response.data)
     } catch (loadError) {
@@ -59,7 +64,7 @@ export function useCompetencyCommandCenter(filters: CompetencyFilters): Competen
     } finally {
       setLoading(false)
     }
-  }, [filterKey, resolveContext])
+  }, [filterKey, view, resolveContext])
 
   useEffect(() => {
     queueMicrotask(() => {

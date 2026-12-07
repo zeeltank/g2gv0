@@ -8,10 +8,11 @@
  *   Development plans
  *     GET    /competency/development-plans                       - list (+ filters/sort/paging)
  *     GET    /competency/development-plans/metrics               - the 5 KPI cards
- *     GET    /competency/development-plans/owners                - "Plan Owner: All" options
+ *     GET    /competency/development-plans/owners                - "Approver: All" options (the people who approve a plan)
  *     GET    /competency/employee-options                        - employee picker
  *     POST   /competency/development-plans                       - create (existing route)
  *     GET/PUT/DELETE /competency/development-plans/{id}          - detail / edit / delete
+ *     POST   /competency/development-plans/{id}/decision         - approve / reject (PL2a)
  *     GET    /competency/development-plans/{id}/gaps             - Competency Gaps tab
  *     GET    /competency/development-plans/{id}/history          - Notes & History tab
  *     GET/POST /competency/development-plans/{id}/actions        - Actions tab
@@ -107,12 +108,56 @@ export interface PlanMilestone {
   due_date: string | null
 }
 
+/**
+ * PL2a - who decided a plan, when and why. The server sends it only for an approved or rejected plan whose decision it knows, so the KEY IS OPTIONAL (absent from an older back end,
+ * and from a plan that is waiting or has no approver).
+ */
+export interface PlanDecision {
+  by_id: number | null
+  by_name: string | null
+  /** The stamp as the server stored it. */
+  at: string | null
+  /** The same moment as the screen prints it, e.g. "07 Dec 2026". */
+  at_label: string | null
+  reason: string | null
+}
+
+/**
+ * PL2b - what closing this plan means for the person looking at it. The server sends it ONLY while the organisation has switched on "a plan closes only when the gap is met", so the KEY
+ * IS OPTIONAL (absent from an older back end and from every organisation that has not chosen it): absent means "draw nothing new". Every flag is the server's own answer for THIS caller.
+ */
+export interface PlanClosingView {
+  /** The rule is on for this organisation. */
+  on: boolean
+  /** The plan names a competency, so there is something to re-measure (a plan with none completes by itself, as before). */
+  applies: boolean
+  /** Every action is done and the plan is not closed yet: it waits for a re-measure. */
+  awaiting: boolean
+  /** This caller may try to close it (the plan's manager tier or the named approver; never the plan's own person). */
+  may_close: boolean
+  /** This caller may close it with a reason when the capability does not show the gap as met (a people manager or HR). */
+  may_override: boolean
+}
+
 export interface DevelopmentPlanDetail extends DevelopmentPlan {
   objective: string | null
   focus_areas: string[]
   career_path: { id: number; name: string; status: string } | null
   next_milestone: PlanMilestone | null
   action_counts: { total: number; completed: number }
+  decision?: PlanDecision | null
+  closing?: PlanClosingView | null
+}
+
+/** PL2b: the body of the close step. No reason = "close it if the capability shows the gap is met"; a reason = "close it anyway" (people managers and HR only; at most 500 characters). */
+export interface PlanClosePayload {
+  reason?: string
+}
+
+/** PL2a: the body of the approval step. A reason is required to reject (the server refuses without one) and is stored with the decision. */
+export interface PlanDecisionPayload {
+  decision: 'approve' | 'reject'
+  reason?: string
 }
 
 export type PlanSortField = 'title' | 'status' | 'progress' | 'due_date' | 'created_at'
@@ -216,7 +261,7 @@ export interface EmployeeOption {
  */
 
 /** Measured verdicts vs the states that are NOT findings about the person. */
-export type GapItemState = 'met' | 'gap' | 'not_assessed' | 'unmeasured' | 'no_target'
+export type GapItemState = 'met' | 'gap' | 'not_assessed' | 'unmeasured' | 'no_target' | 'unverified' | 'stale'
 
 interface PlanGapItemBase {
   name: string
@@ -260,6 +305,12 @@ export interface GapSummary {
   not_assessed: number
   /** Requirements whose level is not a number on the scale. */
   no_target: number
+  /**
+   * FO1d: rows only the person has rated, and rows whose newest rating is old. The server sends each ONLY when there is one (a capability-engine switch is on), so both are optional:
+   * absent means zero. They are in `total` and in neither `met` nor `gaps` nor `measured`.
+   */
+  unverified?: number
+  stale?: number
   measured: number
   /** Share of what was MEASURED, so unassessed items cannot inflate it. */
   met_percent: number
@@ -351,6 +402,16 @@ export interface CareerPathSummary {
   roles: string[]
   linked_plans: number
   created_at: string | null
+  /** PL3: how many of the path's steps have requirements. Absent from an older back end. */
+  requirements_summary?: RequirementsSummary
+}
+
+/** PL3: a path's steps against their requirements, with the sentence that says it (the server's own words). */
+export interface RequirementsSummary {
+  steps: number
+  with_requirements: number
+  without_requirements: number
+  sentence: string
 }
 
 export interface CareerPathStep {
@@ -361,6 +422,8 @@ export interface CareerPathStep {
   step_order: number
   step_type: string
   description: string | null
+  /** PL3: how many requirement rows the step's role has (0 = none, or the role is unknown). Absent from an older back end. */
+  requirement_count?: number
 }
 
 export interface CareerPathDetail {
@@ -372,6 +435,8 @@ export interface CareerPathDetail {
   job_family: string | null
   status: string
   steps: CareerPathStep[]
+  /** PL3. Absent from an older back end. */
+  requirements_summary?: RequirementsSummary
 }
 
 export interface CareerPathPayload {
@@ -414,6 +479,8 @@ export interface ExplorerNode extends CareerPathStep {
    */
   match_percent: number | null
   required_skills: number
+  /** PL3: requirement rows of the step's role. Absent from an older back end. */
+  requirement_count?: number
 }
 
 export interface ExplorerLateralRole {
@@ -433,6 +500,49 @@ export interface CareerExplorer {
   source: string
   nodes: ExplorerNode[]
   lateral_roles: ExplorerLateralRole[]
+  /**
+   * PL3 (all three absent from an older back end). `on_path`: null while nobody is in scope, true / false once somebody is (is their own job role a step of this path?).
+   * `next_role`: the reading of the step after theirs - null when they are not on the path, or it is the last step. `requirements_summary`: only for an authored path.
+   */
+  on_path?: boolean | null
+  next_role?: ExplorerNextRole | null
+  requirements_summary?: RequirementsSummary | null
+}
+
+/** One requirement of the next role that the person does not meet (worst first). `state` is the engine's: gap, unmeasured, or - once an organisation turns a switch on - no_target, unverified, stale. */
+export interface NextRoleRequirement {
+  competency_id: number
+  competency_name: string
+  /** NULL: the role states no level. */
+  required_level: number | null
+  /** NULL: nobody has rated it. */
+  measured_level: number | null
+  gap: number | null
+  state: string
+  is_mandatory: boolean
+}
+
+/**
+ * PL3: the reading of the NEXT step of a path for the person the explorer was asked for. `readiness` is computed on the server from what the one engine measured: ready (Ready now), close
+ * (Close), developing (Still developing), not_enough_information (Not enough information). It carries no time and is not a promotion decision (`note` says so).
+ */
+export interface ExplorerNextRole {
+  jobrole_id: number | null
+  jobrole: string
+  job_level: string | null
+  readiness: string
+  label: string
+  /** no_role | no_requirements | little_measured - only while the reading is "not enough information". */
+  reason: string | null
+  sentence: string
+  note: string
+  requirement_count: number
+  measured_count: number
+  met_count: number
+  unmet_count: number
+  not_met: NextRoleRequirement[]
+  source: string
+  career_path_id: number | null
 }
 
 export interface RoleOption {
@@ -441,6 +551,8 @@ export interface RoleOption {
   job_level: string | null
   department: string | null
   department_id: number | null
+  /** PL3: requirement rows of this role. Absent from an older back end. */
+  requirement_count?: number
 }
 
 /* ------------------------------------------------------------------ *
@@ -576,6 +688,23 @@ export const developmentCareerService = {
     apiClient.delete<DevCareerApiResponse<null>>(
       `/competency/development-plans/${id}`,
       withLaravelParams(context),
+    ),
+
+  /** PL2a: approve or reject a plan. The server decides who may; a rejection needs a reason. */
+  decidePlan: (context: LaravelContext, id: number, payload: PlanDecisionPayload) =>
+    apiClient.post<DevCareerApiResponse<{ id: number; approval_status: string | null; decision: PlanDecision | null }>>(
+      `/competency/development-plans/${id}/decision`,
+      { ...withLaravelParams(context), ...payload },
+    ),
+
+  /**
+   * PL2b: close a plan. Without a reason the server closes it only when the capability shows the gap is met and otherwise answers 409 with the engine's own sentence (and the word in
+   * `errors.capability`); with a reason a people manager or HR closes it anyway. Only reachable while the organisation has switched the rule on.
+   */
+  closePlan: (context: LaravelContext, id: number, payload: PlanClosePayload) =>
+    apiClient.post<DevCareerApiResponse<{ id: number; status: string; closed_with_reason: boolean }>>(
+      `/competency/development-plans/${id}/close`,
+      { ...withLaravelParams(context), ...payload },
     ),
 
   /* -- Plan detail tabs -- */

@@ -32,6 +32,11 @@ import { getLaravelContext } from '@/lib/laravel-context'
 import { engineScale, hiddenLevelsNote } from '@/lib/competency/proficiency-scale'
 import { RoleRequirementsPanel } from './role-requirements-panel'
 import { CmReconciliationView } from './cm-reconciliation-view'
+import { CmEngineSettings } from './cm-engine-settings'
+import { CmGroupWeights } from './cm-group-weights'
+import { FrameworkAdoptDialog } from './framework-adopt-dialog'
+import { useAdoptionOffered, useFrameworkAdoption } from '@/hooks/use-framework-adoption'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
 import { TaskCompetenciesPanel } from './task-competencies-panel'
 import { useAuth } from '@/hooks/use-auth'
 import type {
@@ -376,6 +381,32 @@ export function CmFrameworkMapping() {
       setRoleOptions(flat)
     }).catch(() => setRoleOptions([]))
   }, [user])
+
+  /* -- FO9: a role adopts a framework (the dialog, and whether it is offered at all) -----------------------------------------------------
+     Only HR and administrators are offered it, and only while the back end has the routes (a probe once, with a framework and a role that exist). */
+  const adoption = useFrameworkAdoption()
+  const levelWords = useProficiencyNames()
+  const [adoptDialog, setAdoptDialog] = useState<{ open: boolean; framework: { id: number; name: string; jobrole_id: number | null } | null; roleId: number | null }>({ open: false, framework: null, roleId: null })
+  const probeFramework = structure.find(n => n.jobrole_id !== null) ?? structure[0] ?? null
+  const probeRoleId = probeFramework ? (probeFramework.jobrole_id ?? roleOptions[0]?.id ?? null) : null
+  const adoptionOffered = useAdoptionOffered(probeFramework && probeRoleId !== null ? { frameworkId: probeFramework.framework_id, roleId: probeRoleId } : null)
+  const openAdoption = (framework: { id: number; name: string; jobrole_id: number | null }, roleId: number | null) => {
+    adoption.reset()
+    const start = roleId ?? framework.jobrole_id
+    setAdoptDialog({ open: true, framework, roleId: start })
+    if (start !== null) void adoption.load(framework.id, start)
+  }
+  const changeAdoptionRole = (roleId: number) => {
+    if (!adoptDialog.framework) return
+    setAdoptDialog(prev => ({ ...prev, roleId }))
+    void adoption.load(adoptDialog.framework.id, roleId)
+  }
+  const applyAdoption = async (competencyIds: number[]) => {
+    if (!adoptDialog.framework || adoptDialog.roleId === null) return
+    const ok = await adoption.apply(adoptDialog.framework.id, adoptDialog.roleId, competencyIds)
+    // the lists on the Reconciliation tab changed: read them again (the tab also reads them whenever it is opened)
+    if (ok) void loadReconciliation()
+  }
   const { submit: submitForApproval, submitting: submittingApproval } = useSubmitForApproval()
   const [publishNote, setPublishNote] = useState<string | null>(null)
 
@@ -865,7 +896,20 @@ export function CmFrameworkMapping() {
                   })}
                 </div>
 
-                <Button onClick={() => setActiveTab('requirements')} className="mt-6 gap-2"><MapIcon className="w-4 h-4" /> Set role requirements</Button>
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <Button onClick={() => setActiveTab('requirements')} className="gap-2"><MapIcon className="w-4 h-4" /> Set role requirements</Button>
+                  {/* FO9: a role adopts this framework - its members are added to the role's requirements at the framework's default levels. HR and administrators only. */}
+                  {adoptionOffered && (
+                    <Button
+                      variant="outline"
+                      className="gap-2"
+                      data-testid="use-for-a-role"
+                      onClick={() => openAdoption({ id: effectiveFramework.framework_id, name: effectiveFramework.name, jobrole_id: effectiveFramework.jobrole_id }, null)}
+                    >
+                      <Users className="w-4 h-4" /> Use for a role
+                    </Button>
+                  )}
+                </div>
               </div>
             ) : (
               <EmptyState icon={<FileText className="w-10 h-10" />} title="Select a framework" description="Choose a framework on the left to see its competencies and their KASBA bundles." />
@@ -1043,6 +1087,7 @@ export function CmFrameworkMapping() {
             meta={reconciliationMeta}
             onOpenRoleRequirements={(roleId) => { setRequirementsRoleId(roleId); setActiveTab('requirements') }}
             onOpenCompetencyLibrary={() => router.push('/module/capability-intelligence/competency-library')}
+            onAdoptFramework={adoptionOffered ? (frameworkId, frameworkName, roleId) => openAdoption({ id: frameworkId, name: frameworkName, jobrole_id: roleId }, roleId) : undefined}
           />
         </div>
       )}
@@ -1085,17 +1130,28 @@ export function CmFrameworkMapping() {
               </div>
             </div>
           </div>
-          {/* Weighting: not active yet (QF17) */}
-          <div className="flex-1 bg-card/90 border border-primary/10 rounded-2xl shadow-sm p-6" data-testid="weighting-not-active">
-            <div className="flex items-center gap-3 mb-3">
-              <h2 className="text-lg font-bold text-foreground">Weighting</h2>
-              <StatusBadge status="inactive" label="Not active yet" />
-            </div>
-            <p className="text-sm text-foreground">Nothing in the system reads a weight today, so there is nothing to set here.</p>
-            <p className="text-sm text-muted-foreground mt-2">
-              A gap compares each requirement with the level measured for it, on its own. A weight per group of competencies, feeding an overall role-fit score, is planned
-              together with the competency taxonomy. The list that used to stand here showed skill categories, not competency categories, and saving it changed nothing.
-            </p>
+          <div className="flex-1 min-w-0 flex flex-col gap-4">
+          {/* FO8: the weight of each competency group and the role-fit switch. The QF17 card stays as the fallback while the back end cannot answer (an older deploy, no competency taxonomy yet). */}
+          <CmGroupWeights
+            fallback={
+              <>
+                {/* Weighting: not active yet (QF17) */}
+                <div className="bg-card/90 border border-primary/10 rounded-2xl shadow-sm p-6" data-testid="weighting-not-active">
+                  <div className="flex items-center gap-3 mb-3">
+                    <h2 className="text-lg font-bold text-foreground">Weighting</h2>
+                    <StatusBadge status="inactive" label="Not active yet" />
+                  </div>
+                  <p className="text-sm text-foreground">Nothing in the system reads a weight today, so there is nothing to set here.</p>
+                  <p className="text-sm text-muted-foreground mt-2">
+                    A gap compares each requirement with the level measured for it, on its own. A weight per group of competencies, feeding an overall role-fit score, is planned
+                    together with the competency taxonomy. The list that used to stand here showed skill categories, not competency categories, and saving it changed nothing.
+                  </p>
+                </div>
+              </>
+            }
+          />
+          {/* FO1d: the three capability-engine switches, beside the weighting configuration (GAP31). Hidden when the back end cannot answer. */}
+          <CmEngineSettings />
           </div>
         </div>
       )}
@@ -1214,6 +1270,26 @@ export function CmFrameworkMapping() {
           </div>
         </div>
       )}
+
+      {/* FO9: a role adopts a framework. Nothing is written until the dialog's last button. */}
+      <FrameworkAdoptDialog
+        open={adoptDialog.open}
+        onOpenChange={open => { setAdoptDialog(prev => ({ ...prev, open })); if (!open) adoption.reset() }}
+        framework={adoptDialog.framework}
+        roles={roleOptions}
+        roleId={adoptDialog.roleId}
+        onRoleChange={changeAdoptionRole}
+        loading={adoption.loading}
+        preview={adoption.preview}
+        error={adoption.error}
+        applying={adoption.applying}
+        applyError={adoption.applyError}
+        result={adoption.result}
+        levelName={(level) => levelWords[level] ?? `Level ${level}`}
+        onApply={ids => { void applyAdoption(ids) }}
+        onOpenRoleRequirements={roleId => { setAdoptDialog(prev => ({ ...prev, open: false })); adoption.reset(); setRequirementsRoleId(roleId); setActiveTab('requirements') }}
+        onStartOver={() => { adoption.reset(); setAdoptDialog(prev => ({ ...prev, roleId: null })) }}
+      />
 
       {/* Create / Edit Framework Dialog */}
       <Dialog open={frameworkDialog.open} onOpenChange={open => setFrameworkDialog(prev => ({ ...prev, open }))}>

@@ -13,6 +13,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { VIEW_OPTIONS, shownView, showViewToggle, teamSentence } from '@/lib/competency/team-scope'
 import {
   CAPABILITY_AUDIT_ACCESS_LINK,
   CENTERS_ACCESS_LINK,
@@ -26,7 +27,7 @@ import {
   TALENT_EMPLOYEE_PROFILES_ACCESS_LINK,
 } from '@/lib/gtg-navigation'
 import type {
-  CommandCenterData, CommandCenterFigureScope, CompetencyFilters, CompetencyFilterOption, CompetencyFilterOptions,
+  CommandCenterData, CommandCenterFigureScope, CompetencyFilters, CompetencyFilterOption, CompetencyFilterOptions, DashboardView,
 } from '@/services/competency'
 import { CmCapabilityFigures, CmCapabilityHealth } from './cm-capability-health'
 
@@ -136,7 +137,7 @@ const nf = (n: number) => n.toLocaleString()
 
 const ALL = 'all'
 
-/** A tag only where it changes how to read the number: once a Center is chosen, say which figures ignore it. */
+/** A tag only where it changes how to read the number: once a Center is chosen (or the team is shown), say which figures ignore it. */
 function ScopeTag({ scope, centerFiltered }: { scope?: CommandCenterFigureScope; centerFiltered: boolean }) {
   if (!centerFiltered || scope !== 'institute') return null
   return <span className="text-[10px] font-semibold text-muted-foreground bg-muted/60 rounded-full px-2 py-0.5">Whole institute</span>
@@ -165,6 +166,10 @@ export interface CommandCenterViewProps {
    * offered a button that sends them to the screen where they can only rate themselves. Optional and true by default, so an older caller is unchanged.
    */
   canRateOthers?: boolean
+  /** DA4: whose figures were asked for (the container's choice). Optional, and the whole organisation by default, so an older caller is unchanged. */
+  view?: DashboardView
+  /** DA4: called when the person picks the other view. When it is absent no switch is drawn at all. */
+  onViewChange?: (view: DashboardView) => void
 }
 
 /**
@@ -175,7 +180,7 @@ export interface CommandCenterViewProps {
  * when the capability block could not be measured, because then it is the whole page.
  */
 export function CommandCenterView({
-  filters, onFilterChange, onReset, loading, error, onRetry, data, filterOptions, notice, onDismissNotice, onOpen, canRateOthers = true,
+  filters, onFilterChange, onReset, loading, error, onRetry, data, filterOptions, notice, onDismissNotice, onOpen, canRateOthers = true, view = 'organisation', onViewChange,
 }: CommandCenterViewProps) {
   const quickActions = QUICK_ACTIONS.filter((qa) => canRateOthers || qa.to !== EMPLOYEE_PROFILES)
   const setFilter = (key: keyof CompetencyFilters) => (value: string) => onFilterChange(key, value)
@@ -191,7 +196,9 @@ export function CommandCenterView({
 
   const centers = filterOptions?.centers ?? []
   const centersAvailable = filterOptions?.centers_available ?? centers.length > 0
-  const centerFiltered = Boolean(data?.scope?.filter_applied)
+  // The figures that are not about people (definitions, the course-request queue) ignore BOTH narrowings, so both say "Whole institute": a Center is chosen, or the team is shown.
+  const narrowed = Boolean(data?.scope?.filter_applied) || shownView(data?.scope) === 'my_reports'
+  const sentence = teamSentence(data?.scope)
 
   const roleFilterConfig: { key: keyof CompetencyFilters; label: string; title?: string; options: CompetencyFilterOption[] }[] = [
     { key: 'business_unit', label: 'Business Unit', options: filterOptions?.business_units ?? [] },
@@ -236,6 +243,32 @@ export function CommandCenterView({
         <div role="status" className="rounded-xl border border-warning/40 bg-warning/5 px-4 py-2.5 text-sm font-medium text-foreground flex items-center justify-between">
           <span>{notice}</span>
           <button onClick={onDismissNotice} className="text-xs opacity-70 hover:opacity-100">Dismiss</button>
+        </div>
+      )}
+
+      {/* DA4: whose figures. Offered only to someone who has direct reports. It narrows what is shown and changes nothing about what they may open; the Center filter below composes with it. */}
+      {onViewChange && showViewToggle(data?.scope) && (
+        <div className="flex flex-col gap-1.5" data-testid="dash-view">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="text-xs font-semibold text-muted-foreground">Show figures for</span>
+            <div role="group" aria-label="Show figures for" className="flex gap-1 rounded-lg bg-muted p-1">
+              {VIEW_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={view === option.value}
+                  onClick={() => { if (view !== option.value) onViewChange(option.value) }}
+                  className={cn(
+                    'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                    view === option.value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {sentence && <p data-testid="dash-view-sentence" className="text-sm text-muted-foreground">{sentence}</p>}
         </div>
       )}
 
@@ -347,7 +380,7 @@ export function CommandCenterView({
                         <div className="text-2xl font-bold text-foreground leading-none">{nf(metric.value)}</div>
                         <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{metric.label}</div>
                         <div className="text-xs text-muted-foreground">{metric.desc}</div>
-                        <ScopeTag scope={metric.scope} centerFiltered={centerFiltered} />
+                        <ScopeTag scope={metric.scope} centerFiltered={narrowed} />
                         <button
                           onClick={() => go(SUMMARY_TARGET[metric.key] ?? COMPETENCIES)}
                           className="text-[10px] text-primary font-bold hover:underline mt-1 opacity-70 group-hover:opacity-100 transition-opacity"
@@ -387,7 +420,7 @@ export function CommandCenterView({
                           ) : (
                             <div className="text-sm font-medium text-muted-foreground leading-tight">No data yet</div>
                           )}
-                          <ScopeTag scope={prog.scope} centerFiltered={centerFiltered} />
+                          <ScopeTag scope={prog.scope} centerFiltered={narrowed} />
                           <button
                             onClick={() => go(PROGRESS_TARGET[prog.key] ?? ASSESSMENTS)}
                             className="text-[10px] text-primary font-bold hover:underline mt-2 self-start"
@@ -422,7 +455,7 @@ export function CommandCenterView({
                               </div>
                               <span className="flex flex-col">
                                 <span className="text-sm font-medium text-foreground">{wq.label}</span>
-                                <ScopeTag scope={wq.scope} centerFiltered={centerFiltered} />
+                                <ScopeTag scope={wq.scope} centerFiltered={narrowed} />
                               </span>
                             </div>
                             <div className="flex items-center gap-3">

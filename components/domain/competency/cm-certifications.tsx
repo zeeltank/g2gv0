@@ -68,7 +68,15 @@ import {
 } from '@/components/ui/dropdown-menu'
 
 import { useAuth } from '@/hooks/use-auth'
+import { getLaravelContext } from '@/lib/laravel-context'
 import { NEVER_EXPIRES_HELP, expiryWindowDays, withinWindowHint } from '@/lib/competency/expiry-window'
+import { verificationLabel } from '@/lib/competency/my-credentials'
+import { certificationService } from '@/services/competency/certifications'
+import { CourseCertificateRegisterView } from './course-certificate-register-view'
+import { CredentialRejectDialog } from './credential-reject-dialog'
+import { CredentialCertificateAction } from './my-credential-parts'
+import { useCredentialCertificate } from '@/hooks/use-credential-certificate'
+import { useCourseCertificateRegister } from '@/hooks/use-course-certificate-register'
 import {
   useCertifications,
   useCertificationDetail,
@@ -92,8 +100,12 @@ const ALL = 'all'
 const LIST_TABS = [
   { id: 'all', label: 'All Certifications' },
   { id: 'my', label: 'My Certifications' },
+  // PL4a: what people submitted and HR has not decided on yet (the count comes from the metrics).
+  { id: 'waiting', label: 'Waiting for verification' },
   { id: 'soon', label: 'Expiring Soon' },
   { id: 'expired', label: 'Expired' },
+  // PL4d: the other kind of certificate - issued by Learning when somebody finishes a course. Read-only, its own list.
+  { id: 'course', label: 'Course certificates' },
 ] as const
 type ListTabId = (typeof LIST_TABS)[number]['id']
 
@@ -704,6 +716,25 @@ function NoteDialog({
  * Screen
  * ------------------------------------------------------------------ */
 
+/** The "Course certificates" tab: loads only while it is open, and shows the Learning area's certificates for the organisation's people, read-only (PL4d). */
+function CourseCertificatesTab() {
+  const register = useCourseCertificateRegister(true)
+
+  return (
+    <CourseCertificateRegisterView
+      loading={register.loading}
+      error={register.error}
+      items={register.items}
+      pagination={register.pagination}
+      search={register.search}
+      available={register.available}
+      onSearch={register.setSearch}
+      onPage={register.setPage}
+      onRetry={register.reload}
+    />
+  )
+}
+
 function CertificationsScreen() {
   const { user } = useAuth()
 
@@ -736,12 +767,17 @@ function CertificationsScreen() {
   const [requirementDialogOpen, setRequirementDialogOpen] = useState(false)
   const [documentDialogOpen, setDocumentDialogOpen] = useState(false)
   const [noteDialogOpen, setNoteDialogOpen] = useState(false)
+  // PL4a: rejecting asks why. `ids` is one credential (a row or the panel) or the bulk selection.
+  const [rejecting, setRejecting] = useState<{ ids: number[] } | null>(null)
+  const [bulkRejecting, setBulkRejecting] = useState(false)
 
   const { competencyId, competencyName, clearFocus } = useCompetencyFocus()
 
   // The tab pills are just preset filters on top of the filter bar.
   const tabParams: Partial<CertificationListParams> = useMemo(() => {
     if (activeTab === 'my') return { user_id_filter: user?.id ? String(user.id) : undefined }
+    // PL4a: the people's own submissions, and HR's own entries, that nobody has decided on yet.
+    if (activeTab === 'waiting') return { verification_status: 'pending' }
     // QF14: `soon` is the server's ONE shared "expiring soon" window (90 days), not a number typed here.
     if (activeTab === 'soon') return { expiry_window: 'soon' }
     if (activeTab === 'expired') return { expiry_window: 'expired' }
@@ -760,6 +796,8 @@ function CertificationsScreen() {
    * the window the list is really using.
    */
   const effectiveExpiry = expiryFilter === ALL ? (tabParams.expiry_window ?? ALL) : expiryFilter
+  // The same for Verification: the Waiting for verification tab supplies `pending` unless the filter was set by hand (an explicit choice wins, and the dropdown shows what the list uses).
+  const effectiveVerification = verificationFilter === ALL ? (tabParams.verification_status ?? ALL) : verificationFilter
 
   const params: CertificationListParams = useMemo(
     () => ({
@@ -772,7 +810,7 @@ function CertificationsScreen() {
       department_id: departmentFilter === ALL ? undefined : departmentFilter,
       certification_type: typeFilter === ALL ? undefined : typeFilter,
       issuing_body: issuerFilter === ALL ? undefined : issuerFilter,
-      verification_status: verificationFilter === ALL ? undefined : verificationFilter,
+      verification_status: effectiveVerification === ALL ? undefined : effectiveVerification,
       expiry_from: expiryFrom || undefined,
       expiry_to: expiryTo || undefined,
       sort,
@@ -791,7 +829,7 @@ function CertificationsScreen() {
       departmentFilter,
       typeFilter,
       issuerFilter,
-      verificationFilter,
+      effectiveVerification,
       expiryFrom,
       expiryTo,
       sort,
@@ -823,6 +861,9 @@ function CertificationsScreen() {
   } = useCertifications(params)
 
   const detail = useCertificationDetail(selectedCert, panelTab)
+  // PL4c: the certificate PDF of a verified credential, issued from the detail panel.
+  const certificate = useCredentialCertificate(certificationService.downloadCertificate)
+  const isCourseTab = activeTab === 'course'
 
   const departmentOptions = filterOptions?.departments ?? []
 
@@ -866,10 +907,34 @@ function CertificationsScreen() {
 
   const runBulk = async (action: Parameters<typeof bulk>[0], status?: string) => {
     if (selectedIds.length === 0) return
+    // A rejection asks why first (PL4a): the person reads the reason on their own page.
+    if (action === 'reject') {
+      setRejecting({ ids: selectedIds })
+      return
+    }
     const result = await bulk(action, selectedIds, status)
     if (result.ok) {
       setSelectedIds([])
       if (action === 'delete') setSelectedCert(null)
+    }
+  }
+
+  /** One credential goes through the ordinary update (its banner and refresh); several go through the bulk call, which carries the same reason. */
+  const confirmReject = async (reason: string): Promise<{ ok: boolean; message: string }> => {
+    if (!rejecting) return { ok: false, message: 'Choose a credential first.' }
+    if (rejecting.ids.length === 1) {
+      return update(rejecting.ids[0], { verification_status: 'rejected', rejection_reason: reason })
+    }
+    setBulkRejecting(true)
+    try {
+      const response = await certificationService.bulk(getLaravelContext(user), 'reject', rejecting.ids, undefined, reason)
+      setSelectedIds([])
+      retry()
+      return { ok: true, message: response.message }
+    } catch (rejectError) {
+      return { ok: false, message: rejectError instanceof Error && rejectError.message ? rejectError.message : 'Bulk action failed.' }
+    } finally {
+      setBulkRejecting(false)
     }
   }
 
@@ -985,8 +1050,8 @@ function CertificationsScreen() {
         onClear={clearFocus}
       />
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-5 gap-4">
+      {/* KPI Cards (credentials; the course-certificates tab has its own list and no verification) */}
+      {!isCourseTab && <div className="grid grid-cols-5 gap-4">
         <KpiCard
           icon={<FileBadge className="w-5 h-5" />}
           tone="bg-primary/10 text-primary"
@@ -994,7 +1059,7 @@ function CertificationsScreen() {
           value={metrics?.total ?? null}
           hint="All certifications"
           loading={metricsLoading}
-          active={complianceFilter === ALL && effectiveExpiry === ALL && verificationFilter === ALL}
+          active={complianceFilter === ALL && effectiveExpiry === ALL && effectiveVerification === ALL}
           onClick={() => {
             setComplianceFilter(ALL)
             setExpiryFilter(ALL)
@@ -1044,21 +1109,25 @@ function CertificationsScreen() {
         <KpiCard
           icon={<ShieldCheck className="w-5 h-5" />}
           tone="bg-primary/10 text-primary"
-          label="Pending Verification"
+          label="Waiting for verification"
           value={metrics?.pending_verification ?? null}
           hint="Awaiting review"
           loading={metricsLoading}
-          active={verificationFilter === 'pending'}
+          active={effectiveVerification === 'pending'}
           onClick={() => {
+            if (activeTab === 'waiting') {
+              changeTab('all')
+              return
+            }
             setVerificationFilter(verificationFilter === 'pending' ? ALL : 'pending')
             resetPage()
           }}
         />
-      </div>
+      </div>}
 
       {/* Filters and List wrapper */}
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-3">
+        {!isCourseTab && <div className="flex items-center gap-3">
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
@@ -1188,7 +1257,7 @@ function CertificationsScreen() {
               </Button>
             </PopoverContent>
           </Popover>
-        </div>
+        </div>}
 
         {/* Tab Pills & Actions */}
         <div className="flex items-center justify-between">
@@ -1204,10 +1273,11 @@ function CertificationsScreen() {
                 }`}
               >
                 {tab.label}
+                {tab.id === 'waiting' && metrics ? ` (${nf(metrics.pending_verification)})` : ''}
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
+          {!isCourseTab && <div className="flex items-center gap-2">
             {selectedIds.length > 0 && (
               <span className="text-xs font-semibold text-muted-foreground mr-1">
                 {selectedIds.length} selected
@@ -1246,7 +1316,7 @@ function CertificationsScreen() {
             >
               <RefreshCw className={`w-4 h-4 text-muted-foreground ${loading ? 'animate-spin' : ''}`} />
             </Button>
-          </div>
+          </div>}
         </div>
 
         {(actionMessage || actionError) && (
@@ -1265,8 +1335,8 @@ function CertificationsScreen() {
         )}
       </div>
 
-      {/* Main Split View */}
-      <div className="flex gap-6 items-stretch min-w-[1000px] h-[600px]">
+      {/* Main Split View (the Course certificates tab is its own list) */}
+      {isCourseTab ? <CourseCertificatesTab /> : <div className="flex gap-6 items-stretch min-w-[1000px] h-[600px]">
         <Card
           className={`flex flex-col overflow-hidden h-full transition-all duration-300 ${
             selectedCert ? 'w-1/2' : 'w-full'
@@ -1366,8 +1436,18 @@ function CertificationsScreen() {
                           aria-label={`Select ${row.name}`}
                         />
                       </TableCell>
-                      <TableCell className="px-4 py-4 font-medium text-foreground max-w-[200px] truncate">
-                        {row.name}
+                      <TableCell className="px-4 py-4 font-medium text-foreground max-w-[200px]">
+                        <span className="block truncate">{row.name}</span>
+                        {/* PL4a: a credential nobody has decided on says so in the list, and says when the person put it in themselves. */}
+                        {row.verification_status !== 'verified' ? (
+                          <span
+                            className={`block text-[11px] font-normal ${row.verification_status === 'rejected' ? 'text-destructive' : 'text-warning'}`}
+                            data-testid="row-verification"
+                          >
+                            {verificationLabel(row.verification_status)}
+                            {row.verification_status !== 'rejected' && row.submitted_by_holder ? ' · submitted by the employee' : ''}
+                          </span>
+                        ) : null}
                       </TableCell>
                       <TableCell className="px-4 py-4">
                         <span className="font-semibold text-xs whitespace-nowrap">
@@ -1433,6 +1513,7 @@ function CertificationsScreen() {
                             >
                               Mark Verified
                             </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setRejecting({ ids: [row.id] })}>Reject</DropdownMenuItem>
                             <DropdownMenuItem onClick={() => update(row.id, { status: 'revoked' })}>
                               Revoke
                             </DropdownMenuItem>
@@ -1637,8 +1718,13 @@ function CertificationsScreen() {
                         <p className="text-xs text-muted-foreground mb-1">Verification</p>
                         <StatusBadge
                           variant={verificationVariant(cert.verification_status)}
-                          label={cert.verification_status ?? 'Pending'}
+                          label={verificationLabel(cert.verification_status)}
                         />
+                        {cert.submitted_by_holder !== undefined && (
+                          <p className="text-[11px] text-muted-foreground mt-1">
+                            {cert.submitted_by_holder ? 'Submitted by the employee' : 'Recorded by HR'}
+                          </p>
+                        )}
                       </div>
                       <div>
                         <p className="text-xs text-muted-foreground mb-1">Linked Competency</p>
@@ -1658,13 +1744,23 @@ function CertificationsScreen() {
                         <Button
                           variant="outline"
                           className="gap-2"
-                          onClick={() => update(cert.id, { verification_status: 'rejected' })}
+                          onClick={() => setRejecting({ ids: [cert.id] })}
                           disabled={saving}
                         >
                           <ShieldAlert className="w-4 h-4" /> Reject
                         </Button>
                       </div>
                     )}
+
+                    {/* PL4c: the certificate PDF, only for a credential HR has verified and not revoked (nothing is drawn otherwise, or when the server has no such endpoint). */}
+                    <CredentialCertificateAction
+                      item={cert}
+                      busy={certificate.busyId === cert.id}
+                      unavailable={certificate.unavailable}
+                      failure={certificate.failure}
+                      onDownload={certificate.download}
+                      className="mt-0"
+                    />
 
                     {/* Documents preview */}
                     <div className="pt-6 border-t border-border">
@@ -1774,7 +1870,7 @@ function CertificationsScreen() {
                         <p className="text-xs text-muted-foreground mb-1">Verification</p>
                         <StatusBadge
                           variant={verificationVariant(detail.compliance.verification_status)}
-                          label={detail.compliance.verification_status ?? 'Pending'}
+                          label={verificationLabel(detail.compliance.verification_status)}
                         />
                       </div>
                       <div>
@@ -2002,7 +2098,7 @@ function CertificationsScreen() {
             </CardContent>
           </Card>
         )}
-      </div>
+      </div>}
 
       {/* Dialogs */}
       <CertificationDialog
@@ -2023,6 +2119,15 @@ function CertificationsScreen() {
         onSubmit={detail.addDocument}
       />
       <NoteDialog open={noteDialogOpen} onOpenChange={setNoteDialogOpen} onSubmit={detail.addNote} />
+      <CredentialRejectDialog
+        open={rejecting !== null}
+        onOpenChange={(open) => {
+          if (!open) setRejecting(null)
+        }}
+        count={rejecting?.ids.length ?? 0}
+        saving={saving || bulkRejecting}
+        onSubmit={confirmReject}
+      />
     </div>
   )
 }

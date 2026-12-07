@@ -36,6 +36,20 @@ export interface ReconciliationViewProps {
   onOpenRoleRequirements: (roleId: number) => void
   /** Opens the Competency Library (where a competency's framework is set). */
   onOpenCompetencyLibrary: () => void
+  /**
+   * FO9: opens the "Use for a role" dialog for this framework and role. Absent for people who are not offered it and against a back end that has no adoption routes; the
+   * "not applied" rows then show no button, exactly as before.
+   */
+  onAdoptFramework?: (frameworkId: number, frameworkName: string, roleId: number) => void
+}
+
+/** FO9: the back end sends `meta.source` once the lists read the competency's own filing. Without it the older wording is the true one, so it stays. */
+const CANONICAL_SOURCE = 'competency.framework_id'
+
+const NO_FRAMEWORK_REASON: Record<string, string> = {
+  not_filed: 'Filed under no framework',
+  framework_missing: 'Its framework is gone',
+  competency_missing: 'Competency missing',
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US')
@@ -82,7 +96,9 @@ function Section<T>({
   )
 }
 
-export function CmReconciliationView({ loading, error, onRetry, data, meta, onOpenRoleRequirements, onOpenCompetencyLibrary }: ReconciliationViewProps) {
+export function CmReconciliationView({ loading, error, onRetry, data, meta, onOpenRoleRequirements, onOpenCompetencyLibrary, onAdoptFramework }: ReconciliationViewProps) {
+  // FO9 (DEC3 = A): once the lists read the competency's own filing, a "no framework" row IS cleared by filing the competency, and a "not applied" row by adopting the framework.
+  const canonical = meta?.source === CANONICAL_SOURCE
   const [limits, setLimits] = useState<Record<ListKey, number>>({
     not_applied: PAGE_SIZE, contradicts: PAGE_SIZE, no_framework: PAGE_SIZE, orphan_targets: PAGE_SIZE,
   })
@@ -124,7 +140,7 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {([
           ['Not applied', count('not_applied'), 'The framework expects it; the role does not require it'],
-          ['No framework', count('no_framework'), 'A role target no framework target backs'],
+          ['No framework', count('no_framework'), canonical ? 'A role requirement whose competency is filed under no framework' : 'A role target no framework target backs'],
           ['Contradicts', count('contradicts'), 'Role target differs from the framework default'],
           ['Orphan targets', count('orphan_targets'), 'Target rows the competency does not claim'],
         ] as [string, number, string][]).map(([label, n, hint]) => (
@@ -139,7 +155,9 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
         listKey="not_applied"
         title="Framework expects it, the role does not require it"
         intro="Gap analysis will never test for these, so the role looks compliant when it is not."
-        clear="To clear a row: open the role's requirements and add the competency."
+        clear={canonical && onAdoptFramework
+          ? "To clear a row: use the framework for that role (it adds the competencies that carry a default level), or open the role's requirements and add the competency yourself. A row marked 'No default level' needs its level chosen in the role's requirements."
+          : "To clear a row: open the role's requirements and add the competency."}
         rows={data?.not_applied ?? []}
         total={count('not_applied')}
         limit={limits.not_applied}
@@ -152,7 +170,19 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
               <span className="font-semibold">{r.competency_name ?? `Competency #${r.competency_id}`}</span>
             </span>
             <span className="flex items-center gap-2 shrink-0">
-              <StatusBadge variant="warning" label={r.framework_target ? `Framework L${r.framework_target}` : 'No target'} size="sm" />
+              <StatusBadge variant="warning" label={r.framework_target ? `Framework L${r.framework_target}` : canonical ? 'No default level' : 'No target'} size="sm" />
+              {canonical && onAdoptFramework && r.framework_target ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  aria-label={`Use ${r.framework_name ?? `framework ${r.framework_id}`} for ${r.jobrole ?? `role ${r.jobrole_id}`}`}
+                  data-testid={`recon-adopt-${r.framework_id}-${r.jobrole_id}-${r.competency_id}`}
+                  onClick={() => onAdoptFramework(r.framework_id, r.framework_name ?? `Framework ${r.framework_id}`, r.jobrole_id)}
+                >
+                  Use framework
+                </Button>
+              ) : null}
               {openRole(r.jobrole_id, r.jobrole)}
             </span>
           </div>
@@ -187,12 +217,17 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
       <Section
         listKey="no_framework"
         title="Role requirement with no framework behind it"
-        intro="A requirement that no framework target backs, so nobody can trace it to a written standard."
-        clear="These rows cannot be cleared from a screen yet: no screen adds a competency to a framework's targets, and filing the competency under a framework in the Competency Library does not add one. Use the list to review each requirement."
+        intro={canonical
+          ? 'A requirement whose competency is filed under no framework, so nobody can trace it to a written standard.'
+          : 'A requirement that no framework target backs, so nobody can trace it to a written standard.'}
+        clear={canonical
+          ? "To clear a row: open the competency in the Competency Library and file it under a framework. A competency whose framework is gone, or that no longer exists, is filed again or removed from the role's requirements."
+          : "These rows cannot be cleared from a screen yet: no screen adds a competency to a framework's targets, and filing the competency under a framework in the Competency Library does not add one. Use the list to review each requirement."}
         rows={data?.no_framework ?? []}
         total={count('no_framework')}
         limit={limits.no_framework}
         onMore={more('no_framework')}
+        action={canonical ? <Button variant="outline" size="sm" className="shrink-0" onClick={onOpenCompetencyLibrary}>Open Competency Library</Button> : undefined}
         renderRow={(r, i) => (
           <div key={`nf-${i}`} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2">
             <span className="text-sm text-foreground truncate">
@@ -201,6 +236,7 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
               <span className="font-semibold">{r.competency_name ?? `Competency #${r.competency_id}`}</span>
             </span>
             <span className="flex items-center gap-2 shrink-0">
+              {canonical && r.reason && NO_FRAMEWORK_REASON[r.reason] ? <StatusBadge variant="warning" label={NO_FRAMEWORK_REASON[r.reason]} size="sm" /> : null}
               <StatusBadge variant="processing" label={r.role_target ? `L${r.role_target}` : 'No level'} size="sm" />
               {openRole(r.jobrole_id, r.jobrole)}
             </span>

@@ -51,6 +51,7 @@ import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { ErrorState } from '@/components/ui/error-state'
 import { cn } from '@/lib/utils'
 import type { MeCapabilityAxis } from '@/types/me-dashboard'
+import { engineStateLabel } from '@/lib/competency/engine-state'
 
 const token = (name: string) => `var(${name})`
 
@@ -329,6 +330,8 @@ function CapabilityRow({ axis, scaleMax }: { axis: MeCapabilityAxis; scaleMax: n
         {rated
           ? `You ${axis.current} · target ${axis.required} · ${axis.items_rated} of ${axis.items_total} items rated`
           : `Target ${axis.required ?? '—'} · none of its ${axis.items_total} items rated yet`}
+        {/* FO1d: with an engine switch on, a reading that is not confirmed says so ("No target", "Unverified", "Stale: re-check first") */}
+        {engineStateLabel(axis.state) ? ` · ${engineStateLabel(axis.state)}` : ''}
       </p>
     </li>
   )
@@ -759,7 +762,7 @@ export function MeDashboard() {
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                 <span>
                   <span className="font-semibold tabular-nums text-foreground">
-                    {capabilityRows.filter((a) => a.current !== null && a.required !== null && a.current < a.required).length}
+                    {capabilityRows.filter((a) => (a.state ? a.state === 'gap' : a.current !== null && a.required !== null && a.current < a.required)).length}
                   </span>{' '}
                   below target
                 </span>
