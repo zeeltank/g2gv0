@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { taskService } from '@/services/task'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { filterStatusChoices } from '@/lib/task/ongoing-display'
 import type {
   DeadlineExtension, MyTask, RecurrenceRule, RecurrenceScope, TaskStatus, TaskStatusOption, WorkspaceTask,
 } from '@/types/task-management'
@@ -43,9 +44,10 @@ const ALLOWED_NEXT: Record<TaskStatus, TaskStatus[]> = {
   'COMPLETED': ['COMPLETED', 'IN-PROGRESS'],
 }
 
-export function statusChoices(all: StatusOption[], current: TaskStatus): StatusOption[] {
+/** `allowComplete` is false for an ongoing responsibility: nothing a person does ends it (the server refuses it too), so "Completed" is not offered. */
+export function statusChoices(all: StatusOption[], current: TaskStatus, allowComplete = true): StatusOption[] {
   const allowed = ALLOWED_NEXT[current] ?? ALLOWED_NEXT.PENDING
-  return all.filter((option) => allowed.includes(option.category))
+  return filterStatusChoices(all.filter((option) => allowed.includes(option.category)), allowComplete)
 }
 
 /**

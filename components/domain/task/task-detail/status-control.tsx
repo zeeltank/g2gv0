@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/utils'
+import { taskControls } from '@/lib/task/ongoing-display'
 import type { DeadlineExtension, MyTask } from '@/types/task-management'
 import { formatDay } from './date-utils'
 import { ExtensionRequestForm } from './extension-request-form'
@@ -68,7 +69,7 @@ export function StatusControl({ task, options, editable, busy, onSave, open, onO
   const badge = <StatusBadge status={task.status} label={task.status_label || undefined} size="lg" />
   if (!editable) return badge
 
-  const choices = statusChoices(options, task.status)
+  const choices = statusChoices(options, task.status, taskControls(task).canComplete)
   const missingRemarks = attempted && !remarks.trim()
   const hasExtensionView = Boolean(extension && (extension.canRequest || extension.pending))
   const showing: StatusMenuView = hasExtensionView ? view : 'status'

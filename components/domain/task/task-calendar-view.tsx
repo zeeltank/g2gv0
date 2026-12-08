@@ -10,6 +10,8 @@ import { Select } from '@/components/ui/select'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { onlyOngoing, withoutOngoing } from '@/lib/task/task-kind'
+import { createdBanner, type SaveOutcome } from '@/lib/task/project-link'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/components/auth/gtg-auth'
 import { taskService } from '@/services/task'
@@ -19,6 +21,7 @@ import { SelfTaskEntryModal } from './self-task-entry-modal'
 import { CreateEventModal } from './create-event-modal'
 import { EventDetailsDrawer } from './event-details-drawer'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
+import { OngoingSection } from './ongoing-section'
 import { TaskReminderToast } from './task-reminder-toast'
 import { CalendarSidebar } from './calendar-sidebar'
 import { IcsImportModal } from './ics-import-modal'
@@ -46,6 +49,10 @@ export function TaskCalendarView() {
    */
   const [view, setView] = useState<CalendarGridView>('month')
   const [tasks, setTasks] = useState<WorkspaceTask[]>([])
+  // The standing responsibilities (CONTRACT C9): no date, so never a chip on a day. They are read apart from the dated tasks, with no date window, and listed beside the grid.
+  const [ongoingTasks, setOngoingTasks] = useState<WorkspaceTask[]>([])
+  const [ongoingTotal, setOngoingTotal] = useState(0)
+  const [ongoingError, setOngoingError] = useState('')
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -221,6 +228,27 @@ export function TaskCalendarView() {
     // Deferred so the load's first setState lands after this render.
     queueMicrotask(() => { void load() })
   }, [load])
+
+  /** The responsibilities in the same scope the grid reads (own in My Calendar, the shared scope otherwise), whatever the month on screen. */
+  const loadOngoing = useCallback(async () => {
+    const context = getLaravelContext()
+    if (!isLaravelContextReady(context)) return
+    try {
+      const response = await taskService.getWorkspace(context, { kind: 'ongoing', scope: viewScope, perPage: 100 })
+      // An older back end ignores `kind` and answers with every task: only what says it is ongoing is listed here.
+      const rows = onlyOngoing(response.data.tasks)
+      setOngoingTasks(rows)
+      setOngoingTotal(rows.length < response.data.tasks.length ? rows.length : (response.data.pagination?.total ?? rows.length))
+      setOngoingError('')
+    } catch {
+      // A secondary list: the calendar itself stays usable.
+      setOngoingTasks([]); setOngoingTotal(0)
+      setOngoingError('Ongoing responsibilities could not be loaded.')
+    }
+  }, [viewScope])
+  useEffect(() => {
+    queueMicrotask(() => { void loadOngoing() })
+  }, [loadOngoing])
 
   // Secondary layers (entries, feeds): a failed fetch must never block the
   // rest of the calendar, so these never feed into the main `error` state -
@@ -410,6 +438,17 @@ export function TaskCalendarView() {
   }
 
   /**
+   * A task was just saved from one of the two task forms. A failed project link arrives as the same message with `linkFailed`, and it is an ERROR:
+   * the red banner with the alert role, never the green success one (the link used to fail silently into green). load() clears the error as it
+   * starts, so it is called first and the failure is set after it.
+   */
+  const announceCreated = (text: string, outcome?: SaveOutcome) => {
+    const banner = createdBanner(text, outcome)
+    void load({ silent: true })
+    if (banner.tone === 'error') { setMessage(''); setError(banner.text) } else { setError(''); setMessage(banner.text) }
+  }
+
+  /**
    * ONE PALETTE, TWO USES — and that is the fix.
    *
    * This returned a single chip class string, and the legend derived its dot
@@ -450,10 +489,11 @@ export function TaskCalendarView() {
     !projectFilter || (projectFilter === '__none__' ? !projectId : projectId === projectFilter)
   const matchesDepartment = (departmentId: string | null) => !departmentFilter || departmentId === departmentFilter
 
-  const visibleTasks = hiddenKinds.has('TASK')
-    ? []
-    : tasks.filter((task) => matchesProject(task.project_id) && matchesDepartment(task.department_id)
-        && (!task.assignee_id || !hiddenFeedUserIds.has(task.assignee_id)))
+  const taskPasses = (task: WorkspaceTask) => matchesProject(task.project_id) && matchesDepartment(task.department_id)
+    && (!task.assignee_id || !hiddenFeedUserIds.has(task.assignee_id))
+  // A responsibility is never drawn on a day, even if one arrives with a date: it is in the list beside the grid instead.
+  const visibleTasks = hiddenKinds.has('TASK') ? [] : withoutOngoing(tasks).filter(taskPasses)
+  const visibleOngoing = hiddenKinds.has('TASK') ? [] : ongoingTasks.filter(taskPasses)
   const visibleEntries = entries.filter((entry) =>
     !hiddenKinds.has(entry.kind) && matchesProject(entry.project_id) && matchesDepartment(entry.department_id)
     && (!entry.owner_id || !hiddenFeedUserIds.has(entry.owner_id)))
@@ -461,7 +501,7 @@ export function TaskCalendarView() {
   /** One colour per feed, by the SAME stable-sort-order scheme as project colours. */
   const feedColour = (userId: string) => PALETTE[feeds.findIndex((feed) => feed.user_id === userId) % PALETTE.length] ?? NO_PROJECT
 
-  const openTaskRow = tasks.find((task) => task.id === openTaskId) ?? null
+  const openTaskRow = tasks.find((task) => task.id === openTaskId) ?? ongoingTasks.find((task) => task.id === openTaskId) ?? null
 
   const activeFilterCount = (screenMode === 'shared' && viewScope !== 'all' && viewScope !== 'mine' ? 1 : 0)
     + (projectFilter ? 1 : 0) + (departmentFilter ? 1 : 0)
@@ -615,8 +655,8 @@ export function TaskCalendarView() {
     {/* `danger` is not a token in this design system - globals.css defines
         --color-destructive. This banner rendered with no border and default
         text colour, so a failed reschedule looked like a stray paragraph. */}
-    {error && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
-    {message && <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{message}</div>}
+    {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
+    {message && <div role="status" className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{message}</div>}
     {/* Secondary layers only - the task calendar above stays fully usable
         either way, so this is a small inline strip, never a blocking state. */}
     {entriesError && (
@@ -655,6 +695,8 @@ export function TaskCalendarView() {
       <div className="min-w-0 flex-1">
         <Card><CardContent className="p-0">
           <div className="flex items-center justify-between border-b p-4"><h2 className="text-lg font-semibold">{screenMode === 'list' ? 'All scheduled entries' : periodLabel}</h2><span className="text-sm text-muted-foreground">{visibleTasks.length}{visibleTasks.length !== totalInRange && totalInRange ? ` of ${totalInRange}` : ''} scheduled tasks</span></div>
+          {/* The standing responsibilities: listed, not scheduled, so they are not in the count above and never on a day. */}
+          <OngoingSection className="mx-4 my-4" tasks={visibleOngoing} total={ongoingTotal} error={ongoingError} showAssignee={screenMode === 'shared'} onOpen={setOpenTaskId} />
           {loading ? <div className="flex h-96 items-center justify-center"><Spinner /></div> : screenMode === 'list' ? (
             <CalendarListView
               tasks={visibleTasks}
@@ -701,7 +743,7 @@ export function TaskCalendarView() {
       taskId={openTaskId}
       open={openTaskId !== null}
       onClose={() => setOpenTaskId(null)}
-      onUpdated={() => void load({ silent: true })}
+      onUpdated={() => { void load({ silent: true }); void loadOngoing() }}
       /* dashboardContext ALWAYS supplied here, mirroring task-workspace.tsx's
          own Dashboard precedent unconditionally (not just for non-'mine'
          scopes) - viewScope can show tasks the viewer does not personally
@@ -721,12 +763,12 @@ export function TaskCalendarView() {
       initialTimeStart={selfTaskTime}
       statusOptions={statusOptions}
       onClose={() => setSelfTaskOpen(false)}
-      onCreated={(text) => { setMessage(text); void load({ silent: true }) }}
+      onCreated={(text) => announceCreated(text)}
     />
     <CreateTaskModal
       isOpen={assignTaskOpen}
       onClose={() => setAssignTaskOpen(false)}
-      onCreated={(text) => { setMessage(text); void load({ silent: true }) }}
+      onCreated={announceCreated}
     />
     <CreateEventModal
       isOpen={createEventOpen}

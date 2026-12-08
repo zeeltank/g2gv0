@@ -22,6 +22,7 @@ import { useRouter } from 'next/navigation'
 import { Bell } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { notificationDestination } from '@/lib/task/ongoing-display'
 import { notificationService, type NotificationRow } from '@/services/notifications'
 
 export function NotificationsMenu() {
@@ -30,6 +31,7 @@ export function NotificationsMenu() {
   const [unread, setUnread] = useState(0)
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle')
   const ref = useRef<HTMLDivElement>(null)
+  const bellRef = useRef<HTMLButtonElement>(null)
   const router = useRouter()
 
   useEffect(() => {
@@ -38,8 +40,18 @@ export function NotificationsMenu() {
         setOpen(false)
       }
     }
+    // Escape closes the menu and hands focus back to the bell, as a keyboard user expects of any popup.
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || bellRef.current?.getAttribute('aria-expanded') !== 'true') return
+      setOpen(false)
+      bellRef.current.focus()
+    }
     document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onClick)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [])
 
   // The count is cheap and loads on mount; the list waits until the menu opens.
@@ -102,9 +114,11 @@ export function NotificationsMenu() {
         }
       }
 
-      if (row.action_url) {
+      // `action_url` is data from the server: only a page on THIS site is followed (the task chip is held to the same rule), anything else is read and left where it is.
+      const destination = notificationDestination(row.action_url)
+      if (destination) {
         setOpen(false)
-        router.push(row.action_url)
+        router.push(destination)
       }
     },
     [router],
@@ -126,6 +140,7 @@ export function NotificationsMenu() {
   return (
     <div className="relative" ref={ref}>
       <button
+        ref={bellRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
@@ -144,13 +159,16 @@ export function NotificationsMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-50 mt-2 w-96 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg"
+          aria-label="Notifications"
+          // From `sm` up it hangs under the bell (24rem wide); on a phone it spans the screen, because anchored under a bell at the right edge it would run off the left one.
+          className="fixed inset-x-2 top-14 z-50 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96"
         >
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <span className="text-sm font-semibold">Notifications</span>
             {unread > 0 && (
               <button
                 type="button"
+                role="menuitem"
                 onClick={markAll}
                 className="rounded-sm px-2 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
               >
@@ -188,6 +206,7 @@ export function NotificationsMenu() {
                 <button
                   key={row.id}
                   type="button"
+                  role="menuitem"
                   onClick={() => openNotification(row)}
                   className={cn(
                     'block w-full border-b border-border px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-secondary',

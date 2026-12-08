@@ -1,5 +1,6 @@
 import { addDays, addMinutes, format, isBefore, isSameDay, startOfDay } from 'date-fns'
 import type { EventInput } from '@fullcalendar/core'
+import { isOngoing } from '@/lib/task/task-kind'
 import type { CalendarEntry, CalendarEntryKind, WorkspaceTask } from '@/types/task-management'
 
 /**
@@ -26,12 +27,15 @@ export function localDateTime(value: string): Date {
  * at all. Where only one is present that date stands for both, so the task is
  * a single day rather than an open-ended bar.
  *
+ * An ONGOING responsibility never has a span, whatever dates are written on it (CONTRACT C9): it is listed beside the grid, not drawn on a day as if it were work due then.
+ *
  * INVERTED DATA IS NORMALISED, NOT TRUSTED. `TaskScheduleController` validates
  * order only on write, so legacy rows can hold a start AFTER their due date.
  * Rendering that literally would produce a negative-length span that draws
  * nothing; the two are swapped so the task still appears and can be corrected.
  */
 export function taskSpan(task: WorkspaceTask): { start: Date; end: Date } | null {
+  if (isOngoing(task)) return null
   const startRaw = task.planned_start_date ?? task.due_date
   const endRaw = task.due_date ?? task.planned_start_date
   if (!startRaw || !endRaw) return null

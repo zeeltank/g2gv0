@@ -5,6 +5,8 @@
 
 import { apiClient, webClient, buildApiUrl } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
+import { linkIds } from '@/lib/task/project-link'
+import type { SupportClaim, SupportQueue } from '@/lib/task/support-queue'
 import type {
   BacklogPayload,
   BacklogResponse,
@@ -238,6 +240,8 @@ export const taskService = {
       ...(query.search ? { search: query.search } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.priority ? { priority: query.priority } : {}),
+      // Only work finished on or after this day: what the "Finished this month" card counts (CONTRACT C10.8).
+      ...(query.completedSince ? { completed_since: query.completedSince } : {}),
       page: String(query.page ?? 1),
       per_page: String(query.perPage ?? 20),
     }),
@@ -249,10 +253,43 @@ export const taskService = {
    */
   quickAddMyTask: (context: LaravelContext, title: string, dueDate?: string, extra?: {
     description?: string; time_start?: string; time_end?: string; status?: string; priority?: string; remarks?: string
+    /**
+     * The project the task belongs to, written WITH the task in one transaction (see `quickAddProjectFields`). A refusal (403 / 422)
+     * creates nothing, so the caller keeps the form and shows the server's sentence; there is no second request to lose.
+     */
+    project_id?: number; workstream_id?: number | null
   }) =>
-    apiClient.post<{ status: 1; message: string; data: { id: string } }>('/task-management/my-tasks/quick', {
+    apiClient.post<{ status: 1; message: string; data: { id: string; project_id?: number | null; workstream_id?: number | null } }>('/task-management/my-tasks/quick', {
       token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
       title, ...(dueDate ? { due_date: dueDate } : {}), ...extra,
+    }),
+  /**
+   * Put the caller's OWN task in a project, or (project null) take it out. This is what an Employee can do: `POST /projects/{id}/tasks` needs the
+   * project-management role and answers 403 to a project's own manager, which is why the Calendar's second request used to fail. Refusals come
+   * back as 403 / 404 / 422 `{status: 0, message}` and surface as an ApiError carrying that message; the caller shows it, never a success.
+   * `linkIds` throws on an id that is not a number instead of sending it as null, which would unlink.
+   */
+  linkMyTaskToProject: (context: LaravelContext, taskId: string, projectId: string | number | null, workstreamId?: string | number | null) =>
+    apiClient.put<{ status: 1; message: string; data: { task_id: number; project_id: number | null; workstream_id: number | null } }>(
+      `/task-management/my-tasks/${taskId}/project`,
+      { token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear, ...linkIds(projectId, workstreamId) },
+    ),
+  /**
+   * Unassigned, not-closed support tickets of this organisation, newest first. `enabled: false` (switch off, or no Support tables) means the
+   * panel renders nothing. Any signed-in user who can open My Tasks may read it; it is not Support's own right.
+   */
+  getSupportQueue: (context: LaravelContext, params: { page?: number; perPage?: number } = {}) =>
+    apiClient.get<{ status: 1; message?: string; data: SupportQueue }>('/task-management/support-queue', {
+      token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
+      page: String(params.page ?? 1), per_page: String(params.perPage ?? 5),
+    }),
+  /**
+   * Pick a ticket up. There is no person parameter: the caller is the claimer, so this cannot assign anyone else. The server writes the claim
+   * and the linked task in one transaction; 409 means someone got it first (or it is closed), 404 it is gone, 503 the switch is off.
+   */
+  claimSupportTicket: (context: LaravelContext, ticketId: number | string) =>
+    apiClient.post<{ status: 1; message: string; data: SupportClaim }>(`/task-management/support-queue/${ticketId}/claim`, {
+      token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
     }),
 
   /* ── Calendar: tasks + events + milestones + checkpoints, merged ──── */
@@ -657,11 +694,14 @@ export const taskService = {
     /** One of the one-click filters; its count is in the summary. */
     quick?: WorkspaceQuick
     sort?: WorkspaceSort
+    /** `ongoing` lists only the standing responsibilities (no date window needed), `action` everything else; left out, both (CONTRACT C10.2). */
+    kind?: 'ongoing' | 'action'
   } = {}) =>
     apiClient.get<WorkspaceResponse>('/task-management/workspace', {
       token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
       scope: params.scope ?? 'all', ...(params.search ? { search: params.search } : {}),
       ...(params.quick ? { quick: params.quick } : {}), ...(params.sort ? { sort: params.sort } : {}),
+      ...(params.kind ? { kind: params.kind } : {}),
       ...(params.status ? { status: params.status } : {}), ...(params.priority ? { priority: params.priority } : {}),
       ...(params.projectId ? { project_id: params.projectId } : {}),
       ...(params.assigneeId ? { assignee_id: params.assigneeId } : {}),

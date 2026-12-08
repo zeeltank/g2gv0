@@ -628,6 +628,8 @@ export function GtgSidebar({
           mobileOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-hidden={!mobileOpen}
+        // aria-hidden alone left every link in the closed drawer reachable with Tab (axe: aria-hidden-focus). `inert` removes them from the tab order and the tree.
+        inert={!mobileOpen}
       >
          <div className="flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border px-4">
           <GtgBrandMark />

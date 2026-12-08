@@ -17,6 +17,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Spinner } from '@/components/ui/spinner'
 import { taskService } from '@/services/task'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { formatServerTimestamp } from '@/lib/task/server-time'
 import type { TaskAuditLog, TaskPagination } from '@/types/task-management'
 
 /** Human labels for the event slugs the audit service records. */
@@ -292,7 +293,7 @@ export function TmAuditLogs() {
                     <span className="text-muted-foreground"> — {log.task_title ?? `Task #${log.task_id}`}</span>
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {log.actor ?? 'System'} · {log.created_at ? new Date(log.created_at).toLocaleString() : ''}
+                    {log.actor ?? 'System'} · {formatServerTimestamp(log.created_at)}
                   </p>
                   {log.before && (
                     <p className="mt-1 text-xs text-muted-foreground">

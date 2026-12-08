@@ -37,10 +37,12 @@ export const QUICK_CHIPS: WorkspaceQuick[] = ['mine', 'overdue', 'due_today', 'd
  * is shown only when the server sent one, so a chip never promises a number it
  * does not have.
  */
-export function QuickChips({ active, counts, onChange }: {
+export function QuickChips({ active, counts, onChange, ongoing }: {
   active: WorkspaceQuick | null
   counts: Partial<Record<WorkspaceQuick, number>>
   onChange: (next: WorkspaceQuick | null) => void
+  /** The "Ongoing N" chip (`kind=ongoing`): the standing responsibilities, which the counts above leave out. Absent until the server sends the number. */
+  ongoing?: { count: number; active: boolean; onToggle: () => void }
 }) {
   return (
     <div role="group" aria-label="Quick filters" className="flex flex-wrap items-center gap-2">
@@ -67,6 +69,20 @@ export function QuickChips({ active, counts, onChange }: {
           </button>
         )
       })}
+      {ongoing && (
+        <button
+          type="button"
+          aria-pressed={ongoing.active}
+          onClick={ongoing.onToggle}
+          className={cn(
+            'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+            ongoing.active ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background text-foreground hover:bg-accent',
+          )}
+        >
+          Ongoing
+          <span className={cn('tabular-nums', ongoing.active ? 'text-primary-foreground/80' : 'text-muted-foreground')}>{ongoing.count}</span>
+        </button>
+      )}
     </div>
   )
 }

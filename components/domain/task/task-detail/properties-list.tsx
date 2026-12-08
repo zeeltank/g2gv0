@@ -8,7 +8,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
+import { ONGOING_DATES_TEXT, taskControls } from '@/lib/task/ongoing-display'
 import type { MyTask, RecurrenceRule, WorkspaceTask } from '@/types/task-management'
+import { OngoingBadge } from '../ongoing-badge'
 import { PriorityBadge } from '../priority-badge'
 import { RecurrenceRulePicker } from '../recurrence-rule-picker'
 import { dueBadge, formatDay, formatDayShort, relativeTime, type DueTone } from './date-utils'
@@ -20,8 +22,9 @@ const TONE_CLASS: Record<DueTone, string> = {
   done: 'border-success/30 bg-success/10 text-green-700 dark:text-green-300',
 }
 
-/** "Overdue 3d" / "Due in 2d" / "Done". The words carry the meaning; the colour only backs them up. */
-export function DueChip({ due, finished, className }: { due: string | null; finished: boolean; className?: string }) {
+/** "Overdue 3d" / "Due in 2d" / "Done" / "Ongoing". The words carry the meaning; the colour only backs them up. A responsibility is never overdue and never done by the person. */
+export function DueChip({ due, finished, ongoing = false, className }: { due: string | null; finished: boolean; ongoing?: boolean; className?: string }) {
+  if (ongoing) return <OngoingBadge className={className} />
   const badge = dueBadge(due, finished)
   if (!badge) return null
   return (
@@ -95,6 +98,8 @@ export function PropertiesList({
   const [repeatOpen, setRepeatOpen] = useState(false)
   const [draft, setDraft] = useState<RecurrenceRule | null>({ frequency: 'weekly', interval: 1, until: null })
   const finished = task.status === 'COMPLETED'
+  // A responsibility has no dates, cannot repeat and has nothing to remind about: those rows are not drawn rather than drawn and refused.
+  const controls = taskControls(task)
   const start = task.planned_start_date ?? workspace?.planned_start_date ?? null
   const project = workspace?.project && workspace.project !== 'Unassigned' ? workspace.project : ''
   const hours = [
@@ -110,14 +115,16 @@ export function PropertiesList({
       <Row label="Assignee"><Person name={task.assignee} /></Row>
       <Row label="Assigned by"><Person name={task.owner} /></Row>
       <Row label="Dates">
-        <div className="space-y-1">
-          <p className="tabular-nums">
-            {start && start !== task.due_date
-              ? <>{formatDayShort(start)} <span aria-hidden="true">→</span><span className="sr-only">to</span> {formatDay(task.due_date, 'No due date')}</>
-              : formatDay(task.due_date, 'No due date')}
-          </p>
-          <DueChip due={task.due_date} finished={finished} />
-        </div>
+        {controls.ongoing ? <p>{ONGOING_DATES_TEXT}</p> : (
+          <div className="space-y-1">
+            <p className="tabular-nums">
+              {start && start !== task.due_date
+                ? <>{formatDayShort(start)} <span aria-hidden="true">→</span><span className="sr-only">to</span> {formatDay(task.due_date, 'No due date')}</>
+                : formatDay(task.due_date, 'No due date')}
+            </p>
+            <DueChip due={task.due_date} finished={finished} />
+          </div>
+        )}
       </Row>
       <Row label="Priority"><PriorityBadge priority={task.priority ?? task.task_type} /></Row>
       <Row label="Department">{task.department || <span className="text-muted-foreground">Not set</span>}</Row>
@@ -147,7 +154,7 @@ export function PropertiesList({
         )}
       </Row>
 
-      <Row label="Repeat">
+      {controls.showRepeat && <Row label="Repeat">
         {recurrence ? (
           <div className="space-y-1">
             <p>{describeRecurrence(recurrence)}</p>
@@ -177,9 +184,9 @@ export function PropertiesList({
             </PopoverContent>
           </Popover>
         ) : <span className="text-muted-foreground">Does not repeat</span>}
-      </Row>
+      </Row>}
 
-      <Row label="Reminder">
+      {controls.showReminder && <Row label="Reminder">
         <span className="flex items-center gap-2">
           <select
             value={reminderMinutes === null ? 'none' : String(reminderMinutes)}
@@ -192,7 +199,7 @@ export function PropertiesList({
           </select>
           {busy === 'reminder' && <Spinner className="size-4" />}
         </span>
-      </Row>
+      </Row>}
 
     </dl>
     <div className="pt-3 text-xs text-muted-foreground">

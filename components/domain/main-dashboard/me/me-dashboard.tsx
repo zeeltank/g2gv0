@@ -13,6 +13,7 @@ import {
   ClipboardList,
   FileText,
   GraduationCap,
+  Infinity as InfinityIcon,
   RefreshCw,
   Sparkles,
   Target,
@@ -52,6 +53,7 @@ import { ErrorState } from '@/components/ui/error-state'
 import { cn } from '@/lib/utils'
 import type { MeCapabilityAxis } from '@/types/me-dashboard'
 import { engineStateLabel } from '@/lib/competency/engine-state'
+import { formatDueDay, meOngoingCount, myTasksOngoingHref } from '@/lib/task/ongoing-display'
 
 const token = (name: string) => `var(${name})`
 
@@ -371,9 +373,14 @@ export function MeDashboard() {
     signals, signalsLoading, signalsError, signalsEmptyReason,
     meta, refresh,
   } = useMeDashboard()
+  const router = useRouter()
+  const { resolveAccessLink } = useSidebarNavigation()
 
   /** Every destination is resolved by the database; unknown keys stay disabled. */
   const link = (key: string): string | null => links?.[key] ?? null
+  /** The standing responsibilities (organizations this person looks after), counted apart from the tiles: null until the back end sends the number. */
+  const ongoing = meOngoingCount(tasks)
+  const myTasksLink = link('my_tasks')
 
   // The summary carries identity as well as tiles, so a failure there is the one
   // failure that leaves nothing to show. The other two degrade in place.
@@ -483,7 +490,7 @@ export function MeDashboard() {
       <ContextualInsights surface="me_dashboard" className="mb-0" />
 
       {/* ── TILES ──────────────────────────────────────────────────────── */}
-      <section className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+      <section className={cn('grid grid-cols-2 gap-4', ongoing !== null ? 'md:grid-cols-4' : 'md:grid-cols-3 xl:grid-cols-6')}>
         {summaryLoading || !tasks ? (
           Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[92px] w-full rounded-xl" />)
         ) : (
@@ -536,6 +543,33 @@ export function MeDashboard() {
               icon={<CircleSlash className="size-5 text-muted-foreground" />}
               size="sm"
             />
+            {/* Not in "My tasks", the completion rate or the charts: a standing responsibility cannot be completed, so it would only drag them down. It opens My Tasks on exactly those. */}
+            {ongoing !== null && (
+              myTasksLink ? (
+                <button
+                  type="button"
+                  onClick={() => router.push(myTasksOngoingHref(resolveAccessLink(myTasksLink)))}
+                  className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <KPICard
+                    label="Standing responsibilities"
+                    value={ongoing.toLocaleString()}
+                    description="Ongoing, no due date. Open in My Tasks"
+                    icon={<InfinityIcon className="size-5 text-primary" aria-hidden="true" />}
+                    size="sm"
+                    className="h-full"
+                  />
+                </button>
+              ) : (
+                <KPICard
+                  label="Standing responsibilities"
+                  value={ongoing.toLocaleString()}
+                  description="Ongoing, no due date"
+                  icon={<InfinityIcon className="size-5 text-primary" aria-hidden="true" />}
+                  size="sm"
+                />
+              )
+            )}
           </>
         )}
       </section>
@@ -647,7 +681,7 @@ export function MeDashboard() {
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium text-foreground">{t.title}</p>
                     <p className="text-[11px] text-muted-foreground tabular-nums">
-                      {t.due} · {t.status}
+                      {formatDueDay(t.due)} · {t.status}
                     </p>
                   </div>
                   {t.overdue && (

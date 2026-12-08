@@ -119,7 +119,7 @@ export function OrgAccountEditForm({ open, identity, lifecycles, owners, service
               </NativeSelect>
             )}
           </EditField>
-          <EditField label="Owner" error={err('owner_user_id')}>
+          <EditField label="Owner" error={err('owner_user_id')} hint="The owner gets an ongoing responsibility in My Tasks. If you change the owner it moves to the new person.">
             {(c) => (
               <NativeSelect {...c} value={form.owner} onChange={(e) => set({ owner: e.target.value }, 'owner_user_id')} disabled={busy}>
                 <option value="">No owner</option>

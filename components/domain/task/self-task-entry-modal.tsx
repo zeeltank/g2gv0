@@ -11,6 +11,7 @@ import { SearchableSelect, type SearchableOption } from '@/components/ui/searcha
 import { Textarea } from '@/components/ui/textarea'
 import { TimePicker } from '@/components/ui/time-picker'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { quickAddProjectFields, quickAddRefusal } from '@/lib/task/project-link'
 import { taskService } from '@/services/task'
 import type { TaskStatusOption } from '@/types/task-management'
 import { addOneHourToClock } from './time-follow'
@@ -123,31 +124,33 @@ export function SelfTaskEntryModal({ isOpen, onClose, onCreated, initialDate, in
       return
     }
 
+    // Checked before anything is sent: a project id that is not a number must stop here, not travel as null.
+    let projectFields: ReturnType<typeof quickAddProjectFields>
+    try {
+      projectFields = quickAddProjectFields(projectId, workstreamId)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That project could not be identified.')
+      return
+    }
+
     setSubmitting(true); setError('')
     try {
+      // ONE request: the task and its project are written together on the server. The old second request (POST /projects/{id}/tasks)
+      // needs a role an Employee does not have, answered 403 for everyone, and its failure was swallowed into the green success banner.
+      // A refusal now creates nothing, so the form stays open with the person's text and the server's sentence in red.
       const response = await taskService.quickAddMyTask(context, trimmed, date, {
         description: description.trim() || undefined,
         time_start: timeStart || undefined,
         time_end: timeEnd || undefined,
         status,
         remarks: completionRemarks.trim() || undefined,
+        ...projectFields,
       })
 
-      let message = response.message
-      if (projectId) {
-        try {
-          await taskService.attachTaskToProject(context, projectId, response.data.id, workstreamId || undefined)
-        } catch {
-          // The task itself was created successfully - losing the project
-          // link is worth surfacing, not worth discarding the task over.
-          message = `${message} (Could not link it to the selected project.)`
-        }
-      }
-
-      onCreated(message)
+      onCreated(response.message)
       onClose()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to create that task.')
+      setError(quickAddRefusal(reason))
     } finally {
       setSubmitting(false)
     }
@@ -280,9 +283,10 @@ export function SelfTaskEntryModal({ isOpen, onClose, onCreated, initialDate, in
               </div>
             )}
           </div>
-
-          {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>
+
+        {/* Outside the scrolling form: a refusal (the project link included) must not sit below the fold while the button above it looks like it did nothing. */}
+        {error && <p role="alert" className="shrink-0 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
         <DialogFooter className="shrink-0">
           <Button variant="outline" onClick={onClose}>Cancel</Button>

@@ -12,6 +12,17 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { addOneHourToClock } from './time-follow'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { readLaravelSession } from '@/lib/laravel-session'
+import {
+  departmentForPrefill,
+  shouldClearFieldsOnAssigneeChange,
+  shouldClearFieldsOnDepartmentChange,
+  shouldClearFieldsOnJobRoleChange,
+  shouldClearObserverWhenAssigneesEmpty,
+  shouldSuggestObserver,
+  shouldSwapTitleSourceOnJobRoleChange,
+} from '@/lib/task/edit-form-guards'
+import { dependencyFailureSentence, LINK_RETRY_HINT, linkFailureSentence, type SaveOutcome } from '@/lib/task/project-link'
+import { ONGOING_DATES_TEXT, taskControls } from '@/lib/task/ongoing-display'
 import { cn } from '@/lib/utils'
 import { taskService } from '@/services/task'
 import { TaskCompetencyInlinePanel } from '@/domain/competency/task-competency-inline-panel'
@@ -26,7 +37,11 @@ import type { DependencyType, ProjectRecord, Workstream, WorkspaceTask } from '@
 interface Props {
   isOpen: boolean
   onClose: () => void
-  onCreated?: (message: string) => void
+  /**
+   * `outcome.linkFailed` comes with a message that says the task WAS saved but its project link was refused: a screen shows that as an error, not as the green success line.
+   * Nothing else changes for a caller that reads only the message.
+   */
+  onCreated?: (message: string, outcome?: SaveOutcome) => void
   /**
    * EDIT MODE. Pass the id of a saved task and this becomes its edit form —
    * the same fields, in the same places, writing an update instead of a create.
@@ -37,7 +52,8 @@ interface Props {
    * would drift.
    */
   editTaskId?: string
-  onUpdated?: (message: string) => void
+  /** See `onCreated`: `outcome.linkFailed` means the edit saved but the project link was refused. */
+  onUpdated?: (message: string, outcome?: SaveOutcome) => void
 
   /**
    * ── SEEDING FROM A BACKLOG ITEM ────────────────────────────────────────
@@ -174,15 +190,19 @@ function whatIsMissing(v: {
   startDate: string
   priority: string
   observerId: string
+  /** An ongoing responsibility is edited with no dates at all (CONTRACT C9): asking for them would put it on the calendar as work due that day. */
+  datesLocked?: boolean
 }): Partial<Record<FieldKey, string>> {
   const missing: Partial<Record<FieldKey, string>> = {}
   if (!v.assignees.length && !v.departmentId) missing.people = 'Choose the people to assign this to, or a department.'
   if (!v.title.trim()) missing.title = 'Give the task a title.'
-  if (!v.dueDate) missing.dueDate = 'Set the date this runs until.'
-  // The start is what puts a task in the Today tab from that day on, so it is
-  // not optional. Both are YYYY-MM-DD, which compares correctly as text.
-  if (!v.startDate) missing.startDate = 'Set the date this starts.'
-  else if (v.dueDate && v.startDate > v.dueDate) missing.startDate = "The start date can't be after the end date."
+  if (!v.datesLocked) {
+    if (!v.dueDate) missing.dueDate = 'Set the date this runs until.'
+    // The start is what puts a task in the Today tab from that day on, so it is
+    // not optional. Both are YYYY-MM-DD, which compares correctly as text.
+    if (!v.startDate) missing.startDate = 'Set the date this starts.'
+    else if (v.dueDate && v.startDate > v.dueDate) missing.startDate = "The start date can't be after the end date."
+  }
   if (!v.priority) missing.priority = 'Choose a priority.'
   if (!v.observerId) missing.observerId = 'Choose who observes this task.'
   return missing
@@ -204,6 +224,9 @@ export function CreateTaskModal({
   // actual change from an untouched field: the project move and the dependency
   // diff are both computed against this, not against defaults.
   const [original, setOriginal] = useState<WorkspaceTask | null>(null)
+  // A standing responsibility (the organization owner's task) has no dates: the date, time and repeat fields are not offered and nothing about them is sent, so a person who only
+  // changes the title or the priority is not made to invent a date, which would put the task on the calendar. The server refuses a date on one as well (CONTRACT C10.3).
+  const datesLocked = isEdit && original !== null && !taskControls(original).canSetDueDate
   const [originalDependencies, setOriginalDependencies] = useState<Array<{ id: string; predecessorId: string }>>([])
   /** The task id the form has already been filled from. See the effect below. */
   const prefilledFor = useRef('')
@@ -346,10 +369,20 @@ export function CreateTaskModal({
    * second copy of a whole recurring series). Cleared by reset().
    */
   const submissionKey = useRef('')
+  /**
+   * The task(s) were saved but the project link was refused, so the form stays open with the reason in red. Save then tries ONLY the link again (never the create: that would make the task a
+   * second time). Whoever closes the window with this still set is reported to the screen behind as a failed link. Cleared by reset() and on open.
+   */
+  const pendingCreateLink = useRef<{ ids: string[]; message: string; failure: string } | null>(null)
+  /** The same for an edit: the fields saved, the project move was refused. `stepsDone` keeps a second Save from adding the dependencies or the attachment twice. */
+  const pendingEditLink = useRef<{ message: string } | null>(null)
+  const editStepsDone = useRef({ dependencies: false, attachment: false })
   const employeeTasksRequestRef = useRef(0)
 
   useEffect(() => {
     if (!isOpen) return
+    // A window opened afresh never inherits the last one's half-finished project link.
+    pendingCreateLink.current = null; pendingEditLink.current = null; editStepsDone.current = { dependencies: false, attachment: false }
     let cancelled = false
     // Deferred so the load's first setState lands after this render.
     queueMicrotask(() => {
@@ -420,11 +453,13 @@ export function CreateTaskModal({
       setTitle(task.title ?? '')
       setDescription(task.description ?? '')
       setPriority((['High', 'Medium', 'Low'] as const).find((value) => value === task.priority) ?? 'Medium')
-      setDueDate(task.due_date ?? '')
+      // A standing responsibility has no dates to show, keep or send; nothing here may invent one.
+      const noDates = !taskControls(task).canSetDueDate
+      setDueDate(noDates ? '' : task.due_date ?? '')
       // A task made before the start was required has none. Its due date is
       // the start it has always behaved as (a one-day task), so an unrelated
       // edit is never blocked by a field the person never saw.
-      setStartDate(task.planned_start_date ?? task.due_date ?? ''); setTimeStart(task.time_start ?? ''); setTimeEnd(task.time_end ?? '')
+      setStartDate(noDates ? '' : task.planned_start_date ?? task.due_date ?? ''); setTimeStart(noDates ? '' : task.time_start ?? ''); setTimeEnd(noDates ? '' : task.time_end ?? '')
       setKra(task.kra ?? ''); setKpa(task.kpa ?? ''); setObservation(task.observation_point ?? '')
 
       // The assignee, and the department that follows from them.
@@ -444,6 +479,13 @@ export function CreateTaskModal({
             if (matchingRole) setJobRole(matchingRole.id)
           }
         }
+      } else {
+        // A task saved with only a Department has no person to derive it from.
+        // The read now names the department itself; selecting it here is what
+        // enables Assign To, so nobody has to re-choose it (and, before this,
+        // wipe the form doing so). Assignees stay empty on purpose.
+        const named = departmentForPrefill({ assigneeId, department: task.department, directory })
+        if (named) setDepartment(named)
       }
 
       // The observer is `task_allocated`. It may be someone outside the people
@@ -640,7 +682,7 @@ export function CreateTaskModal({
     ? 'Competency mapping'
     : ''
 
-  const missing = whatIsMissing({ assignees, departmentId, title, dueDate, startDate, priority, observerId })
+  const missing = whatIsMissing({ assignees, departmentId, title, dueDate, startDate, priority, observerId, datesLocked })
   /*
    * Derived, not stored — so fixing a field clears its red as you type and the
    * footer's count ticks down, without an effect watching for it.
@@ -660,7 +702,7 @@ export function CreateTaskModal({
   async function chooseJobRole(roleId: string) {
   setJobRole(roleId); setRoleEmployees([]); await chooseAssignees([])
   setJobRoleTasks([]); setEmployeeTasks([]); setSelectedTaskId('')
-  if (!isBacklogSeed) { setTitle(''); setDescription('') }
+  if (shouldClearFieldsOnJobRoleChange({ isEdit, isBacklogSeed })) { setTitle(''); setDescription('') }
   setTaskSearch(''); setTaskDropdownOpen(false);  if (!roleId) return
 
   /*
@@ -705,11 +747,14 @@ export function CreateTaskModal({
     // the only workable mode for such a role, so land there rather than making
     // the user find the toggle.
     //
+    // A saved task being edited is exempt for the same reason: its title input
+    // is already showing the saved title, and the swap would hide it.
+    //
     // A backlog-seeded form is exempt: its title is already a free-typed note
     // with no catalogue row behind it, so flipping to 'catalogue' here would
     // swap the visible input out from under it and look exactly like the note
     // had vanished, even though `title` state itself is untouched.
-    if (!isBacklogSeed) setTitleSource(tasks.length ? 'catalogue' : 'custom')
+    if (shouldSwapTitleSourceOnJobRoleChange({ isEdit, isBacklogSeed })) setTitleSource(tasks.length ? 'catalogue' : 'custom')
   } catch (reason) {
     setError(reason instanceof Error ? reason.message : 'Unable to load tasks for this job role.')
   } finally { setTaskTitlesLoading(false) }
@@ -727,7 +772,9 @@ export function CreateTaskModal({
      * ticking the next person, and then refilled from that person's
      * supervisor — so the answer depended on who you happened to add last.
      */
-    if (!next.length) { setObserverId(''); setObserverName(''); observerTouched.current = false }
+    // On EDIT the observer belongs to the saved task, not to the people list: a
+    // Department change empties the assignees on purpose and must leave it alone.
+    if (!next.length && shouldClearObserverWhenAssigneesEmpty({ isEdit })) { setObserverId(''); setObserverName(''); observerTouched.current = false }
     setTaskDropdownOpen(false);    /*
      * ON CREATE, picking a person restarts the task choice: the catalogue and
      * the typed title belong to the selection being built.
@@ -737,7 +784,7 @@ export function CreateTaskModal({
      * wrote - so the edit keeps them, and only the person-specific parts
      * (the suggested observer) are re-fetched.
      */
-    if (!isEdit && !isBacklogSeed) { setSelectedTaskId(''); setTitle(''); setTaskSearch('') }
+    if (shouldClearFieldsOnAssigneeChange({ isEdit, isBacklogSeed })) { setSelectedTaskId(''); setTitle(''); setTaskSearch('') }
     // THE CATALOGUE BELONGS TO THE ROLE, NOT THE ASSIGNEE.
     // Clearing it here is why picking a person emptied the task list and left
     // the form unsubmittable: the role's 33 tasks were fetched, then discarded
@@ -770,7 +817,8 @@ export function CreateTaskModal({
         setObservers((current) => current.some((item) => item.id === supervisor.id) ? current : [...current, supervisor])
         // Suggest, never overrule. If the assigner has already named an
         // observer, that answer stands.
-        if (!observerTouched.current) { setObserverId(supervisor.id); setObserverName(supervisor.name) }
+        // On EDIT the saved observer counts as the assigner's answer too.
+        if (shouldSuggestObserver({ isEdit, observerTouched: observerTouched.current, observerId })) { setObserverId(supervisor.id); setObserverName(supervisor.name) }
         setSupervisorGap('')
       } else {
         /*
@@ -809,6 +857,7 @@ export function CreateTaskModal({
     setProjectId(''); setWorkstreams([]); setWorkstreamId(''); setProjectTasks([])
     setDependsOn([]); setDependencyType('FS'); setLagDays('0')
     submissionKey.current = ''
+    pendingCreateLink.current = null; pendingEditLink.current = null; editStepsDone.current = { dependencies: false, attachment: false }
     setOriginal(null); setOriginalDependencies([])
     prefilledFor.current = ''
     // Or the next task edited in this session would inherit the last one's
@@ -817,29 +866,65 @@ export function CreateTaskModal({
     observerTouched.current = false
     if (attachmentRef.current) attachmentRef.current.value = ''
   }
-  function close() { reset(); onClose() }
+  function close() {
+    const unresolvedCreate = pendingCreateLink.current
+    const unresolvedEdit = pendingEditLink.current
+    reset(); onClose()
+    // Leaving with a refused project link still open: the task is saved, so the screen behind must refresh, and it is told the link failed so it says so as an error.
+    if (unresolvedCreate) onCreated?.(`${unresolvedCreate.message} ${unresolvedCreate.failure}`, { linkFailed: true })
+    if (unresolvedEdit) onUpdated?.(unresolvedEdit.message, { linkFailed: true })
+  }
+
+  /** The name of a project in the loaded list, for a sentence; '' when it is not there. */
+  function projectNameOf(id: string): string {
+    return projects.find((item) => String(item.id) === String(id))?.name ?? ''
+  }
+
+  /**
+   * Put each of these tasks in the chosen project, or take them out when none is chosen, through `PUT /my-tasks/{id}/project`: the write an Employee may make. (`POST /projects/{id}/tasks`
+   * needs the project-management role and answered 403 to a project's own manager.) One refusal does not stop the others. Returns the sentence to show when any was refused, '' when every
+   * one took. `leavingName` is the project being left, for the "could not be taken out of" sentence.
+   */
+  async function putTasksInProject(taskIds: string[], leavingName = ''): Promise<string> {
+    const context = getLaravelContext()
+    let failed = 0
+    let firstReason: unknown
+    for (const taskId of taskIds) {
+      try {
+        await taskService.linkMyTaskToProject(context, taskId, projectId || null, projectId ? workstreamId || null : null)
+      } catch (reason) {
+        failed += 1
+        if (failed === 1) firstReason = reason
+      }
+    }
+    if (!failed) return ''
+    return linkFailureSentence({ projectName: projectId ? projectNameOf(projectId) : leavingName, reason: firstReason, failed, total: taskIds.length, removing: !projectId })
+  }
 
   /**
    * Put the new tasks into their project, then wire their dependencies.
    *
    * The order is forced by the API: a dependency is rejected unless both
    * tasks already share a project, so linking has to finish first. The task
-   * itself is already saved by this point, so a failure here is reported as a
-   * partial success rather than being thrown - losing the task would be worse
-   * than losing its project link.
+   * itself is already saved by this point, so a failure here is never thrown
+   * (losing the task would be worse), but it is never reported as a success
+   * either: `failure` is the sentence the caller shows as an error.
    *
-   * Returns a sentence to append to the success message, or '' if nothing
-   * extra happened.
+   * `retry` says the failure is the project link itself (Save can try it
+   * again). A failed dependency is not retried: the first ones may exist.
+   * `note` is the sentence to append to the success message.
    */
-  async function linkProjectAndDependencies(createdIds: string[]): Promise<string> {
-    if (!projectId || !createdIds.length) return ''
+  async function linkProjectAndDependencies(createdIds: string[]): Promise<{ note: string; failure: string; retry: boolean }> {
+    if (!projectId) return { note: '', failure: '', retry: false }
+    if (!createdIds.length) {
+      return { note: '', failure: linkFailureSentence({ projectName: projectNameOf(projectId), reason: 'the server did not say which task it created' }), retry: false }
+    }
+    const failure = await putTasksInProject(createdIds)
+    if (failure) return { note: '', failure, retry: true }
+    if (!dependsOn.length) return { note: 'Linked to the project.', failure: '', retry: false }
+
     const context = getLaravelContext()
     try {
-      for (const taskId of createdIds) {
-        await taskService.attachTaskToProject(context, projectId, taskId, workstreamId || undefined)
-      }
-      if (!dependsOn.length) return `Linked to the project.`
-
       let created = 0
       for (const taskId of createdIds) {
         for (const predecessorId of dependsOn) {
@@ -851,11 +936,31 @@ export function CreateTaskModal({
           created += 1
         }
       }
-      return `Linked to the project with ${created} dependenc${created === 1 ? 'y' : 'ies'}.`
+      return { note: `Linked to the project with ${created} dependenc${created === 1 ? 'y' : 'ies'}.`, failure: '', retry: false }
     } catch (reason) {
-      setError(`The task was created, but linking it to the project failed: ${reason instanceof Error ? reason.message : 'unknown error'}`)
-      return ''
+      return { note: '', failure: dependencyFailureSentence({ projectName: projectNameOf(projectId), reason }), retry: false }
     }
+  }
+
+  /**
+   * Save, pressed again after the tasks were saved and only the project link was refused: try the link (and the dependencies) again, and never make the tasks a second time.
+   * Setting a project the task is already in is harmless, so every id is tried again.
+   */
+  async function retryCreateLink() {
+    const pending = pendingCreateLink.current
+    if (!pending) return
+    setSaving(true); setError('')
+    try {
+      const link = await linkProjectAndDependencies(pending.ids)
+      if (link.failure && link.retry) {
+        pending.failure = link.failure
+        setError(`${link.failure} ${LINK_RETRY_HINT}`)
+        return
+      }
+      pendingCreateLink.current = null
+      if (link.failure) { onCreated?.(`${pending.message} ${link.failure}`, { linkFailed: true }); close(); return }
+      onCreated?.(link.note ? `${pending.message} ${link.note}` : pending.message); close()
+    } finally { setSaving(false) }
   }
 
   /**
@@ -897,6 +1002,8 @@ export function CreateTaskModal({
       return
     }
     if (attachment && attachment.size > 5 * 1024 * 1024) { setError('Attachment must be 5 MB or smaller.'); return }
+    // The tasks are already saved and only their project link was refused: Save tries the link again and does not create them a second time.
+    if (pendingCreateLink.current) { await retryCreateLink(); return }
     setSaving(true); setError('')
     if (!submissionKey.current) submissionKey.current = crypto.randomUUID()
     try {
@@ -944,8 +1051,10 @@ export function CreateTaskModal({
 
       // One submit can create several rows (a recurring task becomes one per
       // date), and every one of them belongs to the project.
-      const createdIds = (response.task_ids ?? []).map(String).filter(Boolean)
-      const followUp = await linkProjectAndDependencies(createdIds)
+      const listedIds = (response.task_ids ?? []).map(String).filter(Boolean)
+      // The scalar id is the fallback when the server sent no list: a project chosen for a task whose id was not read used to be skipped without a word.
+      const createdIds = listedIds.length ? listedIds : response.task_id !== undefined && response.task_id !== null && String(response.task_id) ? [String(response.task_id)] : []
+      const link = await linkProjectAndDependencies(createdIds)
 
       if (titleSource === 'custom' && saveToLibrary && jobRole) {
         await saveTitleToLibrary()
@@ -963,7 +1072,22 @@ export function CreateTaskModal({
       const createdId = (response as { task_id?: string | number | null }).task_id ?? createdIds[0]
       if (createdId) onCreatedTaskId?.(String(createdId))
 
-      onCreated?.(followUp ? `${response.message} ${followUp}` : response.message); close()
+      /*
+       * THE TASK IS SAVED; ITS PROJECT LINK WAS REFUSED. That is an error, not a success (it used to close in green with the link silently missing).
+       * A refused link keeps the window open, in red, and Save tries the link again. A refused dependency cannot be retried safely (the first ones may exist), so
+       * the window closes and the screen behind is told it failed.
+       */
+      if (link.failure) {
+        if (link.retry) {
+          pendingCreateLink.current = { ids: createdIds, message: response.message, failure: link.failure }
+          setError(`${link.failure} ${LINK_RETRY_HINT}`)
+          return
+        }
+        onCreated?.(`${response.message} ${link.failure}`, { linkFailed: true }); close()
+        return
+      }
+
+      onCreated?.(link.note ? `${response.message} ${link.note}` : response.message); close()
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to create task.') }
     finally { setSaving(false) }
   }
@@ -976,9 +1100,9 @@ export function CreateTaskModal({
    *   1. THE TASK ITSELF. If this fails nothing else is attempted — there is
    *      no sense moving a task between projects when its own fields did not
    *      save.
-   *   2. PROJECT MOVE. Attach to the new project first, then detach from the
-   *      old. That order means a failure between the two leaves the task in
-   *      BOTH projects — visible and fixable — rather than in neither.
+   *   2. PROJECT MOVE. One write that sets the task's project (null clears
+   *      it), so there is no half-moved state. If it is refused the form
+   *      stays open with the reason in red (see the end of this function).
    *   3. DEPENDENCY DIFF. Only what actually changed: added edges created,
    *      removed edges deleted, untouched edges left alone so their notes and
    *      history survive an unrelated edit.
@@ -993,8 +1117,10 @@ export function CreateTaskModal({
     if (!title.trim()) { setError('A task needs a title.'); return }
     if (!assignees[0]) { setError('Choose who this task is assigned to.'); return }
     if (!observerId) { setError('Choose an observer.'); return }
-    if (!startDate) { setError('Set the date this starts.'); return }
-    if (dueDate && startDate > dueDate) { setError("The start date can't be after the due date."); return }
+    if (!datesLocked) {
+      if (!startDate) { setError('Set the date this starts.'); return }
+      if (dueDate && startDate > dueDate) { setError("The start date can't be after the due date."); return }
+    }
     if (attachment && attachment.size > 5 * 1024 * 1024) { setError('Attachment must be 5 MB or smaller.'); return }
 
     setSaving(true); setError('')
@@ -1003,8 +1129,9 @@ export function CreateTaskModal({
       const response = await taskService.updateLegacyTask(context, editTaskId, {
         title: title.trim(), description: description.trim(),
         assigneeId: assignees[0], observerId,
-        priority, dueDate,
-        plannedStartDate: startDate || undefined, timeStart: timeStart || undefined, timeEnd: timeEnd || undefined,
+        // The service leaves out any date it is not given. For a responsibility none is given: it has none, and writing one would put it on the calendar.
+        priority, dueDate: datesLocked ? '' : dueDate,
+        plannedStartDate: datesLocked ? undefined : startDate || undefined, timeStart: datesLocked ? undefined : timeStart || undefined, timeEnd: datesLocked ? undefined : timeEnd || undefined,
         kra, kpa,
         skillNames: carriedSkillNames.current,
         skillIds: carriedSkillIds.current,
@@ -1013,29 +1140,24 @@ export function CreateTaskModal({
 
       const notes: string[] = []
 
-      // 2. Project move.
+      // 2. Project move: ONE write that sets the task's project (or clears it), through the endpoint an Employee may use. It replaces the old attach-then-detach pair, which
+      // needed a role the Employee does not have and left a task in two projects when the second call failed. A refusal is kept as a sentence, not a note: see the end.
       const wasProject = original.project_id ? String(original.project_id) : ''
       const wasWorkstream = original.workstream_id ? String(original.workstream_id) : ''
+      let projectFailure = ''
       if (projectId !== wasProject || workstreamId !== wasWorkstream) {
-        try {
-          if (projectId) {
-            await taskService.attachTaskToProject(context, projectId, editTaskId, workstreamId || undefined)
-          }
-          if (wasProject && wasProject !== projectId) {
-            await taskService.detachTaskFromProject(context, wasProject, editTaskId)
-          }
+        projectFailure = await putTasksInProject([editTaskId], projectNameOf(wasProject) || original.project || '')
+        if (!projectFailure) {
           notes.push(projectId ? (wasProject && wasProject !== projectId ? 'Moved to the new project.' : 'Project link updated.') : 'Removed from its project.')
-        } catch (reason) {
-          notes.push(`the project move failed (${reason instanceof Error ? reason.message : 'unknown error'})`)
         }
       }
 
-      // 3. Dependency diff.
+      // 3. Dependency diff. Not while the project move is refused: a dependency needs both tasks in one project, so it would only fail for the same reason. A second Save does it.
       const before = new Set(originalDependencies.map((edge) => edge.predecessorId))
       const after = new Set(dependsOn)
       const added = dependsOn.filter((id) => !before.has(id))
       const removed = originalDependencies.filter((edge) => !after.has(edge.predecessorId))
-      if (added.length || removed.length) {
+      if (!projectFailure && !editStepsDone.current.dependencies && (added.length || removed.length)) {
         try {
           for (const predecessorId of added) {
             await taskService.createDependency(context, {
@@ -1045,6 +1167,7 @@ export function CreateTaskModal({
             })
           }
           for (const edge of removed) await taskService.deleteDependency(context, edge.id)
+          editStepsDone.current.dependencies = true
           notes.push(`${added.length} dependency added, ${removed.length} removed.`)
         } catch (reason) {
           notes.push(`the dependency change failed (${reason instanceof Error ? reason.message : 'unknown error'})`)
@@ -1052,16 +1175,26 @@ export function CreateTaskModal({
       }
 
       // 4. Attachment.
-      if (attachment) {
+      if (attachment && !editStepsDone.current.attachment) {
         try {
           await taskService.replaceTaskAttachment(context, editTaskId, attachment)
+          editStepsDone.current.attachment = true
           notes.push('Attachment replaced; the previous file is kept as an earlier version.')
         } catch (reason) {
           notes.push(`the attachment upload failed (${reason instanceof Error ? reason.message : 'unknown error'})`)
         }
       }
 
-      onUpdated?.([response.message || 'Task updated.', ...notes].join(' '))
+      const savedMessage = [response.message || 'Task updated.', ...notes].join(' ')
+      if (projectFailure) {
+        // The fields are saved, so this is not a success; and the form is not thrown away either. It stays open with the reason in red and Save tries again (the update is
+        // repeatable, the dependencies and the attachment are not done twice). Closing it instead reports the failed link to the screen behind.
+        pendingEditLink.current = { message: `${savedMessage} ${projectFailure}` }
+        setError(`${projectFailure} ${LINK_RETRY_HINT}`)
+        return
+      }
+      pendingEditLink.current = null
+      onUpdated?.(savedMessage)
       close()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to save this task.')
@@ -1224,7 +1357,7 @@ export function CreateTaskModal({
 
       <SectionGroup label="Assign to" hint="Department narrows the people; the role narrows the work.">
         <div className="grid grid-cols-1 gap-x-5 gap-y-4 @2xl/form:grid-cols-12">
-      <Field label="Department *"><Select value={department} onChange={(value) => { setDepartment(value); setJobRole(''); setRoleEmployees([]); setJobRoleTasks([]); setEmployeeTasks([]); setSelectedTaskId(''); if (!isBacklogSeed) { setTitle(''); setDescription('') }; setTaskSearch(''); setTaskDropdownOpen(false); void chooseAssignees([]) }} options={Object.keys(directory).map((value) => ({ value, label: value }))} /></Field>
+      <Field label="Department *"><Select value={department} onChange={(value) => { setDepartment(value); setJobRole(''); setRoleEmployees([]); setJobRoleTasks([]); setEmployeeTasks([]); setSelectedTaskId(''); if (shouldClearFieldsOnDepartmentChange({ isEdit, isBacklogSeed })) { setTitle(''); setDescription('') }; setTaskSearch(''); setTaskDropdownOpen(false); void chooseAssignees([]) }} options={Object.keys(directory).map((value) => ({ value, label: value }))} /></Field>
       <Field label="Job Role"><Select value={jobRole} onChange={(value) => void chooseJobRole(value)} options={roles.map((role) => ({ value: role.id, label: role.name }))} disabled={!department} /></Field>
       {/* ASSIGN TO SITS DIRECTLY AFTER JOB ROLE. Department narrows the people,
           the role narrows the work, and the person is settled before the task so
@@ -1445,6 +1578,11 @@ export function CreateTaskModal({
           until; on a saved row it is simply that row's due date. No `min` in
           edit mode - an existing task's due date is often already in the past,
           and a browser that refuses to show it makes the field unusable. */}
+      {datesLocked ? (
+        <p className="rounded-lg border border-dashed bg-muted/30 p-3 text-sm text-muted-foreground @2xl/form:col-span-12">
+          {ONGOING_DATES_TEXT}. It has no due date, start date, time or repeat, so none is asked for here.
+        </p>
+      ) : (<>
       <Field label={isEdit ? 'Due date *' : 'Repeat until *'} span={4} error={errors.dueDate} fieldRef={(node) => { fieldRefs.current.dueDate = node }}>
         {/* Never earlier than the start. On create it is also never in the past:
             the later of today and the start date. */}
@@ -1492,6 +1630,7 @@ export function CreateTaskModal({
           onChange={(next) => { setTimeEnd(next); if (!timeStart) setTimeStart('09:00') }}
         />
       </Field>
+      </>)}
       <Field label="Task priority *" span={12} error={errors.priority} fieldRef={(node) => { fieldRefs.current.priority = node }}><div className="flex gap-5">{(['High','Medium','Low'] as const).map((value) => <button key={value} type="button" onClick={() => setPriority(value)} className={cn('flex h-14 w-20 flex-col items-center justify-center rounded-lg border-2 text-xs font-semibold', value === 'High' ? 'border-destructive text-destructive' : value === 'Medium' ? 'border-warning text-warning' : 'border-success text-success', priority === value && (value === 'High' ? 'bg-destructive/10' : value === 'Medium' ? 'bg-warning/10' : 'bg-success/10'))}><span className={cn('mb-1 size-3 rounded-full', value === 'High' ? 'bg-destructive' : value === 'Medium' ? 'bg-warning' : 'bg-success')} />{value}</button>)}</div></Field>
         </div>
       </SectionGroup>

@@ -1,4 +1,5 @@
 import type { DeadlineExtension, ExtensionQueueSummary } from '@/types/task-management'
+import { formatServerDateTime } from '@/lib/task/server-time'
 import { parseDay } from '../task-detail/date-utils'
 
 /** 1 -> "1st", 2 -> "2nd", 11 -> "11th": the way a person says which request on a task this is. */
@@ -28,7 +29,7 @@ export function decidedCount(summary: ExtensionQueueSummary): number {
 }
 
 /**
- * `2026-11-27 14:05:00` or an ISO string, as `27 Nov 2026, 14:05`.
+ * `2026-11-27 14:05:00` or an ISO string, as `27 Nov 2026, 14:05` on this browser's clock. A time with no zone is UTC, as the server stores it.
  * A date with no time is shown as a date: inventing a midnight would be a claim about when it happened.
  */
 export function formatDateTime(value: string | null | undefined): string {
@@ -37,9 +38,7 @@ export function formatDateTime(value: string | null | undefined): string {
     const day = parseDay(value)
     return day ? day.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : value
   }
-  const then = new Date(value.includes('T') ? value : value.replace(' ', 'T'))
-  if (Number.isNaN(then.getTime())) return value
-  return then.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return formatServerDateTime(value)
 }
 
 /** `+7d`; a shortened request (negative) keeps its sign. Null when the server could not work it out. */

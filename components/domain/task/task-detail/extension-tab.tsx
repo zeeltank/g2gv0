@@ -5,6 +5,7 @@ import { CalendarClock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/utils'
+import { taskControls } from '@/lib/task/ongoing-display'
 import type { DeadlineExtension, MyTask } from '@/types/task-management'
 import { formatDay, relativeTime } from './date-utils'
 import { ExtensionRequestForm } from './extension-request-form'
@@ -31,6 +32,8 @@ export function ExtensionTab({ task, extensions, busy, onRequest, onDecide, onWi
   onWithdraw: (id: string) => Promise<boolean>
 }) {
   const can = task.can
+  // A responsibility has no due date to move, so it can never be asked for more time (C10.3); the form is not drawn rather than drawn and refused.
+  const canRequest = taskControls(task).canRequestExtension
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [remarks, setRemarks] = useState('')
   const [attempted, setAttempted] = useState(false)
@@ -43,7 +46,7 @@ export function ExtensionTab({ task, extensions, busy, onRequest, onDecide, onWi
 
   return (
     <div className="space-y-4 pt-3">
-      {extensions.length === 0 && !can?.request_extension && (
+      {extensions.length === 0 && !canRequest && (
         <p className="rounded-xl border border-dashed py-6 text-center text-sm text-muted-foreground">No extension requests for this task.</p>
       )}
 
@@ -109,7 +112,7 @@ export function ExtensionTab({ task, extensions, busy, onRequest, onDecide, onWi
       </ul>
 
       {/* One open request per task: the form only appears when the server says a new one is allowed. */}
-      {can?.request_extension && (
+      {canRequest && (
         <section className="space-y-2 rounded-xl border p-3" aria-label="Request an extension">
           <h3 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="size-4" aria-hidden="true" />Ask for more time</h3>
           <ExtensionRequestForm due={task.due_date} busy={busy} onSubmit={onRequest} />
