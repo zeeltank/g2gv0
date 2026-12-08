@@ -23,6 +23,8 @@ export interface GraphNode {
   attributes: Record<string, unknown>
   /** "You are here" — the record a screen is centred on (e.g. the Context Graph's anchor). Drives the canvas's pulsing "center" treatment. */
   current?: boolean
+  /** The GraphSchema family this node's label belongs to (e.g. "competency"), so a cross-label search result can jump straight to the right family/sidebar scope without the client keeping its own copy of the family mapping. Absent/null only for a label GraphSchema doesn't recognise. */
+  family?: string | null
 }
 
 export interface GraphEdge {
@@ -124,6 +126,26 @@ export function fetchGraphForFamily(
 
 export function fetchGraphSyncHealth(family: string): Promise<{ family: string; tables: SyncHealthTable[] }> {
   return aiRequest(`/knowledge-graph/modules/${encodeURIComponent(family)}/sync-health`)
+}
+
+/**
+ * A connected sample across an explicit set of labels at once — for a
+ * Decentralized module whose scope is only PART of a GraphSchema family
+ * (e.g. `lms` = [Course, Training], the other half of the `competency`
+ * family `competency` itself claims). `fetchGraphForFamily` can't express
+ * that restriction; this hits the backend's `graphForLabels()` engine
+ * directly via the dedicated `/labels-graph` route.
+ */
+export function fetchGraphForLabels(
+  labels: string[],
+  opts?: { sampleSize?: number; limit?: number },
+): Promise<GraphPayload & { labels: string[] }> {
+  const params = new URLSearchParams()
+  labels.forEach((label) => params.append('labels[]', label))
+  if (opts?.sampleSize) params.set('sample_size', String(opts.sampleSize))
+  if (opts?.limit) params.set('limit', String(opts.limit))
+
+  return aiRequest(`/knowledge-graph/labels-graph?${params.toString()}`)
 }
 
 export function fetchGraphForLabel(

@@ -119,6 +119,14 @@ export interface GraphCanvasProps {
   heightClassName?: string
   mode?: Mode
   onToggleMode?: (mode: Mode) => void
+  /**
+   * A found path's nodes/edges (`GraphPathFinder`) — when set and non-empty,
+   * takes over the lit/dimmed treatment from the normal single-node-focus
+   * behaviour below: only the path's own nodes/edges stay lit, everything
+   * else dims, regardless of `selectedNodeId`/`selectedEdgeId`.
+   */
+  highlightedNodeIds?: Set<string> | null
+  highlightedEdgeIds?: Set<string> | null
 }
 
 export default function GraphCanvas({
@@ -138,6 +146,8 @@ export default function GraphCanvas({
   heightClassName = 'h-full',
   mode: propMode,
   onToggleMode,
+  highlightedNodeIds,
+  highlightedEdgeIds,
 }: GraphCanvasProps) {
   const [internalMode, setInternalMode] = useState<Mode>('light')
   const mode = propMode ?? internalMode
@@ -332,7 +342,9 @@ export default function GraphCanvas({
 
   const needle = term.trim().toLowerCase()
   const focusedNodeId = selectedNodeId
+  const hasPathHighlight = Boolean(highlightedNodeIds && highlightedNodeIds.size > 0)
   const connectedNodeIds = useMemo(() => {
+    if (hasPathHighlight) return highlightedNodeIds as Set<string>
     const set = new Set<string>()
     if (!focusedNodeId) return set
     set.add(focusedNodeId)
@@ -341,7 +353,7 @@ export default function GraphCanvas({
       if (e.target === focusedNodeId) set.add(e.source)
     })
     return set
-  }, [focusedNodeId, visibleEdges])
+  }, [hasPathHighlight, highlightedNodeIds, focusedNodeId, visibleEdges])
 
   // Focus only changes the viewport; the complete loaded graph remains on the canvas.
   useEffect(() => {
@@ -506,11 +518,13 @@ export default function GraphCanvas({
             const source = byId.get(e.source)
             if (!a || !b || !target || !source) return null
             const color = categoryColor(target.entityKey).dot
-            const isConnectedRelationship = focusedNodeId !== null && (e.source === focusedNodeId || e.target === focusedNodeId)
+            const isConnectedRelationship = hasPathHighlight
+              ? Boolean(highlightedEdgeIds?.has(e.id))
+              : focusedNodeId !== null && (e.source === focusedNodeId || e.target === focusedNodeId)
             const core = Boolean((source as GraphNode & { current?: boolean }).current)
-            const isSelectedEdge = e.id === selectedEdgeId
+            const isSelectedEdge = !hasPathHighlight && e.id === selectedEdgeId
             const hot = isConnectedRelationship || isSelectedEdge
-            const dimmed = (focusedNodeId !== null || selectedEdgeId !== null) && !hot
+            const dimmed = hasPathHighlight ? !isConnectedRelationship : (focusedNodeId !== null || selectedEdgeId !== null) && !hot
             const width = (core ? 3.4 : 2.6) + (hot ? 1.2 : 0)
             const mx = (a.x + b.x) / 2
             const my = (a.y + b.y) / 2
@@ -559,8 +573,9 @@ export default function GraphCanvas({
             const color = categoryColor(n.entityKey).dot
             const searchDimmed = needle !== '' && !matches(n) && kind === 'leaf'
             const isSelected = n.id === selectedNodeId
-            const isConnected = focusedNodeId !== null && !isSelected && connectedNodeIds.has(n.id)
-            const focusDimmed = focusedNodeId !== null && !connectedNodeIds.has(n.id)
+            const focusActive = hasPathHighlight || focusedNodeId !== null
+            const isConnected = focusActive && !isSelected && connectedNodeIds.has(n.id)
+            const focusDimmed = focusActive && !connectedNodeIds.has(n.id)
             const dim = searchDimmed || focusDimmed
             const lit = isSelected || isConnected || matches(n)
             const meta = nodeMeta?.get(n.id)

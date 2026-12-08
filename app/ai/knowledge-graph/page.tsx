@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { List, Loader2 } from 'lucide-react'
 
 import {
   fetchGraphForFamily,
@@ -32,7 +32,10 @@ import {
 import { describeAiError } from '@/lib/intelligence/client'
 
 import GraphCanvas from '@/components/knowledge-graph/GraphCanvas'
+import { GraphInventoryPanel } from '@/components/knowledge-graph/GraphInventoryPanel'
 import { GraphNodeDetailPanel } from '@/components/knowledge-graph/GraphNodeDetailPanel'
+import { GraphPathFinder, type GraphPathResult } from '@/components/knowledge-graph/GraphPathFinder'
+import { GraphSearchBar } from '@/components/knowledge-graph/GraphSearchBar'
 import { GraphSidebarFilter } from '@/components/knowledge-graph/GraphSidebarFilter'
 import { GraphStatusPill } from '@/components/knowledge-graph/GraphStatusPill'
 import { buildHopsFromNodeDetail, groupKey, groupNodeDetailForExpansion, mergeById, type GraphHop } from '@/components/knowledge-graph/graph-hops'
@@ -77,6 +80,10 @@ function KnowledgeGraphExplorer() {
   const [nodeTotals, setNodeTotals] = useState<Map<string, number>>(new Map())
   const nodeGroupsCache = useRef<Map<string, Map<string, { relation: string; direction: 'outgoing' | 'incoming'; nodes: GraphNode[]; edges: GraphEdge[] }>>>(new Map())
 
+  // A found path (GraphPathFinder) takes over the canvas's lit/dimmed treatment — see applyBase().
+  const [pathHighlight, setPathHighlight] = useState<{ nodes: Set<string>; edges: Set<string> } | null>(null)
+  const [showInventory, setShowInventory] = useState(false)
+
   useEffect(() => {
     fetchGraphModules()
       .then((data) => {
@@ -104,6 +111,7 @@ function KnowledgeGraphExplorer() {
     setSelectedEdge(null)
     setNodeDetailNodes([])
     setNodeDetailEdges([])
+    setPathHighlight(null)
   }, [])
 
   // The graph itself: whole family, or one drilled-down label. `loading`/
@@ -217,6 +225,26 @@ function KnowledgeGraphExplorer() {
     [expandedGroups, nodeTotals, loadNodeDetail],
   )
 
+  /** Cross-label search result (GraphSearchBar) — replaces the canvas base with just this node, then probes its own relationships, regardless of the current family/label selection. */
+  const jumpToNode = useCallback(
+    (node: GraphNode) => {
+      applyBase([node], [])
+      void handleCanvasNodeClick(node)
+    },
+    [applyBase, handleCanvasNodeClick],
+  )
+
+  const handlePathFound = useCallback(
+    (result: GraphPathResult) => {
+      applyBase(result.nodes, result.edges)
+      setPathHighlight({
+        nodes: new Set(result.nodes.map((n) => n.id)),
+        edges: new Set(result.edges.map((e) => e.id)),
+      })
+    },
+    [applyBase],
+  )
+
   const handleExpandAll = useCallback(async () => {
     const reopened = new Map(expandedGroups)
     for (const [nodeId, groups] of nodeGroupsCache.current) {
@@ -284,6 +312,17 @@ function KnowledgeGraphExplorer() {
             canSubmodule={selectedLabel !== null}
           />
           <GraphStatusPill />
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowInventory((v) => !v)}
+              title="Live label inventory"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <List className="size-3.5" />
+            </button>
+            {showInventory && <GraphInventoryPanel onClose={() => setShowInventory(false)} />}
+          </div>
         </div>
 
         <select
@@ -297,6 +336,11 @@ function KnowledgeGraphExplorer() {
             </option>
           ))}
         </select>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <GraphSearchBar onSelect={jumpToNode} placeholder="Search the knowledge graph…" />
+        <GraphPathFinder onPathFound={handlePathFound} onReset={() => setPathHighlight(null)} />
       </div>
 
       <div className={`mt-4 flex gap-4 ${isFullscreen ? 'fixed inset-0 z-50 m-0 bg-background p-4' : ''}`} style={isFullscreen ? undefined : { height: 640 }}>
@@ -331,6 +375,8 @@ function KnowledgeGraphExplorer() {
               isFullscreen={isFullscreen}
               onToggleFullscreen={() => setIsFullscreen((v) => !v)}
               heightClassName="h-full"
+              highlightedNodeIds={pathHighlight?.nodes ?? null}
+              highlightedEdgeIds={pathHighlight?.edges ?? null}
             />
           )}
         </div>

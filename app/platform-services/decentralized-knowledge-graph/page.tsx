@@ -11,11 +11,12 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { List, Loader2 } from 'lucide-react'
 
 import {
   fetchGraphForFamily,
   fetchGraphForLabel,
+  fetchGraphForLabels,
   fetchGraphModules,
   fetchGraphNodeDetail,
   fetchGraphSubmodules,
@@ -27,9 +28,14 @@ import {
   type SyncHealthTable,
 } from '@/lib/intelligence/knowledge-graph'
 import { describeAiError } from '@/lib/intelligence/client'
+import { DECENTRALIZED_GRAPH_SCOPE } from '@/lib/intelligence/decentralized-graph-scope'
+import { useCurrentPlatformModule } from '@/hooks/use-current-platform-module'
 
 import GraphCanvas from '@/components/knowledge-graph/GraphCanvas'
+import { GraphInventoryPanel } from '@/components/knowledge-graph/GraphInventoryPanel'
 import { GraphNodeDetailPanel } from '@/components/knowledge-graph/GraphNodeDetailPanel'
+import { GraphPathFinder, type GraphPathResult } from '@/components/knowledge-graph/GraphPathFinder'
+import { GraphSearchBar } from '@/components/knowledge-graph/GraphSearchBar'
 import { GraphSidebarFilter } from '@/components/knowledge-graph/GraphSidebarFilter'
 import { buildHopsFromNodeDetail, groupKey, groupNodeDetailForExpansion, mergeById, type GraphHop } from '@/components/knowledge-graph/graph-hops'
 
@@ -48,10 +54,23 @@ export default function DecentralizedKnowledgeGraphPage() {
 }
 
 function DecentralizedGraphConsole() {
+  // Which of the 7 decentralized modules this page was reached from (`?module=`,
+  // or the module's own landing path) — null for the unscoped, central-hub entry.
+  // `moduleScope` is the real fix for the bug this page previously had: the
+  // subheader already linked here with `?module=<key>` for every module, but
+  // nothing on this page ever read it, so every module landed on whichever
+  // family fetchGraphModules() happened to return first.
+  const moduleKey = useCurrentPlatformModule()
+  const moduleScope = moduleKey ? DECENTRALIZED_GRAPH_SCOPE[moduleKey] : null
+
   const [modules, setModules] = useState<GraphModule[]>([])
   const [selectedFamily, setSelectedFamily] = useState<string | null>(null)
   const [submodules, setSubmodules] = useState<GraphSubmodule[]>([])
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null)
+
+  // A found path (GraphPathFinder) takes over the canvas's lit/dimmed treatment — see applyBase().
+  const [pathHighlight, setPathHighlight] = useState<{ nodes: Set<string>; edges: Set<string> } | null>(null)
+  const [showInventory, setShowInventory] = useState(false)
 
   const [syncHealth, setSyncHealth] = useState<SyncHealthTable[] | null>(null)
   const [syncHealthError, setSyncHealthError] = useState('')
@@ -78,9 +97,15 @@ function DecentralizedGraphConsole() {
     fetchGraphModules()
       .then((data) => {
         setModules(data.modules)
-        if (data.modules.length > 0) setSelectedFamily((current) => current ?? data.modules[0]!.key)
+        if (data.modules.length > 0) {
+          setSelectedFamily((current) => current ?? moduleScope?.family ?? data.modules[0]!.key)
+        }
       })
       .catch((cause: unknown) => setError(describeAiError(cause)))
+    // Only the first successful load picks a default family (guarded by the
+    // `current ?? ...` above), so this intentionally doesn't re-run if
+    // moduleScope somehow changed after mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const loadSyncHealth = useCallback(() => {
@@ -132,7 +157,13 @@ function DecentralizedGraphConsole() {
     setSelectedEdge(null)
     setNodeDetailNodes([])
     setNodeDetailEdges([])
+    setPathHighlight(null)
   }, [])
+
+  // Only while the module's OWN family is selected does its label restriction
+  // apply — switching the family dropdown to any other family shows that
+  // family's full, unrestricted graph, same as the unscoped entry path.
+  const inModuleScope = Boolean(moduleScope?.labels && selectedFamily === moduleScope.family)
 
   useEffect(() => {
     if (!selectedFamily) return
@@ -140,7 +171,9 @@ function DecentralizedGraphConsole() {
 
     const request = selectedLabel
       ? fetchGraphForLabel(selectedLabel, { sampleSize: 20, limit: 250 })
-      : fetchGraphForFamily(selectedFamily, { sampleSize: 12, limit: 300 })
+      : inModuleScope
+        ? fetchGraphForLabels(moduleScope!.labels!, { sampleSize: 20, limit: 300 })
+        : fetchGraphForFamily(selectedFamily, { sampleSize: 12, limit: 300 })
 
     request
       .then((data) => {
@@ -241,6 +274,26 @@ function DecentralizedGraphConsole() {
     [expandedGroups, nodeTotals, loadNodeDetail],
   )
 
+  /** Cross-label search result (GraphSearchBar) — replaces the canvas base with just this node, then probes its own relationships, regardless of the current family/label selection. */
+  const jumpToNode = useCallback(
+    (node: GraphNode) => {
+      applyBase([node], [])
+      void handleCanvasNodeClick(node)
+    },
+    [applyBase, handleCanvasNodeClick],
+  )
+
+  const handlePathFound = useCallback(
+    (result: GraphPathResult) => {
+      applyBase(result.nodes, result.edges)
+      setPathHighlight({
+        nodes: new Set(result.nodes.map((n) => n.id)),
+        edges: new Set(result.edges.map((e) => e.id)),
+      })
+    },
+    [applyBase],
+  )
+
   const handleExpandAll = useCallback(async () => {
     const reopened = new Map(expandedGroups)
     for (const [nodeId, groups] of nodeGroupsCache.current) {
@@ -297,6 +350,12 @@ function DecentralizedGraphConsole() {
   const totalPending = syncHealth?.reduce((sum, t) => sum + t.pending, 0) ?? 0
   const totalDeadLetter = syncHealth?.reduce((sum, t) => sum + t.dead_letter, 0) ?? 0
 
+  // When this module's own family+label restriction is active, the sidebar
+  // only offers submodules within that restriction — never lets a user in
+  // (say) `lms` drill into `JobRole`, which belongs to `competency` instead.
+  const effectiveSubmodules = inModuleScope ? submodules.filter((s) => moduleScope!.labels!.includes(s.key)) : submodules
+  const allowedLabels = inModuleScope ? moduleScope!.labels : undefined
+
   return (
     <div className="mt-6 space-y-4">
       <section className="rounded-lg border border-border bg-card p-4">
@@ -332,21 +391,40 @@ function DecentralizedGraphConsole() {
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <select
-          value={selectedFamily ?? ''}
-          onChange={(event) => selectFamily(event.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {modules.map((module) => (
-            <option key={module.key} value={module.key}>
-              {module.label} ({module.label_count})
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            value={selectedFamily ?? ''}
+            onChange={(event) => selectFamily(event.target.value)}
+            className="rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {modules.map((module) => (
+              <option key={module.key} value={module.key}>
+                {module.label} ({module.label_count})
+              </option>
+            ))}
+          </select>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowInventory((v) => !v)}
+              title="Live label inventory"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <List className="size-3.5" />
+            </button>
+            {showInventory && <GraphInventoryPanel onClose={() => setShowInventory(false)} />}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <GraphSearchBar allowedLabels={allowedLabels} onSelect={jumpToNode} placeholder="Search this module's graph…" />
+        <GraphPathFinder allowedLabels={allowedLabels} onPathFound={handlePathFound} onReset={() => setPathHighlight(null)} />
       </div>
 
       <div className={`flex gap-4 ${isFullscreen ? 'fixed inset-0 z-50 m-0 bg-background p-4' : ''}`} style={isFullscreen ? undefined : { height: 580 }}>
-        <GraphSidebarFilter submodules={submodules} selectedKey={selectedLabel} onSelect={selectLabel} />
+        <GraphSidebarFilter submodules={effectiveSubmodules} selectedKey={selectedLabel} onSelect={selectLabel} />
 
         <div className="relative flex min-w-0 flex-1 flex-col">
           {loading && (
@@ -375,6 +453,8 @@ function DecentralizedGraphConsole() {
               isFullscreen={isFullscreen}
               onToggleFullscreen={() => setIsFullscreen((v) => !v)}
               heightClassName="h-full"
+              highlightedNodeIds={pathHighlight?.nodes ?? null}
+              highlightedEdgeIds={pathHighlight?.edges ?? null}
             />
           )}
         </div>
