@@ -23,6 +23,8 @@ export interface TrustBarProps {
   total: number
   /** What a screen reader hears for the bar as a whole. */
   ariaLabel: string
+  /** A slim bar with no legend, for inside a small card. The label still says everything the legend would. */
+  compact?: boolean
   className?: string
 }
 
@@ -41,16 +43,16 @@ export function sharePercent(value: number, total: number): number {
   return Math.min(99, Math.max(1, Math.round((value / total) * 100)))
 }
 
-export function TrustBar({ segments, total, ariaLabel, className }: TrustBarProps) {
+export function TrustBar({ segments, total, ariaLabel, compact = false, className }: TrustBarProps) {
   return (
-    <div className={cn('flex flex-col gap-3', className)}>
-      <div role="img" aria-label={ariaLabel} className="flex h-3 overflow-hidden rounded-full bg-muted">
+    <div className={cn('flex flex-col gap-3', compact && 'gap-0', className)}>
+      <div role="img" aria-label={ariaLabel} className={cn('flex overflow-hidden rounded-full bg-muted', compact ? 'h-1.5' : 'h-3')}>
         {total > 0 &&
           segments.map((s) => (
             <div key={s.key} className={FILL[s.fill]} style={{ width: `${total > 0 ? Math.min(100, (s.value / total) * 100) : 0}%` }} />
           ))}
       </div>
-      <ul className="flex flex-col gap-1.5 text-sm">
+      {!compact && <ul className="flex flex-col gap-1.5 text-sm">
         {segments.map((s) => (
           <li key={s.key} className="flex items-center justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2 text-foreground">
@@ -63,7 +65,7 @@ export function TrustBar({ segments, total, ariaLabel, className }: TrustBarProp
             </span>
           </li>
         ))}
-      </ul>
+      </ul>}
     </div>
   )
 }

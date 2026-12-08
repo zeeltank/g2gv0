@@ -1,7 +1,8 @@
 import type {
-  CapabilityByCenter, CapabilityHealth, CapabilityTopGap, CommandCenterData, CommandCenterProgressRing, CommandCenterSummaryTile, CommandCenterWorkQueue,
+  CapabilityByCenter, CapabilityHealth, CapabilityTopGap, CommandCenterAnalytics, CommandCenterData, CommandCenterProgressRing, CommandCenterSummaryTile, CommandCenterWorkQueue,
 } from '@/services/competency/command-center'
 import { nextActions, plural, readiness } from '@/lib/competency/dashboard-actions'
+import { categoricalColors } from '@/lib/chart-colors'
 
 /**
  * THE WORDS AND NUMBERS ON THE REDESIGNED DASHBOARD, with no screen in the way (so each rule can be tested on its own).
@@ -294,4 +295,227 @@ export function glance(summary: CommandCenterSummaryTile[]): GlanceFigure[] {
       label: words ? plural(tile.value, words[0], words[1]) : tile.label.toLowerCase(),
     }
   })
+}
+
+/* ------------------------------------------------------------------ *
+ * The key figures (the cards across the top)
+ * ------------------------------------------------------------------ */
+
+export type KpiKey = 'met' | 'ready' | 'checked' | 'gaps' | 'attention' | 'ratings'
+
+/** Where a key figure goes when it is pressed: a screen (the view maps the name to a link) or down the page to its card. */
+export type KpiTarget = 'requirements' | 'gapInbox' | 'doNext' | null
+
+export interface KpiFigure {
+  key: KpiKey
+  label: string
+  value: string
+  caption: string
+  delta?: { text: string; direction: 'up' | 'down' | 'flat' }
+  /** loading: the chart feed has not answered yet; unavailable: the server does not send it. Only the last card ever leaves 'ready'. */
+  state: 'ready' | 'loading' | 'unavailable'
+  target: KpiTarget
+  /** The accessible name of a card that opens something. A button's name replaces its text, so it must name the figure as well as the place. */
+  ariaLabel?: string
+  /** Set on the card that carries the slim trust bar. */
+  showTrust?: boolean
+}
+
+/** What the chart feed is doing, as far as the last key figure is concerned. */
+export interface AnalyticsSlot {
+  status: 'loading' | 'ready' | 'error' | 'unavailable'
+  data: CommandCenterAnalytics | null
+}
+
+/** "3 more than last month". Undefined when there is nothing to compare (nothing in either month). */
+export function monthDelta(current: number, previous: number): KpiFigure['delta'] {
+  if (current === 0 && previous === 0) return undefined
+  if (current === previous) return { text: 'The same as last month', direction: 'flat' }
+  const diff = Math.abs(current - previous)
+  return current > previous
+    ? { text: `${nf(diff)} more than last month`, direction: 'up' }
+    : { text: `${nf(diff)} fewer than last month`, direction: 'down' }
+}
+
+/**
+ * The six numbers that open the page. Each is a count the server sent, with the count it is out of beside it. Only the last needs the chart feed (ratings this month): it says so
+ * while the feed loads or is missing. Nothing is compared with a past figure the server did not send: only that card has a "vs last month", and only when the feed has both months.
+ */
+export function kpiFigures(health: CapabilityHealth, attention: number, analytics: AnalyticsSlot): KpiFigure[] {
+  const { requirements: r, people: p, evidence: e } = health
+  const gaps = typeof health.top_gaps_total === 'number' ? health.top_gaps_total : health.top_gaps.length
+
+  const rows = analytics.data?.ratings_by_month ?? null
+  const thisMonth = rows && rows.length > 0 ? rows[rows.length - 1] : null
+  const lastMonth = rows && rows.length > 1 ? rows[rows.length - 2] : null
+  const given = thisMonth ? thisMonth.checked + thisMonth.self : 0
+  const ratings: KpiFigure = {
+    key: 'ratings',
+    label: 'Ratings this month',
+    value: nf(given),
+    caption: given === 1 ? 'rating given' : 'ratings given',
+    delta: thisMonth && lastMonth ? monthDelta(given, lastMonth.checked + lastMonth.self) : undefined,
+    state: 'ready',
+    target: null,
+  }
+  // An answer already on screen stays on screen while a newer one loads; only a card with nothing to show is a placeholder.
+  if (!thisMonth) ratings.state = analytics.status === 'loading' ? 'loading' : 'unavailable'
+
+  return [
+    {
+      key: 'met',
+      label: 'Requirements met',
+      value: r.total > 0 ? `${wholePercent(r.met, r.total)}%` : '—',
+      caption: r.total > 0 ? `${nf(r.met)} of ${nf(r.total)} role ${plural(r.total, 'requirement', 'requirements')}` : 'No role requirements are set yet',
+      state: 'ready',
+      target: r.total > 0 ? null : 'requirements',
+      ariaLabel: r.total > 0 ? undefined : 'Requirements met: none are set yet. Set role requirements',
+    },
+    {
+      key: 'ready',
+      label: 'People fully ready',
+      value: nf(p.assessable > 0 ? p.meeting_all : 0),
+      caption: p.assessable > 0 ? `of ${nf(p.assessable)} ${plural(p.assessable, 'person who can', 'people who can')} be assessed` : 'Nobody can be assessed yet',
+      state: 'ready',
+      target: null,
+    },
+    {
+      key: 'checked',
+      label: 'Checked by someone else',
+      value: e.ratings > 0 ? `${wholePercent(e.assessor_rated, e.ratings)}%` : '—',
+      caption: e.ratings > 0 ? `${nf(e.assessor_rated)} of ${nf(e.ratings)} ${plural(e.ratings, 'rating', 'ratings')}` : 'Nobody has been rated yet',
+      state: 'ready',
+      target: null,
+      showTrust: e.ratings > 0,
+    },
+    {
+      key: 'gaps',
+      label: 'Open gaps',
+      value: nf(gaps),
+      caption: gaps === 0
+        ? 'Nobody measured is below a level'
+        : `${plural(gaps, 'competency', 'competencies')} · ${nf(p.with_gap)} ${plural(p.with_gap, 'person', 'people')} below a level`,
+      state: 'ready',
+      target: gaps > 0 ? 'gapInbox' : null,
+      ariaLabel: gaps > 0
+        ? `Open gaps: ${nf(gaps)} ${plural(gaps, 'competency', 'competencies')}, ${nf(p.with_gap)} ${plural(p.with_gap, 'person', 'people')} below a level. Open the gap inbox`
+        : undefined,
+    },
+    {
+      key: 'attention',
+      label: 'Needs attention',
+      value: nf(attention),
+      caption: attention === 0 ? 'Nothing is waiting on a person' : `${plural(attention, 'thing is', 'things are')} waiting on a person`,
+      state: 'ready',
+      target: attention > 0 ? 'doNext' : null,
+      ariaLabel: attention > 0
+        ? `Needs attention: ${nf(attention)} ${plural(attention, 'thing is', 'things are')} waiting on a person. Go to the list`
+        : undefined,
+    },
+    ratings,
+  ]
+}
+
+/* ------------------------------------------------------------------ *
+ * The charts
+ * ------------------------------------------------------------------ */
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+/** 'YYYY-MM' to "Jul" (or "Jan ’27" for a January, so a year boundary shows) and "July 2026". Null for anything that is not a month. */
+export function monthLabels(month: string): { short: string; long: string } | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(month)
+  if (!m) return null
+  const index = Number(m[2]) - 1
+  if (index < 0 || index > 11) return null
+  const name = MONTH_NAMES[index]
+  return { short: index === 0 ? `${name.slice(0, 3)} ’${m[1].slice(2)}` : name.slice(0, 3), long: `${name} ${m[1]}` }
+}
+
+export interface ChartDatum {
+  label: string
+  fullLabel: string
+  values: Record<string, number>
+}
+
+function monthDatum(month: string, values: Record<string, number>): ChartDatum | null {
+  const labels = monthLabels(month)
+  return labels ? { label: labels.short, fullLabel: labels.long, values } : null
+}
+
+const present = (d: ChartDatum | null): d is ChartDatum => d !== null
+
+/** Ratings given each month, split into "checked by someone else" and "self-rated". `total` is 0 when nothing was rated in the six months. */
+export function ratingsChart(rows: NonNullable<CommandCenterAnalytics['ratings_by_month']>) {
+  const data = rows.map((r) => monthDatum(r.month, { checked: r.checked, self: r.self })).filter(present)
+  const total = rows.reduce((sum, r) => sum + r.checked + r.self, 0)
+  return { data, total }
+}
+
+/** Ratings by level: always the five columns, 1 to 5. */
+export function levelsChart(rows: NonNullable<CommandCenterAnalytics['levels']>) {
+  const byLevel = new Map(rows.map((r) => [r.level, r.count]))
+  const data: ChartDatum[] = [1, 2, 3, 4, 5].map((level) => ({ label: `Level ${level}`, fullLabel: `Level ${level}`, values: { count: byLevel.get(level) ?? 0 } }))
+  const total = data.reduce((sum, d) => sum + d.values.count, 0)
+  return { data, total }
+}
+
+/** What falls due in each of the next six months, by kind. */
+export function dueChart(rows: NonNullable<CommandCenterAnalytics['due_by_month']>) {
+  const data = rows
+    .map((r) => monthDatum(r.month, { assessments: r.assessments, credentials: r.credentials, plans: r.plans, learning: r.learning }))
+    .filter(present)
+  const total = rows.reduce((sum, r) => sum + r.assessments + r.credentials + r.plans + r.learning, 0)
+  return { data, total }
+}
+
+/**
+ * The hues, by what they mean, in the validated order (blue, orange, teal, indigo; red is left out because it reads as an alarm). Light and dark were both run through the dataviz palette
+ * validator: all checks pass in both, and the orange and teal are below 3:1 on a light page, so every chart also has a legend with numbers and a table. The same kind of thing is the same hue on every
+ * chart: assessments are blue in the due chart as "checked" is blue in the ratings chart, because both are assessment evidence.
+ */
+export const CHART_HUES = {
+  checked: categoricalColors[0],
+  assessments: categoricalColors[0],
+  credentials: 'var(--dash-orange)',
+  plans: 'var(--dash-teal)',
+  learning: categoricalColors[4],
+  gap: 'var(--dash-orange)',
+  neutral: 'var(--muted-foreground)',
+} as const
+
+export const RATINGS_SERIES = [
+  { key: 'checked', label: 'Checked by someone else', color: CHART_HUES.checked },
+  { key: 'self', label: 'Self-rated', color: CHART_HUES.checked, texture: 'striped' as const },
+]
+
+export const LEVELS_SERIES = [{ key: 'count', label: 'Ratings', color: CHART_HUES.checked }]
+
+export const DUE_SERIES = [
+  { key: 'assessments', label: 'Assessments', color: CHART_HUES.assessments },
+  { key: 'credentials', label: 'Credentials', color: CHART_HUES.credentials },
+  { key: 'plans', label: 'Development plans', color: CHART_HUES.plans },
+  { key: 'learning', label: 'Learning', color: CHART_HUES.learning },
+]
+
+/** The ring: every role requirement is exactly one of these, so the parts always add up to the total. A part with nobody in it stays, so the legend can say 0. */
+export function requirementSlices(h: CapabilityHealth) {
+  const r = h.requirements
+  return [
+    { key: 'met', label: 'Met', value: r.met, color: CHART_HUES.checked },
+    { key: 'gap', label: 'Below the level needed', value: r.gap, color: CHART_HUES.gap },
+    { key: 'unmeasured', label: 'Not rated yet', value: r.unmeasured, color: CHART_HUES.neutral, opacity: 0.45 },
+    ...(r.no_target > 0 ? [{ key: 'no_target', label: 'No level set', value: r.no_target, color: CHART_HUES.neutral, texture: 'striped' as const }] : []),
+  ]
+}
+
+/** The sentences under the ring: who is fully ready, then what stops people being assessed. The counts the ring already shows are not repeated. */
+export function requirementNotes(h: CapabilityHealth): string[] {
+  const people = h.people
+  const notes: string[] = []
+  if (people.assessable > 0) {
+    notes.push(`${nf(people.meeting_all)} of ${nf(people.assessable)} ${plural(people.assessable, 'person who can', 'people who can')} be assessed ${plural(people.meeting_all, 'meets', 'meet')} every requirement.`)
+  }
+  notes.push(...readiness(h).lines)
+  return notes
 }

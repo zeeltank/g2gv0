@@ -8,6 +8,7 @@ import { rangeFor } from '@/components/shared/dashboard/calendar-days'
 import { ApiError } from '@/services/core'
 import {
   competencyCommandCenterService,
+  type CommandCenterAnalytics,
   type CommandCenterCalendarEvent,
   type CommandCenterData,
   type CompetencyFilterOptions,
@@ -166,4 +167,55 @@ export function useCommandCenterCalendar(
   }, [load])
 
   return { status, events, retry: load }
+}
+
+/* ------------------------------------------------------------------ *
+ * The Dashboard's charts
+ * ------------------------------------------------------------------ */
+
+export type CommandCenterAnalyticsStatus = 'loading' | 'ready' | 'error' | 'unavailable'
+
+export interface CommandCenterAnalyticsState {
+  status: CommandCenterAnalyticsStatus
+  data: CommandCenterAnalytics | null
+  retry: () => void
+}
+
+/**
+ * The figures behind the charts (ratings by month, rating levels, what falls due by month), narrowed by the same filters and team view as the figures.
+ *
+ * Its own request, for the same reason as the calendar: a slow or missing chart feed must never blank the figures. A 404 means the server does not have the route yet and is reported
+ * as "unavailable", not as an error to retry. While a new filter loads the previous charts stay on screen; a response that arrives after a newer request was made is ignored.
+ */
+export function useCommandCenterAnalytics(filters: CompetencyFilters, view: DashboardView): CommandCenterAnalyticsState {
+  const resolveContext = useLaravelContext()
+  const [status, setStatus] = useState<CommandCenterAnalyticsStatus>('loading')
+  const [data, setData] = useState<CommandCenterAnalytics | null>(null)
+  const latest = useRef(0)
+
+  const filterKey = JSON.stringify(filters)
+
+  const load = useCallback(async () => {
+    const mine = ++latest.current
+    setStatus((prev) => (prev === 'ready' ? prev : 'loading'))
+
+    try {
+      const response = await competencyCommandCenterService.getAnalytics(resolveContext(), JSON.parse(filterKey) as CompetencyFilters, view)
+      if (mine !== latest.current) return
+      setData(response.data ?? null)
+      setStatus('ready')
+    } catch (loadError) {
+      if (mine !== latest.current) return
+      setData(null)
+      setStatus(loadError instanceof ApiError && loadError.status === 404 ? 'unavailable' : 'error')
+    }
+  }, [filterKey, view, resolveContext])
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      load()
+    })
+  }, [load])
+
+  return { status, data, retry: load }
 }

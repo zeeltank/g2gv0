@@ -1,5 +1,5 @@
 import type {
-  CapabilityHealth, CommandCenterData, CommandCenterScope, CompetencyFilterOptions,
+  CapabilityHealth, CommandCenterAnalytics, CommandCenterData, CommandCenterScope, CompetencyFilterOptions,
 } from '../../services/competency/command-center'
 
 /**
@@ -128,3 +128,33 @@ export function payload(over: Partial<CommandCenterData> = {}): CommandCenterDat
 
 /** Every queue at zero: nothing waits on anybody. */
 export const QUIET_QUEUES: CommandCenterData['work_queues'] = payload().work_queues.map((q) => ({ ...q, count: 0 }))
+
+/**
+ * The chart feed, shaped like the server's answer on 8 Dec 2026 for dev organisation 6: six months back ending December, six months ahead starting December. 98 usable ratings in all
+ * (the real tenant has 98 rows, 20 of them self); here a small round set is used so every figure on the page can be read off by hand.
+ */
+export const ANALYTICS: CommandCenterAnalytics = {
+  months_back: ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'],
+  months_ahead: ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05'],
+  ratings_by_month: [
+    { month: '2026-07', checked: 0, self: 0 },
+    { month: '2026-08', checked: 40, self: 20 },
+    { month: '2026-09', checked: 10, self: 5 },
+    { month: '2026-10', checked: 1, self: 0 },
+    { month: '2026-11', checked: 4, self: 2 },
+    { month: '2026-12', checked: 6, self: 3 },
+  ],
+  assessments_by_month: [
+    { month: '2026-07', completed: 0 }, { month: '2026-08', completed: 3 }, { month: '2026-09', completed: 1 },
+    { month: '2026-10', completed: 0 }, { month: '2026-11', completed: 0 }, { month: '2026-12', completed: 1 },
+  ],
+  levels: [{ level: 1, count: 4 }, { level: 2, count: 20 }, { level: 3, count: 40 }, { level: 4, count: 20 }, { level: 5, count: 5 }],
+  due_by_month: [
+    { month: '2026-12', assessments: 2, credentials: 1, plans: 1, learning: 3 },
+    { month: '2027-01', assessments: 0, credentials: 2, plans: 0, learning: 0 },
+    { month: '2027-02', assessments: 0, credentials: 0, plans: 0, learning: 0 },
+    { month: '2027-03', assessments: 1, credentials: 0, plans: 0, learning: 0 },
+    { month: '2027-04', assessments: 0, credentials: 0, plans: 0, learning: 0 },
+    { month: '2027-05', assessments: 0, credentials: 0, plans: 1, learning: 0 },
+  ],
+}

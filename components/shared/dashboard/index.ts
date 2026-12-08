@@ -4,10 +4,17 @@ export {
   addDays, agendaFor, eventsByDay, formatDay, formatDayLong, formatMonth, parseDay, rangeFor, sameDay, sameMonth, startOfDay, startOfWeekMonday, toIsoDay,
   type Agenda, type CalendarEvent,
 } from './calendar-days'
+export {
+  AXIS_TICK, ChartKey, ChartLegend, ChartTable, ChartTooltip, StripePattern, Swatch, nf as formatCount, seriesFill, usePatternPrefix, type ChartSeries, type ChartTexture,
+} from './chart-parts'
+export { ColumnChart, type ColumnChartProps, type ColumnDatum } from './column-chart'
 export { ALL_VALUE, DashboardFilters, type DashboardFiltersProps, type FilterField } from './dashboard-filters'
 export { DASHBOARD_GRID, DashboardPage, type DashboardPageProps } from './dashboard-page'
 export { GlanceStrip, type GlanceItem, type GlanceStripProps } from './glance-strip'
+export { DonutChart, type DonutChartProps, type DonutSlice } from './donut-chart'
 export { HeroMetric, type HeroMetricProps } from './hero-metric'
+export { HorizontalBars, type BarRow, type HorizontalBarsProps } from './horizontal-bars'
+export { KPI_GRID, KpiCard, type KpiCardProps, type KpiDelta } from './kpi-card'
 export { Meter } from './meter'
 export { MiniCalendar, type CalendarKind, type MiniCalendarProps } from './mini-calendar'
 export { Panel, type PanelAction, type PanelProps, type PanelState } from './panel'

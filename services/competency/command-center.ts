@@ -4,6 +4,7 @@
  * Backed by the Laravel /api/competency/* endpoints:
  *   GET  /competency/command-center          - full dashboard payload
  *   GET  /competency/command-center/calendar - dated things for the calendar (from, to, same filters and team view)
+ *   GET  /competency/command-center/analytics - the figures behind the charts (ratings by month, rating levels, what falls due by month; same filters and team view)
  *   GET  /competency/command-center/filters  - the filter dropdowns (departments, job roles, Centers)
  *
  * Every call carries the standard Laravel context (token, sub_institute_id,
@@ -238,6 +239,53 @@ export interface CommandCenterCalendarFeed {
 }
 
 /* ------------------------------------------------------------------ *
+ * Analytics feed (the charts)
+ * ------------------------------------------------------------------ */
+
+/** Ratings given in one calendar month: by an assessor or a test (`checked`), and by the person about themselves (`self`). */
+export interface CommandCenterRatingMonth {
+  /** 'YYYY-MM'. */
+  month: string
+  checked: number
+  self: number
+}
+
+export interface CommandCenterAssessmentMonth {
+  month: string
+  completed: number
+}
+
+/** How many ratings sit at one level (1 to 5). */
+export interface CommandCenterLevelCount {
+  level: number
+  count: number
+}
+
+/** What falls due in one calendar month, by kind. Counts only: never a person, never a title. */
+export interface CommandCenterDueMonth {
+  month: string
+  assessments: number
+  credentials: number
+  plans: number
+  learning: number
+}
+
+/**
+ * The figures behind the dashboard's charts. Each section fails on its own: a section that could not be measured is null (and the others are still sent), so one broken source
+ * blanks one chart, never the page.
+ */
+export interface CommandCenterAnalytics {
+  /** The six months ending with the current one, oldest first ('YYYY-MM'). */
+  months_back: string[]
+  /** The six months starting with the current one ('YYYY-MM'). */
+  months_ahead: string[]
+  ratings_by_month: CommandCenterRatingMonth[] | null
+  assessments_by_month: CommandCenterAssessmentMonth[] | null
+  levels: CommandCenterLevelCount[] | null
+  due_by_month: CommandCenterDueMonth[] | null
+}
+
+/* ------------------------------------------------------------------ *
  * Filters
  * ------------------------------------------------------------------ */
 
@@ -303,6 +351,16 @@ export const competencyCommandCenterService = {
     apiClient.get<CompetencyApiResponse<CommandCenterCalendarFeed>>(
       '/competency/command-center/calendar',
       withLaravelParams(context, { ...filterParams(filters), ...viewParams(view), from: range.from, to: range.to }),
+    ),
+
+  /**
+   * The figures behind the charts, narrowed exactly like the figures: the same filters and, for a manager, the same team view. A server without this route answers 404, and the
+   * charts then say they are not available yet instead of failing.
+   */
+  getAnalytics: (context: LaravelContext, filters?: CompetencyFilters, view?: DashboardView) =>
+    apiClient.get<CompetencyApiResponse<CommandCenterAnalytics>>(
+      '/competency/command-center/analytics',
+      withLaravelParams(context, { ...filterParams(filters), ...viewParams(view) }),
     ),
 
   getFilters: (context: LaravelContext) =>

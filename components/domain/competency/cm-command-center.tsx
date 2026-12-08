@@ -3,7 +3,7 @@
 import React from 'react'
 import { useRouter } from 'next/navigation'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
-import { useCommandCenterCalendar, useCompetencyCommandCenter } from '@/hooks/use-competency'
+import { useCommandCenterAnalytics, useCommandCenterCalendar, useCompetencyCommandCenter } from '@/hooks/use-competency'
 import { useAuth } from '@/hooks/use-auth'
 import { startOfDay } from '@/components/shared/dashboard'
 import { isHrAdmin } from '@/types/role'
@@ -35,6 +35,8 @@ function CommandCenterScreen() {
   const [month, setMonth] = React.useState<Date>(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [selectedDay, setSelectedDay] = React.useState<Date | undefined>(undefined)
   const feed = useCommandCenterCalendar(filters, view, month, today)
+  // The charts are their own request too, for the same reason: a slow or missing chart feed never blanks the figures.
+  const charts = useCommandCenterAnalytics(filters, view)
 
   const router = useRouter()
   const { user } = useAuth()
@@ -77,6 +79,7 @@ function CommandCenterScreen() {
       view={view}
       onViewChange={setView}
       today={today}
+      analytics={{ status: charts.status, data: charts.data, onRetry: charts.retry }}
       calendar={{
         status: feed.status,
         events: feed.events,

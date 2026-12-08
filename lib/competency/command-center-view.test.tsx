@@ -2,15 +2,15 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { disposeAll, kit } from '../scaffolds/dom-test-kit'
 import type {
-  CommandCenterCalendarEvent, CommandCenterData, CompetencyFilterOptions, CompetencyFilters,
+  CommandCenterAnalytics, CommandCenterCalendarEvent, CommandCenterData, CompetencyFilterOptions, CompetencyFilters,
 } from '../../services/competency/command-center'
 import { quickActionsFor } from '../../components/domain/competency/cm-dashboard-targets'
 import {
-  DEV_TENANT_6, IN_ORDER, LIVE_TENANT_6, NO_CENTERS, NOBODY, QUIET_QUEUES, TWO_CENTERS, WITH_CENTERS, payload,
+  ANALYTICS, DEV_TENANT_6, IN_ORDER, LIVE_TENANT_6, NO_CENTERS, NOBODY, QUIET_QUEUES, TWO_CENTERS, WITH_CENTERS, payload,
 } from './dashboard-fixtures'
 
 /**
- * The capability Dashboard, redesigned (8 Dec 2026), rendered for real and clicked.
+ * The capability Dashboard, redesigned (8 Dec 2026) and then given six key figures and charts the same day, rendered for real and clicked.
  *
  * What the owner said was wrong: it "looks hard to understand", the Business unit dropdown, a closed dropdown "Figures, work queues and recent activity" that held almost everything,
  * and a calendar that "is not working" (it was never a calendar: one line of text and a button). So this file pins: the page answers its questions at once with nothing behind a closed
@@ -48,12 +48,14 @@ async function mount(over: {
   error?: string | null
   /** false = the caller gives no calendar at all (an older caller). */
   calendar?: CalendarOver | false
+  /** false = the caller gives no chart feed at all (an older caller). */
+  analytics?: Partial<{ status: 'loading' | 'ready' | 'error' | 'unavailable'; data: CommandCenterAnalytics | null }> | false
 } = {}) {
   const k = await kit()
   const { CommandCenterView } = await import('../../components/domain/competency/cm-command-center-view')
   const opened: Opened[] = []
   const changed: Array<[string, string]> = []
-  const flags = { dismissed: 0, reset: 0, retried: 0, calendarRetried: 0 }
+  const flags = { dismissed: 0, reset: 0, retried: 0, calendarRetried: 0, analyticsRetried: 0 }
   const months: Date[] = []
   const days: Array<Date | undefined> = []
 
@@ -67,6 +69,14 @@ async function mount(over: {
         selected: undefined,
         onSelect: (d: Date | undefined) => { days.push(d) },
         onRetry: () => { flags.calendarRetried++ },
+      }
+
+  const analytics = over.analytics === false
+    ? undefined
+    : {
+        status: over.analytics?.status ?? 'ready',
+        data: over.analytics && 'data' in over.analytics ? (over.analytics.data ?? null) : ANALYTICS,
+        onRetry: () => { flags.analyticsRetried++ },
       }
 
   await k.render(k.h(CommandCenterView, {
@@ -83,6 +93,7 @@ async function mount(over: {
     onOpen: (link: string, query?: string, name?: string) => { opened.push({ link, query, name }) },
     today: TODAY,
     calendar,
+    analytics,
   }))
   return { k, opened, changed, flags, months, days }
 }
@@ -92,7 +103,13 @@ type Kit = Awaited<ReturnType<typeof kit>>
 /** The text of one card, found by its test id. */
 const card = (k: Kit, id: string) => (k.one(`[data-testid="${id}"]`)?.textContent ?? '').replace(/\s+/g, ' ').trim()
 
-const CARDS = ['dash-ready', 'dash-next', 'dash-gaps', 'dash-calendar', 'dash-by-center', 'dash-progress', 'dash-activity']
+/** The hidden table behind a chart, as rows of cell texts. */
+const tableRows = (k: Kit, id: string) =>
+  k.all(`[data-testid="${id}"] table tbody tr`).map((tr) => Array.from(tr.children).map((c) => (c.textContent ?? '').trim()))
+
+const CARDS = [
+  'dash-kpis', 'dash-requirements', 'dash-ratings', 'dash-by-center', 'dash-gaps', 'dash-next', 'dash-calendar', 'dash-progress', 'dash-levels', 'dash-due', 'dash-activity',
+]
 
 const LINKS = {
   library: '/module/capability-intelligence/competency-library',
@@ -108,7 +125,7 @@ const LINKS = {
 /* ------------------------------------------------------------------ the page */
 
 describe('capability dashboard - a page a person can understand at once', () => {
-  it('opens on one plain sentence built from the numbers, then the two questions that matter', async () => {
+  it('opens on one plain sentence built from the numbers, then the six key figures, then the charts, then the to-do list', async () => {
     const { k } = await mount()
 
     assert.equal(k.all('h1').length, 1)
@@ -117,8 +134,13 @@ describe('capability dashboard - a page a person can understand at once', () => 
       k.bodyText(),
       /25% of 12 role requirements are met\. 46% of the ratings behind this were given by an assessor or a test\. 4 things need you\./,
     )
-    assert.match(card(k, 'dash-ready'), /Are we ready\?/)
+    assert.ok(k.one('[data-testid="dash-kpis"]'), 'the key figures are on the page')
     assert.match(card(k, 'dash-next'), /Do these next/)
+
+    // The key figures come first, then the charts, then the to-do list.
+    const html = k.w.document.body.innerHTML
+    const order = ['dash-kpis', 'dash-requirements', 'dash-next'].map((id) => html.indexOf(`data-testid="${id}"`))
+    assert.ok(order[0] > -1 && order[0] < order[1] && order[1] < order[2], `the key figures, then the charts, then the to-do list (${order.join(', ')})`)
   })
 
   it('nothing is behind a closed section: every card is on the page at once, and the old dropdown is gone', async () => {
@@ -211,7 +233,7 @@ describe('capability dashboard - every link opens a screen that exists in the me
       { link: LINKS.assessments, query: undefined, name: 'Assessments' },
       { link: LINKS.gapInbox, query: undefined, name: 'Capability Gap Inbox' },
     ])
-    assert.match(k.bodyText(), /Are we ready\?/, 'the dashboard is still standing after the clicks')
+    assert.match(k.bodyText(), /Do these next/, 'the dashboard is still standing after the clicks')
   })
 
   it('each library count, each progress row and the activity link open their own screen, and none uses the old dead module path', async () => {
@@ -303,31 +325,34 @@ describe('capability dashboard - Center', () => {
       filters: { location_id: '54' },
     })
     assert.match(on.k.one('[data-testid="dash-note"]')?.textContent ?? '', /always cover the whole institute/)
-    assert.match(card(on.k, 'dash-ready'), /Adajan/, 'the card says which center it is about')
+    assert.match(card(on.k, 'dash-requirements'), /Adajan/, 'the ring says which center it is about')
   })
 })
 
 /* ------------------------------------------------------------------ honest figures */
 
 describe('capability dashboard - honest figures', () => {
-  it('are we ready: the figure, who is counted, and what is not rated yet', async () => {
+  it('the ring: every requirement is in exactly one part, with its count and share, and who is counted and what stops people being assessed', async () => {
     const { k } = await mount()
-    const text = card(k, 'dash-ready')
+    const text = card(k, 'dash-requirements')
 
-    assert.match(text, /25%/)
-    assert.match(text, /of role requirements are met/)
-    assert.match(text, /11 people in view/)
+    assert.match(text, /25%met/)
+    assert.match(text, /Where each of the 12 requirements stands, for 11 people in view\./)
+    assert.match(text, /Met3 · 25%/)
+    assert.match(text, /Below the level needed2 · 17%/)
+    assert.match(text, /Not rated yet7 · 58%/)
+    assert.doesNotMatch(text, /No level set/, 'a part that does not exist is not listed')
     assert.match(text, /0 of 5 people who can be assessed meet every requirement\./)
-    assert.match(text, /7 role requirements have not been rated yet\./)
+    assert.match(text, /5 of 11 people can be assessed today\./)
+    assert.deepEqual(tableRows(k, 'dash-requirements'), [['Met', '3', '25%'], ['Below the level needed', '2', '17%'], ['Not rated yet', '7', '58%']])
   })
 
-  it('can I trust it: the bar names and counts the checked and the self-ratings, and is described for a screen reader', async () => {
+  it('can I trust it: the third key figure shows the checked share, a slim bar described for a screen reader, and the count behind it', async () => {
     const { k } = await mount()
-    const text = card(k, 'dash-ready')
 
-    assert.match(text, /Given by an assessor or a test26 · 46%/)
-    assert.match(text, /Self-ratings, not yet checked30 · 54%/)
-    assert.equal(k.one('[data-testid="dash-ready"] [role="img"]')?.getAttribute('aria-label'), '26 of 56 ratings were given by an assessor or a test, 30 are self-ratings')
+    assert.equal(card(k, 'kpi-checked'), 'Checked by someone else46%26 of 56 ratings')
+    assert.equal(k.one('[data-testid="kpi-checked"] [role="img"]')?.getAttribute('aria-label'), '26 of 56 ratings were given by an assessor or a test, 30 are self-ratings')
+    assert.equal(k.all('[data-testid="kpi-checked"] ul').length, 0, 'the slim bar carries no legend: the card says everything the legend would')
   })
 
   it('a ring with nothing to measure says "No data yet", never 0%; a real 0 still says 0%', async () => {
@@ -446,21 +471,188 @@ describe('capability dashboard - the calendar is real', () => {
   it('it fails alone: loading, an error you can retry, and a server that does not have it yet - the figures are never blanked', async () => {
     const loading = await mount({ calendar: { status: 'loading', events: [] } })
     assert.ok(loading.k.one('[data-testid="dash-calendar"] [role="status"]'))
-    assert.match(card(loading.k, 'dash-ready'), /25%/)
+    assert.match(card(loading.k, 'dash-kpis'), /25%/)
     await disposeAll()
 
     const broken = await mount({ calendar: { status: 'error', events: [] } })
     assert.match(card(broken.k, 'dash-calendar'), /The calendar could not be loaded\./)
     await broken.k.click(broken.k.withText('Try again')!)
     assert.equal(broken.flags.calendarRetried, 1)
-    assert.match(card(broken.k, 'dash-ready'), /25%/)
+    assert.match(card(broken.k, 'dash-kpis'), /25%/)
     await disposeAll()
 
     for (const over of [{ calendar: { status: 'unavailable' as const, events: [] } }, { calendar: false as const }]) {
       const old = await mount(over)
       assert.match(card(old.k, 'dash-calendar'), /The calendar is not available on this server yet\./)
-      assert.match(card(old.k, 'dash-ready'), /25%/)
+      assert.match(card(old.k, 'dash-kpis'), /25%/)
       await disposeAll()
     }
+  })
+})
+
+/* ------------------------------------------------------------------ the six key figures */
+
+describe('capability dashboard - six key figures across the top', () => {
+  it('shows six cards, each one figure with what it counts, in a fixed order', async () => {
+    const { k } = await mount()
+
+    assert.deepEqual(
+      k.all('[data-testid="dash-kpis"] > [data-testid^="kpi-"]').map((c) => c.getAttribute('data-testid')),
+      ['kpi-met', 'kpi-ready', 'kpi-checked', 'kpi-gaps', 'kpi-attention', 'kpi-ratings'],
+    )
+    assert.equal(card(k, 'kpi-met'), 'Requirements met25%3 of 12 role requirements')
+    assert.equal(card(k, 'kpi-ready'), 'People fully ready0of 5 people who can be assessed')
+    assert.equal(card(k, 'kpi-gaps'), 'Open gaps2competencies · 2 people below a level')
+    assert.equal(card(k, 'kpi-attention'), 'Needs attention4things are waiting on a person')
+  })
+
+  it("the last card is this month's ratings against last month's, and says more, fewer or the same in words", async () => {
+    const { k } = await mount()
+    assert.equal(card(k, 'kpi-ratings'), 'Ratings this month9ratings given3 more than last month')
+    await disposeAll()
+
+    const fewer = await mount({ analytics: { data: { ...ANALYTICS, ratings_by_month: [{ month: '2026-11', checked: 10, self: 2 }, { month: '2026-12', checked: 1, self: 0 }] } } })
+    assert.equal(card(fewer.k, 'kpi-ratings'), 'Ratings this month1rating given11 fewer than last month')
+    await disposeAll()
+
+    const same = await mount({ analytics: { data: { ...ANALYTICS, ratings_by_month: [{ month: '2026-11', checked: 3, self: 0 }, { month: '2026-12', checked: 2, self: 1 }] } } })
+    assert.match(card(same.k, 'kpi-ratings'), /The same as last month/)
+    await disposeAll()
+
+    const none = await mount({ analytics: { data: { ...ANALYTICS, ratings_by_month: [{ month: '2026-11', checked: 0, self: 0 }, { month: '2026-12', checked: 0, self: 0 }] } } })
+    assert.equal(card(none.k, 'kpi-ratings'), 'Ratings this month0ratings given', 'nothing in either month: no comparison is invented')
+  })
+
+  it('only the last card depends on the chart feed: while it loads or is missing the card says so and the other five still read', async () => {
+    const loading = await mount({ analytics: { status: 'loading', data: null } })
+    assert.ok(loading.k.one('[data-testid="kpi-ratings"] [role="status"]'))
+    assert.match(card(loading.k, 'kpi-met'), /25%/)
+    await disposeAll()
+
+    for (const over of [{ analytics: { status: 'unavailable' as const, data: null } }, { analytics: { status: 'error' as const, data: null } }, { analytics: false as const }]) {
+      const m = await mount(over)
+      assert.equal(card(m.k, 'kpi-ratings'), 'Ratings this month—Not available on this server yet')
+      assert.match(card(m.k, 'kpi-met'), /25%/)
+      assert.match(card(m.k, 'kpi-attention'), /4/)
+      await disposeAll()
+    }
+  })
+
+  it('a card opens a screen only when there is one to open, as a real button that names the figure and the place', async () => {
+    const { k, opened } = await mount()
+
+    assert.equal(k.all('[data-testid="dash-kpis"] button').length, 2, 'only the gaps and the needs-attention figures are buttons')
+    const gaps = k.one('[data-testid="kpi-gaps"] button')!
+    assert.equal(gaps.getAttribute('aria-label'), 'Open gaps: 2 competencies, 2 people below a level. Open the gap inbox')
+    await k.click(gaps)
+    assert.deepEqual(opened, [{ link: LINKS.gapInbox, query: undefined, name: 'Capability Gap Inbox' }])
+
+    const attention = k.one('[data-testid="kpi-attention"] button')!
+    assert.equal(attention.getAttribute('aria-label'), 'Needs attention: 4 things are waiting on a person. Go to the list')
+    await k.click(attention)
+    assert.equal(opened.length, 1, 'going to the list opens no other screen')
+  })
+
+  it('nothing waiting means no button and a plain sentence; no requirements means the first card offers to set them', async () => {
+    const calm = await mount({ data: payload({ capability: IN_ORDER, work_queues: QUIET_QUEUES }) })
+    assert.equal(card(calm.k, 'kpi-attention'), 'Needs attention0Nothing is waiting on a person')
+    assert.equal(calm.k.all('[data-testid="kpi-attention"] button').length, 0)
+    await disposeAll()
+
+    const empty = await mount({ data: payload({ capability: { ...DEV_TENANT_6, requirements: { total: 0, met: 0, gap: 0, unmeasured: 0, no_target: 0 } } }) })
+    assert.match(card(empty.k, 'kpi-met'), /—No role requirements are set yet/)
+    await empty.k.click(empty.k.one('[data-testid="kpi-met"] button')!)
+    assert.deepEqual(empty.opened, [{ link: LINKS.framework, query: '?tab=requirements', name: 'Competency Framework' }])
+  })
+})
+
+/* ------------------------------------------------------------------ the charts */
+
+describe('capability dashboard - charts', () => {
+  it('ratings over time: six months, checked and self-rated, each month readable as a table, and a key that names both', async () => {
+    const { k } = await mount()
+    const text = card(k, 'dash-ratings')
+
+    assert.match(text, /Ratings over time/)
+    assert.match(text, /Checked by someone else/)
+    assert.match(text, /Self-rated/)
+    assert.deepEqual(tableRows(k, 'dash-ratings'), [
+      ['July 2026', '0', '0'], ['August 2026', '40', '20'], ['September 2026', '10', '5'],
+      ['October 2026', '1', '0'], ['November 2026', '4', '2'], ['December 2026', '6', '3'],
+    ])
+  })
+
+  it('rating levels: always the five levels, with the count at each', async () => {
+    const { k } = await mount()
+    assert.deepEqual(tableRows(k, 'dash-levels'), [['Level 1', '4'], ['Level 2', '20'], ['Level 3', '40'], ['Level 4', '20'], ['Level 5', '5']])
+  })
+
+  it('coming due: the next six months by kind, and a key naming the four kinds', async () => {
+    const { k } = await mount()
+    const text = card(k, 'dash-due')
+
+    for (const kind of ['Assessments', 'Credentials', 'Development plans', 'Learning']) assert.match(text, new RegExp(kind))
+    const rows = tableRows(k, 'dash-due')
+    assert.equal(rows.length, 6)
+    assert.deepEqual(rows[0], ['December 2026', '2', '1', '1', '3'])
+  })
+
+  it('a chart with nothing to draw says so in words instead of drawing an empty frame', async () => {
+    const quiet: CommandCenterAnalytics = {
+      ...ANALYTICS,
+      ratings_by_month: ANALYTICS.months_back.map((month) => ({ month, checked: 0, self: 0 })),
+      levels: [1, 2, 3, 4, 5].map((level) => ({ level, count: 0 })),
+      due_by_month: ANALYTICS.months_ahead.map((month) => ({ month, assessments: 0, credentials: 0, plans: 0, learning: 0 })),
+    }
+    const { k } = await mount({ analytics: { data: quiet } })
+
+    assert.match(card(k, 'dash-ratings'), /No ratings were given in the last six months\./)
+    assert.match(card(k, 'dash-levels'), /Nothing has been rated yet\./)
+    assert.match(card(k, 'dash-due'), /Nothing falls due in the next six months\./)
+    assert.equal(k.all('[data-testid="dash-ratings"] table').length, 0)
+  })
+
+  it('each chart fails alone: a section the server could not measure blanks that chart only, and Try again asks again', async () => {
+    const { k, flags } = await mount({ analytics: { data: { ...ANALYTICS, levels: null } } })
+
+    assert.match(card(k, 'dash-levels'), /This chart could not be loaded right now/)
+    assert.match(card(k, 'dash-ratings'), /Checked by someone else/)
+    assert.match(card(k, 'dash-due'), /Development plans/)
+    await k.click(k.one('[data-testid="dash-levels"] button')!)
+    assert.equal(flags.analyticsRetried, 1)
+  })
+
+  it('the whole chart feed loading, failing or missing never blanks the figures', async () => {
+    const loading = await mount({ analytics: { status: 'loading', data: null } })
+    for (const id of ['dash-ratings', 'dash-levels', 'dash-due']) assert.ok(loading.k.one(`[data-testid="${id}"] [role="status"]`), `${id} is loading`)
+    assert.match(card(loading.k, 'dash-requirements'), /25%met/)
+    await disposeAll()
+
+    const broken = await mount({ analytics: { status: 'error', data: null } })
+    for (const id of ['dash-ratings', 'dash-levels', 'dash-due']) assert.match(card(broken.k, id), /This chart could not be loaded right now/)
+    await broken.k.click(broken.k.one('[data-testid="dash-ratings"] button')!)
+    assert.equal(broken.flags.analyticsRetried, 1)
+    assert.match(card(broken.k, 'dash-gaps'), /Secure Software Engineering/)
+    await disposeAll()
+
+    for (const over of [{ analytics: { status: 'unavailable' as const, data: null } }, { analytics: false as const }]) {
+      const old = await mount(over)
+      for (const id of ['dash-ratings', 'dash-levels', 'dash-due']) assert.match(card(old.k, id), /The charts are not available on this server yet\./)
+      assert.match(card(old.k, 'dash-requirements'), /25%met/)
+      await disposeAll()
+    }
+  })
+
+  it('no requirements set: the ring card says so and offers the screen that sets them', async () => {
+    const { k, opened } = await mount({ data: payload({ capability: { ...DEV_TENANT_6, requirements: { total: 0, met: 0, gap: 0, unmeasured: 0, no_target: 0 } } }) })
+
+    assert.match(card(k, 'dash-requirements'), /No role requirements are set yet, so nobody can be measured\./)
+    await k.click(k.withText('Set role requirements', '[data-testid="dash-requirements"] button')!)
+    assert.equal(opened[0].query, '?tab=requirements')
+  })
+
+  it('a requirement with no level set gets its own striped part, so the ring still adds up to the total', async () => {
+    const { k } = await mount({ data: payload({ capability: { ...DEV_TENANT_6, requirements: { total: 14, met: 3, gap: 2, unmeasured: 7, no_target: 2 } } }) })
+    assert.match(card(k, 'dash-requirements'), /No level set2 · 14%/)
   })
 })
