@@ -8,7 +8,7 @@ import type { CapabilityEvidence, CapabilityHealth } from '@/services/competency
  *   3  What should I do next? nextActions()    up to three actions, each with ONE condition, or none
  *
  * Pure: no screen, no request, no arithmetic on a rating. Every figure is a count the server already gave (CapabilityCoverage); the only sums here are "more than half" and a
- * percentage of a count, shown beside that count. The screen (cm-capability-health.tsx) draws what these return and opens the screen an action names through the dashboard's own
+ * percentage of a count, shown beside that count. The screen (cm-command-center-view.tsx, with lib/competency/dashboard-figures.ts) draws what these return and opens the screen an action names through the dashboard's own
  * onOpen mapping, so a profile that cannot see the target is told so instead of being dropped somewhere unrelated.
  *
  * Copy: sentence case, no exclamation marks, the owner's words (requirement levels, self-ratings, a course), singular and plural agreeing.

@@ -3,8 +3,9 @@
 import React from 'react'
 import { useRouter } from 'next/navigation'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
-import { useCompetencyCommandCenter } from '@/hooks/use-competency'
+import { useCommandCenterCalendar, useCompetencyCommandCenter } from '@/hooks/use-competency'
 import { useAuth } from '@/hooks/use-auth'
+import { startOfDay } from '@/components/shared/dashboard'
 import { isHrAdmin } from '@/types/role'
 import { useRecordReadersGate } from '@/hooks/use-record-readers-gate'
 import { MY_CAPABILITY_LINK } from '@/lib/competency/record-readers'
@@ -28,6 +29,12 @@ function CommandCenterScreen() {
   const [view, setView] = React.useState<DashboardView>('organisation')
 
   const { loading, error, data, filterOptions, retry } = useCompetencyCommandCenter(filters, view)
+
+  // The calendar is its own request (it never blanks the figures), narrowed by the same filters and team view. `today` is read once per visit; the month starts on the current one.
+  const today = React.useMemo(() => startOfDay(new Date()), [])
+  const [month, setMonth] = React.useState<Date>(() => new Date(today.getFullYear(), today.getMonth(), 1))
+  const [selectedDay, setSelectedDay] = React.useState<Date | undefined>(undefined)
+  const feed = useCommandCenterCalendar(filters, view, month, today)
 
   const router = useRouter()
   const { user } = useAuth()
@@ -69,6 +76,16 @@ function CommandCenterScreen() {
       canRateOthers={isHrAdmin(user?.role)}
       view={view}
       onViewChange={setView}
+      today={today}
+      calendar={{
+        status: feed.status,
+        events: feed.events,
+        month,
+        onMonthChange: (next) => { setMonth(next); setSelectedDay(undefined) },
+        selected: selectedDay,
+        onSelect: setSelectedDay,
+        onRetry: feed.retry,
+      }}
     />
   )
 }

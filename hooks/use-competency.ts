@@ -1,11 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { rangeFor } from '@/components/shared/dashboard/calendar-days'
+import { ApiError } from '@/services/core'
 import {
   competencyCommandCenterService,
+  type CommandCenterCalendarEvent,
   type CommandCenterData,
   type CompetencyFilterOptions,
   type CompetencyFilters,
@@ -100,4 +103,67 @@ export function useCompetencyCommandCenter(filters: CompetencyFilters, view: Das
     filterOptionsLoading,
     retry: load,
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * The Dashboard's calendar feed
+ * ------------------------------------------------------------------ */
+
+export type CommandCenterCalendarStatus = 'loading' | 'ready' | 'error' | 'unavailable'
+
+export interface CommandCenterCalendarState {
+  status: CommandCenterCalendarStatus
+  events: CommandCenterCalendarEvent[]
+  retry: () => void
+}
+
+/**
+ * The dated things on the calendar for the month on screen, narrowed by the same filters and team view as the figures.
+ *
+ * It is its own request on purpose: a calendar that is slow, or missing on an older server, must never blank the rest of the page. A 404 means the server does not have the route yet
+ * and is reported as "unavailable" (a statement of fact), not as an error to retry. While the next month loads the previous events stay on screen, so the calendar does not flicker.
+ * A response that arrives after a newer request was made is ignored, so quickly paging through months can never show the wrong month's events.
+ */
+export function useCommandCenterCalendar(
+  filters: CompetencyFilters,
+  view: DashboardView,
+  month: Date,
+  today: Date,
+): CommandCenterCalendarState {
+  const resolveContext = useLaravelContext()
+  const [status, setStatus] = useState<CommandCenterCalendarStatus>('loading')
+  const [events, setEvents] = useState<CommandCenterCalendarEvent[]>([])
+  const latest = useRef(0)
+
+  const filterKey = JSON.stringify(filters)
+  const range = rangeFor(month, today)
+
+  const load = useCallback(async () => {
+    const mine = ++latest.current
+    setStatus((prev) => (prev === 'ready' ? prev : 'loading'))
+
+    try {
+      const response = await competencyCommandCenterService.getCalendar(
+        resolveContext(),
+        { from: range.from, to: range.to },
+        JSON.parse(filterKey) as CompetencyFilters,
+        view,
+      )
+      if (mine !== latest.current) return
+      setEvents(Array.isArray(response.data?.events) ? response.data.events : [])
+      setStatus('ready')
+    } catch (loadError) {
+      if (mine !== latest.current) return
+      setEvents([])
+      setStatus(loadError instanceof ApiError && loadError.status === 404 ? 'unavailable' : 'error')
+    }
+  }, [filterKey, view, range.from, range.to, resolveContext])
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      load()
+    })
+  }, [load])
+
+  return { status, events, retry: load }
 }

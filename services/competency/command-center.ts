@@ -3,7 +3,8 @@
  *
  * Backed by the Laravel /api/competency/* endpoints:
  *   GET  /competency/command-center          - full dashboard payload
- *   GET  /competency/command-center/filters  - the filter dropdowns (five role filters + Centers)
+ *   GET  /competency/command-center/calendar - dated things for the calendar (from, to, same filters and team view)
+ *   GET  /competency/command-center/filters  - the filter dropdowns (departments, job roles, Centers)
  *
  * Every call carries the standard Laravel context (token, sub_institute_id,
  * user_id, syear) via withLaravelParams, exactly like services/hrms/leave.ts.
@@ -186,6 +187,8 @@ export interface CapabilityHealth {
   roles: { in_use: number; with_requirements: number }
   by_center: CapabilityByCenter[]
   top_gaps: CapabilityTopGap[]
+  /** How many gaps there are in all, before `top_gaps` was cut to the biggest few. Absent on an older server (the screen then simply does not say). */
+  top_gaps_total?: number
   evidence: CapabilityEvidence
   diagnostics: CapabilityDiagnostics
   /** Present only when at least one engine switch is on for this organisation (FO1d). Absent = today's behaviour. */
@@ -200,7 +203,38 @@ export interface CommandCenterData {
   capability: CapabilityHealth | null
   work_queues: CommandCenterWorkQueue[]
   recent_activity: CommandCenterActivity[]
-  assessment_calendar: CommandCenterCalendar
+  /** The old one-line "calendar" (a cycle and a count). The Dashboard no longer draws it: the real calendar is the separate feed below. Kept so an older or newer server still parses. */
+  assessment_calendar?: CommandCenterCalendar
+}
+
+/* ------------------------------------------------------------------ *
+ * Calendar feed
+ * ------------------------------------------------------------------ */
+
+/** The kinds of dated thing the calendar feed can carry (the server decides which exist). */
+export type CommandCenterCalendarKind =
+  | 'assessment_due'
+  | 'cycle_start'
+  | 'cycle_end'
+  | 'credential_expiry'
+  | 'plan_due'
+  | 'learning_due'
+
+/** One row per day and kind. `label` is worded by the server and never names a person. */
+export interface CommandCenterCalendarEvent {
+  /** 'YYYY-MM-DD'. */
+  date: string
+  kind: CommandCenterCalendarKind | string
+  count: number
+  label: string
+  /** Still open although the date has passed. */
+  overdue: boolean
+}
+
+export interface CommandCenterCalendarFeed {
+  from: string
+  to: string
+  events: CommandCenterCalendarEvent[]
 }
 
 /* ------------------------------------------------------------------ *
@@ -212,13 +246,13 @@ export interface CompetencyFilterOption {
   label: string
 }
 
+/**
+ * What the Dashboard's three filters offer. The server still sends the free-text lists it always sent (role locations, business units, job families), but the Dashboard no
+ * longer shows them: they filter by a free-text column on job roles, which nobody could tell apart from a real place or business unit.
+ */
 export interface CompetencyFilterOptions {
   departments: CompetencyFilterOption[]
   jobroles: CompetencyFilterOption[]
-  /** Free text recorded on job roles - NOT a Center. */
-  locations: CompetencyFilterOption[]
-  business_units: CompetencyFilterOption[]
-  job_families: CompetencyFilterOption[]
   /** Real places inside the institute that people are assigned to (Organization Setup > Centers). */
   centers?: CompetencyFilterOption[]
   centers_available?: boolean
@@ -228,10 +262,7 @@ export interface CompetencyFilterOptions {
 export interface CompetencyFilters {
   department_id?: string
   jobrole?: string
-  location?: string
-  business_unit?: string
-  job_family?: string
-  /** A Center (tbluser.location_id). Different from `location`. */
+  /** A Center (tbluser.location_id). */
   location_id?: string
 }
 
@@ -252,9 +283,6 @@ function filterParams(filters?: CompetencyFilters) {
   return {
     ...optionalParam('department_id', filters.department_id),
     ...optionalParam('jobrole', filters.jobrole),
-    ...optionalParam('location', filters.location),
-    ...optionalParam('business_unit', filters.business_unit),
-    ...optionalParam('job_family', filters.job_family),
     ...optionalParam('location_id', filters.location_id),
   }
 }
@@ -265,6 +293,16 @@ export const competencyCommandCenterService = {
     apiClient.get<CompetencyApiResponse<CommandCenterData>>(
       '/competency/command-center',
       withLaravelParams(context, { ...filterParams(filters), ...viewParams(view) }),
+    ),
+
+  /**
+   * The dated things on the calendar between `from` and `to` (both 'YYYY-MM-DD', at most 120 days apart), narrowed exactly like the figures: the same filters and, for a manager, the same
+   * team view. A server without this route answers 404, and the Dashboard then says the calendar is unavailable instead of failing.
+   */
+  getCalendar: (context: LaravelContext, range: { from: string; to: string }, filters?: CompetencyFilters, view?: DashboardView) =>
+    apiClient.get<CompetencyApiResponse<CommandCenterCalendarFeed>>(
+      '/competency/command-center/calendar',
+      withLaravelParams(context, { ...filterParams(filters), ...viewParams(view), from: range.from, to: range.to }),
     ),
 
   getFilters: (context: LaravelContext) =>
