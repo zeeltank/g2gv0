@@ -737,7 +737,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: four colleagues in business clothes standing around a large wall board covered with blank coloured skill cards pinned in a neat grid. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs). RETOUCHED: the laptop-lid logo the model drew was painted out with the lid colour (the untouched master is kept in raw-orig)."
   },
   {
@@ -756,7 +756,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a tired office clerk at a desk buried under tall stacks of blank paper forms, a rubber stamp on the desk and a leaning pile of folders beside it. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -775,7 +775,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a friendly HR administrator at a desk comparing two blank paper charts side by side, a laptop and a mug on the desk. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -794,7 +794,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a sales manager at a meeting table with a notebook, a laptop and a coffee cup, looking thoughtfully at a blank sheet. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -813,7 +813,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a puzzled business development manager looking at three tall stacks of blank reports on a desk. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -832,7 +832,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a market analyst at a laptop looking at simple colourful bar charts with no numbers, a small globe on the desk. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs). RETOUCHED: the laptop-lid logo the model drew was painted out with the lid colour (the untouched master is kept in raw-orig)."
   },
   {
@@ -851,7 +851,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a business leader in a blazer pointing at a large flip chart showing a simple rising bar chart with no numbers. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -870,7 +870,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a sales colleague at a desk with a laptop and a headset, smiling, a plain notice board behind. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs). RETOUCHED: the laptop-lid logo the model drew was painted out with the lid colour (the untouched master is kept in raw-orig)."
   },
   {
@@ -889,7 +889,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: an HR administrator at a desk with a stack of blank paper forms and a laptop, a lanyard around the neck. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -908,7 +908,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: an HR officer walking and carrying a tall stack of folders, a lanyard around the neck. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs). RETOUCHED: the laptop-lid logo the model drew was painted out with the lid colour (the untouched master is kept in raw-orig)."
   },
   {
@@ -927,7 +927,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: three HR colleagues in business clothes sitting around a table reviewing blank profile cards laid out in a row, laptops with plain blank lids and blank screens, no lettering anywhere, the whole scene centered with a wide empty white margin on every side. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -946,7 +946,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a hospital ward manager in plain scrubs at a meeting table with a notebook and a laptop, one blank profile card in hand. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs). RETOUCHED: the laptop-lid logo the model drew was painted out with the lid colour (the untouched master is kept in raw-orig)."
   },
   {
@@ -965,7 +965,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a university dean in a smart jacket pointing at a simple three-by-three grid drawn on a whiteboard with dots in some of the boxes. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -984,7 +984,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a technician in a plain hard hat and work vest at a small desk with a laptop, reading a blank career-path sheet with a simple stair-step ladder drawn on it. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1003,7 +1003,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: an employee at a desk with a laptop and a coffee, a small desk calendar beside the laptop. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1022,7 +1022,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: an office worker carrying a stack of folders with a clipboard under the arm. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1041,7 +1041,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: an HR administrator at a reception desk with a laptop and a rack of blank file folders. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1060,7 +1060,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a small HR team around a round table with plain laptops and a large wall board made of empty plain squares behind them, laptops with plain blank lids and blank screens, no lettering anywhere, the whole scene centered with a wide empty white margin on every side. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1079,7 +1079,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a factory supervisor in a plain hard hat at a desk with a laptop and a plain blank notepad, laptops with plain blank lids and blank screens, no lettering anywhere, the whole scene centered with a wide empty white margin on every side. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1098,7 +1098,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: an employee sitting on a sofa in a break area with a laptop and headphones, learning. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs). RETOUCHED: the laptop-lid logo the model drew was painted out with the lid colour (the untouched master is kept in raw-orig)."
   },
   {
@@ -1117,7 +1117,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a smiling employee at a laptop with headphones, an empty plain picture frame on the desk beside, laptops with plain blank lids and blank screens, no lettering anywhere, the whole scene centered with a wide empty white margin on every side. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1136,7 +1136,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a trainer carrying a stack of papers and folders towards a training room door. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1155,7 +1155,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a nurse in plain scrubs at a desk working on a laptop, a small plant on the desk. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1174,7 +1174,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a learning and development officer at a desk placing blank course cards into a simple tray. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1193,7 +1193,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a project manager standing at a wall with a simple board of three columns of blank sticky notes. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1212,7 +1212,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a government office officer carrying a stack of folders and a clipboard. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1231,7 +1231,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a team leader pointing at a wall chart with simple coloured bars and a timeline arrow. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1250,7 +1250,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a team member at a desk with a laptop and a few blank sticky notes on the edge of the monitor. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1269,7 +1269,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: an analyst looking at three simple charts on a laptop and a large screen, no numbers, laptops with plain blank lids and blank screens, no lettering anywhere, the whole scene centered with a wide empty white margin on every side. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1288,7 +1288,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a manager puzzled by three tall stacks of blank reports, laptops with plain blank lids and blank screens, no lettering anywhere, the whole scene centered with a wide empty white margin on every side. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1307,7 +1307,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a leader pointing at a simple dashboard board with a few bars and one line, no numbers, laptops with plain blank lids and blank screens, no lettering anywhere, the whole scene centered with a wide empty white margin on every side. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1326,7 +1326,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a manager at a meeting table with a notebook and a laptop, laptops with plain blank lids and blank screens, no lettering anywhere, the whole scene centered with a wide empty white margin on every side. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   },
   {
@@ -1345,7 +1345,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a colleague at a desk with a laptop, laptops with plain blank lids and blank screens, no lettering anywhere, the whole scene centered with a wide empty white margin on every side. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs). RETOUCHED: sticky notes cut by the top edge were painted white (the untouched master is kept in raw-orig)."
   },
   {
@@ -1644,7 +1644,7 @@
    "tool": "Cloudflare Workers AI, @cf/black-forest-labs/flux-1-schnell (Apache-2.0 model)",
    "prompt": "flat 2D vector cartoon illustration, one clean dark navy outline of even weight, flat colour fills only in blue, green, off-white and marker yellow, simple stylised friendly character with a plain face (two dot eyes, small smile), blank plain laptop lids and blank paper with no symbols, no gradients, no shadows, a single subject centred on a plain empty pure white background with nothing else in it. Scene: a colleague at a laptop with a small friendly box-shaped helper robot standing on the desk, plain rounded shapes, laptops with plain blank lids and blank screens, no lettering anywhere, the whole scene centered with a wide empty white margin on every side. blank paper and blank signs, plain clean artwork, illustration only.",
    "terms": "unverified: Cloudflare output terms not read; model licence Apache-2.0; BFL terms claim no ownership of output (bfl.ai/legal/terms-of-service, read 27 Nov 2026 by the research agent)",
-   "owner_approved": false,
+   "owner_approved": true,
    "review": "GENERATED FOR G2G on 28 Nov 2026 (not the ScholarClone set: the two products are in different industries). Looked at by Claude: plain stylised faces, no readable lettering, no company logo; OCR check run (ocr-tour-art.mjs)."
   }
  ]
