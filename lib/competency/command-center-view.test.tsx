@@ -2,522 +2,465 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { disposeAll, kit } from '../scaffolds/dom-test-kit'
 import type {
-  CapabilityHealth, CommandCenterData, CompetencyFilterOptions, CompetencyFilters,
+  CommandCenterCalendarEvent, CommandCenterData, CompetencyFilterOptions, CompetencyFilters,
 } from '../../services/competency/command-center'
+import { quickActionsFor } from '../../components/domain/competency/cm-dashboard-targets'
+import {
+  DEV_TENANT_6, IN_ORDER, LIVE_TENANT_6, NO_CENTERS, NOBODY, QUIET_QUEUES, TWO_CENTERS, WITH_CENTERS, payload,
+} from './dashboard-fixtures'
 
 /**
- * The capability dashboard, rendered for real and clicked.
+ * The capability Dashboard, redesigned (8 Dec 2026), rendered for real and clicked.
  *
- * What the first group pins down is what was wrong on screen: tiles, rings, queue rows and "view all" links pushed `/module/competency-management/...` (a module that is
- * not in the menu), the "Map Role Requirements" action crashed the page, a ring with nothing to measure read "0%", and there was no Center filter. The data
- * is shaped exactly like CommandCenterService's answer for live tenant 6 (11 people, 5 assessable, 9 gap rows) - the numbers its oracle check matched.
- *
- * DA2 (5 Dec 2026, the owner's chosen mock-up A): the page opens on three questions (are we ready, can I trust it, what should I do next), the biggest gaps with a Fix button, and the By
- * Center card. Everything the Dashboard showed before is still there, one click down under "Figures, work queues and recent activity" (it opens by itself when the capability block
- * could not be measured). The second half of this file pins the new elements on the real dev tenant-6 shape (11 people, 5 assessable, 0 meeting all, 56 ratings of which 30 are self-ratings).
+ * What the owner said was wrong: it "looks hard to understand", the Business unit dropdown, a closed dropdown "Figures, work queues and recent activity" that held almost everything,
+ * and a calendar that "is not working" (it was never a calendar: one line of text and a button). So this file pins: the page answers its questions at once with nothing behind a closed
+ * section; the free-text filters are gone and Center, Department and Job role remain; every card is on screen together and fails on its own; the calendar is real; and every link
+ * still opens a screen that exists in the menu. The data is shaped like the real dev organisation 6 (11 people, 5 who can be assessed, 12 requirements with 3 met, 56 ratings of which 30
+ * are self-ratings).
  */
 
 afterEach(disposeAll)
 
-const LIVE_TENANT_6: CapabilityHealth = {
-  people: { in_scope: 11, with_role: 11, assessable: 5, measured: 5, with_gap: 5, meeting_all: 0 },
-  requirements: { total: 16, met: 5, gap: 9, unmeasured: 2, no_target: 0 },
-  roles: { in_use: 8, with_requirements: 3 },
-  by_center: [],
-  top_gaps: [
-    { competency_id: 442, name: 'Back-End Design and Development', required: 3, mandatory: true, people_below: 2, people_unmeasured: 0, worst_gap: 2, has_course: true },
-    { competency_id: 443, name: 'Secure Software Engineering', required: 3, mandatory: true, people_below: 1, people_unmeasured: 1, worst_gap: 2, has_course: false },
-  ],
-  evidence: { ratings: 80, self_reported: 11, assessor_rated: 69, last_rated_at: '2026-10-14 13:16:47' },
-  diagnostics: { people_without_role: 0, people_without_center: null, roles_in_use_without_requirements: 5, requirements_without_level: 0 },
-}
+const TODAY = new Date(2026, 11, 8)
+const MONTH = new Date(2026, 11, 1)
 
-/** Dev organisation 6 as the server answers it today. */
-const DEV_TENANT_6: CapabilityHealth = {
-  people: { in_scope: 11, with_role: 11, assessable: 5, measured: 2, with_gap: 2, meeting_all: 0 },
-  requirements: { total: 12, met: 3, gap: 2, unmeasured: 7, no_target: 0 },
-  roles: { in_use: 8, with_requirements: 3 },
-  by_center: [],
-  top_gaps: [
-    { competency_id: 445, name: 'Secure Software Engineering', required: 3, mandatory: true, people_below: 1, people_unmeasured: 1, worst_gap: 0.73, has_course: false },
-    { competency_id: 435, name: 'Pipeline and Record Discipline', required: 3, mandatory: true, people_below: 1, people_unmeasured: 0, worst_gap: 0.6, has_course: false },
-  ],
-  evidence: { ratings: 56, self_reported: 30, assessor_rated: 26, last_rated_at: '2026-10-12 06:42:06.000' },
-  diagnostics: { people_without_role: 0, people_without_center: null, roles_in_use_without_requirements: 5, requirements_without_level: 0 },
-}
-
-/** An organisation in order: every role states levels, most ratings are verified, the one gap has a course. */
-const IN_ORDER: CapabilityHealth = {
-  ...DEV_TENANT_6,
-  people: { in_scope: 11, with_role: 11, assessable: 11, measured: 11, with_gap: 1, meeting_all: 10 },
-  roles: { in_use: 8, with_requirements: 8 },
-  top_gaps: [{ competency_id: 442, name: 'Back-End Design and Development', required: 3, mandatory: true, people_below: 1, people_unmeasured: 0, worst_gap: 1, has_course: true }],
-  evidence: { ratings: 56, self_reported: 10, assessor_rated: 46, last_rated_at: '2026-10-12 06:42:06.000' },
-  diagnostics: { people_without_role: 0, people_without_center: null, roles_in_use_without_requirements: 0, requirements_without_level: 0 },
-}
-
-const WITH_CENTERS: CapabilityHealth = {
-  ...LIVE_TENANT_6,
-  by_center: [
-    { center_id: 54, center: 'Adajan', people: 2, assessable: 2, measured: 2, with_gap: 1, meeting_all: 1 },
-    { center_id: 55, center: 'Pal', people: 2, assessable: 0, measured: 0, with_gap: 0, meeting_all: 0 },
-    { center_id: null, center: 'No center', people: 3, assessable: 0, measured: 0, with_gap: 0, meeting_all: 0 },
-  ],
-  diagnostics: { ...LIVE_TENANT_6.diagnostics, people_without_center: 3 },
-}
-
-function payload(over: Partial<CommandCenterData> = {}): CommandCenterData {
-  return {
-    scope: { centers_ready: true, location_id: null, center: null, people_in_scope: 11, filter_applied: false },
-    summary: [
-      { key: 'competencies', label: 'Total Competencies', value: 30, desc: 'Published', scope: 'institute' },
-      { key: 'frameworks', label: 'Active Frameworks', value: 10, desc: 'Active', scope: 'institute' },
-      { key: 'roles_mapped', label: 'Job Roles Mapped', value: 3, total: 8, desc: 'Of 8 roles in use', scope: 'center' },
-      { key: 'assessments', label: 'Active Assessments', value: 0, desc: 'In progress', scope: 'center' },
-      { key: 'certifications', label: 'Certifications', value: 0, desc: 'Valid', scope: 'center' },
-      { key: 'development_plans', label: 'Development Plans', value: 1, desc: 'Active', scope: 'center' },
-    ],
-    progress: [
-      { key: 'role_mapping', title: 'Role Mapping Completion', percent: 38, current: 3, total: 8, sub: 'Roles in use mapped', scope: 'center' },
-      { key: 'assessment', title: 'Assessment Completion', percent: null, current: 0, total: 0, sub: 'Completed Assessments', scope: 'center' },
-      { key: 'certification', title: 'Certification Compliance', percent: null, current: 0, total: 0, sub: 'Valid Certifications', scope: 'center' },
-      { key: 'development', title: 'Development Plan Completion', percent: 0, current: 0, total: 1, sub: 'Completed Plans', scope: 'center' },
-    ],
-    capability: LIVE_TENANT_6,
-    work_queues: [
-      { key: 'my_approvals', label: 'Pending My Approvals', count: 0, scope: 'you' },
-      { key: 'pending_reviews', label: 'Pending Reviews', count: 0, scope: 'center' },
-      { key: 'open_assessments', label: 'Open Assessments', count: 0, scope: 'center' },
-      { key: 'expiring_certifications', label: 'Expiring Certifications (90 Days)', count: 0, scope: 'center' },
-      { key: 'overdue_plans', label: 'Overdue Development Plans', count: 1, scope: 'center' },
-      { key: 'capability_gaps', label: 'Capability Gaps Needing a Course', count: 0, scope: 'institute' },
-    ],
-    recent_activity: [],
-    assessment_calendar: { cycle: null, upcoming_count: 0 },
-    ...over,
-  }
-}
-
-const NO_CENTERS: CompetencyFilterOptions = {
-  departments: [], jobroles: [], locations: [], business_units: [], job_families: [],
-  centers: [], centers_available: false, centers_reason: 'No centers are set up for this organisation yet. Add them under Organization Setup > Centers.',
-}
-const TWO_CENTERS: CompetencyFilterOptions = {
-  ...NO_CENTERS,
-  centers: [{ value: '54', label: 'Adajan' }, { value: '55', label: 'Pal' }],
-  centers_available: true,
-  centers_reason: null,
-}
+const EVENTS: CommandCenterCalendarEvent[] = [
+  { date: '2026-11-23', kind: 'plan_due', count: 1, label: '1 plan due', overdue: true },
+  { date: '2026-12-08', kind: 'assessment_due', count: 2, label: '2 assessments due', overdue: false },
+  { date: '2026-12-12', kind: 'credential_expiry', count: 1, label: '1 credential expires', overdue: false },
+  { date: '2026-12-15', kind: 'learning_due', count: 3, label: '3 learning assignments due', overdue: false },
+  { date: '2026-12-18', kind: 'cycle_end', count: 1, label: 'Q4 review ends', overdue: false },
+]
 
 interface Opened { link: string; query?: string; name?: string }
 
-const MORE_DETAIL = /Figures, work queues and recent activity/
+type CalendarOver = Partial<{
+  status: 'loading' | 'ready' | 'error' | 'unavailable'
+  events: CommandCenterCalendarEvent[]
+}>
 
 async function mount(over: {
   data?: CommandCenterData | null
   filterOptions?: CompetencyFilterOptions
   filters?: CompetencyFilters
   notice?: string | null
-  canRateOthers?: boolean
-  /** Open the "Figures, work queues and recent activity" section (it is closed until somebody clicks it). */
-  details?: boolean
+  loading?: boolean
+  error?: string | null
+  /** false = the caller gives no calendar at all (an older caller). */
+  calendar?: CalendarOver | false
 } = {}) {
   const k = await kit()
   const { CommandCenterView } = await import('../../components/domain/competency/cm-command-center-view')
   const opened: Opened[] = []
   const changed: Array<[string, string]> = []
-  const flags = { dismissed: 0, reset: 0 }
-  const view = () => k.h(CommandCenterView, {
+  const flags = { dismissed: 0, reset: 0, retried: 0, calendarRetried: 0 }
+  const months: Date[] = []
+  const days: Array<Date | undefined> = []
+
+  const calendar = over.calendar === false
+    ? undefined
+    : {
+        status: over.calendar?.status ?? 'ready',
+        events: over.calendar?.events ?? EVENTS,
+        month: MONTH,
+        onMonthChange: (m: Date) => { months.push(m) },
+        selected: undefined,
+        onSelect: (d: Date | undefined) => { days.push(d) },
+        onRetry: () => { flags.calendarRetried++ },
+      }
+
+  await k.render(k.h(CommandCenterView, {
     filters: over.filters ?? {},
     onFilterChange: (key: string, value: string) => { changed.push([key, value]) },
     onReset: () => { flags.reset++ },
-    loading: false,
-    error: null,
-    onRetry: () => undefined,
+    loading: over.loading ?? false,
+    error: over.error ?? null,
+    onRetry: () => { flags.retried++ },
     data: over.data === undefined ? payload() : over.data,
     filterOptions: over.filterOptions ?? NO_CENTERS,
     notice: over.notice ?? null,
     onDismissNotice: () => { flags.dismissed++ },
     onOpen: (link: string, query?: string, name?: string) => { opened.push({ link, query, name }) },
-    ...(over.canRateOthers === undefined ? {} : { canRateOthers: over.canRateOthers }),
-  })
-  await k.render(view())
-  if (over.details) await k.click(detailsToggle(k)!)
-  return { k, opened, changed, flags }
+    today: TODAY,
+    calendar,
+  }))
+  return { k, opened, changed, flags, months, days }
 }
 
 type Kit = Awaited<ReturnType<typeof kit>>
 
-const buttonsWithText = (k: Kit, text: string) =>
-  k.all('button').filter((b) => b.textContent?.trim() === text)
-
-const detailsToggle = (k: Kit) => k.all('button').find((b) => MORE_DETAIL.test(b.textContent ?? ''))
-
 /** The text of one card, found by its test id. */
-const card = (k: Kit, id: string) => k.one(`[data-testid="${id}"]`)?.textContent ?? ''
+const card = (k: Kit, id: string) => (k.one(`[data-testid="${id}"]`)?.textContent ?? '').replace(/\s+/g, ' ').trim()
 
-describe('capability dashboard - who is offered the Rate someone shortcut (QF7)', () => {
-  it('HR / admin (the default) are offered it, and it opens Employee Profiles', async () => {
-    const { k, opened } = await mount({ details: true })
-    const rate = k.all('button').filter((b) => /Rate someone/.test(b.textContent ?? ''))
-    assert.equal(rate.length, 1, 'the Quick Actions card carries the shortcut')
-    await k.click(rate[0])
-    assert.equal(opened.length, 1)
-    assert.match(opened[0].link, /employee-profiles/)
+const CARDS = ['dash-ready', 'dash-next', 'dash-gaps', 'dash-calendar', 'dash-by-center', 'dash-progress', 'dash-activity']
+
+const LINKS = {
+  library: '/module/capability-intelligence/competency-library',
+  framework: '/module/capability-intelligence/competency-framework',
+  audit: '/module/capability-intelligence/audit',
+  assessments: '/module/lms/assessments',
+  gapInbox: '/module/lms/training-and-records/capability-gap-inbox',
+  certifications: '/module/talent-management/certifications',
+  development: '/module/talent-management/development-and-career-paths',
+  profiles: '/module/talent-management/employee-profiles',
+}
+
+/* ------------------------------------------------------------------ the page */
+
+describe('capability dashboard - a page a person can understand at once', () => {
+  it('opens on one plain sentence built from the numbers, then the two questions that matter', async () => {
+    const { k } = await mount()
+
+    assert.equal(k.all('h1').length, 1)
+    assert.equal(k.one('h1')?.textContent, 'Dashboard')
+    assert.match(
+      k.bodyText(),
+      /25% of 12 role requirements are met\. 46% of the ratings behind this were given by an assessor or a test\. 4 things need you\./,
+    )
+    assert.match(card(k, 'dash-ready'), /Are we ready\?/)
+    assert.match(card(k, 'dash-next'), /Do these next/)
   })
 
-  it('a person who may not rate others is not offered it, and keeps the other five shortcuts', async () => {
-    const { k } = await mount({ canRateOthers: false, details: true })
-    assert.equal(k.all('button').filter((b) => /Rate someone/.test(b.textContent ?? '')).length, 0)
-    for (const label of ['Add a competency', 'Launch an assessment', 'Create a development plan', 'Add a certification']) {
-      assert.ok(k.all('button').some((b) => (b.textContent ?? '').includes(label)), `${label} is still there`)
+  it('nothing is behind a closed section: every card is on the page at once, and the old dropdown is gone', async () => {
+    const { k } = await mount()
+
+    for (const id of CARDS) assert.ok(k.one(`[data-testid="${id}"]`), `${id} is on the page`)
+    assert.equal(k.one('#dashboard-more-detail'), null, 'no closed section to open')
+    assert.equal(k.all('h2 > button').length, 0, 'no heading is a button that opens something')
+    assert.doesNotMatch(k.bodyText(), /Figures, work queues and recent activity|Summary tiles, progress, shortcuts and the assessment calendar|More detail/)
+  })
+
+  it('the old fake calendar bar and the six identical counters are gone, the counts are one quiet line', async () => {
+    const { k } = await mount()
+
+    assert.doesNotMatch(k.bodyText(), /View Calendar|Assessment Calendar \(Next 60 Days\)|View all|View details|Quick Actions/)
+    assert.ok(k.one('nav[aria-label="Library at a glance"]'))
+    assert.deepEqual(k.all('nav[aria-label="Library at a glance"] button').map((b) => b.textContent?.trim()), [
+      '30 competencies', '10 active frameworks', '3 of 8 job roles mapped', '0 active assessments', '0 valid credentials', '1 active development plan',
+    ])
+  })
+
+  it('the free-text Business unit, Role location and Job family filters are gone; Center, Department and Job role stay', async () => {
+    const { k } = await mount({ filterOptions: TWO_CENTERS })
+
+    for (const gone of ['Business Unit', 'Business unit', 'Role location', 'Job Family', 'Job family', 'Location']) {
+      assert.equal(k.one(`button[aria-label="${gone}"]`), null, `${gone} is not offered`)
     }
-    assert.equal(k.all('button').filter((b) => (b.textContent ?? '').includes('Set role requirements')).length, 1, 'the Set role requirements shortcut remains')
+    for (const kept of ['Center', 'Department', 'Job role']) assert.ok(k.one(`button[aria-label="${kept}"]`), `${kept} is offered`)
+    assert.equal(k.all('[role="group"][aria-label="Filters"] button[aria-label]').length, 3, 'exactly three dropdowns')
+  })
+
+  it('Clear filters appears only while something is filtered, and clears', async () => {
+    const quiet = await mount()
+    assert.equal(quiet.k.withText('Clear filters'), null)
+    await disposeAll()
+
+    const filtered = await mount({ filters: { jobrole: 'Full Stack Developer' } })
+    await filtered.k.click(filtered.k.withText('Clear filters')!)
+    assert.equal(filtered.flags.reset, 1)
+  })
+
+  it('a whole-page failure shows one retryable error; loading shows a skeleton; neither shows stale cards', async () => {
+    const broken = await mount({ data: null, error: 'Server error' })
+    assert.match(broken.k.bodyText(), /Couldn’t load the dashboard/)
+    await broken.k.click(broken.k.withText('Retry')!)
+    assert.equal(broken.flags.retried, 1)
+    assert.equal(broken.k.one('[data-testid="dash-ready"]'), null)
+    await disposeAll()
+
+    const loading = await mount({ data: null, loading: true })
+    assert.ok(loading.k.one('[role="status"][aria-label="Loading the dashboard"]'))
+    assert.equal(loading.k.one('[data-testid="dash-ready"]'), null)
   })
 })
 
-describe('capability dashboard - links', () => {
-  it('every tile, ring, queue row, quick action and "view" link opens a screen that exists in the menu', async () => {
-    const { k, opened } = await mount({ details: true })
+/* ------------------------------------------------------------------ the shortcuts */
 
-    // the section that holds the old Dashboard (the three questions have their own buttons, tested below)
-    const detail = k.all('#dashboard-more-detail button')
-    const clickable = [
-      ...detail.filter((b) => b.textContent?.trim() === 'View all'),                       // 6 summary tiles
-      ...detail.filter((b) => b.textContent?.trim() === 'View details'),                   // 4 progress rings
-      ...detail.filter((b) => b.textContent?.trim() === 'View all activity'),
-      ...detail.filter((b) => b.textContent?.trim() === 'View Calendar'),
-      ...detail.filter((b) => /Pending My Approvals|Pending Reviews|Open Assessments|Expiring Certifications|Overdue Development Plans|Capability Gaps Needing a Course/.test(b.textContent ?? '')),
-      ...detail.filter((b) => /Add a competency|Set role requirements|Rate someone|Launch an assessment|Create a development plan|Add a certification/.test(b.textContent ?? '')),
-    ]
-    // 6 tiles + 4 rings + activity + calendar + 6 queue rows + 6 quick actions
-    assert.equal(clickable.length, 6 + 4 + 1 + 1 + 6 + 6, 'the dashboard should expose 24 clickable links below the three questions')
+describe('capability dashboard - the Create menu (one place for the shortcuts, not two)', () => {
+  it('HR and admin are offered all six, including Rate someone; everyone else keeps five', () => {
+    assert.equal(quickActionsFor(true).length, 6)
+    assert.ok(quickActionsFor(true).some((q) => /Rate someone/.test(q.label)))
 
-    for (const el of clickable) await k.click(el)
+    const others = quickActionsFor(false).map((q) => q.label)
+    assert.equal(others.length, 5)
+    assert.equal(others.some((l) => /Rate someone/.test(l)), false)
+    for (const label of ['Add a competency', 'Set role requirements', 'Launch an assessment', 'Create a development plan', 'Add a certification']) assert.ok(others.includes(label), label)
+  })
 
-    assert.equal(opened.length, clickable.length)
-    const known = new Set([
-      '/module/capability-intelligence/competency-library',
-      '/module/capability-intelligence/competency-framework',
-      '/module/capability-intelligence/audit',
-      '/module/lms/assessments',
-      '/module/lms/training-and-records/capability-gap-inbox',
-      '/module/talent-management/certifications',
-      '/module/talent-management/development-and-career-paths',
-      '/module/talent-management/employee-profiles',
+  it('there is a Create button, and no second Quick Actions card', async () => {
+    const { k } = await mount()
+    assert.ok(k.withText('Create'))
+    assert.doesNotMatch(k.bodyText(), /Quick Actions/)
+  })
+})
+
+/* ------------------------------------------------------------------ links */
+
+describe('capability dashboard - every link opens a screen that exists in the menu', () => {
+  it('the do-these-next rows open the screen that deals with each', async () => {
+    const { k, opened } = await mount()
+
+    await k.click(k.one('[data-action="overdue_plans"] button')!)
+    await k.click(k.one('[data-action="next_levels"] button')!)
+    await k.click(k.one('[data-action="next_verify"] button')!)
+    await k.click(k.one('[data-action="next_course"] button')!)
+
+    assert.deepEqual(opened, [
+      { link: LINKS.development, query: undefined, name: 'Development & Career Paths' },
+      { link: LINKS.framework, query: '?tab=requirements', name: 'Competency Framework' },
+      { link: LINKS.assessments, query: undefined, name: 'Assessments' },
+      { link: LINKS.gapInbox, query: undefined, name: 'Capability Gap Inbox' },
     ])
+    assert.match(k.bodyText(), /Are we ready\?/, 'the dashboard is still standing after the clicks')
+  })
+
+  it('each library count, each progress row and the activity link open their own screen, and none uses the old dead module path', async () => {
+    const { k, opened } = await mount()
+
+    for (const b of k.all('nav[aria-label="Library at a glance"] button')) await k.click(b)
+    for (const b of k.all('[aria-label="Progress"] button')) await k.click(b)
+    await k.click(k.one('button[aria-label="See all activity in the audit log"]')!)
+
+    assert.equal(opened.length, 6 + 4 + 1)
+    const known = new Set(Object.values(LINKS))
     for (const o of opened) {
       assert.ok(known.has(o.link), `unexpected target ${o.link}`)
       assert.ok(!o.link.includes('competency-management'), 'the old, dead module path must be gone')
     }
+    // "job roles mapped" and the roles-mapped progress row both land on the Requirements tab
+    assert.deepEqual(opened.filter((o) => o.query).map((o) => o.query), ['?tab=requirements', '?tab=requirements'])
   })
 
-  it('"Set role requirements" opens the Requirements tab instead of crashing the page', async () => {
-    const { k, opened } = await mount({ details: true })
-    // two ways in: the "What should I do next" button and the Quick Action (the old one crashed the whole screen)
-    const actions = [...buttonsWithText(k, 'Open Role Requirements'), ...k.all('button').filter((b) => b.textContent?.includes('Set role requirements'))]
-    assert.equal(actions.length, 2, 'the shortcut must be on the screen twice: the next-action button and the Quick Action')
-
-    for (const action of actions) await k.click(action)
-
-    assert.deepEqual(opened, [
-      { link: '/module/capability-intelligence/competency-framework', query: '?tab=requirements', name: 'Competency Framework' },
-      { link: '/module/capability-intelligence/competency-framework', query: '?tab=requirements', name: 'Competency Framework' },
-    ])
-    assert.match(k.bodyText(), /Are we ready\?/, 'the dashboard must still be standing after the click')
-  })
-
-  it('"Job Roles Mapped" and its ring land on the Requirements tab', async () => {
-    const { k, opened } = await mount({ details: true })
-    await k.click(buttonsWithText(k, 'View all')[2])
-    await k.click(buttonsWithText(k, 'View details')[0])
-
-    assert.deepEqual(opened.map((o) => o.query), ['?tab=requirements', '?tab=requirements'])
-  })
-
-  it('a message about a screen the profile cannot open is shown, and can be dismissed', async () => {
+  it('a message about a screen the profile cannot open is shown and can be dismissed', async () => {
     const { k, flags } = await mount({ notice: 'You do not have access to Assessments. Ask an administrator to grant it under Role & Permissions.' })
     assert.match(k.bodyText(), /You do not have access to Assessments/)
-
-    await k.click(buttonsWithText(k, 'Dismiss')[0])
-
+    await k.click(k.withText('Dismiss')!)
     assert.equal(flags.dismissed, 1)
   })
 })
 
-describe('capability dashboard - Center filter', () => {
-  it('is disabled, with the reason, when the institute has no centers (tenant 6 today)', async () => {
-    const { k } = await mount({ filterOptions: NO_CENTERS })
-    const trigger = k.one('button[aria-label="Center"]')
+/* ------------------------------------------------------------------ Center */
 
-    assert.ok(trigger, 'the Center filter must be on the screen')
-    assert.equal(trigger.hasAttribute('disabled'), true)
-    assert.match(trigger.closest('[title]')?.getAttribute('title') ?? '', /No centers are set up/)
+describe('capability dashboard - Center', () => {
+  it('the filter is disabled, with the reason, when there are no centers; enabled when there are', async () => {
+    const none = await mount({ filterOptions: NO_CENTERS })
+    const trigger = none.k.one('button[aria-label="Center"]')
+    assert.equal(trigger?.hasAttribute('disabled'), true)
+    assert.match(trigger?.closest('[title]')?.getAttribute('title') ?? '', /No centers are set up/)
+    await disposeAll()
+
+    const some = await mount({ filterOptions: TWO_CENTERS })
+    assert.equal(some.k.one('button[aria-label="Center"]')?.hasAttribute('disabled'), false)
   })
 
-  it('is enabled when centers exist', async () => {
-    const { k } = await mount({ filterOptions: TWO_CENTERS })
+  it('shows each center as a share of its assessed people who meet every requirement', async () => {
+    const { k } = await mount({ data: payload({ capability: WITH_CENTERS }), filterOptions: TWO_CENTERS })
+    const text = card(k, 'dash-by-center')
 
-    assert.equal(k.one('button[aria-label="Center"]')?.hasAttribute('disabled'), false)
+    assert.match(text, /Adajan.*50%/)
+    assert.match(text, /1 of 2 assessed people meet every requirement/)
+    assert.match(text, /Pal.*Not assessed/)
+    assert.match(text, /3 people have no center\./)
   })
 
-  it('the old free-text location filter is relabelled so it cannot be mistaken for a Center', async () => {
-    const { k } = await mount()
-
-    assert.ok(k.one('button[aria-label="Role location"]'))
-    assert.equal(k.one('button[aria-label="Location"]'), null)
-  })
-
-  it('clicking a center in the comparison table filters to it; clicking it again clears the filter', async () => {
+  it('clicking a center filters to it; clicking it again clears the filter; "No center" is not a button', async () => {
     const data = payload({ capability: WITH_CENTERS })
     const first = await mount({ data, filterOptions: TWO_CENTERS })
-    await first.k.click(first.k.all('button[aria-pressed]').find((b) => b.textContent?.startsWith('Adajan'))!)
+    const adajan = first.k.all('button[aria-pressed]').find((b) => b.textContent?.startsWith('Adajan'))!
+    assert.equal(adajan.getAttribute('aria-pressed'), 'false')
+    await first.k.click(adajan)
     assert.deepEqual(first.changed, [['location_id', '54']])
+    assert.equal(first.k.all('button').some((b) => b.textContent?.startsWith('No center')), false)
     await disposeAll()
 
     const second = await mount({ data, filterOptions: TWO_CENTERS, filters: { location_id: '54' } })
-    await second.k.click(second.k.all('button[aria-pressed]').find((b) => b.textContent?.startsWith('Adajan'))!)
-    assert.deepEqual(second.changed, [['location_id', '']])
+    const chosen = second.k.all('button[aria-pressed]').find((b) => b.textContent?.startsWith('Adajan'))!
+    assert.equal(chosen.getAttribute('aria-pressed'), 'true')
+    await second.k.click(chosen)
+    assert.deepEqual(second.changed, [['location_id', 'all']])
   })
 
-  it('"No center" is shown but is not a button, because it is not a filter value', async () => {
-    const { k } = await mount({ data: payload({ capability: WITH_CENTERS }), filterOptions: TWO_CENTERS })
+  it('with no centers it says so plainly and offers to create one; where the feature is not installed there is nothing to create', async () => {
+    const some = await mount()
+    assert.match(card(some.k, 'dash-by-center'), /No Centers are set up for this organisation yet/)
+    await some.k.click(some.k.withText('Create a Center')!)
+    assert.deepEqual(some.opened.map((o) => o.name), ['Centers'])
+    await disposeAll()
 
-    assert.match(k.bodyText(), /No center/)
-    assert.equal(k.all('button').some((b) => b.textContent?.startsWith('No center')), false)
+    const notInstalled = await mount({ data: payload({ scope: { centers_ready: false, location_id: null, center: null, people_in_scope: 11, filter_applied: false } }) })
+    assert.match(card(notInstalled.k, 'dash-by-center'), /Centers are not available on this system yet/)
+    assert.equal(notInstalled.k.withText('Create a Center'), null)
   })
 
-  it('says which figures ignore the center only once a center is chosen', async () => {
-    const off = await mount({ details: true })
-    assert.equal(off.k.bodyText().includes('Whole institute'), false)
+  it('says which counts ignore the center only once a center is chosen', async () => {
+    const off = await mount()
+    assert.equal(off.k.one('[data-testid="dash-note"]'), null)
     await disposeAll()
 
     const on = await mount({
       data: payload({ scope: { centers_ready: true, location_id: 54, center: 'Adajan', people_in_scope: 2, filter_applied: true } }),
       filterOptions: TWO_CENTERS,
       filters: { location_id: '54' },
-      details: true,
     })
-    // competencies tile, frameworks tile, capability-gaps queue row
-    assert.equal(on.k.bodyText().split('Whole institute').length - 1, 3)
-    assert.match(on.k.bodyText(), /Adajan · 2 people/)
+    assert.match(on.k.one('[data-testid="dash-note"]')?.textContent ?? '', /always cover the whole institute/)
+    assert.match(card(on.k, 'dash-ready'), /Adajan/, 'the card says which center it is about')
   })
 })
+
+/* ------------------------------------------------------------------ honest figures */
 
 describe('capability dashboard - honest figures', () => {
-  it('a ring with nothing to measure says "No data yet", never 0%', async () => {
-    const data = payload({
-      progress: payload().progress.map((p) => ({ ...p, percent: null, current: 0, total: 0 })),
-    })
-    const { k } = await mount({ data, details: true })
+  it('are we ready: the figure, who is counted, and what is not rated yet', async () => {
+    const { k } = await mount()
+    const text = card(k, 'dash-ready')
 
-    assert.equal(k.bodyText().split('No data yet').length - 1, 4)
-    assert.doesNotMatch(k.bodyText(), /(^|[^\d])0%/)
+    assert.match(text, /25%/)
+    assert.match(text, /of role requirements are met/)
+    assert.match(text, /11 people in view/)
+    assert.match(text, /0 of 5 people who can be assessed meet every requirement\./)
+    assert.match(text, /7 role requirements have not been rated yet\./)
   })
 
-  it('a ring that really is 0 of 1 still shows 0%', async () => {
-    const { k } = await mount({ details: true })
+  it('can I trust it: the bar names and counts the checked and the self-ratings, and is described for a screen reader', async () => {
+    const { k } = await mount()
+    const text = card(k, 'dash-ready')
 
-    assert.match(k.bodyText(), /(^|[^\d])0%/)
-    assert.match(k.bodyText(), /0 \/ 1/)
+    assert.match(text, /Given by an assessor or a test26 · 46%/)
+    assert.match(text, /Self-ratings, not yet checked30 · 54%/)
+    assert.equal(k.one('[data-testid="dash-ready"] [role="img"]')?.getAttribute('aria-label'), '26 of 56 ratings were given by an assessor or a test, 30 are self-ratings')
   })
 
-  it('a capability block that could not be measured does not take the rest of the dashboard down', async () => {
-    // no click: when the block fails, the rest of the Dashboard IS the page, so its section opens by itself
-    const { k } = await mount({ data: payload({ capability: null }) })
+  it('a ring with nothing to measure says "No data yet", never 0%; a real 0 still says 0%', async () => {
+    const { k } = await mount()
+    const rows = k.all('[aria-label="Progress"] li').map((li) => li.textContent?.replace(/\s+/g, ' ').trim())
 
-    assert.match(k.bodyText(), /Capability health could not be measured right now/)
-    assert.match(k.bodyText(), /Total Competencies/)
-    assert.match(k.bodyText(), /Work Queues/)
-  })
-
-  it('states how much of the evidence is self-rating, and warns when most of it is', async () => {
-    const heavy: CapabilityHealth = { ...LIVE_TENANT_6, evidence: { ratings: 6016, self_reported: 5061, assessor_rated: 955, last_rated_at: '2026-10-05 06:14:56' } }
-    const { k } = await mount({ data: payload({ capability: heavy }) })
-    const trust = card(k, 'dash-trust')
-
-    assert.match(trust, /Needs checking/)
-    assert.match(trust, /6,016 ratings behind these figures/)
-    assert.match(trust, /5,061/)
-    assert.match(trust, /84%/)
-    assert.match(trust, /955/)
-  })
-
-  it('says so when nobody has been rated at all', async () => {
-    const none: CapabilityHealth = { ...LIVE_TENANT_6, people: { ...LIVE_TENANT_6.people, measured: 0, with_gap: 0 }, top_gaps: [], evidence: { ratings: 0, self_reported: 0, assessor_rated: 0, last_rated_at: null } }
-    const { k } = await mount({ data: payload({ capability: none }) })
-
-    assert.match(card(k, 'dash-trust'), /No ratings yet/)
-    assert.match(k.bodyText(), /No ratings are on record for these people yet/)
-    assert.match(k.bodyText(), /Nobody has been measured yet, so there are no gaps to show/)
-    assert.match(card(k, 'dash-next'), /Start rating the people who can be assessed/, 'the way forward is to start rating, not to verify')
-  })
-
-  it('reports people whose role has no requirements, with a way to fix it', async () => {
-    const { k, opened } = await mount()
-
-    // 11 people - 0 without role - 5 assessable = 6 whose role has nothing set
-    assert.match(card(k, 'dash-next'), /Set requirement levels for 5 job roles/)
-    assert.match(k.bodyText(), /6 people hold these roles and cannot be assessed until they have target levels/)
-    await k.click(buttonsWithText(k, 'Open Role Requirements')[0])
-    assert.deepEqual(opened.at(-1)?.query, '?tab=requirements')
-  })
-
-  it('counts requirements with no level apart, and says they are not treated as met', async () => {
-    const levelless: CapabilityHealth = { ...LIVE_TENANT_6, diagnostics: { ...LIVE_TENANT_6.diagnostics, requirements_without_level: 61 } }
-    const { k } = await mount({ data: payload({ capability: levelless }) })
-
-    assert.match(k.bodyText(), /61 role requirements have no required level\. They are not counted as met\./)
-  })
-
-  it('top gaps: a competency with no course points to the Gap Inbox, one with a course says so', async () => {
-    const { k, opened } = await mount()
-    const rows = k.all('[data-gap]')
-
-    assert.equal(rows.length, 2)
-    assert.match(rows[0].textContent ?? '', /Back-End Design and Development.*Linked/)
-    assert.match(rows[1].textContent ?? '', /Secure Software Engineering.*None/)
-
-    // no course: closed by getting one (the Gap Inbox); a course is linked: closed by the people below it taking it (Assignments)
-    await k.click(rows[1].querySelector('button')!)
-    assert.equal(opened.at(-1)?.link, '/module/lms/training-and-records/capability-gap-inbox')
-    await k.click(rows[0].querySelector('button')!)
-    assert.deepEqual(opened.at(-1), { link: '/module/lms/training-and-records/assignments', query: undefined, name: 'Assignments' })
-  })
-
-  it('shows the five headline figures', async () => {
-    const { k } = await mount({ details: true })
-    const text = k.bodyText()
-
-    for (const label of ['People', 'Can be assessed', 'Measured', 'Below required', 'Meeting all']) assert.match(text, new RegExp(label))
-    assert.match(text, /5\s*\/\s*11/) // assessable of people
-  })
-})
-
-describe('capability dashboard - the three questions (DA2, dev tenant 6)', () => {
-  it('1 Are we ready: the plain figure, its sentence and a bar with nothing in it', async () => {
-    const { k } = await mount({ data: payload({ capability: DEV_TENANT_6 }) })
-    const ready = card(k, 'dash-ready')
-
-    assert.match(ready, /1 · Are we ready\?/)
-    assert.match(ready, /0 of 5/)
-    assert.match(ready, /assessed people meet every requirement/)
-    assert.match(ready, /5 of 11 people can be assessed today\./)
-    assert.match(ready, /5 of 8 job roles in use have no requirement levels yet\./)
-    assert.equal(k.one('[data-testid="dash-ready"] [role="progressbar"]')?.getAttribute('aria-valuenow'), '0')
-  })
-
-  it('2 Can I trust it: "Needs checking", the two counts and the ones not rated - and no switch lines while every switch is off', async () => {
-    const { k } = await mount({ data: payload({ capability: DEV_TENANT_6 }) })
-    const trust = card(k, 'dash-trust')
-
-    assert.match(trust, /2 · Can I trust it\?/)
-    assert.match(trust, /Needs checking/)
-    assert.match(trust, /56 ratings behind these figures/)
-    assert.match(trust, /Given by an assessor or a test26/)
-    assert.match(trust, /Self-ratings \(unverified\)30 54%/)
-    assert.match(trust, /Requirements not rated yet7/)
-    assert.equal(k.one('[data-testid="dash-trust"] [role="img"]')?.getAttribute('aria-label'), '30 of 56 ratings are self-ratings')
-    assert.doesNotMatch(trust, /resting on self-ratings alone|older than/, 'a switch that is off says nothing')
-  })
-
-  it('2 Can I trust it: the unverified and stale counts appear only when the switch is on AND the server carried them', async () => {
-    const withCounts = { ...DEV_TENANT_6.requirements, unverified: 3, stale: 1 }
-    const on = { ...DEV_TENANT_6, requirements: withCounts, engine: { no_target_is_not_met: false, self_rating_is_unverified: true, stale_after_days: 180 } }
-    const both = await mount({ data: payload({ capability: on }) })
-    assert.match(card(both.k, 'dash-trust'), /Requirements resting on self-ratings alone3/)
-    assert.match(card(both.k, 'dash-trust'), /Requirements with a rating older than 180 days1/)
-    await disposeAll()
-
-    // the self-rating switch is off: its count is not shown even though the key is there; the stale switch is on
-    const staleOnly = await mount({ data: payload({ capability: { ...on, engine: { ...on.engine, self_rating_is_unverified: false } } }) })
-    assert.doesNotMatch(card(staleOnly.k, 'dash-trust'), /resting on self-ratings alone/)
-    assert.match(card(staleOnly.k, 'dash-trust'), /older than 180 days1/)
-    await disposeAll()
-
-    // a switch is on but an older server sent no count: nothing is invented
-    const noCounts = await mount({ data: payload({ capability: { ...DEV_TENANT_6, engine: on.engine } }) })
-    assert.doesNotMatch(card(noCounts.k, 'dash-trust'), /resting on self-ratings alone|older than/)
-  })
-
-  it('2 Can I trust it: when most ratings are assessor or test ratings the chip says so instead', async () => {
-    const { k } = await mount({ data: payload({ capability: IN_ORDER }) })
-
-    assert.match(card(k, 'dash-trust'), /Mostly verified/)
-    assert.doesNotMatch(card(k, 'dash-trust'), /Needs checking/)
-  })
-
-  it('3 What should I do next: the three actions, in order, each opening its own screen', async () => {
-    const { k, opened } = await mount({ data: payload({ capability: DEV_TENANT_6 }) })
-    const next = card(k, 'dash-next')
-
-    assert.match(next, /3 · What should I do next\?/)
-    assert.deepEqual(k.all('[data-testid="dash-next"] li').map((li) => li.getAttribute('data-action')), ['levels', 'verify', 'course'])
-    assert.match(next, /Set requirement levels for 5 job roles/)
-    assert.match(next, /Verify 30 self-ratings/)
-    assert.match(next, /Link a course to Secure Software Engineering/)
-    assert.match(next, /1 person is below the level and no course teaches it\./)
-
-    for (const label of ['Open Role Requirements', 'Open Assessments', 'Open Gap Inbox']) await k.click(buttonsWithText(k, label)[0])
-
-    assert.deepEqual(opened, [
-      { link: '/module/capability-intelligence/competency-framework', query: '?tab=requirements', name: 'Competency Framework' },
-      { link: '/module/lms/assessments', query: undefined, name: 'Assessments' },
-      { link: '/module/lms/training-and-records/capability-gap-inbox', query: undefined, name: 'Capability Gap Inbox' },
+    assert.deepEqual(rows, [
+      'Job roles mapped38%3 of 8',
+      'Assessments completedNo data yet',
+      'Credentials validNo data yet',
+      'Development plans completed0%0 of 1',
     ])
   })
 
-  it('3 What should I do next: an organisation in order is told "Nothing needs your attention", with no button', async () => {
-    const { k } = await mount({ data: payload({ capability: IN_ORDER }) })
+  it('a capability block that could not be measured does not take the rest of the page down', async () => {
+    const { k, flags } = await mount({ data: payload({ capability: null }) })
 
-    assert.match(card(k, 'dash-next'), /Nothing needs your attention/)
+    assert.match(card(k, 'dash-ready'), /Capability health could not be measured right now/)
+    for (const id of ['dash-next', 'dash-gaps', 'dash-calendar', 'dash-progress', 'dash-activity']) assert.ok(k.one(`[data-testid="${id}"]`), `${id} still shows`)
+    assert.doesNotMatch(k.bodyText(), /role requirements are met/, 'no sentence is made up when there is nothing to say')
+    await k.click(k.withText('Try again')!)
+    assert.equal(flags.retried, 1)
+  })
+
+  it('nobody in view says why, in the words the team view uses', async () => {
+    const { k } = await mount({ data: payload({ capability: NOBODY }) })
+    assert.match(card(k, 'dash-ready'), /No active people in this view/)
+    assert.doesNotMatch(k.bodyText(), /role requirements are met/)
+  })
+
+  it('an organisation in order is told nothing needs its attention, in the sentence and in the card', async () => {
+    const { k } = await mount({ data: payload({ capability: IN_ORDER, work_queues: QUIET_QUEUES }) })
+
+    assert.match(k.bodyText(), /95% of 20 role requirements are met\./)
+    assert.match(k.bodyText(), /Nothing needs your attention\./)
+    assert.match(card(k, 'dash-next'), /Nothing needs your attention\./)
     assert.equal(k.all('[data-testid="dash-next"] button').length, 0)
-    assert.equal(k.all('[data-testid="dash-next"] li').length, 0)
   })
 
-  it('biggest gaps: each row names the level, the people below (and not rated) and the worst gap, with a Fix button', async () => {
-    const { k } = await mount({ data: payload({ capability: DEV_TENANT_6 }) })
-    const rows = k.all('[data-gap]')
+  it('do these next: the first three are numbered, the rest are listed beneath, and an open assessment is information', async () => {
+    const queues = payload().work_queues.map((q) => ({ ...q, count: { open_assessments: 6, overdue_plans: 1 }[q.key] ?? 0 }))
+    const { k } = await mount({ data: payload({ work_queues: queues }) })
 
-    assert.equal(rows.length, 2)
-    assert.match(rows[0].textContent ?? '', /Secure Software Engineering/)
-    assert.match(rows[0].textContent ?? '', /Level 3 · mandatory/)
-    assert.match(rows[0].textContent ?? '', /1 below, 1 not rated/)
-    assert.match(rows[0].textContent ?? '', /0\.73/)
-    assert.match(rows[1].textContent ?? '', /1 below(?!, )/)
-    assert.deepEqual(rows.map((r) => r.querySelector('button')?.getAttribute('aria-label')), ['Fix Secure Software Engineering', 'Fix Pipeline and Record Discipline'])
+    assert.deepEqual(k.all('[data-testid="dash-next"] ol > li').map((li) => li.getAttribute('data-action')), ['overdue_plans', 'next_levels', 'next_verify'])
+    assert.deepEqual(k.all('[data-testid="dash-next"] ul > li').map((li) => li.getAttribute('data-action')), ['next_course', 'open_assessments'])
+    assert.match(k.bodyText(), /4 things need you\./, 'the six open assessments are not counted as a task')
   })
 
-  it('By Center: with no Centers it says so plainly and offers to create one', async () => {
-    const { k, opened } = await mount({ data: payload({ capability: DEV_TENANT_6 }) })
-    const by = card(k, 'dash-by-center-empty')
+  it('where the gaps are: each row says who is below and whether a course exists, and Fix goes to the right screen', async () => {
+    const { k, opened } = await mount({ data: payload({ capability: { ...LIVE_TENANT_6, top_gaps_total: 38 } }) })
+    const text = card(k, 'dash-gaps')
 
-    assert.match(by, /By Center/)
-    assert.match(by, /No Centers are set up for this organisation yet, so people cannot be split by place\./)
-    await k.click(buttonsWithText(k, 'Create a Center')[0])
-    assert.deepEqual(opened.at(-1), { link: '/module/organizational-management/organization-setup/centers', query: undefined, name: 'Centers' })
+    assert.match(text, /Showing the 2 biggest of 38 gaps\./)
+    assert.match(text, /Back-End Design and Development.*2 below/)
+    assert.match(text, /Needs level 3, mandatory · course linked/)
+    assert.match(text, /Needs level 3, mandatory · 1 not rated · no course yet/)
+
+    await k.click(k.one('li[data-row="442"] button')!) // a course exists: work the people below it
+    await k.click(k.one('li[data-row="443"] button')!) // no course yet: the gap inbox
+    assert.deepEqual(opened.map((o) => o.link), ['/module/lms/training-and-records/assignments', LINKS.gapInbox])
+    assert.deepEqual(opened.map((o) => o.name), ['Assignments', 'Capability Gap Inbox'])
   })
 
-  it('By Center: where the Centers feature is not installed there is nothing to create, so no button is offered', async () => {
-    const { k } = await mount({ data: payload({ capability: DEV_TENANT_6, scope: { centers_ready: false, location_id: null, center: null, people_in_scope: 11, filter_applied: false } }) })
+  it('with no gaps it says whether that is because nobody was measured or because nobody is below', async () => {
+    const unmeasured = await mount({ data: payload({ capability: { ...DEV_TENANT_6, top_gaps: [], people: { ...DEV_TENANT_6.people, measured: 0 } } }) })
+    assert.match(card(unmeasured.k, 'dash-gaps'), /Nobody has been measured yet, so there are no gaps to show\./)
+    await disposeAll()
 
-    assert.match(card(k, 'dash-by-center-empty'), /Centers are not available on this system yet/)
-    assert.equal(buttonsWithText(k, 'Create a Center').length, 0)
+    const fine = await mount({ data: payload({ capability: { ...IN_ORDER, top_gaps: [] } }) })
+    assert.match(card(fine.k, 'dash-gaps'), /Nobody who has been measured is below their required level\./)
   })
 
-  it('everything the Dashboard showed before is one click down, closed to start with, and closes again', async () => {
-    const { k } = await mount()
+  it('recent activity lists who did what and when, or says there is none', async () => {
+    const quiet = await mount()
+    assert.match(card(quiet.k, 'dash-activity'), /No recent activity\./)
+    await disposeAll()
 
-    assert.equal(k.bodyText().includes('Total Competencies'), false, 'closed on first sight')
-    assert.equal(detailsToggle(k)?.getAttribute('aria-expanded'), 'false')
+    const busy = await mount({ data: payload({ recent_activity: [{ id: 1, user: 'Asha Patel', action: 'Approved a development plan', time: '2 hours ago', timestamp: null }] }) })
+    assert.match(card(busy.k, 'dash-activity'), /Asha Patel.*2 hours ago.*Approved a development plan/)
+  })
+})
 
-    await k.click(detailsToggle(k)!)
-    for (const heading of ['Total Competencies', 'Job Roles Mapped', 'Work Queues', 'Recent Activity', 'Quick Actions', 'Assessment Calendar']) {
-      assert.match(k.bodyText(), new RegExp(heading), `${heading} is reachable`)
+/* ------------------------------------------------------------------ the calendar */
+
+describe('capability dashboard - the calendar is real', () => {
+  it('shows the month, and under it what is overdue and what is coming, each opening the screen that deals with it', async () => {
+    const { k, opened } = await mount()
+    const text = card(k, 'dash-calendar')
+
+    assert.match(text, /December 2026/)
+    assert.match(text, /Overdue and the next 14 days/)
+    assert.deepEqual(k.all('[data-testid="dash-calendar"] li[data-event]').map((li) => li.getAttribute('data-event')), ['plan_due', 'assessment_due', 'credential_expiry', 'learning_due', 'cycle_end'])
+    assert.match(text, /Overdue · Mon 23 Nov/)
+
+    for (const row of k.all('[data-testid="dash-calendar"] li[data-event] button')) await k.click(row)
+    assert.deepEqual(opened.map((o) => o.name), ['Development & Career Paths', 'Assessments', 'Certifications', 'Assignments', 'Assessments'])
+  })
+
+  it('days with something on them say so to a screen reader, and the month can be paged', async () => {
+    const { k, months } = await mount()
+    const day = k.all('[data-testid="dash-calendar"] button').find((b) => /Tuesday 8 December 2026/.test(b.getAttribute('aria-label') ?? ''))
+    assert.match(day?.getAttribute('aria-label') ?? '', /2 items scheduled/)
+
+    await k.click(k.all('[data-testid="dash-calendar"] button').find((b) => /next month/i.test(b.getAttribute('aria-label') ?? ''))!)
+    assert.equal(months.length, 1)
+    assert.equal(months[0].getMonth(), 0)
+  })
+
+  it('an empty calendar says nothing is scheduled and offers to launch an assessment', async () => {
+    const { k, opened } = await mount({ calendar: { events: [] } })
+    assert.match(card(k, 'dash-calendar'), /Nothing scheduled/)
+    await k.click(k.withText('Launch an assessment')!)
+    assert.equal(opened[0].name, 'Assessments')
+  })
+
+  it('it fails alone: loading, an error you can retry, and a server that does not have it yet - the figures are never blanked', async () => {
+    const loading = await mount({ calendar: { status: 'loading', events: [] } })
+    assert.ok(loading.k.one('[data-testid="dash-calendar"] [role="status"]'))
+    assert.match(card(loading.k, 'dash-ready'), /25%/)
+    await disposeAll()
+
+    const broken = await mount({ calendar: { status: 'error', events: [] } })
+    assert.match(card(broken.k, 'dash-calendar'), /The calendar could not be loaded\./)
+    await broken.k.click(broken.k.withText('Try again')!)
+    assert.equal(broken.flags.calendarRetried, 1)
+    assert.match(card(broken.k, 'dash-ready'), /25%/)
+    await disposeAll()
+
+    for (const over of [{ calendar: { status: 'unavailable' as const, events: [] } }, { calendar: false as const }]) {
+      const old = await mount(over)
+      assert.match(card(old.k, 'dash-calendar'), /The calendar is not available on this server yet\./)
+      assert.match(card(old.k, 'dash-ready'), /25%/)
+      await disposeAll()
     }
-    assert.equal(detailsToggle(k)?.getAttribute('aria-expanded'), 'true')
-
-    await k.click(detailsToggle(k)!)
-    assert.equal(k.bodyText().includes('Total Competencies'), false)
   })
 })
