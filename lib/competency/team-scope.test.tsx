@@ -123,7 +123,7 @@ describe('team scope - the Dashboard', () => {
   it('draws no switch for somebody with no reports, on an older back end, or when the screen gives no handler - and the page is otherwise the same', async () => {
     const noReports = await mount({ data: forScope({ ...ORG_SCOPE, my_reports_count: 0 }, WHOLE_ORGANISATION) })
     assert.equal(toggle(noReports.k) === null, true, 'my_reports_count is 0')
-    assert.match(noReports.k.bodyText(), /Are we ready\?/)
+    assert.ok(noReports.k.one('[data-testid="dash-kpis"]'), 'the key figures are still there')
     await disposeAll()
 
     const olderScope: CommandCenterScope = { ...ORG_SCOPE }
@@ -131,7 +131,7 @@ describe('team scope - the Dashboard', () => {
     delete olderScope.my_reports_count
     const older = await mount({ data: forScope(olderScope, WHOLE_ORGANISATION) })
     assert.equal(toggle(older.k) === null, true, 'an older back end sends neither key')
-    assert.match(older.k.bodyText(), /Are we ready\?/)
+    assert.ok(older.k.one('[data-testid="dash-kpis"]'), 'the key figures are still there')
     await disposeAll()
 
     const noHandler = await mount({ data: forScope(ORG_SCOPE, WHOLE_ORGANISATION), withHandler: false })
@@ -145,7 +145,7 @@ describe('team scope - the Dashboard', () => {
     assert.equal(option(k, 'Whole organisation').getAttribute('aria-pressed'), 'true')
     assert.equal(option(k, 'My direct reports').getAttribute('aria-pressed'), 'false')
     assert.equal(note(k), null)
-    assert.match(card(k, 'dash-ready'), /0 of 5 people who can be assessed meet every requirement/, 'the whole-organisation figure is the organisation\'s')
+    assert.match(card(k, 'dash-requirements'), /0 of 5 people who can be assessed meet every requirement/, 'the whole-organisation figure is the organisation\'s')
   })
 
   it('picking the team asks for it once; picking the one already shown asks for nothing; neither touches the filters', async () => {
@@ -166,12 +166,13 @@ describe('team scope - the Dashboard', () => {
     assert.equal(option(k, 'My direct reports').getAttribute('aria-pressed'), 'true')
     assert.equal(option(k, 'Whole organisation').getAttribute('aria-pressed'), 'false')
     assert.match(note(k) ?? '', /^Showing your 3 direct reports\. This narrows the view; it does not change what you may open\./)
-    assert.match(card(k, 'dash-ready'), /40%.*of role requirements are met/)
-    assert.match(card(k, 'dash-ready'), /0 of 2 people who can be assessed meet every requirement\./)
-    assert.match(card(k, 'dash-ready'), /3 people in view/)
+    assert.equal(card(k, 'kpi-met'), 'Requirements met40%2 of 5 role requirements')
+    assert.match(card(k, 'dash-requirements'), /40%met/)
+    assert.match(card(k, 'dash-requirements'), /0 of 2 people who can be assessed meet every requirement\./)
+    assert.match(card(k, 'dash-requirements'), /3 people in view/)
     // 34 ratings behind the team's figures: 14 given by an assessor or a test, 20 the people's own
-    assert.match(card(k, 'dash-ready'), /Given by an assessor or a test14 · 41%/)
-    assert.match(card(k, 'dash-ready'), /Self-ratings, not yet checked20 · 59%/)
+    assert.equal(card(k, 'kpi-checked'), 'Checked by someone else41%14 of 34 ratings')
+    assert.equal(k.one('[data-testid="kpi-checked"] [role="img"]')?.getAttribute('aria-label'), '14 of 34 ratings were given by an assessor or a test, 20 are self-ratings')
   })
 
   it('while the team is shown, the page says which counts still cover the whole institute; for the whole organisation it says nothing', async () => {

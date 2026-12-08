@@ -27,6 +27,8 @@ export interface PanelProps {
   emptyAction?: PanelAction
   errorText?: string
   onRetry?: () => void
+  /** A page anchor, so a figure elsewhere can scroll to this card. */
+  id?: string
   testId?: string
   className?: string
   children?: React.ReactNode
@@ -37,12 +39,12 @@ export interface PanelProps {
  * Every dashboard in the product builds from this, so a card never looks or behaves differently from one module to the next.
  */
 export function Panel({
-  title, description, action, state = 'ready', emptyText, emptyAction, errorText, onRetry, testId, className, children,
+  title, description, action, state = 'ready', emptyText, emptyAction, errorText, onRetry, id, testId, className, children,
 }: PanelProps) {
   const titleId = React.useId()
 
   return (
-    <Card role="region" aria-labelledby={titleId} data-testid={testId} className={cn('flex min-w-0 flex-col gap-4 p-5', className)}>
+    <Card id={id} role="region" aria-labelledby={titleId} data-testid={testId} className={cn('flex min-w-0 flex-col gap-4 p-5', className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h2 id={titleId} className="text-sm font-medium text-foreground">{title}</h2>

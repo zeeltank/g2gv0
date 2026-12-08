@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { format } from 'date-fns'
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarClock, CircleDot, Flag, ListTodo } from 'lucide-react'
+import { ariaSort } from '@/lib/task/ongoing-display'
 import type { CalendarEntry, CalendarFeed, WorkspaceTask } from '@/types/task-management'
 import { localDate, localDateTime, taskSpan } from './calendar-event-mapping'
 
@@ -98,11 +99,12 @@ export function CalendarListView({ tasks, entries, feeds, onTaskClick, onEventCl
         <thead className="border-b bg-muted/30 text-xs uppercase text-muted-foreground">
           <tr>
             <th className="p-3">Kind</th>
-            <th className="p-3">{headerButton('title', 'Title')}</th>
-            <th className="p-3">{headerButton('date', 'Date')}</th>
+            {/* aria-sort says which column the rows are ordered by, and which way: the arrow icon alone is not read out. */}
+            <th className="p-3" aria-sort={ariaSort('title', sortKey, sortDir)}>{headerButton('title', 'Title')}</th>
+            <th className="p-3" aria-sort={ariaSort('date', sortKey, sortDir)}>{headerButton('date', 'Date')}</th>
             <th className="p-3">Time</th>
-            <th className="p-3">{headerButton('status', 'Status')}</th>
-            <th className="p-3">{headerButton('person', 'Assignee / Owner')}</th>
+            <th className="p-3" aria-sort={ariaSort('status', sortKey, sortDir)}>{headerButton('status', 'Status')}</th>
+            <th className="p-3" aria-sort={ariaSort('person', sortKey, sortDir)}>{headerButton('person', 'Assignee / Owner')}</th>
           </tr>
         </thead>
         <tbody>
@@ -116,7 +118,19 @@ export function CalendarListView({ tasks, entries, feeds, onTaskClick, onEventCl
                 className={`border-b last:border-0 ${clickable ? 'cursor-pointer hover:bg-muted/30' : ''}`}
               >
                 <td className="p-3"><span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Icon className="size-3.5" />{KIND_LABEL[row.kind]}</span></td>
-                <td className="p-3 font-medium">{row.title}</td>
+                <td className="p-3 font-medium">
+                  {/* A real button for a task or an event, so the keyboard can open it (the row click is for the mouse); the task panel looks for data-task-open to hand focus back. */}
+                  {clickable ? (
+                    <button
+                      type="button"
+                      data-task-open={row.kind === 'TASK' ? row.id : undefined}
+                      onClick={(event) => { event.stopPropagation(); if (row.kind === 'TASK') onTaskClick(row.id); else onEventClick(row.id) }}
+                      className="rounded-sm text-left outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {row.title}
+                    </button>
+                  ) : row.title}
+                </td>
                 <td className="p-3 text-muted-foreground">{row.dateLabel}</td>
                 <td className="p-3 text-muted-foreground">{row.timeLabel}</td>
                 <td className="p-3 text-muted-foreground">{row.status}</td>

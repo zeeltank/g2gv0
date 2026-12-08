@@ -12,11 +12,13 @@ import { cn } from '@/lib/utils'
 import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/page-tabs'
 import { taskService } from '@/services/task'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { taskControls } from '@/lib/task/ongoing-display'
 import type { RecurrenceScope, TaskSubtask } from '@/types/task-management'
 import { CreateTaskModal } from '../create-task-modal'
 import { RecurrenceScopeDialog } from '../recurrence-scope-dialog'
 import { TaskDutyContext } from '../task-duty-context'
 import { TaskInstructionsPanel } from '../task-instructions-panel'
+import { TaskSourceChip } from '../task-source-chip'
 import { ActivityTab } from './activity-tab'
 import { formatDay } from './date-utils'
 import { ExtensionTab } from './extension-tab'
@@ -124,18 +126,23 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
   }, [open, taskId])
 
   const can = task?.can
+  // What this task is offered: the server's `can` flags first, the kind second. A responsibility is never completed, re-dated, extended, repeated, reminded about, followed up or deleted.
+  const controls = task ? taskControls(task) : null
   const canManage = Boolean(can?.manage)
   const finished = task?.status === 'COMPLETED'
   const canReview = Boolean(dashboardContext && can?.approve && finished && !dashboardContext.approved)
   const canArchive = Boolean(dashboardContext && can?.archive)
-  const hasMenu = canManage || canReview || canArchive || Boolean(can?.delete)
+  const canDelete = Boolean(controls?.canDelete)
+  const canRequestExtension = Boolean(controls?.canRequestExtension)
+  const hasMenu = canManage || canReview || canArchive || canDelete
 
   const tabs: PageTab[] = [
     { id: 'activity', label: 'Activity' },
     { id: 'subtasks', label: 'Subtasks', count: subtasks.length || null },
     { id: 'files', label: 'Files' },
     { id: 'how', label: 'How to do it' },
-    { id: 'extension', label: 'Extensions', count: detail.extensions.length || null },
+    // Nothing to ask for on a responsibility; the tab stays only if there is a request in its history.
+    ...(controls?.ongoing && detail.extensions.length === 0 ? [] : [{ id: 'extension', label: 'Extensions', count: detail.extensions.length || null }]),
   ]
 
   // The request still waiting for a decision, for the chip beside the due date and the status menu.
@@ -226,7 +233,7 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
                 view={statusView}
                 onViewChange={setStatusView}
                 extension={{
-                  canRequest: Boolean(can?.request_extension),
+                  canRequest: canRequestExtension,
                   pending: pendingExtension,
                   busy: busy === 'extension',
                   onRequest: detail.requestExtension,
@@ -234,14 +241,14 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
                 }}
               />
             )}
-            {task && <DueChip due={task.due_date} finished={finished} />}
+            {task && <DueChip due={task.due_date} finished={finished} ongoing={controls?.ongoing} />}
             {/* The way to ask for a new due date, where a late task is noticed - not only under the tabs. */}
-            {task && can?.request_extension && (
+            {task && canRequestExtension && (
               <Button variant="outline" size="xs" onClick={askForMoreTime}>
                 <CalendarClock className="mr-1 size-3.5" aria-hidden="true" />Ask for more time
               </Button>
             )}
-            {task && !can?.request_extension && pendingExtension && (
+            {task && !canRequestExtension && pendingExtension && (
               <Button variant="outline" size="xs" onClick={can?.update_status ? askForMoreTime : showExtensions}>
                 <CalendarClock className="mr-1 size-3.5" aria-hidden="true" />
                 {can?.decide_extension && !can?.update_status ? 'Extension to decide' : 'Extension requested'}
@@ -263,7 +270,7 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
                   </PopoverTrigger>
                   <PopoverContent align="end" className="w-56 p-1" onEscapeKeyDown={() => setMenuOpen(false)}>
                     <div role="group" aria-label="Task actions" className="flex flex-col">
-                      {canManage && (
+                      {controls?.canFollowUp && (
                         <MenuAction icon={CalendarPlus} disabled={busy === 'followup'} onClick={act(() => void detail.createFollowUp((value) => formatDay(value)))}>Create follow-up</MenuAction>
                       )}
                       {canReview && dashboardContext && (
@@ -273,7 +280,7 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
                         </>
                       )}
                       {canArchive && dashboardContext && <MenuAction icon={Archive} onClick={act(dashboardContext.onArchive)}>Archive</MenuAction>}
-                      {can?.delete && (
+                      {canDelete && (
                         <>
                           <div role="separator" className="my-1 h-px bg-border" />
                           <MenuAction icon={Trash2} danger onClick={act(askDelete)}>Delete task</MenuAction>
@@ -295,6 +302,9 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
                 <SheetTitle className="break-words text-xl font-semibold leading-snug tracking-normal">
                   {task?.title ?? 'Task details'}
                 </SheetTitle>
+
+                {/* Where the task came from (a support ticket, a CRM record, a calendar event), with a way to open it. Nothing for a task somebody typed in. */}
+                <TaskSourceChip source={task?.source} className="flex w-fit" />
 
                 {notice && NoticeIcon && (
                   <Alert variant={notice.tone} className="py-2.5 pr-10">
@@ -442,9 +452,10 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
           isOpen
           editTaskId={task.id}
           onClose={() => setEditing(false)}
-          onUpdated={(value) => {
+          onUpdated={(value, outcome) => {
             setEditing(false)
-            setNotice({ tone: 'success', text: value })
+            // A project move the server refused comes back as the same message with `linkFailed`: red, not the green success.
+            setNotice({ tone: outcome?.linkFailed ? 'destructive' : 'success', text: value })
             onUpdated()
             void detail.refreshTask()
             detail.touchActivity()

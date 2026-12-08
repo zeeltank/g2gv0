@@ -23,7 +23,8 @@ export function TaskReminderToast() {
   const { reminders, markSeen, snooze } = useTaskReminders()
 
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2">
+    // role="status" + aria-live: a reminder that appears on its own is announced to a screen reader, politely (it never interrupts what is being read). The width never exceeds the screen.
+    <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
       <AnimatePresence initial={false}>
         {reminders.map((reminder) => (
           <motion.div
@@ -49,7 +50,7 @@ export function TaskReminderToast() {
                 onClick={() => void markSeen(reminder.delivery_id)}
                 className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
               >
-                <X className="size-4" />
+                <X className="size-4" aria-hidden="true" />
               </button>
             </div>
             <div className="mt-2 flex gap-1.5">

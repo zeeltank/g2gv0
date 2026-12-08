@@ -49,6 +49,7 @@ import {
 } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { formatServerDate } from '@/lib/task/server-time'
 import { taskService } from '@/services/task'
 import { cn } from '@/lib/utils'
 import { PriorityBadge } from './priority-badge'
@@ -608,7 +609,7 @@ function BacklogDetailsDrawer({
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <DetailField label="Type" value={TYPE_LABEL[item.type] ?? item.type} />
-                <DetailField label="Created" value={item.created_at ? new Date(item.created_at).toLocaleDateString() : '—'} />
+                <DetailField label="Created" value={formatServerDate(item.created_at)} />
                 <DetailField label="Project" value={item.project_name ?? 'Not filed'} />
                 <DetailField label="Workstream" value={item.workstream_name ?? '—'} />
               </div>

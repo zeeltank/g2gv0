@@ -4,6 +4,8 @@
  * `new Date('2026-11-27')` would be UTC midnight, and a day early west of it.
  */
 
+import { relativeAgo } from '@/lib/task/server-time'
+
 export function parseDay(value: string | null | undefined): Date | null {
   if (!value) return null
   const day = new Date(`${value.slice(0, 10)}T00:00:00`)
@@ -58,18 +60,10 @@ export function dueBadge(due: string | null | undefined, finished: boolean): { l
   return { label: `Due in ${days}d`, tone: 'later' }
 }
 
-/** `3 min ago`, `2 h ago`, `yesterday`, else the date. */
-export function relativeTime(value: string | null | undefined): string {
-  if (!value) return ''
-  const then = new Date(value.includes('T') ? value : value.replace(' ', 'T'))
-  if (Number.isNaN(then.getTime())) return value
-  const minutes = Math.round((Date.now() - then.getTime()) / 60_000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes} min ago`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `${hours} h ago`
-  const days = Math.round(hours / 24)
-  if (days === 1) return 'yesterday'
-  if (days < 7) return `${days} days ago`
-  return then.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+/**
+ * `3 min ago`, `2 h ago`, `yesterday`, else the date. A time with no zone ("2026-12-08 07:54:49") is UTC, as the server stores it: read as browser-local it
+ * showed "6 h ago" for a task created a moment ago in Kolkata (see lib/task/server-time.ts).
+ */
+export function relativeTime(value: string | null | undefined, now: Date = new Date()): string {
+  return relativeAgo(value, now)
 }

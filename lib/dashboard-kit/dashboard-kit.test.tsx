@@ -392,3 +392,166 @@ describe('dashboard kit - calendar', () => {
     assert.equal(launched, 1)
   })
 })
+
+describe('dashboard kit - key figure cards', () => {
+  it('a card is a label, one figure, what it counts and (only when given) a change in words; it is a button only when it opens something', async () => {
+    const k = await kit()
+    const { KpiCard, KPI_GRID } = await import('../../components/shared/dashboard')
+    let opened = 0
+
+    await k.render(k.h('div', { className: KPI_GRID },
+      k.h(KpiCard, { label: 'Requirements met', value: '25%', caption: '3 of 12 role requirements', testId: 'a' }),
+      k.h(KpiCard, { label: 'Ratings this month', value: '9', caption: 'ratings given', delta: { text: '3 more than last month', direction: 'up' }, testId: 'b' }),
+      k.h(KpiCard, { label: 'Open gaps', value: '2', caption: 'competencies', onSelect: () => { opened++ }, ariaLabel: 'Open gaps: 2. Open the gap inbox', testId: 'c' }),
+    ))
+    const text = (id: string) => (k.one(`[data-testid="${id}"]`)?.textContent ?? '').replace(/\s+/g, ' ').trim()
+
+    assert.equal(text('a'), 'Requirements met25%3 of 12 role requirements')
+    assert.equal(text('b'), 'Ratings this month9ratings given3 more than last month')
+    assert.equal(k.all('[data-testid="a"] button, [data-testid="b"] button').length, 0, 'a card with nowhere to go is not a button')
+    const button = k.one('[data-testid="c"] button')!
+    assert.equal(button.getAttribute('aria-label'), 'Open gaps: 2. Open the gap inbox')
+    await k.click(button)
+    assert.equal(opened, 1)
+    assert.match(k.one('[data-testid="a"]')?.parentElement?.className ?? '', /grid-cols-2/, 'two across on a phone')
+    assert.match(k.one('[data-testid="a"]')?.parentElement?.className ?? '', /xl:grid-cols-6/, 'six across on a wide screen')
+  })
+
+  it('a card that is loading shows a placeholder, and one the server cannot send says so with a dash instead of a number', async () => {
+    const k = await kit()
+    const { KpiCard } = await import('../../components/shared/dashboard')
+    const onSelect = () => undefined
+
+    await k.render(k.h('div', null,
+      k.h(KpiCard, { label: 'A', value: '1', caption: 'x', state: 'loading', onSelect, testId: 'l' }),
+      k.h(KpiCard, { label: 'B', value: '2', caption: 'y', state: 'unavailable', onSelect, testId: 'u' }),
+    ))
+    assert.ok(k.one('[data-testid="l"] [role="status"]'))
+    assert.doesNotMatch(k.one('[data-testid="l"]')?.textContent ?? '', /\b1\b/)
+    assert.equal((k.one('[data-testid="u"]')?.textContent ?? '').replace(/\s+/g, ' ').trim(), 'B—Not available on this server yet')
+    assert.equal(k.all('button').length, 0, 'a card with no figure is never a button')
+  })
+
+  it('the slim trust bar has no legend but is still described for a screen reader', async () => {
+    const k = await kit()
+    const { TrustBar } = await import('../../components/shared/dashboard')
+    await k.render(k.h(TrustBar, { compact: true, segments: [{ key: 'a', label: 'Checked', value: 26, fill: 'solid' }, { key: 'b', label: 'Self', value: 30, fill: 'striped' }], total: 56, ariaLabel: '26 of 56 checked' }))
+    assert.equal(k.one('[role="img"]')?.getAttribute('aria-label'), '26 of 56 checked')
+    assert.equal(k.all('li').length, 0)
+    assert.match(k.one('[role="img"]')?.className ?? '', /h-1\.5/)
+  })
+})
+
+describe('dashboard kit - charts', () => {
+  it('the ring names, counts and gives the share of every part (a part with nobody in it too), puts the figure in its hole, and adds a table', async () => {
+    const k = await kit()
+    const { DonutChart } = await import('../../components/shared/dashboard')
+    await k.render(k.h(DonutChart, {
+      slices: [
+        { key: 'met', label: 'Met', value: 3, color: 'var(--chart-blue)' },
+        { key: 'gap', label: 'Below the level needed', value: 2, color: 'var(--chart-orange)' },
+        { key: 'none', label: 'Not rated yet', value: 0, color: 'var(--muted-foreground)', opacity: 0.45 },
+      ],
+      centerValue: '60%', centerLabel: 'met', ariaLabel: 'Requirements by status', categoryHeader: 'Status', notes: ['One note.'],
+    }))
+    const text = k.bodyText().replace(/\s+/g, ' ')
+
+    assert.match(text, /60%met/)
+    assert.match(text, /Met3 · 60%/)
+    assert.match(text, /Below the level needed2 · 40%/)
+    assert.match(text, /Not rated yet0 · 0%/)
+    assert.match(text, /One note\./)
+    assert.equal(k.one('figure')?.getAttribute('aria-label'), 'Requirements by status')
+    assert.equal(k.one('figure > div')?.getAttribute('aria-hidden'), 'true', 'the drawing is hidden from assistive technology: the legend and table carry the numbers')
+    assert.deepEqual(
+      k.all('table tbody tr').map((tr) => Array.from(tr.children).map((c) => c.textContent)),
+      [['Met', '3', '60%'], ['Below the level needed', '2', '40%'], ['Not rated yet', '0', '0%']],
+    )
+  })
+
+  it('the ring with nothing in it does not divide by zero', async () => {
+    const k = await kit()
+    const { DonutChart } = await import('../../components/shared/dashboard')
+    await k.render(k.h(DonutChart, { slices: [{ key: 'a', label: 'Met', value: 0, color: 'var(--chart-blue)' }], centerValue: '—', centerLabel: 'met', ariaLabel: 'Empty' }))
+    assert.doesNotMatch(k.bodyText(), /NaN|Infinity/)
+  })
+
+  it('columns: one key entry per series (striped for the second shade of one hue), the drawing hidden, and every figure in a table', async () => {
+    const k = await kit()
+    const { ColumnChart } = await import('../../components/shared/dashboard')
+    await k.render(k.h(ColumnChart, {
+      ariaLabel: 'Ratings each month',
+      categoryHeader: 'Month',
+      series: [
+        { key: 'checked', label: 'Checked by someone else', color: 'var(--chart-blue)' },
+        { key: 'self', label: 'Self-rated', color: 'var(--chart-blue)', texture: 'striped' },
+      ],
+      data: [
+        { label: 'Jul', fullLabel: 'July 2026', values: { checked: 3, self: 1 } },
+        { label: 'Aug', fullLabel: 'August 2026', values: { checked: 0 } },
+      ],
+    }))
+
+    assert.equal(k.one('figure')?.getAttribute('aria-label'), 'Ratings each month')
+    assert.equal(k.one('figure > div')?.getAttribute('aria-hidden'), 'true')
+    assert.deepEqual(k.all('figure ul li').map((li) => li.textContent?.trim()), ['Checked by someone else', 'Self-rated'])
+    assert.match(k.one('figure ul li:nth-child(2) span')?.getAttribute('style') ?? '', /repeating-linear-gradient/, 'the self-rated swatch is striped, not just another shade')
+    assert.deepEqual(
+      k.all('table thead th').map((th) => th.textContent),
+      ['Month', 'Checked by someone else', 'Self-rated'],
+    )
+    assert.deepEqual(
+      k.all('table tbody tr').map((tr) => Array.from(tr.children).map((c) => c.textContent)),
+      [['July 2026', '3', '1'], ['August 2026', '0', '0']],
+      'a series with no value for a month is 0, never blank',
+    )
+  })
+
+  it('one series needs no key', async () => {
+    const k = await kit()
+    const { ColumnChart } = await import('../../components/shared/dashboard')
+    await k.render(k.h(ColumnChart, { ariaLabel: 'Levels', categoryHeader: 'Level', series: [{ key: 'count', label: 'Ratings', color: 'var(--chart-blue)' }], data: [{ label: 'Level 1', values: { count: 2 } }] }))
+    assert.equal(k.all('figure ul').length, 0)
+  })
+
+  it('horizontal bars: the longest fills its track, the rest are in proportion, grid lines and a scale appear only when asked, and a toggle row says whether it is on', async () => {
+    const k = await kit()
+    const { HorizontalBars } = await import('../../components/shared/dashboard')
+    let chosen = 0
+    await k.render(k.h(HorizontalBars, {
+      ariaLabel: 'By center',
+      max: 100,
+      ticks: [0, 50, 100],
+      formatTick: (p: number) => `${p}%`,
+      rows: [
+        { key: 'a', label: 'Adajan', value: 50, valueLabel: '50%', detail: '1 of 2 assessed', onSelect: () => { chosen++ }, selected: true, ariaLabel: 'Adajan: 50%. Show all centers' },
+        { key: 'b', label: 'Pal', value: 100, valueLabel: '100%', onSelect: () => { chosen++ }, selected: false },
+        { key: 'c', label: 'No center', value: 0, valueLabel: 'Not assessed' },
+      ],
+    }))
+
+    const widths = k.all('ul li').map((li) => (li.querySelector('[aria-hidden="true"] > span') as HTMLElement | null)?.style.width ?? '')
+    assert.deepEqual(widths, ['50%', '100%', '0%'])
+    assert.equal(k.all('li button').length, 2, 'a row with nothing to open is not a button')
+    assert.equal(k.one('li button')?.getAttribute('aria-pressed'), 'true')
+    assert.equal(k.all('li button')[1].getAttribute('aria-pressed'), 'false')
+    await k.click(k.one('li button')!)
+    assert.equal(chosen, 1)
+    assert.match(k.bodyText(), /0%.*50%.*100%/, 'the scale is written under the bars')
+    assert.equal(k.all('[aria-hidden="true"].pointer-events-none > span').length, 3, 'one grid line per tick')
+    assert.match(k.bodyText(), /1 of 2 assessed/)
+    await k.render(k.h(HorizontalBars, { ariaLabel: 'Gaps', rows: [{ key: 'a', label: 'X', value: 2, valueLabel: '2 below' }] }))
+    assert.equal(k.all('[aria-hidden="true"].pointer-events-none').length, 0, 'no grid lines without ticks')
+  })
+
+  it('a bar that is not empty never disappears, and an empty chart does not divide by zero', async () => {
+    const k = await kit()
+    const { HorizontalBars } = await import('../../components/shared/dashboard')
+    await k.render(k.h(HorizontalBars, { ariaLabel: 'Tiny', rows: [{ key: 'a', label: 'Big', value: 1000, valueLabel: '1000' }, { key: 'b', label: 'Tiny', value: 1, valueLabel: '1' }] }))
+    const width = (i: number) => (k.all('ul li')[i].querySelector('[aria-hidden="true"] > span') as HTMLElement).style.width
+    assert.equal(width(0), '100%')
+    assert.equal(width(1), '2%')
+    await k.render(k.h(HorizontalBars, { ariaLabel: 'None', rows: [{ key: 'a', label: 'Zero', value: 0, valueLabel: '0' }] }))
+    assert.doesNotMatch(k.bodyText(), /NaN|Infinity/)
+  })
+})

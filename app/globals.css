@@ -144,6 +144,10 @@
   --chart-orange: hsl(25 95% 53%);
   --chart-indigo: hsl(239 84% 67%);
   --chart-track: hsl(221 83% 94%);
+  /* The dashboard kit's orange and teal. Same as the chart tokens on a light page; darker on a dark one, where the shared chart orange and teal sit above the lightness band the
+     colour-blindness check allows (dataviz validator, 8 Dec 2026). Used only by components/shared/dashboard and lib/competency/dashboard-figures.ts. */
+  --dash-orange: var(--chart-orange);
+  --dash-teal: var(--chart-teal);
 
   --agent-panel-width: 30rem;
 }
@@ -233,6 +237,8 @@
   --chart-orange: hsl(25 95% 60%);
   --chart-indigo: hsl(239 84% 72%);
   --chart-track: hsl(217 33% 16%);
+  --dash-orange: hsl(25 88% 48%);
+  --dash-teal: hsl(173 75% 34%);
 
   --sidebar: hsl(222 47% 7%);
   --sidebar-foreground: hsl(210 40% 98%);

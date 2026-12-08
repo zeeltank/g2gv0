@@ -220,6 +220,8 @@ export function GtgUserMenu() {
             {userInitials}
           </AvatarFallback>
         </Avatar>
+        {/* Below md the visible name is hidden, which left a button with no accessible name at all (axe: button-name, critical). */}
+        <span className="sr-only md:hidden">{user?.name ? `${user.name}, account menu` : 'Account menu'}</span>
         <span className="hidden flex-col items-start leading-tight md:flex">
           <span className="text-sm font-semibold text-foreground">{user?.name}</span>
           <span className="text-xs text-muted-foreground">{user?.role}</span>

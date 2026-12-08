@@ -8,6 +8,7 @@ import { competencyLibraryService } from '@/services/competency/library'
 import { organizationService } from '@/services/organization'
 import { recruitmentService } from '@/services/talent'
 import { taskService } from '@/services/task'
+import { openTaskChoices } from '@/lib/task/ongoing-display'
 import type { BacklogType } from '@/types/task-management'
 
 import { isChatActionApprovalEnabled } from '@/lib/ai-core/flag'
@@ -98,10 +99,8 @@ export function createG2gActionRegistry(): ActionRegistry<G2gActionApp> {
       (await taskService.getStatusOptions(context)).data.statuses
         .filter((status) => status.active)
         .map((status) => ({ value: status.name, label: status.name })),
-    listMyOpenTasks: async (context) =>
-      (await taskService.getMyTasks(context, { perPage: 50 })).data.tasks
-        .filter((row) => row.status !== 'COMPLETED')
-        .map((row) => ({ id: row.id, title: row.title, status: row.status_label ?? row.status })),
+    // Not finished, and not a standing responsibility: the picker is for "update the status of...", and a responsibility can never be completed (the server refuses it).
+    listMyOpenTasks: async (context) => openTaskChoices((await taskService.getMyTasks(context, { perPage: 50 })).data.tasks),
     updateMyTaskStatus: (context, id, status, remarks) => taskService.updateMyTaskStatus(context, id, status, remarks),
     listBacklogOptions: async (context) => {
       const { options } = (await taskService.getBacklog(context)).data

@@ -36,6 +36,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { GtgBreadcrumb } from '@/components/shell/gtg-breadcrumb'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { taskService } from '@/services/task'
+import { withoutOngoing } from '@/lib/task/task-kind'
 import { cn } from '@/lib/utils'
 import { WorkstreamDialog } from './workstream-form'
 import { ProjectCommandBar } from './project-command-bar'
@@ -43,6 +44,7 @@ import { BacklogBoard } from './backlog-board'
 import { CreateTaskModal } from './create-task-modal'
 import { MemberPicker } from './member-picker'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
+import { TaskSourceChip } from './task-source-chip'
 import { WorkstreamSchedule } from './workstream-schedule'
 import { WorkstreamListPane } from './workstream-list-pane'
 import { WorkstreamStage } from './workstream-stage'
@@ -636,7 +638,9 @@ export function ProjectDetailView({
                           className="min-w-0 truncate text-left text-foreground outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring/40">
                           {t.title}
                         </button>
-                        <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted-foreground">
+                        <span className="flex shrink-0 flex-wrap items-center gap-2 text-xs tabular-nums text-muted-foreground">
+                          {/* Where the task came from (a CRM record, a ticket), when it has a source: the same chip every task screen draws. Outside the title button, so its link is valid. */}
+                          <TaskSourceChip source={t.source} />
                           {t.assignee && <span>{t.assignee}</span>}
                           {t.due_date && <span>{t.due_date}</span>}
                           <StatusBadge status={t.status ?? 'Pending'} size="sm">{t.status ?? 'Pending'}</StatusBadge>
@@ -804,7 +808,9 @@ function LinkTaskDialog({
       if (!isLaravelContextReady(context)) return
       setLoading(true)
       taskService.getLinkableTasks(context, projectId, search.trim() || undefined)
-        .then((r) => { setTasks(r.data.tasks); setCapped(r.data.capped) })
+        // An ongoing responsibility is never offered: it has no date and no end to plan against, and it would hold the project's progress below 100% for good. The server does not
+        // return one either; this is the second lock.
+        .then((r) => { setTasks(withoutOngoing(r.data.tasks)); setCapped(r.data.capped) })
         .catch(() => { setTasks([]); setCapped(false) })
         .finally(() => setLoading(false))
     }, 300)
@@ -868,6 +874,8 @@ function LinkTaskDialog({
                   className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted/40 disabled:opacity-50">
                   <span className="min-w-0">
                     <span className="block truncate">{t.title}</span>
+                    {/* Text here: the row is a button, and a link inside a button is invalid HTML. */}
+                    <TaskSourceChip source={t.source} linked={false} className="mt-1" />
                     {t.already_linked_project && (
                       // Reported, not hidden — and not blocked, because a task
                       // legitimately can sit on two projects.

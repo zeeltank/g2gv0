@@ -12,6 +12,8 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/page-tabs'
 import { cn } from '@/lib/utils'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { columnCountText, dueDisplay, pickOngoing, pickQuick, workloadBar } from '@/lib/task/ongoing-display'
+import { serverLocalDay } from '@/lib/task/server-time'
 import { taskService } from '@/services/task'
 import type {
   BacklogItem, TaskPriorityOption, TaskStatus, TaskStatusOption, WorkspaceQuick, WorkspaceScope, WorkspaceSort, WorkspaceSummary, WorkspaceTask,
@@ -21,10 +23,12 @@ import { CreateTaskModal } from './create-task-modal'
 import { NO_FILTERS, QUICK_LABELS, FilterPopover, LayoutToggle, QuickChips, SortSelect, type DashboardFilters, type DashboardLayout } from './dashboard-controls'
 import { ExtensionRequestsView } from './extensions/extension-requests-view'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
+import { OngoingBadge } from './ongoing-badge'
 import { PriorityBadge } from './priority-badge'
 import { dueBadge } from './task-detail/date-utils'
 import { DueChip } from './task-detail/properties-list'
 import { TaskReminderToast } from './task-reminder-toast'
+import { TaskSourceChip } from './task-source-chip'
 import { WorkspaceBulkActionBar } from './workspace-bulk-action-bar'
 import { bulkResultMessage } from './bulk-result-message'
 
@@ -88,6 +92,8 @@ export function TaskWorkspace() {
   const [scope, setScope] = useState<WorkspaceScope>('all')
   const [status, setStatus] = useState<string>('all')
   const [quick, setQuick] = useState<WorkspaceQuick | null>(null)
+  /** The "Ongoing" chip: only the standing responsibilities (`kind=ongoing`). One at a time with `quick`, see pickQuick / pickOngoing. */
+  const [kind, setKind] = useState<'ongoing' | null>(null)
   const [sort, setSort] = useState<WorkspaceSort>('due_desc')
   const [filters, setFilters] = useState<DashboardFilters>(NO_FILTERS)
   const [statusOptions, setStatusOptions] = useState<TaskStatusOption[]>([])
@@ -148,7 +154,7 @@ export function TaskWorkspace() {
     try {
       const response = await taskService.getWorkspace(getLaravelContext(), {
         scope, search: search || undefined, status: status === 'all' ? undefined : status,
-        quick: quick ?? undefined, sort,
+        quick: quick ?? undefined, kind: kind ?? undefined, sort,
         priority: filters.priority || undefined, assigneeId: filters.assigneeId || undefined,
         from: filters.from || undefined, to: filters.to || undefined,
         page, perPage: EMPTY_PAGINATION.per_page,
@@ -165,7 +171,7 @@ export function TaskWorkspace() {
     } catch (reason) {
       if (seq === loadSeq.current) setError(reason instanceof Error ? reason.message : 'Unable to load the task workspace.')
     } finally { if (seq === loadSeq.current) setLoading(false) }
-  }, [page, scope, search, status, quick, sort, filters])
+  }, [page, scope, search, status, quick, kind, sort, filters])
   useEffect(() => {
     // Deferred so the load's first setState lands after this render. `reload`
     // is the manual refetch trigger the mutation handlers bump.
@@ -173,11 +179,12 @@ export function TaskWorkspace() {
   }, [load, reload])
 
   const goTo = (next: DashTab) => { setBacklogOpenAdd(false); setTab(next) }
-  const showTasks = (next: WorkspaceQuick | null) => { setQuick(next); setPage(1); goTo('tasks') }
+  const showTasks = (next: WorkspaceQuick | null) => { const pick = pickQuick({ quick, kind }, next); setQuick(pick.quick); setKind(pick.kind); setPage(1); goTo('tasks') }
 
   /** Each card is the doorway to what it counts. */
   const cards: Array<{ title: string; value: number; subtitle: string; icon: typeof ListChecks; action: () => void }> = [
-    { title: 'Active Tasks', value: summary.active, subtitle: 'Open work across this scope', icon: ListChecks, action: () => showTasks('active') },
+    // The standing responsibilities are not "active work": the number leaves them out, and says how many there are beside it.
+    { title: 'Active Tasks', value: summary.active, subtitle: summary.ongoing ? `Open work across this scope, plus ${summary.ongoing} ongoing` : 'Open work across this scope', icon: ListChecks, action: () => showTasks('active') },
     { title: 'Pending Review', value: summary.pending_review, subtitle: 'Awaiting owner approval', icon: Clock, action: () => goTo('approvals') },
     { title: 'Blocked / Overdue', value: summary.blocked_overdue, subtitle: 'Requires attention', icon: AlertCircle, action: () => showTasks('attention') },
     { title: 'Completed', value: summary.completed_this_month, subtitle: 'Finished this month', icon: CheckCircle2, action: () => showTasks('completed_month') },
@@ -197,9 +204,13 @@ export function TaskWorkspace() {
     blocked: summary.by_status['ON HOLD'], needs_review: summary.pending_review,
   }
   const filtersApplied = [filters.priority, filters.assigneeId, filters.from, filters.to].filter(Boolean).length
-  const anyFilter = Boolean(quick) || filtersApplied > 0 || status !== 'all' || Boolean(search) || scope !== 'all'
+  const anyFilter = Boolean(quick) || Boolean(kind) || filtersApplied > 0 || status !== 'all' || Boolean(search) || scope !== 'all'
+  // The chip appears once the server sends the number, and stays while it is the filter in force even if the count is 0.
+  const ongoingChip = summary.ongoing !== undefined && (summary.ongoing > 0 || kind === 'ongoing')
+    ? { count: summary.ongoing, active: kind === 'ongoing', onToggle: () => { const pick = pickOngoing({ quick, kind }); setQuick(pick.quick); setKind(pick.kind); setPage(1) } }
+    : undefined
   const clearAll = () => {
-    setQuick(null); setFilters(NO_FILTERS); setStatus('all'); setScope('all'); setSearchInput(''); setSearch(''); setPage(1)
+    setQuick(null); setKind(null); setFilters(NO_FILTERS); setStatus('all'); setScope('all'); setSearchInput(''); setSearch(''); setPage(1)
   }
 
   const decide = async (task: WorkspaceTask, decision: 'approve' | 'reject', remarks = '') => {
@@ -345,7 +356,7 @@ export function TaskWorkspace() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <QuickChips active={quick} counts={chipCounts} onChange={(next) => { setQuick(next); setPage(1) }} />
+          <QuickChips active={quick} counts={chipCounts} ongoing={ongoingChip} onChange={(next) => { const pick = pickQuick({ quick, kind }, next); setQuick(pick.quick); setKind(pick.kind); setPage(1) }} />
           {/* A card's filter is not one of the chips, so it is shown, and removable, here. */}
           {quick && !(quick in chipCounts) && (
             <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/5 pl-3 pr-1 text-xs font-medium">
@@ -510,7 +521,43 @@ function TaskTable({ tasks, onSelect, onArchive, selectedIds, onToggle, onToggle
   onToggleAll: (checked: boolean) => void
 }) {
   const allSelected = tasks.length > 0 && tasks.every((task) => selectedIds.has(task.id))
-  return <div className="overflow-hidden rounded-2xl border border-primary/10 bg-card shadow-sm"><div className="overflow-x-auto"><table className="w-full min-w-[980px] text-sm"><thead className="bg-primary/[0.045]"><tr className="border-b text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"><th className="w-10 px-4 py-4"><input type="checkbox" checked={allSelected} onChange={(event) => onToggleAll(event.target.checked)} aria-label="Select all tasks on this page" /></th><th className="px-6 py-4">Task Name</th><th className="px-5 py-4">Project</th><th className="px-5 py-4">Assignee</th><th className="px-5 py-4">Priority</th><th className="px-5 py-4">Status</th><th className="px-5 py-4">Due Date</th><th className="px-6 py-4 text-right">Quick Actions</th></tr></thead><tbody>{tasks.map((task) => <tr key={task.id} className={`border-b last:border-0 hover:bg-muted/30 ${selectedIds.has(task.id) ? 'bg-primary/5' : dueBadge(task.due_date, task.status === 'COMPLETED')?.tone === 'overdue' ? 'bg-destructive/[0.03]' : ''}`}><td className="px-4 py-4"><input type="checkbox" checked={selectedIds.has(task.id)} onChange={() => onToggle(task.id)} aria-label={`Select ${task.title}`} /></td><td className="px-6 py-4"><button data-task-open={task.id} onClick={() => onSelect(task)} className="max-w-72 text-left"><p className="font-semibold">{task.title}</p><p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{task.description}</p></button></td><td className="px-5 py-4">{task.project}</td><td className="px-5 py-4">{task.assignee}</td><td className="px-5 py-4"><PriorityBadge priority={task.priority} /></td><td className="px-5 py-4"><StatusBadge status={task.status} label={statusText(task)} /></td><td className="whitespace-nowrap px-5 py-4"><div className="space-y-1"><div className="tabular-nums">{formatDueDate(task.due_date)}</div>{['overdue', 'soon'].includes(dueBadge(task.due_date, task.status === 'COMPLETED')?.tone ?? '') && <DueChip due={task.due_date} finished={task.status === 'COMPLETED'} />}</div></td><td className="px-6 py-4"><div className="flex justify-end gap-1"><Button variant="ghost" size="icon" title="View task" onClick={() => onSelect(task)}><Eye className="size-4" /></Button><Button variant="ghost" size="icon" title="Archive task" onClick={() => void onArchive(task)}><Archive className="size-4 text-destructive" /></Button></div></td></tr>)}</tbody></table></div></div>
+  // Below `sm` the secondary columns (project, assignee, priority, due, actions) fold into a line under the title: three columns that fit a phone, no sideways scroll.
+  const wide = 'hidden sm:table-cell'
+  return <div className="overflow-hidden rounded-2xl border border-primary/10 bg-card shadow-sm"><div className="overflow-x-auto"><table className="w-full text-sm sm:min-w-[980px]">
+    <thead className="bg-primary/[0.045]"><tr className="border-b text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <th className="w-10 px-4 py-4"><input type="checkbox" checked={allSelected} onChange={(event) => onToggleAll(event.target.checked)} aria-label="Select all tasks on this page" /></th>
+      <th className="px-3 py-4 sm:px-6">Task Name</th><th className={`${wide} px-5 py-4`}>Project</th><th className={`${wide} px-5 py-4`}>Assignee</th><th className={`${wide} px-5 py-4`}>Priority</th><th className="px-3 py-4 sm:px-5">Status</th><th className={`${wide} px-5 py-4`}>Due Date</th><th className={`${wide} px-6 py-4 text-right`}>Quick Actions</th>
+    </tr></thead>
+    <tbody>{tasks.map((task) => {
+      // A responsibility has no due date to be late on: no overdue tint, and "Ongoing" where the date goes.
+      const due = dueDisplay(task, formatDueDate, '—')
+      const tone = due.kind === 'date' ? dueBadge(task.due_date, task.status === 'COMPLETED')?.tone : undefined
+      return <tr key={task.id} className={`border-b last:border-0 hover:bg-muted/30 ${selectedIds.has(task.id) ? 'bg-primary/5' : tone === 'overdue' ? 'bg-destructive/[0.03]' : ''}`}>
+        <td className="px-4 py-4"><input type="checkbox" checked={selectedIds.has(task.id)} onChange={() => onToggle(task.id)} aria-label={`Select ${task.title}`} /></td>
+        <td className="px-3 py-4 sm:px-6">
+          <button data-task-open={task.id} onClick={() => onSelect(task)} className="max-w-72 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <p className="font-semibold">{task.title}</p>
+            <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{task.description}</p>
+            {/* The chip is text here: the title is itself a button, and a link inside a button is invalid HTML. The panel it opens has the link. */}
+            <TaskSourceChip source={task.source} linked={false} className="mt-1" />
+          </button>
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:hidden">
+            {task.assignee && <span>{task.assignee}</span>}
+            {due.kind === 'ongoing' ? <OngoingBadge /> : <span className="tabular-nums">{due.text}</span>}
+            <PriorityBadge priority={task.priority} />
+          </p>
+        </td>
+        <td className={`${wide} px-5 py-4`}>{task.project}</td>
+        <td className={`${wide} px-5 py-4`}>{task.assignee}</td>
+        <td className={`${wide} px-5 py-4`}><PriorityBadge priority={task.priority} /></td>
+        <td className="px-3 py-4 sm:px-5"><StatusBadge status={task.status} label={statusText(task)} /></td>
+        <td className={`${wide} whitespace-nowrap px-5 py-4`}><div className="space-y-1">
+          {due.kind === 'ongoing' ? <OngoingBadge /> : <div className="tabular-nums">{due.text}</div>}
+          {['overdue', 'soon'].includes(tone ?? '') && <DueChip due={task.due_date} finished={task.status === 'COMPLETED'} />}
+        </div></td>
+        <td className={`${wide} px-6 py-4`}><div className="flex justify-end gap-1"><Button variant="ghost" size="icon" title="View task" aria-label={`View ${task.title}`} onClick={() => onSelect(task)}><Eye className="size-4" /></Button><Button variant="ghost" size="icon" title="Archive task" aria-label={`Archive ${task.title}`} onClick={() => void onArchive(task)}><Archive className="size-4 text-destructive" /></Button></div></td>
+      </tr>
+    })}</tbody></table></div></div>
 }
 
 /** HEX equivalents of this grid's own status dots, so both grouping modes render through one inline-style path. */
@@ -565,16 +612,20 @@ function TaskGrid({ tasks, onSelect, groupBy, priorityOptions }: {
       {columns.map((column) => <section key={column.id} className="min-h-[320px] border-r border-border/60 p-3 last:border-r-0">
         <header className="mb-3 flex items-center justify-between px-1 py-1">
           <div className="flex items-center gap-2"><span className="size-1.5 rounded-full" style={{ background: column.color }} /><h3 className="text-xs font-semibold uppercase tracking-[0.08em]">{column.label}</h3></div>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{column.tasks.length}</span>
+          {/* The cards on THIS page: the server's total is in the pager under the list. */}
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{columnCountText(column.tasks.length)}</span>
         </header>
         <div className="space-y-3">{column.tasks.map((task) => {
           const initials = task.assignee.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '—'
           const accent = task.priority === 'High' ? 'border-t-destructive' : task.priority === 'Medium' ? 'border-t-warning' : task.priority === 'Low' ? 'border-t-success' : 'border-t-purple-700'
+          const due = dueDisplay(task, formatShortDate, 'No date')
           return <button key={task.id} data-task-open={task.id} onClick={() => onSelect(task)} className={`w-full rounded-2xl border border-t-2 bg-background p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${accent}`}>
             <PriorityBadge priority={task.priority} className="border-0 bg-transparent px-0 py-0 text-[10px] uppercase" />
             <h4 className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold leading-5">{task.title}</h4>
+            {/* A card is itself a button, so the chip is text here (a link inside a button is invalid HTML); the panel it opens has the link. */}
+            <TaskSourceChip source={task.source} linked={false} className="mt-1.5" />
             <div className="mt-4 flex items-center justify-between border-t pt-3 text-[11px] text-muted-foreground">
-              <span className="flex items-center gap-1.5"><CalendarDays className="size-3.5" />{formatShortDate(task.due_date)}</span>
+              {due.kind === 'ongoing' ? <OngoingBadge /> : <span className="flex items-center gap-1.5"><CalendarDays className="size-3.5" aria-hidden="true" />{due.text}</span>}
               <span title={task.assignee} className="flex size-6 items-center justify-center rounded-full border border-primary/20 bg-primary/5 text-[9px] font-semibold text-primary">{initials}</span>
             </div>
           </button>
@@ -643,7 +694,7 @@ function TaskApprovals({ counts, refreshKey, onSelect, onDecision }: {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <button data-task-open={task.id} onClick={() => onSelect(task)} className="flex min-w-0 items-center gap-4 text-left">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/5 text-xs font-bold text-primary">{task.assignee.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
-          <span className="min-w-0"><span className="flex flex-wrap items-center gap-3"><strong className="truncate text-base">{task.title}</strong><span className="rounded-lg bg-muted px-2 py-1 text-[10px] font-semibold text-muted-foreground">TSK-{task.id}</span></span><span className="mt-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground"><span className="text-primary">●</span><span>{task.project}</span><span className="flex items-center gap-1"><CalendarDays className="size-3.5" />Submitted {formatShortDate(task.updated_at?.slice(0, 10) ?? task.due_date)}</span>{task.approval?.pending && (
+          <span className="min-w-0"><span className="flex flex-wrap items-center gap-3"><strong className="truncate text-base">{task.title}</strong><span className="rounded-lg bg-muted px-2 py-1 text-[10px] font-semibold text-muted-foreground">TSK-{task.id}</span><TaskSourceChip source={task.source} linked={false} /></span><span className="mt-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground"><span className="text-primary">●</span><span>{task.project}</span><span className="flex items-center gap-1"><CalendarDays className="size-3.5" />Submitted {formatShortDate(serverLocalDay(task.updated_at) ?? task.due_date)}</span>{task.approval?.pending && (
             <span className="rounded-lg bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
               Awaiting {task.approval.step_name || task.approval.approver_role || 'approval'}
               {task.approval.of ? ` (step ${task.approval.step} of ${task.approval.of})` : ''}
@@ -725,6 +776,7 @@ function TeamWorkloadPanel() {
 
   const maxActive = Math.max(1, ...workload.map((person) => person.active_tasks))
   const sorted = [...workload].sort((a, b) => b.active_tasks - a.active_tasks)
+  // Active work only: the server leaves a person's standing responsibilities out of these numbers, so 21 organizations looked after is not "21 active".
 
   return <Card>
     <CardHeader><CardTitle>Team Workload</CardTitle></CardHeader>
@@ -732,20 +784,24 @@ function TeamWorkloadPanel() {
       {loading ? <div className="flex h-24 items-center justify-center"><Spinner /></div>
         : error ? <p className="text-sm text-destructive">{error}</p>
         : !sorted.length ? <p className="text-sm text-muted-foreground">No active assignments to show.</p>
-        : <div className="space-y-4">{sorted.map((person) => (
-          <div key={person.id}>
-            <div className="mb-1 flex items-center justify-between text-sm">
-              <span className="font-medium">{person.name}</span>
-              <span className="text-muted-foreground">
-                {person.active_tasks} active
-                {person.overdue_tasks > 0 && <span className="ml-2 font-semibold text-destructive">{person.overdue_tasks} overdue</span>}
-              </span>
+        : <div className="space-y-4">{sorted.map((person) => {
+          const bar = workloadBar(person, maxActive)
+          return (
+            <div key={person.id}>
+              <div className="mb-1 flex items-center justify-between text-sm">
+                <span className="font-medium">{person.name}</span>
+                <span className="text-muted-foreground">
+                  {person.active_tasks} active
+                  {person.overdue_tasks > 0 && <span className="ml-2 font-semibold text-destructive">{person.overdue_tasks} overdue</span>}
+                </span>
+              </div>
+              {/* The bar says in words what it draws, for anyone who cannot see it. */}
+              <div role="progressbar" aria-label={bar.text} aria-valuemin={0} aria-valuemax={bar.max} aria-valuenow={bar.now} className="h-2 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-primary" style={{ width: `${bar.percent}%` }} />
+              </div>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-primary" style={{ width: `${(person.active_tasks / maxActive) * 100}%` }} />
-            </div>
-          </div>
-        ))}</div>}
+          )
+        })}</div>}
     </CardContent>
   </Card>
 }

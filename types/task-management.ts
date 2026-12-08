@@ -1,3 +1,5 @@
+import type { KindedTaskSource } from '@/lib/task/task-kind'
+
 export type TaskStatus = 'PENDING' | 'IN-PROGRESS' | 'ON HOLD' | 'COMPLETED'
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent'
 
@@ -33,9 +35,9 @@ export interface Task {
 
 /**
  * `today` is what is RUNNING today (started, not past its due date, not
- * finished); `due_today` is what is DUE today; `upcoming` has not started yet.
+ * finished); `due_today` is what is DUE today; `upcoming` has not started yet. `ongoing` is the person's standing responsibilities (CONTRACT C10.2): no date, listed apart.
  */
-export type MyTaskGroup = 'all' | 'today' | 'due_today' | 'upcoming' | 'recent' | 'subordinates'
+export type MyTaskGroup = 'all' | 'today' | 'due_today' | 'upcoming' | 'recent' | 'subordinates' | 'ongoing'
 export type MyTaskPriority = 'High' | 'Medium' | 'Low'
 
 /**
@@ -51,6 +53,9 @@ export interface MyTaskCan {
   approve: boolean
   request_extension: boolean
   decide_extension: boolean
+  /** C10.3. False for an ongoing responsibility. Optional: an older back end does not send it, and the screens then decide from `source.kind`. */
+  complete?: boolean
+  set_due_date?: boolean
 }
 
 export interface TaskSubtask {
@@ -125,6 +130,12 @@ export interface MyTask {
   updated_at: string | null
   observation_point?: string | null
   attachment?: MyTaskAttachment | null
+  /**
+   * Where the task came from (a support ticket, a CRM record, a calendar event), or null for a task somebody typed in. `kind` is `ongoing` for a standing responsibility
+   * (the organization owner) and `action` for everything else. Read it through `readTaskSource` / `sourceChip` (lib/task/task-source.ts) and `isOngoing` (lib/task/task-kind.ts):
+   * `url` is data from the server and is only ever a link when it is a path on this site, and "ongoing" is `kind` and nothing else, never a missing date.
+   */
+  source?: KindedTaskSource | null
 }
 
 export type ExtensionStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
@@ -321,6 +332,8 @@ export interface MyTaskSummary {
   on_hold: number
   in_progress: number
   completed_this_month: number
+  /** The standing responsibilities, counted apart from the four tiles above (CONTRACT C10.2). Optional until the back end sends it. */
+  ongoing?: number
 }
 
 export interface TaskPagination {
@@ -336,6 +349,8 @@ export interface MyTasksQuery {
   /** A system category or a tenant's custom status label. */
   status?: string
   priority?: MyTaskPriority
+  /** `YYYY-MM-DD`: only tasks completed on or after this day (the "Finished this month" card). */
+  completedSince?: string
   page?: number
   perPage?: number
 }
@@ -682,6 +697,8 @@ export interface LinkableTask {
   /** The project NAME. The code travels separately — a name is the identity. */
   already_linked_project: string | null
   already_linked_project_code: string | null
+  /** See {@link MyTask.source}. An ongoing task is never offered here, but one that arrives is not linked. */
+  source?: KindedTaskSource | null
 }
 
 /**
@@ -730,6 +747,8 @@ export interface ProjectLinkedTask {
   /** NULL = linked to the project but not placed in any workstream. */
   workstream_id: string | null
   workstream_name: string | null
+  /** See {@link MyTask.source}. */
+  source?: KindedTaskSource | null
 }
 
 export interface ProjectRecord {
@@ -852,6 +871,8 @@ export interface WorkspaceTask {
   updated_at: string | null
   attachment: MyTaskAttachment | null
   comments?: Array<{ id: string; author: string; content: string; created_at: string }>
+  /** See {@link MyTask.source}. Present on the Dashboard list and detail (CONTRACT C10.1). */
+  source?: KindedTaskSource | null
 }
 
 /** The one-click filters above the Dashboard list. Each maps to a server definition that is also what is COUNTED. */
@@ -872,6 +893,8 @@ export interface WorkspaceSummary {
   by_priority: Array<{ priority: string; count: number }>
   /** Pending extension requests this viewer can decide: the badge on the Extensions tab. */
   extension_pending: number
+  /** Standing responsibilities in this scope. They are left out of `active`, `by_status` and the workload. Optional until the back end sends it. */
+  ongoing?: number
 }
 
 export interface WorkspaceResponse {
@@ -944,6 +967,8 @@ export interface DependencyNode {
       filters on the id and labels the menu with the name; both are null for a
       person with no department set. */
   department_id: string | null; department: string | null
+  /** See {@link MyTask.source}. */
+  source?: KindedTaskSource | null
 }
 export interface MilestoneCounts {
   total: number; completed: number; open: number; blocked: number; overdue: number
