@@ -4,14 +4,18 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react'
 
 import { DECKS, slideByN, type Deck } from '@/lib/client-presentation/deck'
+import { buildDeckNav } from '@/lib/client-presentation/deck-nav'
 import { detour as navDetour, orderOf, goto as navGoto, initial, keyAt, next as navNext, prev as navPrev, progress, returnFromDetour, setBeat as navSetBeat, setMode, type Mode, type NavState } from '@/lib/client-presentation/navigation'
 import { rootVars } from '@/lib/client-presentation/palette'
 import { firstBeatOfTab, tabForCode } from '@/lib/client-presentation/tour'
 
 import './styles/base.css'
+import './styles/chrome.css'
 import { AtlasProvider } from './atlas-context'
 import { RUNTIMES } from './decks'
 import type { SceneNav } from './scenes/types'
+import { DeckDock } from './ui/deck-dock'
+import { DeckNavPanel, DeckNavRail, NAV_W } from './ui/deck-nav'
 
 type Action =
   | { t: 'next' } | { t: 'prev' } | { t: 'beat'; beat: number } | { t: 'goto'; key: string; end?: boolean } | { t: 'detour'; key: string } | { t: 'return' } | { t: 'mode'; mode: Mode } | { t: 'sync'; state: NavState }
@@ -33,6 +37,12 @@ const makeReducer = (beatsOf: (key: string) => number) => (s: NavState, a: Actio
 const CHANNEL = 'g2g-client-presentation'
 export const STAGE_W = 1920
 export const STAGE_H = 1080
+/** The slides' own grid: the controls sit on the same 140 .. 1780 columns. */
+const GRID_L = 140
+const GRID_R = 1780
+const DOCK_H = 44
+const NAV_KEY = 'cp-nav'
+const DECK_NAMES: Record<string, string> = { scholarclone: 'ScholarClone', g2g: 'G2G' }
 
 interface Props {
   productKey: string
@@ -59,9 +69,17 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
     return initialBeat ? { ...s, beat: Math.min(Math.max(0, Math.floor(initialBeat)), beatsOf(keyAt(s))) } : s
   })
   const rootRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ w: 1920, h: 1080 })
   const [uiOn, setUiOn] = useState(true)
   const [credits, setCredits] = useState(false)
+  // the slide sidebar: closed by default, remembered between visits; ?nav=open or ?nav=closed decides for a link; off in an embedded frame
+  const navAvailable = !embedded
+  const [navOpen, setNavOpenState] = useState(false)
+  const setNavOpen = useCallback((open: boolean) => {
+    setNavOpenState(open)
+    try { window.localStorage.setItem(NAV_KEY, open ? 'open' : 'closed') } catch { /* private window: the choice just is not remembered */ }
+  }, [])
   const channel = useRef<BroadcastChannel | null>(null)
   const stateRef = useRef(state)
   const uiTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -72,7 +90,7 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
 
   // Fit the fixed stage to the window, centred, never cropped.
   useEffect(() => {
-    const el = rootRef.current
+    const el = stageRef.current
     if (!el) return
     const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight })
     measure()
@@ -82,6 +100,15 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
   }, [])
   const scale = Math.min(box.w / STAGE_W, box.h / STAGE_H)
   const frameStyle: CSSProperties = { transform: `translate(${(box.w - STAGE_W * scale) / 2}px, ${(box.h - STAGE_H * scale) / 2}px) scale(${scale})` }
+
+  useEffect(() => {
+    if (!navAvailable) return
+    let want: string | null = null
+    try { want = new URLSearchParams(window.location.search).get('nav') ?? window.localStorage.getItem(NAV_KEY) } catch { /* ignore */ }
+    // read after mount on purpose: the server renders the sidebar closed, and a lazy initial state would not match it on the client
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (want === 'open' || want === '1') setNavOpenState(true)
+  }, [navAvailable])
 
   const showUi = useCallback(() => {
     setUiOn(true)
@@ -125,6 +152,11 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
       if (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.key
+      // a focused chrome button or sidebar row does its own thing on Enter and Space, and the list owns the vertical keys
+      if (e.target instanceof HTMLElement && e.target.closest('.cp-ui')) {
+        if ((k === 'Enter' || k === ' ') && e.target.closest('button')) return
+        if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(k) && e.target.closest('[data-cp-nav-list]')) return
+      }
       // Shift + a digit opens the Nth tab of a product tour. It reads the physical key (e.code), so plain digits 1 to 5 stay "open this product".
       const tour = e.shiftKey ? tourOf(key) : null
       if (tour) {
@@ -136,7 +168,8 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
       else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); dispatch({ t: 'prev' }) }
       else if (k === 'Home') dispatch({ t: 'goto', key: keyAt(initial(state.mode)) })
       else if (k === 'End') dispatch({ t: 'goto', key: rt.info.endKey, end: true })
-      else if (k === 'Escape') { if (credits) setCredits(false); else if (state.back) dispatch({ t: 'return' }) }
+      else if (k === 'Escape') { if (credits) setCredits(false); else if (navOpen) setNavOpen(false); else if (state.back) dispatch({ t: 'return' }) }
+      else if ((k === 's' || k === 'S') && navAvailable) setNavOpen(!navOpen)
       else if (/^[1-9]$/.test(k) && PRODUCT_NAV[Number(k) - 1]) dispatch({ t: 'goto', key: PRODUCT_NAV[Number(k) - 1].opener })   // 1 to 5: open a product of the Product Atlas
       else if ((k === 'p' || k === 'P') && presenter) openPresenter()
       else if (k === 'f' || k === 'F') toggleFullscreen()
@@ -146,7 +179,7 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [credits, key, openPresenter, presenter, rt, showUi, state.back, state.mode, toggleFullscreen, PRODUCT_NAV, tourOf])
+  }, [credits, key, navAvailable, navOpen, openPresenter, presenter, rt, setNavOpen, showUi, state.back, state.mode, toggleFullscreen, PRODUCT_NAV, tourOf])
 
   // Presenter window: broadcast the state, accept commands.
   useEffect(() => {
@@ -171,16 +204,33 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
     }
   }, [beatsOf, embedded, productKey, rt, scene.slides, state])
 
+  const order = orderOf(state.mode, rt.info.orders)
+  const groups = useMemo(() => buildDeckNav({ deck, order, slideNumberOf: (k) => SCENES[k]?.slides[0] ?? null, atlas: rt.info.atlas }), [SCENES, deck, order, rt])
+  const gotoSlide = useCallback((k: string) => { dispatch({ t: 'goto', key: k }); showUi() }, [showUi])
+
+  // The dock sits on the stage's own columns (140 .. 1780, scaled), in the letterbox under the stage when the window leaves room for it, otherwise in the free band under the content.
+  const stageW = STAGE_W * scale
+  const stageH = STAGE_H * scale
+  const stageLeft = (box.w - stageW) / 2
+  const gridW = (GRID_R - GRID_L) * scale
+  const dockW = Math.min(box.w - 32, Math.max(gridW, 720))
+  const dockLeft = Math.min(Math.max(16, stageLeft + GRID_L * scale - (dockW - gridW) / 2), Math.max(16, box.w - dockW - 16))
+  const letterbox = box.h - (box.h - stageH) / 2 - stageH
+  const dockBottom = letterbox >= DOCK_H + 16 ? (letterbox - DOCK_H) / 2 : letterbox + Math.max(8, 16 * scale)
+  const dockStyle: CSSProperties = { left: dockLeft, width: dockW, bottom: dockBottom }
+
   const pct = Math.round(progress(state, beatsOf) * 100)
   const Scene = scene.Component
   const credited = Object.entries(deck.assets).filter(([, a]) => a.src && a.credit)
   const atEnd = keyAt(state) === rt.info.endKey && state.beat >= beatsOf(rt.info.endKey)
   const lastOfShort = state.mode === 'short' && keyAt(state) === rt.info.endKey
+  const positionLabel = state.mode === 'short' ? `Short ${state.pos + 1}/5` : `${state.pos + 1}/${order.length}`
 
   return (
     <AtlasProvider value={rt.info.atlas}>
-    <div ref={rootRef} className="cp-root" data-ui={uiOn ? 'on' : 'off'} onMouseMove={showUi} style={rootVars as CSSProperties} role="region" aria-label={deck.title}>
+    <div ref={rootRef} className="cp-root" data-deck={productKey} data-ui={uiOn ? 'on' : 'off'} data-nav={navAvailable && navOpen ? 'open' : 'closed'} onMouseMove={showUi} style={{ ...(rootVars as CSSProperties), ['--cp-side' as string]: navAvailable && navOpen ? `${NAV_W}px` : '0px' }} role="region" aria-label={deck.title}>
       <div className="cp-progress" style={{ width: `${pct}%` }} aria-hidden="true" />
+      <div className="cp-stage" ref={stageRef}>
       <div className="cp-frame" style={frameStyle}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
@@ -196,21 +246,35 @@ export function ClientPresentation({ productKey, initialSlide, initialBeat, mode
         </AnimatePresence>
       </div>
 
+      <DeckDock
+        style={dockStyle}
+        position={positionLabel}
+        canPrev={state.pos > 0 || state.beat > 0}
+        canNext={!(atEnd || lastOfShort && state.beat >= beatsOf(rt.info.endKey))}
+        navAvailable={navAvailable}
+        navOpen={navOpen}
+        canReturn={Boolean(state.back)}
+        mode={state.mode}
+        presenter={presenter}
+        onPrev={() => dispatch({ t: 'prev' })}
+        onNext={() => dispatch({ t: 'next' })}
+        onToggleNav={() => setNavOpen(!navOpen)}
+        onReturn={() => dispatch({ t: 'return' })}
+        onMode={() => dispatch({ t: 'mode', mode: state.mode === 'full' ? 'short' : 'full' })}
+        onPresenter={openPresenter}
+        onCredits={() => setCredits(true)}
+        onFullscreen={toggleFullscreen}
+      />
+      </div>
+
       <div aria-live="polite" className="cp-sr">{`${slide.section}: slide ${state.pos + 1} of ${orderOf(state.mode, rt.info.orders).length}`}</div>
 
-      <div className="cp-ui">
-        <div className="cp-ui-pill">
-          <button type="button" onClick={() => dispatch({ t: 'prev' })} aria-label="Previous">‹ Back</button>
-          <span style={{ padding: '0 8px', opacity: 0.8 }}>{state.mode === 'short' ? `Short ${state.pos + 1}/5` : `${state.pos + 1}/${orderOf(state.mode, rt.info.orders).length}`}</span>
-          <button type="button" onClick={() => dispatch({ t: 'next' })} aria-label="Next" disabled={atEnd || lastOfShort && state.beat >= beatsOf(rt.info.endKey)}>Next ›</button>
-          <span className="cp-sep" />
-          {state.back && <button type="button" onClick={() => dispatch({ t: 'return' })}>↩ Return to journey</button>}
-          <button type="button" onClick={() => dispatch({ t: 'mode', mode: state.mode === 'full' ? 'short' : 'full' })} title="M">{state.mode === 'full' ? 'Five-slide version' : 'Full deck'}</button>
-          {presenter && <button type="button" onClick={openPresenter} title="P">Presenter notes</button>}
-          <button type="button" onClick={() => setCredits(true)} title="C">Credits</button>
-          <button type="button" onClick={toggleFullscreen} title="F">Full screen</button>
-        </div>
-      </div>
+      {navAvailable && (
+        <>
+          <DeckNavRail groups={groups} currentKey={key} hidden={navOpen} onOpen={() => setNavOpen(true)} onGoto={gotoSlide} />
+          <DeckNavPanel title={DECK_NAMES[productKey] ?? productKey} groups={groups} currentKey={key} total={order.length} open={navOpen} onClose={() => setNavOpen(false)} onGoto={gotoSlide} versionLabel={state.mode === 'short' ? 'Five-slide version' : 'Full deck'} />
+        </>
+      )}
 
       {credits && (
         <div className="cp-credits" role="dialog" aria-label="Image credits" onClick={() => setCredits(false)}>
