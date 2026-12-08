@@ -52,7 +52,7 @@ export type TaskReadinessVerdict = 'cleared' | 'not_cleared' | 'unknown' | 'unma
 
 /** `met`/`below` are measured. `unknown` is not, and carries why. */
 export type CompetencyVerdict = 'met' | 'below' | 'unknown'
-export type CompetencyVerdictReason = 'not_assessed' | 'no_target' | 'no_subject' | null
+export type CompetencyVerdictReason = 'not_assessed' | 'no_target' | 'no_subject' | 'unverified' | 'stale' | null
 
 export interface TaskCompetency {
   id: number

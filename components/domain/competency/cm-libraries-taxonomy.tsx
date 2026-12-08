@@ -10,17 +10,18 @@ import { LIBRARY_TABS, tabConfig } from './libraries/library-config'
 import { LibraryTab } from './libraries/library-tab'
 
 /**
- * Libraries & Taxonomy.
+ * Libraries & Taxonomy (the Capability Library screen).
  *
- * The source libraries the competency model is built from - Job Role, Job Role
- * Task, Knowledge, Ability, Attitude, Behaviour and Invisible - behind one tab
- * strip, each with its own taxonomy editor.
+ * The source libraries the competency model is built from - Skill, Job Role,
+ * Job Role Task, Knowledge, Ability, Attitude, Behaviour and Invisible - behind
+ * one tab strip, each with its own taxonomy editor. Skill, Knowledge, Ability,
+ * Behaviour and Attitude are the five KASBA kinds.
  *
- * Skills/competencies are deliberately NOT a tab here. They live on
- * s_users_skills, which the Competency Library owns end to end: its form now
- * carries the full column set and its toolbar hosts the skill taxonomy editor.
- * Two screens writing one table is how a partial edit blanks a column the other
- * form never showed.
+ * The Skill tab's form is a name, a category and a description (FO5, DEC1). The
+ * competency-type columns it used to offer are hidden, never deleted, and the
+ * form never sends them, so a save cannot blank them - see `formFieldsOf` in
+ * libraries/library-config.ts. The Competency Library borrows only this tab's
+ * category editor.
  */
 export function CmLibrariesTaxonomy() {
   const [activeTab, setActiveTab] = useState<LibraryTabId>('jobrole')
@@ -35,7 +36,7 @@ export function CmLibrariesTaxonomy() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Capability</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            The building blocks every competency is assembled from: job roles, tasks, and the knowledge, ability, behaviour and attitude items behind them.
+            The building blocks every competency is assembled from: job roles, tasks, and the five KASBA kinds (knowledge, ability, skill, behaviour and attitude).
           </p>
         </div>
       </div>

@@ -5,7 +5,6 @@ import {
   ShieldCheck,
   Search,
   Filter,
-  MoreVertical,
   ChevronDown,
   ChevronUp,
   ChevronsUpDown,
@@ -13,8 +12,6 @@ import {
   Plus,
   RefreshCw,
   FileText,
-  Clock,
-  AlertCircle,
   FileBadge,
   X,
   ChevronLeft,
@@ -31,12 +28,16 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { useCompetencyFocus } from '@/hooks/use-competency-focus'
 import { CompetencyFocusBanner } from './competency-focus-banner'
+import { RecordReadersOnly } from './record-readers-only'
+import { useRecordReadersGate } from '@/hooks/use-record-readers-gate'
+import { MY_CERTIFICATIONS_LINK } from '@/lib/competency/record-readers'
 import { ErrorState } from '@/components/ui/error-state'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import {
@@ -60,11 +61,23 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 
 import { useAuth } from '@/hooks/use-auth'
+import { getLaravelContext } from '@/lib/laravel-context'
+import { NEVER_EXPIRES_HELP, expiryWindowDays, withinWindowHint } from '@/lib/competency/expiry-window'
+import { verificationLabel } from '@/lib/competency/my-credentials'
+import { certificationService } from '@/services/competency/certifications'
+import { CourseCertificateRegisterView } from './course-certificate-register-view'
+import { CredentialRejectDialog } from './credential-reject-dialog'
+import { CredentialCertificateAction } from './my-credential-parts'
+// UI-1: the writes are shown only to the people the server lets use them, and anything that removes asks first.
+import { AskFirstButton } from './ask-first'
+import { CertificationBulkMenu, CertificationRowMenu } from './certification-menus'
+import { removeDocumentQuestion, removeRequirementQuestion } from '@/lib/competency/ask-first-copy'
+import { certificationRights } from '@/lib/competency/write-rights'
+import { useCredentialCertificate } from '@/hooks/use-credential-certificate'
+import { useCourseCertificateRegister } from '@/hooks/use-course-certificate-register'
 import {
   useCertifications,
   useCertificationDetail,
@@ -86,10 +99,14 @@ const ALL = 'all'
 
 /** Explicit tab ids - deriving them from the labels is what broke sibling screens. */
 const LIST_TABS = [
-  { id: 'all', label: 'All Certifications' },
-  { id: 'my', label: 'My Certifications' },
-  { id: 'soon', label: 'Expiring Soon' },
+  { id: 'all', label: 'All certifications' },
+  { id: 'my', label: 'My certifications' },
+  // PL4a: what people submitted and HR has not decided on yet (the count comes from the metrics).
+  { id: 'waiting', label: 'Waiting for verification' },
+  { id: 'soon', label: 'Expiring soon' },
   { id: 'expired', label: 'Expired' },
+  // PL4d: the other kind of certificate - issued by Learning when somebody finishes a course. Read-only, its own list.
+  { id: 'course', label: 'Course certificates' },
 ] as const
 type ListTabId = (typeof LIST_TABS)[number]['id']
 
@@ -124,6 +141,10 @@ const PER_PAGE_OPTIONS = [
 
 const nf = (n: number) => n.toLocaleString()
 
+/** The one header style of the register's tables: sentence case, not the table's default capitals (the sort buttons were already mixed case). */
+const HEAD = 'px-4 py-3 text-xs font-medium normal-case tracking-normal text-foreground'
+const HEAD_COMPACT = 'px-3 py-2 text-xs font-medium normal-case tracking-normal text-foreground'
+
 /** Compliance -> the StatusBadge variant that actually exists in the design system. */
 function complianceVariant(key: ComplianceKey | string) {
   if (key === 'compliant') return 'success' as const
@@ -152,8 +173,7 @@ function withAll(options: { value: string; label: string }[], allLabel: string) 
  * ------------------------------------------------------------------ */
 
 function KpiCard({
-  icon,
-  tone,
+  dot,
   label,
   value,
   hint,
@@ -161,8 +181,8 @@ function KpiCard({
   onClick,
   active,
 }: {
-  icon: React.ReactNode
-  tone: string
+  /** The token of the figure's colour: the state is carried by this dot and the words, not by a coloured square. */
+  dot: string
   label: string
   value: number | null
   hint: string
@@ -170,28 +190,40 @@ function KpiCard({
   onClick?: () => void
   active?: boolean
 }) {
-  return (
+  const card = (
     <Card
-      className={`shadow-sm transition-colors ${onClick ? 'cursor-pointer hover:border-primary/40' : ''} ${
+      className={`h-full shadow-sm transition-colors ${onClick ? 'hover:border-primary/40' : ''} ${
         active ? 'border-primary/50 ring-1 ring-primary/20' : ''
       }`}
-      onClick={onClick}
     >
       <CardContent className="p-5 flex flex-col justify-between h-full">
-        <div className="flex items-start justify-between mb-2">
-          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${tone}`}>{icon}</div>
-        </div>
         <div>
-          <p className="text-sm font-semibold text-muted-foreground">{label}</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span className={`size-1.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
+            {label}
+          </p>
           {loading ? (
             <Skeleton className="h-8 w-16 mt-1" />
           ) : (
-            <p className="text-2xl font-bold text-foreground mt-1">{value === null ? '--' : nf(value)}</p>
+            <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">{value === null ? '\u2014' : nf(value)}</p>
           )}
           <p className="text-xs text-muted-foreground mt-1">{hint}</p>
         </div>
       </CardContent>
     </Card>
+  )
+
+  // A figure that filters the list is a real button: it is reached with the keyboard and says whether it is pressed.
+  if (!onClick) return card
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active ?? false}
+      className="block h-full w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {card}
+    </button>
   )
 }
 
@@ -243,7 +275,7 @@ function CertificationDialog({
 
   const submit = async () => {
     if (!name.trim()) {
-      setError('Certification name is required.')
+      setError('Credential name is required.')
       return
     }
     const result = await onSubmit({
@@ -267,16 +299,17 @@ function CertificationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{initial ? 'Edit Certification' : 'Add Employee Certification'}</DialogTitle>
+          <DialogTitle>{initial ? 'Edit professional credential' : 'Add professional credential'}</DialogTitle>
           <DialogDescription>
-            Record a credential an employee holds, with its validity window and issuing authority.
+            Record a professional credential an employee holds: who issued it, its number and, where it applies, how long it is valid. Certificates earned by completing a course are issued by the LMS and appear on My Certifications.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid grid-cols-2 gap-4">
           <div className="col-span-2">
-            <label className="text-xs font-semibold text-muted-foreground">Certification Name *</label>
+            <label htmlFor="cert-name" className="text-xs font-semibold text-muted-foreground">Credential name *</label>
             <Input
+              id="cert-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. PMP - Project Management Professional"
@@ -286,6 +319,7 @@ function CertificationDialog({
           <div>
             <label className="text-xs font-semibold text-muted-foreground">Employee</label>
             <Select
+              aria-label="Employee"
               value={userId}
               onChange={setUserId}
               options={employeeOptions}
@@ -294,8 +328,9 @@ function CertificationDialog({
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">Certification Type</label>
+            <label className="text-xs font-semibold text-muted-foreground">Credential type</label>
             <Select
+              aria-label="Credential type"
               value={certType}
               onChange={setCertType}
               options={CERT_TYPE_OPTIONS}
@@ -304,8 +339,9 @@ function CertificationDialog({
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">Issuing Authority</label>
+            <label htmlFor="cert-issuer" className="text-xs font-semibold text-muted-foreground">Issuing authority</label>
             <Input
+              id="cert-issuer"
               value={issuingBody}
               onChange={(e) => setIssuingBody(e.target.value)}
               placeholder="e.g. PMI"
@@ -313,8 +349,9 @@ function CertificationDialog({
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">Certification ID</label>
+            <label htmlFor="cert-number" className="text-xs font-semibold text-muted-foreground">Credential ID</label>
             <Input
+              id="cert-number"
               value={credentialId}
               onChange={(e) => setCredentialId(e.target.value)}
               placeholder="e.g. PMP-7845123"
@@ -322,16 +359,17 @@ function CertificationDialog({
             />
           </div>
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">Valid From</label>
-            <Input type="date" value={issuedDate} onChange={(e) => setIssuedDate(e.target.value)} className="mt-1" />
+            <label htmlFor="cert-from" className="text-xs font-semibold text-muted-foreground">Valid from</label>
+            <Input id="cert-from" type="date" value={issuedDate} onChange={(e) => setIssuedDate(e.target.value)} className="mt-1" />
           </div>
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">Valid Until</label>
-            <Input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} className="mt-1" />
+            <label htmlFor="cert-until" className="text-xs font-semibold text-muted-foreground">Valid until</label>
+            <Input id="cert-until" type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} className="mt-1" />
+            <p className="mt-1 text-xs text-muted-foreground">{NEVER_EXPIRES_HELP}</p>
           </div>
           <div>
             <label className="text-xs font-semibold text-muted-foreground">Status</label>
-            <Select value={status} onChange={setStatus} options={STATUS_OPTIONS} className="mt-1 w-full" />
+            <Select aria-label="Status" value={status} onChange={setStatus} options={STATUS_OPTIONS} className="mt-1 w-full" />
           </div>
         </div>
 
@@ -342,7 +380,7 @@ function CertificationDialog({
             Cancel
           </Button>
           <Button onClick={submit} disabled={saving}>
-            {saving ? 'Saving...' : initial ? 'Save Changes' : 'Add Certification'}
+            {saving ? 'Saving\u2026' : initial ? 'Save changes' : 'Add credential'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -406,33 +444,34 @@ function RequirementDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Certification Requirements</DialogTitle>
+          <DialogTitle>Certification requirements</DialogTitle>
           <DialogDescription>
             Define which credential a job role, department or the whole organisation is expected to hold. These
-            drive the Requirements tab and the Compliant Employees metric.
+            drive the Requirements tab and the Compliant employees figure.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid grid-cols-3 gap-3">
           <div className="col-span-2">
-            <label className="text-xs font-semibold text-muted-foreground">Certification Name *</label>
+            <label className="text-xs font-semibold text-muted-foreground">Certification name *</label>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. ISO 27001 Lead Auditor" className="mt-1" />
           </div>
           <div>
             <label className="text-xs font-semibold text-muted-foreground">Type</label>
-            <Select value={certType} onChange={setCertType} options={CERT_TYPE_OPTIONS} placeholder="Select type" className="mt-1 w-full" />
+            <Select aria-label="Type" value={certType} onChange={setCertType} options={CERT_TYPE_OPTIONS} placeholder="Select type" className="mt-1 w-full" />
           </div>
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">Issuing Authority</label>
+            <label className="text-xs font-semibold text-muted-foreground">Issuing authority</label>
             <Input value={issuingBody} onChange={(e) => setIssuingBody(e.target.value)} placeholder="e.g. BSI" className="mt-1" />
           </div>
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">Job Role</label>
+            <label className="text-xs font-semibold text-muted-foreground">Job role</label>
             <Input value={jobrole} onChange={(e) => setJobrole(e.target.value)} placeholder="Leave blank for all roles" className="mt-1" />
           </div>
           <div>
             <label className="text-xs font-semibold text-muted-foreground">Department</label>
             <Select
+              aria-label="Department"
               value={departmentId}
               onChange={setDepartmentId}
               options={departments}
@@ -443,6 +482,7 @@ function RequirementDialog({
           <div>
             <label className="text-xs font-semibold text-muted-foreground">Requirement</label>
             <Select
+              aria-label="Requirement"
               value={mandatory}
               onChange={setMandatory}
               options={[
@@ -464,7 +504,7 @@ function RequirementDialog({
           </div>
           <div className="flex items-end">
             <Button onClick={submit} disabled={saving} className="w-full gap-2">
-              <Plus className="w-4 h-4" /> {saving ? 'Saving...' : 'Add Requirement'}
+              <Plus className="w-4 h-4" /> {saving ? 'Saving\u2026' : 'Add requirement'}
             </Button>
           </div>
         </div>
@@ -491,11 +531,11 @@ function RequirementDialog({
             <Table className="w-full text-sm">
               <TableHeader className="bg-muted/30 sticky top-0">
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="px-3 py-2 font-bold">Certification</TableHead>
-                  <TableHead className="px-3 py-2 font-bold">Applies To</TableHead>
-                  <TableHead className="px-3 py-2 font-bold">Requirement</TableHead>
-                  <TableHead className="px-3 py-2 font-bold">Holders</TableHead>
-                  <TableHead className="w-10" />
+                  <TableHead className={HEAD_COMPACT}>Certification</TableHead>
+                  <TableHead className={HEAD_COMPACT}>Applies to</TableHead>
+                  <TableHead className={HEAD_COMPACT}>Requirement</TableHead>
+                  <TableHead className={HEAD_COMPACT}>Holders</TableHead>
+                  <TableHead className="w-10"><span className="sr-only">Remove</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-border">
@@ -519,14 +559,14 @@ function RequirementDialog({
                     </TableCell>
                     <TableCell className="px-3 py-2 text-xs">{requirement.holders ?? 0}</TableCell>
                     <TableCell className="px-3 py-2 text-center">
-                      <Button
-                        variant="ghost"
+                      <AskFirstButton
                         className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => remove(requirement.id)}
-                        aria-label={`Delete ${requirement.name}`}
+                        ariaLabel={`Remove requirement ${requirement.name}`}
+                        question={removeRequirementQuestion(requirement.name)}
+                        onConfirm={() => remove(requirement.id)}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
+                      </AskFirstButton>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -594,7 +634,7 @@ function DocumentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Attach Document</DialogTitle>
+          <DialogTitle>Attach document</DialogTitle>
           <DialogDescription>Upload the certificate file, or link to it if it is hosted elsewhere.</DialogDescription>
         </DialogHeader>
 
@@ -611,10 +651,10 @@ function DocumentDialog({
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               className="mt-1"
             />
-            <p className="text-[11px] text-muted-foreground mt-1">PDF, image or Word document, up to 10 MB.</p>
+            <p className="text-xs text-muted-foreground mt-1">PDF, image or Word document, up to 10 MB.</p>
           </div>
           <div>
-            <label className="text-xs font-semibold text-muted-foreground">or Link</label>
+            <label className="text-xs font-semibold text-muted-foreground">or link</label>
             <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://..." className="mt-1" />
           </div>
         </div>
@@ -626,7 +666,7 @@ function DocumentDialog({
             Cancel
           </Button>
           <Button onClick={submit} disabled={busy}>
-            {busy ? 'Attaching...' : 'Attach'}
+            {busy ? 'Attaching\u2026' : 'Attach'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -672,7 +712,7 @@ function NoteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add Note</DialogTitle>
+          <DialogTitle>Add note</DialogTitle>
           <DialogDescription>Notes are appended to this certification with your name and the date.</DialogDescription>
         </DialogHeader>
         <Textarea
@@ -687,7 +727,7 @@ function NoteDialog({
             Cancel
           </Button>
           <Button onClick={submit} disabled={busy}>
-            {busy ? 'Saving...' : 'Add Note'}
+            {busy ? 'Saving\u2026' : 'Add note'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -699,8 +739,29 @@ function NoteDialog({
  * Screen
  * ------------------------------------------------------------------ */
 
-export function CmCertifications() {
+/** The "Course certificates" tab: loads only while it is open, and shows the Learning area's certificates for the organisation's people, read-only (PL4d). */
+function CourseCertificatesTab() {
+  const register = useCourseCertificateRegister(true)
+
+  return (
+    <CourseCertificateRegisterView
+      loading={register.loading}
+      error={register.error}
+      items={register.items}
+      pagination={register.pagination}
+      search={register.search}
+      available={register.available}
+      onSearch={register.setSearch}
+      onPage={register.setPage}
+      onRetry={register.reload}
+    />
+  )
+}
+
+function CertificationsScreen() {
   const { user } = useAuth()
+  // UI-1: the register is read by the people who read records and written only by the record owners (the server's own two tiers): everybody else is shown no button that would be refused.
+  const canWrite = certificationRights(user?.role).write
 
   const [activeTab, setActiveTab] = useState<ListTabId>('all')
   const [selectedCert, setSelectedCert] = useState<number | null>(null)
@@ -731,13 +792,19 @@ export function CmCertifications() {
   const [requirementDialogOpen, setRequirementDialogOpen] = useState(false)
   const [documentDialogOpen, setDocumentDialogOpen] = useState(false)
   const [noteDialogOpen, setNoteDialogOpen] = useState(false)
+  // PL4a: rejecting asks why. `ids` is one credential (a row or the panel) or the bulk selection.
+  const [rejecting, setRejecting] = useState<{ ids: number[] } | null>(null)
+  const [bulkRejecting, setBulkRejecting] = useState(false)
 
   const { competencyId, competencyName, clearFocus } = useCompetencyFocus()
 
   // The tab pills are just preset filters on top of the filter bar.
   const tabParams: Partial<CertificationListParams> = useMemo(() => {
     if (activeTab === 'my') return { user_id_filter: user?.id ? String(user.id) : undefined }
-    if (activeTab === 'soon') return { expiry_window: '60' }
+    // PL4a: the people's own submissions, and HR's own entries, that nobody has decided on yet.
+    if (activeTab === 'waiting') return { verification_status: 'pending' }
+    // QF14: `soon` is the server's ONE shared "expiring soon" window (90 days), not a number typed here.
+    if (activeTab === 'soon') return { expiry_window: 'soon' }
     if (activeTab === 'expired') return { expiry_window: 'expired' }
     return {}
   }, [activeTab, user?.id])
@@ -754,6 +821,8 @@ export function CmCertifications() {
    * the window the list is really using.
    */
   const effectiveExpiry = expiryFilter === ALL ? (tabParams.expiry_window ?? ALL) : expiryFilter
+  // The same for Verification: the Waiting for verification tab supplies `pending` unless the filter was set by hand (an explicit choice wins, and the dropdown shows what the list uses).
+  const effectiveVerification = verificationFilter === ALL ? (tabParams.verification_status ?? ALL) : verificationFilter
 
   const params: CertificationListParams = useMemo(
     () => ({
@@ -766,7 +835,7 @@ export function CmCertifications() {
       department_id: departmentFilter === ALL ? undefined : departmentFilter,
       certification_type: typeFilter === ALL ? undefined : typeFilter,
       issuing_body: issuerFilter === ALL ? undefined : issuerFilter,
-      verification_status: verificationFilter === ALL ? undefined : verificationFilter,
+      verification_status: effectiveVerification === ALL ? undefined : effectiveVerification,
       expiry_from: expiryFrom || undefined,
       expiry_to: expiryTo || undefined,
       sort,
@@ -785,7 +854,7 @@ export function CmCertifications() {
       departmentFilter,
       typeFilter,
       issuerFilter,
-      verificationFilter,
+      effectiveVerification,
       expiryFrom,
       expiryTo,
       sort,
@@ -817,6 +886,9 @@ export function CmCertifications() {
   } = useCertifications(params)
 
   const detail = useCertificationDetail(selectedCert, panelTab)
+  // PL4c: the certificate PDF of a verified credential, issued from the detail panel.
+  const certificate = useCredentialCertificate(certificationService.downloadCertificate)
+  const isCourseTab = activeTab === 'course'
 
   const departmentOptions = filterOptions?.departments ?? []
 
@@ -860,10 +932,34 @@ export function CmCertifications() {
 
   const runBulk = async (action: Parameters<typeof bulk>[0], status?: string) => {
     if (selectedIds.length === 0) return
+    // A rejection asks why first (PL4a): the person reads the reason on their own page.
+    if (action === 'reject') {
+      setRejecting({ ids: selectedIds })
+      return
+    }
     const result = await bulk(action, selectedIds, status)
     if (result.ok) {
       setSelectedIds([])
       if (action === 'delete') setSelectedCert(null)
+    }
+  }
+
+  /** One credential goes through the ordinary update (its banner and refresh); several go through the bulk call, which carries the same reason. */
+  const confirmReject = async (reason: string): Promise<{ ok: boolean; message: string }> => {
+    if (!rejecting) return { ok: false, message: 'Choose a credential first.' }
+    if (rejecting.ids.length === 1) {
+      return update(rejecting.ids[0], { verification_status: 'rejected', rejection_reason: reason })
+    }
+    setBulkRejecting(true)
+    try {
+      const response = await certificationService.bulk(getLaravelContext(user), 'reject', rejecting.ids, undefined, reason)
+      setSelectedIds([])
+      retry()
+      return { ok: true, message: response.message }
+    } catch (rejectError) {
+      return { ok: false, message: rejectError instanceof Error && rejectError.message ? rejectError.message : 'Bulk action failed.' }
+    } finally {
+      setBulkRejecting(false)
     }
   }
 
@@ -935,39 +1031,37 @@ export function CmCertifications() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-foreground" /> Certification & Compliance Center
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <ShieldCheck className="w-6 h-6 text-foreground" /> Certification and compliance center
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Manage certification requirements, track employee compliance, expiration dates, and verification.
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button className="h-10 px-4 rounded-xl font-bold gap-2">
-                <Plus className="w-4 h-4" /> Add Certification Requirement <ChevronDown className="w-4 h-4 ml-1" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setRequirementDialogOpen(true)}>
-                Certification Requirement
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  setEditing(null)
-                  setCertDialogOpen(true)
-                }}
-              >
-                Employee Certification
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            variant="outline"
-            className="h-10 px-4 rounded-xl font-semibold border-border bg-background gap-2"
-            onClick={handleExport}
-          >
+          {canWrite && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button className="gap-2 font-medium">
+                  <Plus className="w-4 h-4" /> Add <ChevronDown className="w-4 h-4 ml-1" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setRequirementDialogOpen(true)}>
+                  Certification requirement
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setEditing(null)
+                    setCertDialogOpen(true)
+                  }}
+                >
+                  Professional credential
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <Button variant="outline" className="gap-2 font-medium" onClick={handleExport}>
             <Download className="w-4 h-4" /> Export
           </Button>
         </div>
@@ -979,16 +1073,15 @@ export function CmCertifications() {
         onClear={clearFocus}
       />
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-5 gap-4">
+      {/* KPI Cards (credentials; the course-certificates tab has its own list and no verification) */}
+      {!isCourseTab && <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <KpiCard
-          icon={<FileBadge className="w-5 h-5" />}
-          tone="bg-primary/10 text-primary"
-          label="Total Certifications"
+          dot="bg-muted-foreground"
+          label="Total certifications"
           value={metrics?.total ?? null}
           hint="All certifications"
           loading={metricsLoading}
-          active={complianceFilter === ALL && effectiveExpiry === ALL && verificationFilter === ALL}
+          active={complianceFilter === ALL && effectiveExpiry === ALL && effectiveVerification === ALL}
           onClick={() => {
             setComplianceFilter(ALL)
             setExpiryFilter(ALL)
@@ -998,9 +1091,8 @@ export function CmCertifications() {
           }}
         />
         <KpiCard
-          icon={<CheckCircle2 className="w-5 h-5" />}
-          tone="bg-success/10 text-success"
-          label="Compliant Employees"
+          dot="bg-success"
+          label="Compliant employees"
           value={metrics?.compliant_employees ?? null}
           hint={
             metrics
@@ -1010,21 +1102,19 @@ export function CmCertifications() {
           loading={metricsLoading}
         />
         <KpiCard
-          icon={<Clock className="w-5 h-5" />}
-          tone="bg-orange-500/10 text-orange-500"
-          label="Expiring Soon"
+          dot="bg-warning"
+          label="Expiring soon"
           value={metrics?.expiring_soon ?? null}
-          hint={`Within ${metrics?.expiring_window_days ?? 60} days`}
+          hint={withinWindowHint(expiryWindowDays(metrics?.expiring_window_days))}
           loading={metricsLoading}
-          active={effectiveExpiry === '60'}
+          active={effectiveExpiry === 'soon'}
           onClick={() => {
-            setExpiryFilter(effectiveExpiry === '60' ? ALL : '60')
+            setExpiryFilter(effectiveExpiry === 'soon' ? ALL : 'soon')
             resetPage()
           }}
         />
         <KpiCard
-          icon={<AlertCircle className="w-5 h-5" />}
-          tone="bg-destructive/10 text-destructive"
+          dot="bg-destructive"
           label="Expired"
           value={metrics?.expired ?? null}
           hint="Require attention"
@@ -1036,27 +1126,31 @@ export function CmCertifications() {
           }}
         />
         <KpiCard
-          icon={<ShieldCheck className="w-5 h-5" />}
-          tone="bg-primary/10 text-primary"
-          label="Pending Verification"
+          dot="bg-primary"
+          label="Waiting for verification"
           value={metrics?.pending_verification ?? null}
           hint="Awaiting review"
           loading={metricsLoading}
-          active={verificationFilter === 'pending'}
+          active={effectiveVerification === 'pending'}
           onClick={() => {
+            if (activeTab === 'waiting') {
+              changeTab('all')
+              return
+            }
             setVerificationFilter(verificationFilter === 'pending' ? ALL : 'pending')
             resetPage()
           }}
         />
-      </div>
+      </div>}
 
       {/* Filters and List wrapper */}
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-3">
+        {!isCourseTab && <div className="flex items-center gap-3">
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder="Search by certification or employee..."
+              placeholder="Search by certification or employee…"
+              aria-label="Search certifications"
               className="h-10 pl-8 bg-background border-border"
               value={search}
               onChange={(e) => {
@@ -1071,7 +1165,7 @@ export function CmCertifications() {
               setStatusFilter(value)
               resetPage()
             }}
-            options={withAll(filterOptions?.statuses ?? STATUS_OPTIONS, 'Status: All')}
+            options={withAll(filterOptions?.statuses ?? STATUS_OPTIONS, 'Status: all')}
             className="h-10 bg-background w-32"
           />
           <Select
@@ -1080,7 +1174,7 @@ export function CmCertifications() {
               setComplianceFilter(value)
               resetPage()
             }}
-            options={withAll(filterOptions?.compliance ?? [], 'Compliance: All')}
+            options={withAll(filterOptions?.compliance ?? [], 'Compliance: all')}
             className="h-10 bg-background w-40"
           />
           <Select
@@ -1089,7 +1183,7 @@ export function CmCertifications() {
               setExpiryFilter(value)
               resetPage()
             }}
-            options={withAll(filterOptions?.expiry_windows ?? [], 'Expiry: All')}
+            options={withAll(filterOptions?.expiry_windows ?? [], 'Expiry: all')}
             className="h-10 bg-background w-36"
           />
           <Select
@@ -1098,7 +1192,7 @@ export function CmCertifications() {
               setDepartmentFilter(value)
               resetPage()
             }}
-            options={withAll(departmentOptions, 'Department: All')}
+            options={withAll(departmentOptions, 'Department: all')}
             className="h-10 bg-background w-40"
           />
           <Select
@@ -1107,19 +1201,20 @@ export function CmCertifications() {
               setTypeFilter(value)
               resetPage()
             }}
-            options={withAll(filterOptions?.certification_types ?? CERT_TYPE_OPTIONS, 'Type: All')}
+            options={withAll(filterOptions?.certification_types ?? CERT_TYPE_OPTIONS, 'Type: all')}
             className="h-10 bg-background w-48"
           />
           <Popover>
             <PopoverTrigger asChild>
               <Button variant="outline" className="h-10 px-4 gap-2 bg-background border-border text-sm ml-auto">
-                <Filter className="w-4 h-4" /> More Filters
+                <Filter className="w-4 h-4" /> More filters
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 p-4 flex flex-col gap-3">
               <div>
-                <label className="text-xs font-semibold text-muted-foreground">Issuing Authority</label>
+                <label className="text-xs font-semibold text-muted-foreground">Issuing authority</label>
                 <Select
+                  aria-label="Issuing authority"
                   value={issuerFilter}
                   onChange={(value) => {
                     setIssuerFilter(value)
@@ -1132,6 +1227,7 @@ export function CmCertifications() {
               <div>
                 <label className="text-xs font-semibold text-muted-foreground">Verification</label>
                 <Select
+                  aria-label="Verification"
                   value={verificationFilter}
                   onChange={(value) => {
                     setVerificationFilter(value)
@@ -1143,8 +1239,9 @@ export function CmCertifications() {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-xs font-semibold text-muted-foreground">Expiry from</label>
+                  <label htmlFor="expiry-from" className="text-xs font-semibold text-muted-foreground">Expiry from</label>
                   <Input
+                    id="expiry-from"
                     type="date"
                     value={expiryFrom}
                     onChange={(e) => {
@@ -1155,8 +1252,9 @@ export function CmCertifications() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-muted-foreground">Expiry to</label>
+                  <label htmlFor="expiry-to" className="text-xs font-semibold text-muted-foreground">Expiry to</label>
                   <Input
+                    id="expiry-to"
                     type="date"
                     value={expiryTo}
                     onChange={(e) => {
@@ -1182,7 +1280,7 @@ export function CmCertifications() {
               </Button>
             </PopoverContent>
           </Popover>
-        </div>
+        </div>}
 
         {/* Tab Pills & Actions */}
         <div className="flex items-center justify-between">
@@ -1198,40 +1296,26 @@ export function CmCertifications() {
                 }`}
               >
                 {tab.label}
+                {tab.id === 'waiting' && metrics ? ` (${nf(metrics.pending_verification)})` : ''}
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            {selectedIds.length > 0 && (
+          {!isCourseTab && <div className="flex items-center gap-2">
+            {canWrite && selectedIds.length > 0 && (
               <span className="text-xs font-semibold text-muted-foreground mr-1">
                 {selectedIds.length} selected
               </span>
             )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  className="h-9 px-3 gap-2 bg-background border-border text-sm"
-                  disabled={selectedIds.length === 0 || saving}
-                >
-                  Bulk Actions <ChevronDown className="w-4 h-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Verification</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => runBulk('verify')}>Mark Verified</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => runBulk('reject')}>Mark Rejected</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Status</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => runBulk('update_status', 'valid')}>Set Active</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => runBulk('update_status', 'expired')}>Set Expired</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => runBulk('revoke')}>Revoke</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive" onClick={() => runBulk('delete')}>
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <CertificationBulkMenu
+              count={selectedIds.length}
+              busy={saving}
+              canWrite={canWrite}
+              onVerify={() => runBulk('verify')}
+              onReject={() => runBulk('reject')}
+              onSetStatus={(status) => runBulk('update_status', status)}
+              onRevoke={() => runBulk('revoke')}
+              onDelete={() => runBulk('delete')}
+            />
             <Button
               variant="outline"
               className="h-9 w-9 p-0 bg-background border-border"
@@ -1240,32 +1324,28 @@ export function CmCertifications() {
             >
               <RefreshCw className={`w-4 h-4 text-muted-foreground ${loading ? 'animate-spin' : ''}`} />
             </Button>
-          </div>
+          </div>}
         </div>
 
         {(actionMessage || actionError) && (
           <div
             className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${
               actionError
-                ? 'border-destructive/30 bg-destructive/10 text-destructive'
-                : 'border-success/30 bg-success/10 text-success'
+                ? 'border-destructive/40 bg-destructive/5 text-foreground'
+                : 'border-success/40 bg-success/5 text-foreground'
             }`}
           >
             <span>{actionError || actionMessage}</span>
-            <button onClick={clearMessages} aria-label="Dismiss">
+            <button type="button" onClick={clearMessages} aria-label="Dismiss">
               <X className="w-4 h-4" />
             </button>
           </div>
         )}
       </div>
 
-      {/* Main Split View */}
-      <div className="flex gap-6 items-stretch min-w-[1000px] h-[600px]">
-        <Card
-          className={`flex flex-col overflow-hidden h-full transition-all duration-300 ${
-            selectedCert ? 'w-1/2' : 'w-full'
-          }`}
-        >
+      {/* Main Split View (the Course certificates tab is its own list) */}
+      {isCourseTab ? <CourseCertificatesTab /> : <div className="flex min-h-[480px] flex-col items-stretch gap-6 lg:flex-row">
+        <Card className={`flex w-full flex-col overflow-hidden ${selectedCert ? 'lg:w-1/2' : ''}`}>
           <div className="flex-1 overflow-auto g2g-scrollbar relative z-10 bg-card">
             {loading ? (
               <div className="p-4 flex flex-col gap-2">
@@ -1283,8 +1363,8 @@ export function CmCertifications() {
             ) : items.length === 0 ? (
               <EmptyState
                 icon={<FileBadge className="w-10 h-10" />}
-                title="No certifications found"
-                description="No credential matches the current filters. Adjust the filters or add a certification."
+                title="No credentials found"
+                description="No credential matches the current filters. Adjust the filters or add a credential."
                 className="border-0 h-full"
                 action={
                   <Button
@@ -1294,7 +1374,7 @@ export function CmCertifications() {
                     }}
                     className="gap-2"
                   >
-                    <Plus className="w-4 h-4" /> Add Certification
+                    <Plus className="w-4 h-4" /> Add credential
                   </Button>
                 }
               />
@@ -1302,43 +1382,39 @@ export function CmCertifications() {
               <Table className="w-full text-sm">
                 <TableHeader className="bg-muted/30 border-b border-border sticky top-0 z-20">
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-12 px-4 text-center">
-                      <input
-                        type="checkbox"
-                        className="rounded border-muted-foreground/30 text-primary focus:ring-primary w-4 h-4"
-                        checked={allOnPageSelected}
-                        onChange={toggleSelectAll}
-                        aria-label="Select all rows"
-                      />
-                    </TableHead>
-                    <TableHead className="px-4 py-3 font-bold text-foreground">
-                      <button className="flex items-center gap-1" onClick={() => toggleSort('name')}>
-                        Certification Name {sortIcon('name')}
-                      </button>
-                    </TableHead>
-                    <TableHead className="px-4 py-3 font-bold text-foreground">Employee</TableHead>
-                    {!selectedCert && (
-                      <TableHead className="px-4 py-3 font-bold text-foreground">Department</TableHead>
+                    {canWrite && (
+                      <TableHead className="w-12 px-4 text-center">
+                        <Checkbox size="sm" checked={allOnPageSelected} onCheckedChange={toggleSelectAll} aria-label="Select all rows" />
+                      </TableHead>
                     )}
-                    <TableHead className="px-4 py-3 font-bold text-foreground">
-                      <button className="flex items-center gap-1" onClick={() => toggleSort('issued_date')}>
-                        Valid From {sortIcon('issued_date')}
+                    <TableHead className={HEAD}>
+                      <button type="button" className="flex items-center gap-1" onClick={() => toggleSort('name')}>
+                        Certification name {sortIcon('name')}
+                      </button>
+                    </TableHead>
+                    <TableHead className={HEAD}>Employee</TableHead>
+                    {!selectedCert && (
+                      <TableHead className={HEAD}>Department</TableHead>
+                    )}
+                    <TableHead className={HEAD}>
+                      <button type="button" className="flex items-center gap-1 whitespace-nowrap" onClick={() => toggleSort('issued_date')}>
+                        Valid from {sortIcon('issued_date')}
                       </button>
                     </TableHead>
                     {!selectedCert && (
-                      <TableHead className="px-4 py-3 font-bold text-foreground">
-                        <button className="flex items-center gap-1" onClick={() => toggleSort('expiry_date')}>
-                          Valid Until {sortIcon('expiry_date')}
+                      <TableHead className={HEAD}>
+                        <button type="button" className="flex items-center gap-1 whitespace-nowrap" onClick={() => toggleSort('expiry_date')}>
+                          Valid until {sortIcon('expiry_date')}
                         </button>
                       </TableHead>
                     )}
-                    <TableHead className="px-4 py-3 font-bold text-foreground">
-                      <button className="flex items-center gap-1" onClick={() => toggleSort('status')}>
+                    <TableHead className={HEAD}>
+                      <button type="button" className="flex items-center gap-1" onClick={() => toggleSort('status')}>
                         Status {sortIcon('status')}
                       </button>
                     </TableHead>
-                    <TableHead className="px-4 py-3 font-bold text-foreground">Compliance</TableHead>
-                    <TableHead className="w-12 text-center">Actions</TableHead>
+                    <TableHead className={HEAD}>Compliance</TableHead>
+                    <TableHead className="w-12 text-center"><span className="sr-only">Actions</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-border">
@@ -1351,36 +1427,54 @@ export function CmCertifications() {
                         setPanelTab('overview')
                       }}
                     >
-                      <TableCell className="px-4 py-4 text-center" onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          className="rounded border-muted-foreground/30 text-primary focus:ring-primary w-4 h-4"
-                          checked={selectedIds.includes(row.id)}
-                          onChange={() => toggleRow(row.id)}
-                          aria-label={`Select ${row.name}`}
-                        />
-                      </TableCell>
-                      <TableCell className="px-4 py-4 font-medium text-foreground max-w-[200px] truncate">
-                        {row.name}
+                      {canWrite && (
+                        <TableCell className="px-4 py-4 text-center" onClick={(e) => e.stopPropagation()}>
+                          <Checkbox size="sm" checked={selectedIds.includes(row.id)} onCheckedChange={() => toggleRow(row.id)} aria-label={`Select ${row.name}`} />
+                        </TableCell>
+                      )}
+                      <TableCell className="px-4 py-4 font-medium text-foreground max-w-[200px]">
+                        {/* The row opens on a click anywhere; the name is also a real button so the keyboard can open it. */}
+                        <button
+                          type="button"
+                          className="block max-w-full truncate text-left font-medium hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setSelectedCert(row.id)
+                            setPanelTab('overview')
+                          }}
+                        >
+                          {row.name}
+                        </button>
+                        {/* PL4a: a credential nobody has decided on says so in the list, and says when the person put it in themselves. The words stay in the foreground colour; a dot carries the meaning (warning-coloured text did not reach contrast). */}
+                        {row.verification_status !== 'verified' ? (
+                          <span
+                            className={`flex items-center gap-1.5 text-xs font-normal ${row.verification_status === 'rejected' ? 'text-destructive' : 'text-muted-foreground'}`}
+                            data-testid="row-verification"
+                          >
+                            {row.verification_status !== 'rejected' && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />}
+                            {verificationLabel(row.verification_status)}
+                            {row.verification_status !== 'rejected' && row.submitted_by_holder ? ' · submitted by the employee' : ''}
+                          </span>
+                        ) : null}
                       </TableCell>
                       <TableCell className="px-4 py-4">
                         <span className="font-semibold text-xs whitespace-nowrap">
                           {selectedCert
-                            ? row.employee_initials ?? '--'
+                            ? row.employee_initials ?? '—'
                             : row.employee_name ?? 'Unassigned'}
                         </span>
                       </TableCell>
                       {!selectedCert && (
                         <TableCell className="px-4 py-4 text-muted-foreground text-xs">
-                          {row.department ?? '--'}
+                          {row.department ?? '—'}
                         </TableCell>
                       )}
                       <TableCell className="px-4 py-4 text-muted-foreground text-xs whitespace-nowrap">
-                        {row.issued_date_label ?? '--'}
+                        {row.issued_date_label ?? '—'}
                       </TableCell>
                       {!selectedCert && (
                         <TableCell className="px-4 py-4 text-muted-foreground text-xs whitespace-nowrap">
-                          {row.expiry_date_label ?? '--'}
+                          {row.expiry_date_label ?? '—'}
                         </TableCell>
                       )}
                       <TableCell className="px-4 py-4">
@@ -1390,57 +1484,27 @@ export function CmCertifications() {
                         <StatusBadge variant={complianceVariant(row.compliance_key)} label={row.compliance} />
                       </TableCell>
                       <TableCell className="px-4 py-4 text-center" onClick={(e) => e.stopPropagation()}>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground outline-none transition-colors mx-auto">
-                            <MoreVertical className="w-4 h-4" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() => {
-                                setSelectedCert(row.id)
-                                setPanelTab('overview')
-                              }}
-                            >
-                              View Certificate
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => {
-                                setEditing(row)
-                                setCertDialogOpen(true)
-                              }}
-                            >
-                              Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuLabel>Update Status</DropdownMenuLabel>
-                            {STATUS_OPTIONS.filter((option) => option.value !== 'revoked').map((option) => (
-                              <DropdownMenuItem
-                                key={option.value}
-                                onClick={() => update(row.id, { status: option.value })}
-                              >
-                                Set {option.label}
-                              </DropdownMenuItem>
-                            ))}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              onClick={() => update(row.id, { verification_status: 'verified' })}
-                            >
-                              Mark Verified
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => update(row.id, { status: 'revoked' })}>
-                              Revoke
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="text-destructive"
-                              onClick={async () => {
-                                const result = await remove(row.id)
-                                if (result.ok && selectedCert === row.id) setSelectedCert(null)
-                              }}
-                            >
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <CertificationRowMenu
+                          row={row}
+                          canWrite={canWrite}
+                          statusOptions={STATUS_OPTIONS.filter((option) => option.value !== 'revoked')}
+                          onView={() => {
+                            setSelectedCert(row.id)
+                            setPanelTab('overview')
+                          }}
+                          onEdit={() => {
+                            setEditing(row)
+                            setCertDialogOpen(true)
+                          }}
+                          onSetStatus={(status) => update(row.id, { status })}
+                          onVerify={() => update(row.id, { verification_status: 'verified' })}
+                          onReject={() => setRejecting({ ids: [row.id] })}
+                          onRevoke={() => update(row.id, { status: 'revoked' })}
+                          onDelete={async () => {
+                            const result = await remove(row.id)
+                            if (result.ok && selectedCert === row.id) setSelectedCert(null)
+                          }}
+                        />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -1508,7 +1572,7 @@ export function CmCertifications() {
 
         {/* Right Sidebar: Details Panel */}
         {selectedCert && (
-          <Card className="flex-1 flex flex-col overflow-hidden h-full">
+          <Card className="flex flex-1 flex-col overflow-hidden">
             <div className="p-5 border-b border-border flex flex-col gap-4 bg-card z-10 shrink-0 relative">
               <Button
                 variant="ghost"
@@ -1519,7 +1583,7 @@ export function CmCertifications() {
                 <X className="w-4 h-4" />
               </Button>
               <div className="pr-8">
-                <h2 className="text-lg font-bold text-foreground leading-tight">
+                <h2 className="text-lg font-semibold text-foreground leading-tight">
                   {detail.loading && !cert ? <Skeleton className="h-6 w-48" /> : cert?.name ?? 'Certification'}
                 </h2>
               </div>
@@ -1531,7 +1595,7 @@ export function CmCertifications() {
                     <button
                       key={tab.id}
                       onClick={() => setPanelTab(tab.id)}
-                      className={`pb-2 text-xs font-semibold transition-colors relative ${
+                      className={`pb-2 text-xs font-medium transition-colors relative ${
                         isActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
@@ -1562,44 +1626,44 @@ export function CmCertifications() {
                   <div className="flex flex-col gap-6">
                     {/* Employee */}
                     <div className="flex items-center gap-4 pb-6 border-b border-border">
-                      <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-lg font-bold text-primary shrink-0">
-                        {cert.employee?.initials ?? cert.employee_initials ?? '--'}
+                      <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-lg font-semibold text-primary shrink-0">
+                        {cert.employee?.initials ?? cert.employee_initials ?? '—'}
                       </div>
                       <div className="flex-1">
-                        <p className="font-bold text-sm text-foreground">
+                        <p className="font-semibold text-sm text-foreground">
                           {cert.employee?.name ?? cert.employee_name ?? 'Unassigned'}
                         </p>
-                        <p className="text-xs text-muted-foreground mt-0.5">{cert.employee?.jobrole ?? '--'}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{cert.employee?.jobrole ?? '—'}</p>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          {cert.employee?.department ?? cert.department ?? '--'}
+                          {cert.employee?.department ?? cert.department ?? '—'}
                         </p>
                       </div>
                       <div className="text-xs text-muted-foreground flex flex-col gap-1 items-end">
                         <div className="flex gap-2">
                           <span>Emp ID</span>
                           <span className="font-semibold text-foreground">
-                            {cert.employee?.employee_no ?? '--'}
+                            {cert.employee?.employee_no ?? '—'}
                           </span>
                         </div>
                         <div className="flex gap-2">
                           <span>Email</span>
-                          <span className="font-semibold text-foreground">{cert.employee?.email ?? '--'}</span>
+                          <span className="font-semibold text-foreground">{cert.employee?.email ?? '—'}</span>
                         </div>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-y-6 gap-x-4">
                       <div>
-                        <p className="text-xs text-muted-foreground mb-1">Certification Type</p>
-                        <p className="text-sm font-semibold text-foreground">{cert.certification_type ?? '--'}</p>
+                        <p className="text-xs text-muted-foreground mb-1">Certification type</p>
+                        <p className="text-sm font-semibold text-foreground">{cert.certification_type ?? '—'}</p>
                       </div>
                       <div>
-                        <p className="text-xs text-muted-foreground mb-1">Valid Until</p>
-                        <p className="text-sm font-semibold text-foreground">{cert.expiry_date_label ?? '--'}</p>
+                        <p className="text-xs text-muted-foreground mb-1">Valid until</p>
+                        <p className="text-sm font-semibold text-foreground">{cert.expiry_date_label ?? '—'}</p>
                       </div>
                       <div>
-                        <p className="text-xs text-muted-foreground mb-1">Issuing Authority</p>
-                        <p className="text-sm font-semibold text-foreground">{cert.issuing_body ?? '--'}</p>
+                        <p className="text-xs text-muted-foreground mb-1">Issuing authority</p>
+                        <p className="text-sm font-semibold text-foreground">{cert.issuing_body ?? '—'}</p>
                       </div>
                       <div>
                         <p className="text-xs text-muted-foreground mb-1">Status</p>
@@ -1607,21 +1671,21 @@ export function CmCertifications() {
                       </div>
                       <div>
                         <p className="text-xs text-muted-foreground mb-1">Certification ID</p>
-                        <p className="text-sm font-semibold text-foreground">{cert.credential_id ?? '--'}</p>
+                        <p className="text-sm font-semibold text-foreground">{cert.credential_id ?? '—'}</p>
                       </div>
                       <div>
                         <p className="text-xs text-muted-foreground mb-1">Compliance</p>
                         <StatusBadge variant={complianceVariant(cert.compliance_key)} label={cert.compliance} />
                       </div>
                       <div>
-                        <p className="text-xs text-muted-foreground mb-1">Valid From</p>
-                        <p className="text-sm font-semibold text-foreground">{cert.issued_date_label ?? '--'}</p>
+                        <p className="text-xs text-muted-foreground mb-1">Valid from</p>
+                        <p className="text-sm font-semibold text-foreground">{cert.issued_date_label ?? '—'}</p>
                       </div>
                       <div>
-                        <p className="text-xs text-muted-foreground mb-1">Days to Expiry</p>
+                        <p className="text-xs text-muted-foreground mb-1">Days to expiry</p>
                         <p className="text-sm font-semibold text-foreground">
                           {cert.days_to_expiry === null
-                            ? '--'
+                            ? '—'
                             : cert.days_to_expiry < 0
                               ? `Expired ${Math.abs(cert.days_to_expiry)} days ago`
                               : `${nf(cert.days_to_expiry)} days`}
@@ -1631,16 +1695,21 @@ export function CmCertifications() {
                         <p className="text-xs text-muted-foreground mb-1">Verification</p>
                         <StatusBadge
                           variant={verificationVariant(cert.verification_status)}
-                          label={cert.verification_status ?? 'Pending'}
+                          label={verificationLabel(cert.verification_status)}
                         />
+                        {cert.submitted_by_holder !== undefined && (
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {cert.submitted_by_holder ? 'Submitted by the employee' : 'Recorded by HR'}
+                          </p>
+                        )}
                       </div>
                       <div>
-                        <p className="text-xs text-muted-foreground mb-1">Linked Competency</p>
-                        <p className="text-sm font-semibold text-foreground">{cert.competency ?? '--'}</p>
+                        <p className="text-xs text-muted-foreground mb-1">Linked competency</p>
+                        <p className="text-sm font-semibold text-foreground">{cert.competency ?? '—'}</p>
                       </div>
                     </div>
 
-                    {cert.verification_status !== 'verified' && (
+                    {canWrite && cert.verification_status !== 'verified' && (
                       <div className="flex gap-2">
                         <Button
                           className="gap-2"
@@ -1652,7 +1721,7 @@ export function CmCertifications() {
                         <Button
                           variant="outline"
                           className="gap-2"
-                          onClick={() => update(cert.id, { verification_status: 'rejected' })}
+                          onClick={() => setRejecting({ ids: [cert.id] })}
                           disabled={saving}
                         >
                           <ShieldAlert className="w-4 h-4" /> Reject
@@ -1660,18 +1729,32 @@ export function CmCertifications() {
                       </div>
                     )}
 
+                    {/* PL4c: the certificate PDF, only for a credential HR has verified and not revoked (nothing is drawn otherwise, or when the server has no such endpoint). */}
+                    {canWrite && (
+                      <CredentialCertificateAction
+                        item={cert}
+                        busy={certificate.busyId === cert.id}
+                        unavailable={certificate.unavailable}
+                        failure={certificate.failure}
+                        onDownload={certificate.download}
+                        className="mt-0"
+                      />
+                    )}
+
                     {/* Documents preview */}
                     <div className="pt-6 border-t border-border">
                       <div className="flex items-center justify-between mb-4">
-                        <h4 className="text-sm font-bold text-foreground">Documents</h4>
-                        <Button
-                          variant="ghost"
-                          className="h-6 w-6 p-0 text-muted-foreground"
-                          onClick={() => setDocumentDialogOpen(true)}
-                          aria-label="Attach document"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </Button>
+                        <h4 className="text-sm font-semibold text-foreground">Documents</h4>
+                        {canWrite && (
+                          <Button
+                            variant="ghost"
+                            className="h-6 w-6 p-0 text-muted-foreground"
+                            onClick={() => setDocumentDialogOpen(true)}
+                            aria-label="Attach document"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
                       </div>
                       <button
                         className="text-xs text-primary font-semibold"
@@ -1684,15 +1767,17 @@ export function CmCertifications() {
                     {/* Notes */}
                     <div className="pt-6 border-t border-border">
                       <div className="flex items-center justify-between mb-2">
-                        <h4 className="text-sm font-bold text-foreground">Notes</h4>
-                        <Button
-                          variant="ghost"
-                          className="h-6 w-6 p-0 text-muted-foreground"
-                          onClick={() => setNoteDialogOpen(true)}
-                          aria-label="Add note"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </Button>
+                        <h4 className="text-sm font-semibold text-foreground">Notes</h4>
+                        {canWrite && (
+                          <Button
+                            variant="ghost"
+                            className="h-6 w-6 p-0 text-muted-foreground"
+                            onClick={() => setNoteDialogOpen(true)}
+                            aria-label="Add note"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
                       </div>
                       {cert.notes ? (
                         <p className="text-sm text-muted-foreground bg-muted/30 p-3 rounded-lg border border-border/50 whitespace-pre-line">
@@ -1734,9 +1819,9 @@ export function CmCertifications() {
                       </div>
                       <div className="text-right">
                         <p className="text-xs text-muted-foreground">Days to expiry</p>
-                        <p className="text-2xl font-bold text-foreground">
+                        <p className="text-2xl font-semibold text-foreground">
                           {detail.compliance.days_to_expiry === null
-                            ? '--'
+                            ? '—'
                             : nf(detail.compliance.days_to_expiry)}
                         </p>
                       </div>
@@ -1756,9 +1841,9 @@ export function CmCertifications() {
                             style={{ width: `${detail.compliance.validity_percent}%` }}
                           />
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-muted-foreground mt-1">
-                          <span>{detail.compliance.issued_date ?? '--'}</span>
-                          <span>{detail.compliance.expiry_date ?? '--'}</span>
+                        <div className="flex items-center justify-between text-xs text-muted-foreground mt-1">
+                          <span>{detail.compliance.issued_date ?? '—'}</span>
+                          <span>{detail.compliance.expiry_date ?? '—'}</span>
                         </div>
                       </div>
                     )}
@@ -1768,13 +1853,13 @@ export function CmCertifications() {
                         <p className="text-xs text-muted-foreground mb-1">Verification</p>
                         <StatusBadge
                           variant={verificationVariant(detail.compliance.verification_status)}
-                          label={detail.compliance.verification_status ?? 'Pending'}
+                          label={verificationLabel(detail.compliance.verification_status)}
                         />
                       </div>
                       <div>
                         <p className="text-xs text-muted-foreground mb-1">Verified by</p>
                         <p className="text-sm font-semibold text-foreground">
-                          {detail.compliance.verified_by ?? '--'}
+                          {detail.compliance.verified_by ?? '—'}
                           {detail.compliance.verified_at ? ` - ${detail.compliance.verified_at}` : ''}
                         </p>
                       </div>
@@ -1792,21 +1877,17 @@ export function CmCertifications() {
 
                     {detail.compliance.holder && (
                       <div className="pt-4 border-t border-border">
-                        <h4 className="text-sm font-bold text-foreground mb-3">Holder&apos;s overall position</h4>
+                        <h4 className="text-sm font-semibold text-foreground mb-3">Holder&apos;s overall position</h4>
                         <div className="grid grid-cols-4 gap-3">
                           {[
-                            { label: 'Total', value: detail.compliance.holder.total, tone: 'text-foreground' },
-                            { label: 'Compliant', value: detail.compliance.holder.compliant, tone: 'text-success' },
-                            { label: 'Expiring', value: detail.compliance.holder.expiring, tone: 'text-warning' },
-                            {
-                              label: 'Non-Compliant',
-                              value: detail.compliance.holder.non_compliant,
-                              tone: 'text-destructive',
-                            },
+                            { label: 'Total', value: detail.compliance.holder.total },
+                            { label: 'Compliant', value: detail.compliance.holder.compliant },
+                            { label: 'Expiring', value: detail.compliance.holder.expiring },
+                            { label: 'Non-compliant', value: detail.compliance.holder.non_compliant },
                           ].map((tile) => (
                             <div key={tile.label} className="p-3 rounded-lg border border-border text-center">
-                              <p className={`text-xl font-bold ${tile.tone}`}>{nf(tile.value)}</p>
-                              <p className="text-[11px] text-muted-foreground mt-0.5">{tile.label}</p>
+                              <p className="text-xl font-semibold tabular-nums text-foreground">{nf(tile.value)}</p>
+                              <p className="text-xs text-muted-foreground mt-0.5">{tile.label}</p>
                             </div>
                           ))}
                         </div>
@@ -1829,9 +1910,11 @@ export function CmCertifications() {
                     description="No certification requirement is mapped to this employee's role or department."
                     className="border-0"
                     action={
-                      <Button variant="outline" onClick={() => setRequirementDialogOpen(true)} className="gap-2">
-                        <Plus className="w-4 h-4" /> Add Requirement
-                      </Button>
+                      canWrite ? (
+                        <Button variant="outline" onClick={() => setRequirementDialogOpen(true)} className="gap-2">
+                          <Plus className="w-4 h-4" /> Add requirement
+                        </Button>
+                      ) : undefined
                     }
                   />
                 ) : (
@@ -1844,7 +1927,7 @@ export function CmCertifications() {
                             ? ` - ${detail.requirementSummary.mandatory} mandatory`
                             : ''}
                         </span>
-                        <span className="font-bold text-foreground">{detail.requirementSummary.met_percent}%</span>
+                        <span className="font-semibold text-foreground">{detail.requirementSummary.met_percent}%</span>
                       </div>
                     )}
                     {detail.requirements.map((requirement) => (
@@ -1859,7 +1942,7 @@ export function CmCertifications() {
                             <p className="text-sm font-semibold text-foreground">
                               {requirement.name}
                               {requirement.is_current && (
-                                <span className="ml-2 text-[11px] text-primary font-bold">This credential</span>
+                                <span className="ml-2 text-xs text-primary font-semibold">This credential</span>
                               )}
                             </p>
                             <p className="text-xs text-muted-foreground mt-0.5">{requirement.scope}</p>
@@ -1867,7 +1950,7 @@ export function CmCertifications() {
                           <div className="flex flex-col items-end gap-1">
                             <StatusBadge
                               variant={requirement.is_met ? 'success' : 'error'}
-                              label={requirement.is_met ? 'Met' : 'Not Met'}
+                              label={requirement.is_met ? 'Met' : 'Not met'}
                               size="sm"
                             />
                             <StatusBadge
@@ -1877,7 +1960,7 @@ export function CmCertifications() {
                             />
                           </div>
                         </div>
-                        <div className="flex items-center gap-4 mt-2 text-[11px] text-muted-foreground">
+                        <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
                           <span>Held status: {requirement.held_status}</span>
                           {requirement.held_expiry && <span>Expires {requirement.held_expiry}</span>}
                           {requirement.validity_months && <span>Valid {requirement.validity_months} months</span>}
@@ -1889,16 +1972,18 @@ export function CmCertifications() {
               ) : panelTab === 'documents' ? (
                 <div className="flex flex-col gap-4">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-foreground">Attached documents</h4>
-                    <Button variant="outline" className="h-8 gap-2" onClick={() => setDocumentDialogOpen(true)}>
-                      <Plus className="w-3.5 h-3.5" /> Attach
-                    </Button>
+                    <h4 className="text-sm font-semibold text-foreground">Attached documents</h4>
+                    {canWrite && (
+                      <Button variant="outline" className="h-8 gap-2" onClick={() => setDocumentDialogOpen(true)}>
+                        <Plus className="w-3.5 h-3.5" /> Attach
+                      </Button>
+                    )}
                   </div>
                   {detail.documents.length === 0 ? (
                     <EmptyState
                       icon={<FileText className="w-8 h-8" />}
                       title="No documents attached"
-                      description="Upload the certificate or link to where it is hosted."
+                      description={canWrite ? 'Upload the certificate or link to where it is hosted.' : 'HR records the certificate against this credential.'}
                       className="border-0"
                     />
                   ) : (
@@ -1915,7 +2000,7 @@ export function CmCertifications() {
                           )}
                           <div className="min-w-0">
                             <p className="text-sm font-semibold text-foreground truncate">{document.title}</p>
-                            <p className="text-[11px] text-muted-foreground truncate">
+                            <p className="text-xs text-muted-foreground truncate">
                               {document.file_name ?? document.link ?? ''}
                             </p>
                           </div>
@@ -1935,14 +2020,16 @@ export function CmCertifications() {
                               <DownloadCloud className="w-4 h-4" />
                             </a>
                           )}
-                          <Button
-                            variant="ghost"
-                            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                            onClick={() => detail.removeDocument(document.id)}
-                            aria-label={`Remove ${document.title}`}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                          {canWrite && (
+                            <AskFirstButton
+                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                              ariaLabel={`Remove ${document.title}`}
+                              question={removeDocumentQuestion(document.title)}
+                              onConfirm={() => detail.removeDocument(document.id)}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </AskFirstButton>
+                          )}
                         </div>
                       </div>
                     ))
@@ -1951,7 +2038,7 @@ export function CmCertifications() {
               ) : (
                 <div className="flex flex-col gap-6">
                   <div>
-                    <h4 className="text-sm font-bold text-foreground mb-3">Activity</h4>
+                    <h4 className="text-sm font-semibold text-foreground mb-3">Activity</h4>
                     {detail.history.length === 0 ? (
                       <EmptyState
                         icon={<HistoryIcon className="w-8 h-8" />}
@@ -1966,7 +2053,7 @@ export function CmCertifications() {
                             <div className="w-2 h-2 rounded-full bg-primary mt-1.5 shrink-0" />
                             <div>
                               <p className="text-sm text-foreground">{entry.description ?? entry.action}</p>
-                              <p className="text-[11px] text-muted-foreground mt-0.5">
+                              <p className="text-xs text-muted-foreground mt-0.5">
                                 {entry.by} - {entry.date}
                               </p>
                             </div>
@@ -1978,7 +2065,7 @@ export function CmCertifications() {
 
                   {detail.audit.length > 0 && (
                     <div className="pt-4 border-t border-border">
-                      <h4 className="text-sm font-bold text-foreground mb-3">Record audit</h4>
+                      <h4 className="text-sm font-semibold text-foreground mb-3">Record audit</h4>
                       <div className="flex flex-col gap-2">
                         {detail.audit.map((entry) => (
                           <div key={entry.label} className="flex items-center justify-between text-xs">
@@ -1996,7 +2083,7 @@ export function CmCertifications() {
             </CardContent>
           </Card>
         )}
-      </div>
+      </div>}
 
       {/* Dialogs */}
       <CertificationDialog
@@ -2017,6 +2104,29 @@ export function CmCertifications() {
         onSubmit={detail.addDocument}
       />
       <NoteDialog open={noteDialogOpen} onOpenChange={setNoteDialogOpen} onSubmit={detail.addNote} />
+      <CredentialRejectDialog
+        open={rejecting !== null}
+        onOpenChange={(open) => {
+          if (!open) setRejecting(null)
+        }}
+        count={rejecting?.ids.length ?? 0}
+        saving={saving || bulkRejecting}
+        onSubmit={confirmReject}
+      />
     </div>
+  )
+}
+
+/**
+ * The register lists every credential in the organisation, so the server answers it only to the people who read people records (QF23/QF24). Somebody else is told where their own
+ * credentials are (My Certifications) and the register never starts, so it never asks for what it would be refused.
+ */
+export function CmCertifications() {
+  const { allowed, openOwn } = useRecordReadersGate(MY_CERTIFICATIONS_LINK)
+
+  return (
+    <RecordReadersOnly allowed={allowed} screen="The certification register" own={{ label: 'My Certifications', holds: 'your own certifications', onOpen: openOwn }}>
+      <CertificationsScreen />
+    </RecordReadersOnly>
   )
 }

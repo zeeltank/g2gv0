@@ -12,9 +12,15 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import type { UnreliableState } from '@/lib/competency/engine-state'
 
-/** Three states, kept apart deliberately. `unmeasured` is not a score. */
-export type CompetencyState = 'met' | 'gap' | 'unmeasured'
+/**
+ * Three states, kept apart deliberately. `unmeasured` is not a score.
+ *
+ * FO1d: once an organisation turns an engine switch on, a row can also be `no_target`, `unverified` or `stale` (lib/competency/engine-state.ts says what each means and how it is
+ * worded). None of them is met, none is a gap, and none is "unmeasured".
+ */
+export type CompetencyState = 'met' | 'gap' | 'unmeasured' | UnreliableState
 
 /**
  * The course the gap-remediation reactor assigned for THIS competency, when
@@ -48,8 +54,16 @@ export interface CompetencyGapRow {
   /** NULL means UNMEASURED — never render this as 0. */
   measured_level: number | null
   state: CompetencyState
-  /** Only meaningful where something was measured. */
+  /** Only meaningful where something was measured, and only when the state is `gap`. */
   gap: number | null
+  /** FO1d, present only while an engine switch is on: the requirement has no level. */
+  no_target?: boolean
+  /** FO1d, present only while an engine switch is on: every rating behind the level is the person's own. */
+  self_rated_only?: boolean
+  /** FO1d, present only while an engine switch is on: when the newest rating behind the level was given. */
+  newest_rated_at?: string | null
+  /** FO1d, present only while an engine switch is on: the newest rating is older than the window. */
+  stale?: boolean
   /** 0–1. How much of the competency's weight the level speaks for. */
   coverage: number
   /**
@@ -84,6 +98,10 @@ export interface CompetencyGap {
   coverage: {
     competencies_required: number
     competencies_unmeasured: number
+    /** FO1d, present only while an engine switch is on. */
+    competencies_no_target?: number
+    competencies_unverified?: number
+    competencies_stale?: number
   }
 }
 

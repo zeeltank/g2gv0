@@ -120,7 +120,73 @@ function clean(extra: Record<string, string | undefined>) {
   ) as Record<string, string>
 }
 
+/**
+ * THE FOURTH TAB: "Needs an assessment" (Track EV-B, 7 Dec 2026).
+ *
+ * One row per COURSE that has lessons and no valid assessment, read through the same list endpoint with `kind=assessment`
+ * (`CapabilityCourseRequestController::index` hands it to `CourseAssessmentAlertController`). `kind` is echoed back; an older server ignores the
+ * query and answers the competency rows, which carry no `kind`, so the caller treats that as "not available yet" instead of drawing them.
+ */
+export type CourseAssessmentAlertStatus = 'open' | 'resolved' | 'dismissed'
+
+export interface CourseAssessmentAlertRow {
+  id: number
+  kind: 'assessment'
+  course_id: number
+  course_name: string
+  reason: string
+  reason_label?: string | null
+  next_step?: string | null
+  status: CourseAssessmentAlertStatus
+  /** Learners who finished the lessons and wait. */
+  learners_waiting: number
+  days_open: number
+  first_raised_at: string
+  last_seen_at: string
+  times_seen: number
+  raise_count: number
+  paper_id: number | null
+  resolved_at: string | null
+  dismissed_reason: string | null
+  dismissed_at: string | null
+}
+
+export interface CourseAssessmentAlertSummary {
+  open: number
+  resolved: number
+  dismissed: number
+  learners_waiting: number
+}
+
+export interface CourseAssessmentAlertList {
+  status: number
+  kind?: 'assessment'
+  data: CourseAssessmentAlertRow[]
+  summary?: CourseAssessmentAlertSummary
+  /** False while the server's tables for this have not been created yet. */
+  ready?: boolean
+  empty_is_expected?: boolean
+  suggested_pass_mark?: number
+}
+
+/** An assessment of this organisation that does no job today and could be linked to a course. */
+export interface LinkableAssessment {
+  id: number
+  name: string
+  questions: number
+  visible: boolean
+}
+
+export interface LinkAssessmentResult {
+  paper_id: number
+  /** True when the course now has a valid assessment (the alert is resolved). */
+  valid: boolean
+  /** What is still missing when it is not valid. */
+  reason: string | null
+}
+
 const BASE = '/competency/course-requests'
+const ALERTS = `${BASE}/assessment-alerts`
 
 export const capabilityGapInboxService = {
   /** GET /competency/course-requests */
@@ -171,4 +237,24 @@ export const capabilityGapInboxService = {
     apiClient.post<CapabilityGapApiResponse<null>>(`${BASE}/${id}/reopen`, {
       ...params(context),
     }),
+
+  /** GET /competency/course-requests?kind=assessment — the courses that need an assessment. `status` is open | resolved | dismissed | all. */
+  listAssessmentAlerts: (context: LaravelContext, status: CourseAssessmentAlertStatus | 'all' = 'all') =>
+    apiClient.get<CourseAssessmentAlertList>(BASE, params(context, { kind: 'assessment', status })),
+
+  /** POST /competency/course-requests/assessment-alerts/{id}/dismiss — the reason is required server-side. */
+  dismissAssessmentAlert: (context: LaravelContext, id: number, reason: string) =>
+    apiClient.post<CapabilityGapApiResponse<null>>(`${ALERTS}/${id}/dismiss`, { ...params(context), reason }),
+
+  /** POST /competency/course-requests/assessment-alerts/{id}/reopen — take a dismissal back. */
+  reopenAssessmentAlert: (context: LaravelContext, id: number) =>
+    apiClient.post<CapabilityGapApiResponse<null>>(`${ALERTS}/${id}/reopen`, { ...params(context) }),
+
+  /** GET /competency/course-requests/assessment-alerts/{id}/papers — the organisation's assessments that could be linked. */
+  linkableAssessments: (context: LaravelContext, id: number, search?: string) =>
+    apiClient.get<CapabilityGapApiResponse<LinkableAssessment[]>>(`${ALERTS}/${id}/papers`, params(context, clean({ search }))),
+
+  /** POST /competency/course-requests/assessment-alerts/{id}/link — attach an existing assessment to the course. */
+  linkAssessment: (context: LaravelContext, id: number, paperId: number) =>
+    apiClient.post<CapabilityGapApiResponse<LinkAssessmentResult>>(`${ALERTS}/${id}/link`, { ...params(context), paper_id: paperId }),
 }

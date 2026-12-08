@@ -16,6 +16,7 @@
  *   GET    /competency/certifications/{id}/requirements      - Requirements tab
  *   GET    /competency/certifications/{id}/history           - History tab
  *   GET|POST /competency/certifications/{id}/documents       - Documents tab
+ *   GET    /competency/certifications/course-certificates    - the Learning area's course certificates, read-only (PL4d)
  *   DELETE /competency/certifications/{id}/documents/{docId}
  *   GET|POST|PUT|DELETE /competency/certification-requirements[/{id}]
  *
@@ -27,6 +28,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import { employeeOptionsService } from '@/services/competency/employee-options'
 
 export interface CertificationApiResponse<T> {
   status: number
@@ -74,6 +76,8 @@ export interface CertificationItem {
   compliance_key: ComplianceKey
   compliance_reason: string
   verification_status: VerificationStatus | null
+  /** PL4a: the holder put this credential in themselves (as opposed to HR recording it). Optional: an older server does not send it. */
+  submitted_by_holder?: boolean
   issued_date: string | null
   expiry_date: string | null
   issued_date_label: string | null
@@ -264,6 +268,8 @@ export interface CertificationPayload {
   jobrole?: string
   status?: string
   verification_status?: string
+  /** PL4a: why a credential is being rejected (at most 500 characters). Kept as a dated line in the notes, where the person who submitted it reads it. Only read with `verification_status: 'rejected'`. */
+  rejection_reason?: string
   issued_date?: string
   expiry_date?: string
   notes?: string
@@ -286,6 +292,39 @@ export interface CertificationRequirementPayload {
 
 export type BulkCertificationAction = 'verify' | 'reject' | 'update_status' | 'revoke' | 'delete'
 
+/** PL4d: a certificate the Learning area issued on completing a course, as the register's second tab lists it (the LMS list's own keys, plus `title`). */
+export interface RegisterCourseCertificate {
+  id: number
+  user_id: number
+  learner_name: string | null
+  employee_no: string | null
+  course_id: number | null
+  certificate_number: string
+  course_title: string | null
+  name: string | null
+  /** The name to show: the certificate's own name, else its course, else "Course certificate". */
+  title: string
+  issued_at: string | null
+  expires_at: string | null
+  /** Negative once expired; null when it never expires. */
+  days_to_expiry: number | null
+  expiry_state: 'active' | 'expiring' | 'expired'
+  status: string
+  superseded_by: number | null
+  verification_code: string | null
+}
+
+export interface CourseCertificateListResponse extends CertificationListResponse<RegisterCourseCertificate[]> {
+  /** `available` is false on an installation without the Learning tables. An older server sends no `meta`. */
+  meta?: { available: boolean; warning_days: number }
+}
+
+export interface CourseCertificateListParams {
+  search?: string
+  page?: number
+  per_page?: number
+}
+
 const BASE = '/competency/certifications'
 const REQUIREMENTS = '/competency/certification-requirements'
 
@@ -305,6 +344,20 @@ export const certificationService = {
   list: (context: LaravelContext, params?: CertificationListParams) =>
     apiClient.get<CertificationListResponse<CertificationItem[]>>(
       BASE,
+      withLaravelParams(context, toStringParams({ ...params })),
+    ),
+
+  /**
+   * PL4c: the PDF certificate of a VERIFIED credential (HR / the people who own the register).
+   * A file, so it is fetched with the Authorization header and handed to the browser as a blob (no token in an address); a refusal arrives as the server's own sentence - 404 (not found, or an older server), 409 (not verified yet, or revoked).
+   */
+  downloadCertificate: (context: LaravelContext, id: number) =>
+    apiClient.getBlob(`${BASE}/${id}/certificate`, withLaravelParams(context)),
+
+  /** PL4d: the Learning area's course certificates for the organisation's people, newest first. Read-only. */
+  courseCertificates: (context: LaravelContext, params?: CourseCertificateListParams) =>
+    apiClient.get<CourseCertificateListResponse>(
+      `${BASE}/course-certificates`,
       withLaravelParams(context, toStringParams({ ...params })),
     ),
 
@@ -353,12 +406,15 @@ export const certificationService = {
     action: BulkCertificationAction,
     ids: number[],
     status?: string,
+    /** PL4a: the reason for a bulk REJECT, kept on every rejected credential. */
+    reason?: string,
   ) =>
-    apiClient.post<CertificationApiResponse<{ affected: number }>>(`${BASE}/bulk`, {
+    apiClient.post<CertificationApiResponse<{ affected: number; self_skipped?: number }>>(`${BASE}/bulk`, {
       ...withLaravelParams(context),
       action,
       ids,
       ...(status ? { status } : {}),
+      ...(reason ? { reason } : {}),
     }),
 
   addNote: (context: LaravelContext, id: number, note: string) =>
@@ -451,10 +507,5 @@ export const certificationService = {
     ),
 
   /** Employee picker, shared with the Development & Career workspace. */
-  employeeOptions: (context: LaravelContext, search?: string) =>
-    apiClient.get<
-      CertificationApiResponse<
-        { id: number; name: string; initials: string; employee_no: string | null; jobrole: string | null; department_id: number | null }[]
-      >
-    >('/competency/employee-options', withLaravelParams(context, toStringParams({ search }))),
+  employeeOptions: (context: LaravelContext, search?: string) => employeeOptionsService.all(context, search),
 }

@@ -36,10 +36,12 @@ import { ErrorState } from '@/components/ui/error-state'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { engineStateLabel, engineStateSentence, engineStateVariant } from '@/lib/competency/engine-state'
 import {
   capabilityProgressService,
   CAPABILITY_SOURCE_LABELS,
   type CapabilityProgress,
+  type CapabilityProgressRow,
 } from '@/services/competency/capability-progress'
 
 function formatDate(value: string | null) {
@@ -48,15 +50,86 @@ function formatDate(value: string | null) {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toLocaleDateString()
 }
 
+/**
+ * One requirement's line: where the person is now, where they started, and the engine's word for it. Exported so the words can be tested without a login or a request.
+ * FO1d: a state that is not met, short or unmeasured (no target, unverified, stale) reads in words and never draws a level that is not there.
+ */
+export function CapabilityProgressRowView({ row }: { row: CapabilityProgressRow }) {
+  const moved = row.changes > 0 && row.started_from !== null && row.measured_level !== null
+  const delta = moved ? row.measured_level! - row.started_from! : null
+
+  return (
+    <li
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border/60 bg-card px-3 py-2.5"
+    >
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
+        {row.competency_name}
+        {row.is_mandatory && (
+          <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            required
+          </span>
+        )}
+      </span>
+
+      {/*
+        * Unmeasured shows no number at all. Rendering it as 0 would say
+        * "assessed, and scored nothing" about somebody nobody assessed.
+        * Neither does any row with no level (FO1d: a requirement with no target that nobody has rated is `no_target`, and has no level to draw).
+        */}
+      {row.state === 'unmeasured' || row.measured_level === null ? (
+        <span className="text-xs text-muted-foreground">Not yet assessed</span>
+      ) : (
+        <span className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
+          {moved && (
+            <>
+              <span className="text-muted-foreground line-through">
+                {row.started_from!.toFixed(2)}
+              </span>
+              <ArrowUpRight
+                className={
+                  delta! >= 0 ? 'size-3.5 text-success' : 'size-3.5 rotate-90 text-warning'
+                }
+              />
+            </>
+          )}
+          <span className="font-semibold text-foreground">
+            {row.measured_level!.toFixed(2)}
+          </span>
+          <span className="text-muted-foreground">/ {row.required_proficiency ?? '—'}</span>
+        </span>
+      )}
+
+      {/* FO1d: an unknown state reads "No target", "Unverified" or "Stale: re-check first" - never "Unmeasured", never a pass or a shortfall. */}
+      <StatusBadge
+        variant={engineStateVariant(row.state)}
+        size="sm"
+        title={engineStateSentence(row.state) ?? undefined}
+        className="text-[10px] font-bold uppercase tracking-wider"
+      >
+        {engineStateLabel(row.state) ?? (row.state === 'met' ? 'Met' : row.state === 'gap' ? 'Gap' : 'Unmeasured')}
+      </StatusBadge>
+      {/* EV-C: the strength of the evidence behind the row, e.g. "3 verified tasks"; nothing is drawn when the server has nothing to say */}
+      {row.task_evidence?.line && (
+        <p className="basis-full text-xs text-muted-foreground" data-testid="task-evidence-line">
+          {row.task_evidence.line}
+        </p>
+      )}
+    </li>
+  )
+}
+
 export function CmCapabilityProgress({
   userId,
   competencyId,
   title = 'Capability progress',
+  hideWhenEmpty = false,
 }: {
   /** Omit for the signed-in person's own record. */
   userId?: number
   competencyId?: number
   title?: string
+  /** P2: draw nothing (rather than the empty box) when it LOADED and there are no requirements. A load that failed is still shown. */
+  hideWhenEmpty?: boolean
 }) {
   const { user } = useAuth()
   const [data, setData] = useState<CapabilityProgress | null>(null)
@@ -108,6 +181,7 @@ export function CmCapabilityProgress({
   const improved = competencies.filter((row) => row.changes > 0)
 
   if (competencies.length === 0) {
+    if (hideWhenEmpty) return null
     return (
       <EmptyState
         icon={<History className="size-8" />}
@@ -136,63 +210,9 @@ export function CmCapabilityProgress({
 
       {/* ── WHERE THEY ARE, AND WHERE THEY STARTED ── */}
       <ul className="flex flex-col gap-2">
-        {competencies.map((row) => {
-          const moved = row.changes > 0 && row.started_from !== null && row.measured_level !== null
-          const delta = moved ? row.measured_level! - row.started_from! : null
-
-          return (
-            <li
-              key={row.competency_id}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border/60 bg-card px-3 py-2.5"
-            >
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-                {row.competency_name}
-                {row.is_mandatory && (
-                  <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    required
-                  </span>
-                )}
-              </span>
-
-              {/*
-                * Unmeasured shows no number at all. Rendering it as 0 would say
-                * "assessed, and scored nothing" about somebody nobody assessed.
-                */}
-              {row.state === 'unmeasured' ? (
-                <span className="text-xs text-muted-foreground">Not yet assessed</span>
-              ) : (
-                <span className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
-                  {moved && (
-                    <>
-                      <span className="text-muted-foreground line-through">
-                        {row.started_from!.toFixed(2)}
-                      </span>
-                      <ArrowUpRight
-                        className={
-                          delta! >= 0 ? 'size-3.5 text-success' : 'size-3.5 rotate-90 text-warning'
-                        }
-                      />
-                    </>
-                  )}
-                  <span className="font-semibold text-foreground">
-                    {row.measured_level!.toFixed(2)}
-                  </span>
-                  <span className="text-muted-foreground">/ {row.required_proficiency ?? '—'}</span>
-                </span>
-              )}
-
-              <StatusBadge
-                variant={
-                  row.state === 'met' ? 'active' : row.state === 'gap' ? 'pending' : 'inactive'
-                }
-                size="sm"
-                className="text-[10px] font-bold uppercase tracking-wider"
-              >
-                {row.state === 'met' ? 'Met' : row.state === 'gap' ? 'Gap' : 'Unmeasured'}
-              </StatusBadge>
-            </li>
-          )
-        })}
+        {competencies.map((row) => (
+          <CapabilityProgressRowView key={row.competency_id} row={row} />
+        ))}
       </ul>
 
       {/* ── WHAT CHANGED, AND WHAT CAUSED IT ── */}

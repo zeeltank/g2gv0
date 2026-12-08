@@ -130,32 +130,32 @@ export async function searchJobRoleByName(
 export async function fetchSkillsByJobRole(
   jobRole: string,
   options?: {
+    /** Kept for callers that still pass it; the named endpoint below finds the role by its name. */
     jobRoleId?: string | number;
     subInstituteId?: string | number;
-    /** The caller's Laravel token. /get-kaba now requires one. */
+    /** The caller's Laravel token. The named endpoint needs one and takes the organisation from it. */
     token?: string;
   }
 ): Promise<SkillGapOption[]> {
-  const { jobRoleId, subInstituteId, token } = options || {};
+  const { subInstituteId, token } = options || {};
 
   /*
-   * /get-kaba REQUIRES A TOKEN NOW.
+   * THE SKILLS OF A ROLE COME FROM A NAMED ENDPOINT NOW (L1-C, 7 Dec 2026).
    *
-   * It used to be unauthenticated, which is how this server-side helper could
-   * call it with no credential at all. The endpoint now takes the tenant from
-   * the token and refuses anonymous callers.
+   * jobrole/{name}/skills reads the migrated role-skill reference (role + skill + level 1-5, per organisation) and answers
+   * { jobRoles, skills: [{ skill_id, skill, proficiency_level, category, sub_category, description, source }] }. It takes the organisation
+   * from the token, so nothing here names an organisation or a table.
+   * The exact role name also travels in `?role=` because a name that holds a slash ("Computer Systems Engineers/Architects") cannot be a path
+   * segment; the path then carries the name with the slash turned into a dash, which an older back end (no `role` support) reads as before.
    *
-   * This chain does not carry a token today - SkillGapInput has no such field -
-   * so rather than invent one, an untokened call falls back to the by-name
-   * branch this function already had for roles with no id. That keeps the
-   * assistant working and keeps the anonymous call out of the codebase. When a
-   * token is threaded through the AI context, the id branch resumes.
+   * The old JD-parser read (/get-kaba) is no longer asked: it answered from a different list, not the role's requirements, and
+   * /get-kaba now carries a hit counter so the owner can see whether anything OUTSIDE this app still calls it.
+   *
+   * THE FALLBACK. This chain does not carry a token today (SkillGapInput has no such field), so an untokened call keeps the old
+   * by-name read of the generic table reader until a token is threaded through the AI context. Remove the fallback then.
    */
-  const payload = jobRoleId && token
-    ? await fetchJson(
-        `/get-kaba?sub_institute_id=${encodeURIComponent(String(subInstituteId || ""))}&type=jobrole&type_id=${encodeURIComponent(String(jobRoleId))}&title=${encodeURIComponent(jobRole)}`,
-        token
-      )
+  const payload = token
+    ? await fetchJson(`/api/jobrole/${encodeURIComponent(jobRole.replace(/\//g, '-'))}/skills?role=${encodeURIComponent(jobRole)}`, token)
     : await fetchJson(
         `/table_data?table=s_user_skill_jobrole&filters[jobrole]=${encodeURIComponent(jobRole)}${withSubInstituteFilter(subInstituteId)}&group_by=skill`
       );

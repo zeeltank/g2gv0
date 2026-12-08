@@ -81,6 +81,11 @@ export interface LibraryFieldDef {
    * needed to create a usable row lives behind a disclosure.
    */
   advanced?: boolean
+  /**
+   * Kept out of the create / edit form, but still part of the tab (FO5, decision DEC1: a Skill is one of the five KASBA kinds, so its form is a name, a category and
+   * a description). The column stays in the table, the API, the detail panel and the export; the form never sends it, so a save cannot blank it.
+   */
+  formHidden?: boolean
 }
 
 /** Re-exported so a tab config and the grid agree on the vocabulary. */
@@ -113,7 +118,7 @@ export interface LibraryTabConfig {
   fields: LibraryFieldDef[]
 }
 
-/** Shared by the four KASA tabs, which differ only in their specialised columns. */
+/** Shared by the Knowledge, Ability, Attitude and Behaviour tabs, which differ only in their specialised columns. Skill, the fifth KASBA kind, has its own record (SKILL_LIBRARY_CONFIG). */
 function kasaFields(extra: LibraryFieldDef[]): LibraryFieldDef[] {
   return [
     { key: 'title', label: 'Title', required: true, column: true, hideInDetail: true, placeholder: 'e.g. Risk assessment fundamentals' },
@@ -136,13 +141,23 @@ const SORT_BY_TITLE = [
 ]
 
 /**
- * The Skill / Competency library - the honeycomb tab.
+ * What the Skill form offers (FO5, decision DEC1 of 4 Dec 2026): a name, the three category levels and a description. A Skill is one of the five KASBA kinds; the
+ * competency-type facts it used to carry (proficiency, assessment method, learning resources, certifications, performance metrics, SME contacts, SOP link, job titles,
+ * task list and the rest) belong to a competency, and 121 of dev tenant 6's 129 skills still hold text in them (SELECT, 5 Dec).
  *
- * Skills and competencies are the same rows on s_users_skills, so this tab and
- * the Competency Library screen write one table. The risk that creates is a
- * partial edit blanking columns the other form never showed, which is why the
- * field list below covers the columns the API actually accepts rather than a
- * convenient subset. Anything not listed here is left untouched on update.
+ * Every other column is HIDDEN FROM THE FORM, never deleted - see `formHidden`. To bring one back, add its key here.
+ */
+const SKILL_FORM_KEYS = ['title', 'category', 'sub_category', 'micro_category', 'description', 'status']   // 'status' stays (owner, 5 Dec): the only way to switch a skill off, and Avg Skill Coverage counts only status 'Active'
+
+const hideUnlessKept = (field: LibraryFieldDef): LibraryFieldDef =>
+  SKILL_FORM_KEYS.includes(field.key) ? field : { ...field, formHidden: true }
+
+/**
+ * The Skill library - the honeycomb tab.
+ *
+ * The rows are on s_users_skills, which other writers use too. The risk that creates is a partial edit blanking columns the form never showed, so the field list below
+ * still covers every column the API accepts (the detail panel and the export read it), but the FORM offers only SKILL_FORM_KEYS and sends only what it offers AND the
+ * person changed. The server leaves any column a save does not carry untouched, which SkillUpdateKeepsHiddenFieldsTest pins.
  */
 export const SKILL_LIBRARY_CONFIG: LibraryTabConfig = {
   id: 'skill',
@@ -162,17 +177,17 @@ export const SKILL_LIBRARY_CONFIG: LibraryTabConfig = {
   subCategoryLabel: 'Sub Category',
   hasTaxonomy: true,
   sortOptions: SORT_BY_TITLE,
-  fields: [
+  fields: ([
     { key: 'title', label: 'Title', required: true, column: true, hideInDetail: true, placeholder: 'e.g. Lockout / Tagout' },
     { key: 'category', label: 'Category', taxonomy: 'category', type: 'select', column: true, width: 'w-48' },
     { key: 'sub_category', label: 'Sub Category', taxonomy: 'sub_category', type: 'select', column: true, width: 'w-48' },
-    { key: 'description', label: 'Description', type: 'textarea', column: true },
-    { key: 'department', label: 'Department', source: 'departments', column: true, width: 'w-44' },
-    { key: 'sub_department', label: 'Sub Department', source: 'sub_departments', help: 'The second level below department.' },
     // Category > Sub Category > Micro Category. The first two came from the
     // taxonomy panel; the third is a free column, so it is offered from what
     // already exists rather than left to drift.
     { key: 'micro_category', label: 'Micro Category', source: 'micro_categories', help: 'The third level below sub category.' },
+    { key: 'description', label: 'Description', type: 'textarea', column: true },
+    { key: 'department', label: 'Department', source: 'departments', column: true, width: 'w-44' },
+    { key: 'sub_department', label: 'Sub Department', source: 'sub_departments', help: 'The second level below department.' },
     { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Inactive'], column: true, width: 'w-28' },
     { key: 'skill_status', label: 'Skill Status', type: 'select', options: ['Active', 'Futuristic'], help: 'Futuristic marks a skill the organisation is building towards.' },
     { key: 'skill_code', label: 'Skill Code', placeholder: 'e.g. SAF-014', advanced: true },
@@ -216,7 +231,7 @@ export const SKILL_LIBRARY_CONFIG: LibraryTabConfig = {
     // The lesser half - 94 of 5,171 (2%). Free text describing what the skill
     // maps onto; kept as a textarea because that is what the data is.
     { key: 'skill_maps', label: 'Skill Maps', type: 'textarea', advanced: true, help: 'What this skill maps onto elsewhere.' },
-  ],
+  ] as LibraryFieldDef[]).map(hideUnlessKept),
 }
 
 export const LIBRARY_TABS: LibraryTabConfig[] = [
@@ -493,4 +508,9 @@ export const FORM_KEY_OVERRIDES: Partial<Record<LibraryTabId, Record<string, str
 
 export function tabConfig(id: LibraryTabId): LibraryTabConfig {
   return LIBRARY_TABS.find((tab) => tab.id === id) ?? LIBRARY_TABS[0]
+}
+
+/** The fields a create / edit form offers, and so the only ones it may send: not read-only, and not hidden from the form (FO5). */
+export function formFieldsOf(config: LibraryTabConfig): LibraryFieldDef[] {
+  return config.fields.filter((field) => !field.readOnly && !field.formHidden)
 }

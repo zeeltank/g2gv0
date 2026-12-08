@@ -9,7 +9,7 @@ import {
   type CommandCenterData,
   type CompetencyFilterOptions,
   type CompetencyFilters,
-  type QuickCreateKind,
+  type DashboardView,
 } from '@/services/competency'
 
 function toMessage(error: unknown, fallback: string) {
@@ -28,18 +28,13 @@ export interface CompetencyCommandCenterState {
   data: CommandCenterData | null
   filterOptions: CompetencyFilterOptions | null
   filterOptionsLoading: boolean
-  creating: boolean
-  actionMessage: string | null
-  actionError: string | null
   retry: () => void
-  create: (
-    kind: QuickCreateKind,
-    payload: Record<string, unknown>,
-  ) => Promise<{ ok: boolean; message: string }>
-  clearMessages: () => void
 }
 
-export function useCompetencyCommandCenter(filters: CompetencyFilters): CompetencyCommandCenterState {
+/**
+ * `view` is DA4's "whose figures": 'my_reports' asks the server for the signed-in manager's direct reports only; omitted or 'organisation' is exactly the call this hook always made.
+ */
+export function useCompetencyCommandCenter(filters: CompetencyFilters, view: DashboardView = 'organisation'): CompetencyCommandCenterState {
   const resolveContext = useLaravelContext()
 
   const [loading, setLoading] = useState(true)
@@ -48,10 +43,6 @@ export function useCompetencyCommandCenter(filters: CompetencyFilters): Competen
 
   const [filterOptions, setFilterOptions] = useState<CompetencyFilterOptions | null>(null)
   const [filterOptionsLoading, setFilterOptionsLoading] = useState(true)
-
-  const [creating, setCreating] = useState(false)
-  const [actionMessage, setActionMessage] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
 
   // Serialised so the effect only refires when a filter value actually changes.
   const filterKey = JSON.stringify(filters)
@@ -64,6 +55,7 @@ export function useCompetencyCommandCenter(filters: CompetencyFilters): Competen
       const response = await competencyCommandCenterService.getCommandCenter(
         resolveContext(),
         JSON.parse(filterKey) as CompetencyFilters,
+        view,
       )
       setData(response.data)
     } catch (loadError) {
@@ -72,7 +64,7 @@ export function useCompetencyCommandCenter(filters: CompetencyFilters): Competen
     } finally {
       setLoading(false)
     }
-  }, [filterKey, resolveContext])
+  }, [filterKey, view, resolveContext])
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -100,43 +92,12 @@ export function useCompetencyCommandCenter(filters: CompetencyFilters): Competen
     })
   }, [loadFilters])
 
-  const create = useCallback(
-    async (kind: QuickCreateKind, payload: Record<string, unknown>) => {
-      setCreating(true)
-      setActionError(null)
-      setActionMessage(null)
-
-      try {
-        const response = await competencyCommandCenterService.create(resolveContext(), kind, payload)
-        setActionMessage(response.message)
-        // Reload so the new record is reflected across tiles, queues and the feed.
-        await load()
-        return { ok: true, message: response.message }
-      } catch (createError) {
-        const message = toMessage(createError, 'Failed to create the record.')
-        setActionError(message)
-        return { ok: false, message }
-      } finally {
-        setCreating(false)
-      }
-    },
-    [load, resolveContext],
-  )
-
   return {
     loading,
     error,
     data,
     filterOptions,
     filterOptionsLoading,
-    creating,
-    actionMessage,
-    actionError,
     retry: load,
-    create,
-    clearMessages: () => {
-      setActionMessage(null)
-      setActionError(null)
-    },
   }
 }

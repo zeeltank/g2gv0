@@ -7,6 +7,10 @@
  *   PUT  /competency/approvals/{id}             - approve | reject (with note)
  *   POST /competency/approvals/bulk-approve     - approve many
  *   GET  /competency/approvals/for/{type}/{id}  - one subject's approval trail
+ *   GET  /competency/approvals/settings         - the two approval switches (FO10)
+ *   PUT  /competency/approvals/settings         - change them
+ *   GET  /competency/approvals/approve-existing - what "approve existing" would do; writes nothing
+ *   POST /competency/approvals/approve-existing - do it
  *
  * Role-mapping reviews predate this and keep their own endpoints; the queue
  * unions them in for reading so the inbox is complete.
@@ -70,6 +74,42 @@ export interface ApprovalListParams {
   subject_type?: ApprovalSubjectType
 }
 
+/**
+ * The organisation's two approval switches (FO10, DEC6). Both start at today's behaviour: the gate is off (everything can be used) and people may approve what they submitted themselves.
+ */
+export interface ApprovalGateSettings {
+  gate_on: boolean
+  self_approval_allowed: boolean
+}
+
+export interface ApprovalSettingsResponse {
+  settings: ApprovalGateSettings
+  defaults?: ApprovalGateSettings
+  /** May THIS person change the switches and approve existing competencies? Optional: an older back end does not send it. */
+  can_edit?: boolean
+  /** Only on a save: the keys that really changed. */
+  changed?: Array<keyof ApprovalGateSettings>
+}
+
+/** What "approve existing" would do, and nothing else (the preview writes nothing). */
+export interface ApproveExistingPreview {
+  would_approve: number
+  never_submitted: number
+  waiting: number
+  /** The caller's own pending submissions, held back while self-approval is switched off. */
+  held_back_own: number
+  /** Rejected and archived competencies are never touched. */
+  left_alone: { rejected: number; archived: number }
+  /** A few names, so the person knows what they are about to approve. */
+  sample: string[]
+  gate_on?: boolean
+}
+
+export interface ApproveExistingResult {
+  approved: number
+  held_back_own: number
+}
+
 function toStringParams(input: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [key, value] of Object.entries(input)) {
@@ -119,4 +159,25 @@ export const competencyApprovalService = {
       `${BASE}/for/${subjectType}/${subjectId}`,
       withLaravelParams(context),
     ),
+
+  /** The organisation's two approval switches. An older back end has no such route (404): the caller treats that as "not available". */
+  settings: (context: LaravelContext) =>
+    apiClient.get<ApprovalApiResponse<ApprovalSettingsResponse>>(`${BASE}/settings`, withLaravelParams(context)),
+
+  /** Partial: only the keys sent are written. */
+  saveSettings: (context: LaravelContext, patch: Partial<ApprovalGateSettings>) =>
+    apiClient.put<ApprovalApiResponse<ApprovalSettingsResponse>>(`${BASE}/settings`, {
+      ...withLaravelParams(context),
+      ...patch,
+    }),
+
+  approveExistingPreview: (context: LaravelContext) =>
+    apiClient.get<ApprovalApiResponse<ApproveExistingPreview>>(`${BASE}/approve-existing`, withLaravelParams(context)),
+
+  /** `expected` is the number the person saw: if it is not the number now, nothing is approved (409). */
+  approveExisting: (context: LaravelContext, expected?: number) =>
+    apiClient.post<ApprovalApiResponse<ApproveExistingResult>>(`${BASE}/approve-existing`, {
+      ...withLaravelParams(context),
+      ...(expected !== undefined ? { expected } : {}),
+    }),
 }

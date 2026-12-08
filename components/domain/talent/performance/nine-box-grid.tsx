@@ -101,6 +101,7 @@ export function NineBoxGrid() {
   }
 
   const unplacedEmployees = data.employees.filter((e) => e.box === null)
+  const leftOut = data.employees.filter((e) => (e.competencies_unverified ?? 0) + (e.competencies_stale ?? 0) > 0).length
   const max = Math.max(1, ...Object.values(data.grid))
 
   return (
@@ -190,6 +191,14 @@ export function NineBoxGrid() {
         The two axes are <span className="font-semibold text-foreground">not rescaled to match</span> — one is a typed
         rating, the other a weighted roll-up.
       </p>
+
+      {/* FO1d: with an engine switch on, a level that rests only on the person's own rating (and would pass) or is too old is left out of the capability axis. Said, not hidden. */}
+      {leftOut > 0 && (
+        <p className="text-[11px] text-muted-foreground" data-testid="nine-box-left-out">
+          <span className="font-semibold text-foreground">{leftOut}</span> {leftOut === 1 ? 'person has' : 'people have'} a level left out of the capability axis because it rests only on their
+          own rating or is out of date.
+        </p>
+      )}
 
       {/* NOT PLACEABLE — rendered, never dropped. */}
       {unplacedEmployees.length > 0 && (

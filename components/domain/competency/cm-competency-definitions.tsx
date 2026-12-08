@@ -66,7 +66,8 @@ export function CmCompetencyDefinitions() {
     setLoading(true)
     setError(null)
     try {
-      const res = await competencyDefinitionsService.list(ctx)
+      // this screen lists everything (archived ones too, flagged), and a competency created here must be visible before it is approved: with the organisation's approval gate on, the picker answer hides unapproved ones
+      const res = await competencyDefinitionsService.list(ctx, { includeArchived: true })
       setDefinitions(res?.data ?? [])
     } catch {
       setError('Could not load competency definitions.')

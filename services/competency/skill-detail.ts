@@ -46,6 +46,11 @@ export interface MappedJobRole {
   description?: string | null
   proficiency_level: string | null
   proficiency_description: string | null
+  /**
+   * Where the row comes from: 'reference' = the migrated role-skill reference (the current source), 'legacy' = an old role-skill row the
+   * migration did not carry over. Optional: an older back end sends neither.
+   */
+  source?: 'reference' | 'legacy'
 }
 
 /** A declared proficiency level of a skill. */
@@ -58,6 +63,13 @@ export interface ProficiencyLevelRow {
   proficiency_description?: string | null
   classification?: string | null
   classification_item?: string | null
+  /** The indicators text of a level held by the engine (one statement per line). */
+  indicators?: string | null
+  /**
+   * 'engine' = the skill's own competency holds the text for this level (the current source); 'legacy' = the old level text. Optional:
+   * an older back end sends neither.
+   */
+  source?: 'engine' | 'legacy'
 }
 
 /** The row itself; columns vary per table, so the index signature stays. */
@@ -83,7 +95,7 @@ export interface SkillDetailResponse {
   userViewApplication: ProficiencyGroup[]
 }
 
-/** One skill that references a KASA item, and at what level. */
+/** One skill that references a Knowledge, Ability, Attitude or Behaviour item, and at what level. */
 export interface KasaUsageSkill {
   id: number
   skill_id: number

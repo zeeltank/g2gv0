@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/hooks/use-auth'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { scaleLegend } from '@/lib/competency/proficiency-scale'
 import { kasbaRatingService, type RatableItem } from '@/services/competency/kasba-rating'
 
 /**
@@ -23,7 +25,7 @@ import { kasbaRatingService, type RatableItem } from '@/services/competency/kasb
  * component renders controls; it does not decide who may use them, and a caller
  * without the profile is refused by the API regardless of what the screen shows.
  */
-export function KasbaRatingPanel({ userId, employeeName }: { userId: number; employeeName?: string }) {
+export function KasbaRatingPanel({ userId, employeeName, onSaved }: { userId: number; employeeName?: string; onSaved?: () => void }) {
   const { user } = useAuth()
   const [items, setItems] = useState<RatableItem[]>([])
   const [range, setRange] = useState<{ min: number; max: number }>({ min: 1, max: 5 })
@@ -31,6 +33,8 @@ export function KasbaRatingPanel({ userId, employeeName }: { userId: number; emp
   const [emptyReason, setEmptyReason] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [savingId, setSavingId] = useState<number | null>(null)
+  // QF18: the words for levels 1-5, so a number is never alone.
+  const names = useProficiencyNames()
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -73,6 +77,8 @@ export function KasbaRatingPanel({ userId, employeeName }: { userId: number; emp
       // what was stored; assuming the write landed as sent is how a screen and a
       // database drift apart without anyone noticing.
       await load()
+      // QF8: a screen that shows this person's levels elsewhere (the Employee Profile grid) re-reads them from the engine.
+      onSaved?.()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That rating was not saved.')
     } finally {
@@ -116,6 +122,8 @@ export function KasbaRatingPanel({ userId, employeeName }: { userId: number; emp
         </p>
       </div>
 
+      <p className="text-xs text-muted-foreground" data-testid="level-legend">Levels: {scaleLegend(names)}</p>
+
       {error && (
         <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {error}
@@ -125,7 +133,7 @@ export function KasbaRatingPanel({ userId, employeeName }: { userId: number; emp
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[36rem] text-sm">
           <thead>
-            <tr className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <tr className="bg-surface-muted text-left text-xs text-muted-foreground">
               <th className="px-3 py-2 font-medium">Competency</th>
               <th className="px-3 py-2 font-medium">Item</th>
               <th className="px-3 py-2 font-medium">Type</th>
@@ -147,9 +155,10 @@ export function KasbaRatingPanel({ userId, employeeName }: { userId: number; emp
                         disabled={savingId === item.kasba_item_id}
                         onClick={() => void rate(item, n)}
                         aria-pressed={item.rating === n}
-                        aria-label={`Rate ${item.item_label ?? 'this item'} ${n} of ${range.max}`}
+                        aria-label={`Rate ${item.item_label ?? 'this item'} ${n} of ${range.max}, ${names[n] ?? ''}`}
+                        title={`${n} · ${names[n] ?? ''}`}
                         className={[
-                          'h-7 w-7 rounded-md border text-xs font-semibold transition-colors',
+                          'size-8 rounded-md border text-xs font-semibold transition-colors',
                           item.rating === n
                             ? 'border-transparent bg-primary text-primary-foreground'
                             : 'border-border bg-surface hover:bg-surface-muted',

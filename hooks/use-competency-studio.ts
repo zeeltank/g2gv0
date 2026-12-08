@@ -57,6 +57,11 @@ export interface UseCompetencyStudioState {
   frameworks: Framework[]
   roles: RoleRow[]
   retry: () => void
+  /**
+   * Read the Framework Structure tree again WITHOUT the screen going back to a skeleton: no loading flag, the other lists untouched, and a failed read keeps what is on screen. `retry` (the
+   * whole overview) puts the screen on a skeleton and would drop the "Saved" line of the default-level panel that asked for the reload (UI-3, P1 request R2).
+   */
+  refreshStructure: () => Promise<void>
 
   // Matrix (loaded on demand by category + roles)
   matrix: Matrix | null
@@ -179,6 +184,17 @@ export function useCompetencyStudio(structureSearch = ''): UseCompetencyStudioSt
       load()
     })
   }, [load])
+
+  /* -- Quiet reload of the structure tree only ------------------------------ */
+  const refreshStructure = useCallback(async () => {
+    try {
+      const response = await competencyStudioService.getFrameworkStructure(resolveContext(), structureSearch || undefined)
+      setStructure(response.data ?? [])
+      setStructureMeta(response.meta ?? null)
+    } catch {
+      // A failed refresh keeps the tree that is already on screen; the save that asked for it has already said what happened.
+    }
+  }, [resolveContext, structureSearch])
 
   /* -- Matrix loader (on demand) -------------------------------------- */
   const loadMatrix = useCallback(
@@ -432,6 +448,7 @@ export function useCompetencyStudio(structureSearch = ''): UseCompetencyStudioSt
     frameworks,
     roles,
     retry: load,
+    refreshStructure,
 
     matrix,
     matrixLoading,

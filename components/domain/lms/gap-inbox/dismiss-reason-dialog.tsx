@@ -25,12 +25,17 @@ import { Textarea } from '@/components/ui/textarea'
 
 const MAX_REASON_LENGTH = 191
 
+const DEFAULT_DESCRIPTION =
+  'This says no course will be created for this gap. Anyone affected keeps their gap open and unassigned — it can always be reopened later, or will resolve on its own if their rating rises past the requirement.'
+
 export function DismissReasonDialog({
   open,
   onOpenChange,
   label,
   busy,
   onConfirm,
+  description = DEFAULT_DESCRIPTION,
+  placeholder = "E.g. covered by an external certification we don't track here",
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -38,6 +43,9 @@ export function DismissReasonDialog({
   label: string
   busy: boolean
   onConfirm: (reason: string) => void
+  /** What dismissing means for this kind of row; the default is the competency row's. */
+  description?: string
+  placeholder?: string
 }) {
   const [reason, setReason] = useState('')
 
@@ -53,11 +61,7 @@ export function DismissReasonDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Dismiss {label}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This says no course will be created for this gap. Anyone affected keeps their gap open
-            and unassigned — it can always be reopened later, or will resolve on its own if their
-            rating rises past the requirement.
-          </AlertDialogDescription>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
 
         <div className="space-y-1.5">
@@ -69,7 +73,7 @@ export function DismissReasonDialog({
             value={reason}
             maxLength={MAX_REASON_LENGTH}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="E.g. covered by an external certification we don't track here"
+            placeholder={placeholder}
             className="min-h-[72px]"
           />
           <p className="text-right text-[11px] text-muted-foreground">

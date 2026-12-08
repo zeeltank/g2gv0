@@ -26,6 +26,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import type { AdoptionPreview, AdoptionResult } from '@/lib/competency/framework-adoption'
 
 export interface StudioApiResponse<T> {
   status: number
@@ -377,6 +378,8 @@ export interface ReconNoFramework {
   competency_id: number
   competency_name: string | null
   role_target: number | null
+  /** FO9: not_filed = the competency sits in no framework; framework_missing = its framework is gone; competency_missing = the competency itself is gone. */
+  reason?: 'not_filed' | 'framework_missing' | 'competency_missing'
 }
 
 /** Both exist and disagree — legitimate as an override, but it must be a choice. */
@@ -408,6 +411,10 @@ export interface ReconciliationMeta {
   contradicts: number
   orphan_targets: number
   clean: boolean
+  /** FO9: how many "not applied" rows the framework gave a default level for - the ones adopting the framework can add. Absent on an older back end. */
+  not_applied_with_default?: number
+  /** FO9: 'competency.framework_id' once membership is the competency's own filing. Absent on an older back end. */
+  source?: string
 }
 
 export interface ReconciliationResponse {
@@ -606,6 +613,21 @@ export const competencyStudioService = {
       '/competency/studio/reconciliation',
       withLaravelParams(context),
     ),
+
+  /** FO9: what adopting this framework would do for one role. Writes nothing. A 404 that is not "Framework not found" means this back end has no adoption routes. */
+  getAdoptionPreview: (context: LaravelContext, frameworkId: number, jobroleId: number) =>
+    apiClient.get<StudioApiResponse<AdoptionPreview>>(
+      `/competency/frameworks/${frameworkId}/adopt-preview`,
+      withLaravelParams(context, toStringParams({ jobrole_id: jobroleId })),
+    ),
+
+  /** FO9: add ONLY these members to the role, at the framework's own default levels. The server refuses the whole call if one id is not addable. */
+  adoptFramework: (context: LaravelContext, frameworkId: number, jobroleId: number, competencyIds: number[]) =>
+    apiClient.post<StudioApiResponse<AdoptionResult>>(`/competency/frameworks/${frameworkId}/adopt`, {
+      ...withLaravelParams(context),
+      jobrole_id: jobroleId,
+      competency_ids: competencyIds,
+    }),
 
   getMatrix: (context: LaravelContext, params: { category?: string; jobroles: string[] }) =>
     apiClient.get<StudioApiResponse<Matrix>>(

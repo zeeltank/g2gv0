@@ -7,6 +7,11 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Target, UserRound } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { isLaravelContextReady, getLaravelContext } from '@/lib/laravel-context'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { useLevelDescriptions } from '@/hooks/use-level-descriptions'
+import { scaleLegend } from '@/lib/competency/proficiency-scale'
+import { linesToPrint, textsOf } from '@/lib/competency/level-display'
+import { LevelDescriptionLine } from './competency-level-descriptions'
 import {
   myRatingService,
   type MyCapabilityCompetency,
@@ -37,14 +42,27 @@ import {
 
 const SCALE = [1, 2, 3, 4, 5]
 
-function RatingRow({
+/**
+ * One capability item with its 1-5 control.
+ *
+ * FO7: `levelTexts` is what THIS COMPETENCY says each level looks like (only the levels somebody described). It is shown in two quiet ways and never changes what is rated: on hover, beside the
+ * level's word, so a rater can read what a 3 means before choosing it; and as one line under the row when `showLine` is set (the rated level's description; the panel sets it for the first item
+ * of a competency at each level, so four items rated 3 do not print the same sentence four times). A competency with no descriptions shows nothing new.
+ */
+export function RatingRow({
   item,
   busy,
+  names,
+  levelTexts,
+  showLine = false,
   onRate,
   onClear,
 }: {
   item: MyCapabilityItem
   busy: boolean
+  names: Record<number, string>
+  levelTexts?: Record<number, string> | null
+  showLine?: boolean
   onRate: (value: number) => void
   onClear: () => void
 }) {
@@ -72,7 +90,8 @@ function RatingRow({
             key={n}
             type="button"
             disabled={busy || assessed}
-            aria-label={`Rate ${item.item_label} ${n} out of 5`}
+            aria-label={`Rate ${item.item_label} ${n} out of 5, ${names[n]}`}
+            title={levelTexts?.[n] ? `${n} · ${names[n]} - ${levelTexts[n]}` : `${n} · ${names[n]}`}
             aria-pressed={item.rating === n}
             onClick={() => onRate(n)}
             className={cn(
@@ -99,17 +118,23 @@ function RatingRow({
           Clear
         </button>
       </div>
+
+      {showLine && <LevelDescriptionLine level={item.rating} text={item.rating === null ? null : levelTexts?.[item.rating]} names={names} className="w-full" testId={`rating-level-line-${item.kasba_item_id}`} />}
     </div>
   )
 }
 
-export function CmSelfRatingPanel() {
+export function CmSelfRatingPanel({ onSaved, hideWhenEmpty = false }: { onSaved?: () => void; /** P2: draw nothing (rather than "Nothing to rate yet") when it LOADED and the role has no items. */ hideWhenEmpty?: boolean } = {}) {
   const [competencies, setCompetencies] = useState<MyCapabilityCompetency[] | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'no-role' | 'error'>('loading')
   const [emptyReason, setEmptyReason] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // QF18: the words for levels 1-5 (the organisation's own, or Awareness ... Strategic Leadership), so a number is never alone.
+  const names = useProficiencyNames()
+  // FO7: what each level looks like for the competencies shown here - ONE read for all of them. Nothing described, or no such route yet = nothing new on screen.
+  const descriptions = useLevelDescriptions((competencies ?? []).map((c) => c.competency_id).filter((id): id is number => id !== null))
 
   const load = useCallback(async () => {
     if (!isLaravelContextReady(getLaravelContext())) {
@@ -144,6 +169,8 @@ export function CmSelfRatingPanel() {
       // stored — it can refuse, and it stamps source and rated_at. Trusting the
       // local guess would show a rating that may not exist.
       await load()
+      // QF8: a screen that shows the same levels elsewhere (the Employee Profile grid) re-reads them from the engine.
+      onSaved?.()
       setMessage(value === null ? 'Rating withdrawn.' : 'Saved as your own view.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That rating was not saved.')
@@ -188,6 +215,7 @@ export function CmSelfRatingPanel() {
   const items = (competencies ?? []).flatMap((c) => Object.values(c.by_type ?? {}).flat())
 
   if (items.length === 0) {
+    if (hideWhenEmpty) return null
     return (
       <Card className="p-5">
         <EmptyState
@@ -212,11 +240,14 @@ export function CmSelfRatingPanel() {
 
       {/* SAID BEFORE THEY RATE, NOT AFTER. What this is and is not. */}
       <p className="mb-3 max-w-[70ch] text-xs leading-relaxed text-muted-foreground">
-        This records <span className="font-medium text-foreground">your own view</span> of where you
-        stand. It is stored as a self-rating, kept separate from an assessor&apos;s judgement, and it
+        This records <span className="font-medium text-foreground">your own view</span>{' '}
+        {/* The explicit space is deliberate: this paragraph contains &apos;, and Next's compiler drops the leading space of a JSX text that contains an HTML entity ("viewof"). */}
+        of where you stand. It is stored as a self-rating, kept separate from an assessor&apos;s judgement, and it
         never replaces one — an item already rated by an assessor is shown here but cannot be
         changed from this screen.
       </p>
+
+      <p className="mb-3 text-xs text-muted-foreground" data-testid="level-legend">Levels: {scaleLegend(names)}</p>
 
       {message && <p className="mb-2 text-xs text-success">{message}</p>}
       {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
@@ -225,6 +256,8 @@ export function CmSelfRatingPanel() {
         {(competencies ?? []).map((competency) => {
           const own = Object.values(competency.by_type ?? {}).flat()
           if (own.length === 0) return null
+          const levelTexts = textsOf(descriptions, competency.competency_id)
+          const lines = linesToPrint(own.map((item) => item.rating), levelTexts)
 
           return (
             <div key={competency.competency_id ?? competency.competency_name}>
@@ -243,11 +276,14 @@ export function CmSelfRatingPanel() {
               </div>
 
               <div className="rounded-lg border border-border/60 px-3">
-                {own.map((item) => (
+                {own.map((item, index) => (
                   <RatingRow
                     key={item.kasba_item_id}
                     item={item}
                     busy={busyId === item.kasba_item_id}
+                    names={names}
+                    levelTexts={levelTexts}
+                    showLine={index in lines}
                     onRate={(value) => void apply(item, value)}
                     onClear={() => void apply(item, null)}
                   />

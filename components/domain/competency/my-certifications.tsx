@@ -9,8 +9,10 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Plus,
   RefreshCw,
   ShieldCheck,
+  X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -18,8 +20,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { useMyCertifications } from '@/hooks/use-my-certifications'
-import type { MyCertificationItem, MyComplianceKey } from '@/services/competency/my-certifications'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { MyCourseCertificates } from './my-course-certificates'
+import { CredentialCertificateAction, MyCredentialActions, MyCredentialAttachDialog, MyCredentialDialog, MyCredentialStatus } from './my-credential-parts'
+import { isInsideWindow, withinWindowHint } from '@/lib/competency/expiry-window'
+import { canChange, waitingCount } from '@/lib/competency/my-credentials'
+import { useCredentialCompetencies, useMyCertifications } from '@/hooks/use-my-certifications'
+import { useCredentialCertificate } from '@/hooks/use-credential-certificate'
+import { myCertificationsService, type MyCertificationItem, type MyComplianceKey, type MyCredentialPayload } from '@/services/competency/my-certifications'
 
 /**
  * MY CERTIFICATIONS — the employee's own credentials, read-only.
@@ -53,34 +61,41 @@ import type { MyCertificationItem, MyComplianceKey } from '@/services/competency
  * live data — and the cheapest way not to repeat it is to have no literal list.
  */
 
-/** Compliance key -> how the row is presented. Server decides the key. */
+/**
+ * Compliance key -> how the row is presented. Server decides the key.
+ *
+ * The state is carried by the words and a small dot, not by a coloured square or coloured text (the audit measured those at 2 to 3 against a 4.5 target): `dot` is the token of the
+ * state's colour and `icon` sits in a neutral square on the card.
+ */
 const COMPLIANCE_PRESENTATION: Record<
   MyComplianceKey,
-  { label: string; tone: string; icon: React.ReactNode; badge: string }
+  { label: string; dot: string; icon: React.ReactNode; badge: string }
 > = {
   compliant: {
     label: 'Compliant',
-    tone: 'bg-primary/10 text-primary',
+    dot: 'bg-success',
     icon: <CheckCircle2 className="w-5 h-5" />,
     badge: 'active',
   },
   expiring: {
-    label: 'Expiring Soon',
-    tone: 'bg-amber-500/10 text-amber-600',
+    label: 'Expiring soon',
+    dot: 'bg-warning',
     icon: <Clock className="w-5 h-5" />,
     badge: 'pending',
   },
   non_compliant: {
-    label: 'Needs Attention',
-    tone: 'bg-destructive/10 text-destructive',
+    label: 'Needs attention',
+    dot: 'bg-destructive',
     icon: <AlertCircle className="w-5 h-5" />,
     badge: 'inactive',
   },
 }
 
-function SummaryTile({
-  icon,
-  tone,
+/**
+ * One figure of the page. A tile that filters the list is a real button (it is reached with the keyboard and says whether it is pressed); one that does not is a plain card.
+ */
+export function SummaryTile({
+  dot,
   label,
   value,
   hint,
@@ -88,8 +103,7 @@ function SummaryTile({
   onClick,
   active,
 }: {
-  icon: React.ReactNode
-  tone: string
+  dot: string
   label: string
   value: number | null
   hint: string
@@ -97,28 +111,40 @@ function SummaryTile({
   onClick?: () => void
   active?: boolean
 }) {
-  return (
+  const card = (
     <Card
-      className={`shadow-sm transition-colors ${onClick ? 'cursor-pointer hover:border-primary/40' : ''} ${
+      className={`h-full shadow-sm transition-colors ${onClick ? 'hover:border-primary/40' : ''} ${
         active ? 'border-primary/50 ring-1 ring-primary/20' : ''
       }`}
-      onClick={onClick}
     >
       <CardContent className="p-5 flex flex-col justify-between h-full">
-        <div className="flex items-start justify-between mb-2">
-          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${tone}`}>{icon}</div>
-        </div>
         <div>
-          <p className="text-sm font-semibold text-muted-foreground">{label}</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span className={`size-1.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
+            {label}
+          </p>
           {loading ? (
             <Skeleton className="h-8 w-16 mt-1" />
           ) : (
-            <p className="text-2xl font-bold text-foreground mt-1">{value === null ? '--' : value}</p>
+            <p className="text-2xl font-semibold tabular-nums text-foreground mt-1">{value === null ? '\u2014' : value}</p>
           )}
           <p className="text-xs text-muted-foreground mt-1">{hint}</p>
         </div>
       </CardContent>
     </Card>
+  )
+
+  if (!onClick) return card
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active ?? false}
+      className="block h-full w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {card}
+    </button>
   )
 }
 
@@ -128,7 +154,7 @@ function SummaryTile({
  * `days_to_expiry` null and 0 mean different things and are never conflated:
  * null is "does not expire", 0 is "expires today".
  */
-function ExpiryLine({ item }: { item: MyCertificationItem }) {
+export function ExpiryLine({ item, windowDays }: { item: MyCertificationItem; windowDays: number }) {
   if (!item.expiry_date) {
     return <span className="text-muted-foreground">Does not expire</span>
   }
@@ -150,8 +176,12 @@ function ExpiryLine({ item }: { item: MyCertificationItem }) {
     return <span className="text-destructive font-medium">{label} · expires today</span>
   }
 
+  // Inside the server's "expiring soon" window (QF14: one window, 90 days, not a number typed here) the line is set in the foreground colour, bold, with a warning dot: amber text did not reach contrast.
+  const soon = isInsideWindow(days, windowDays)
+
   return (
-    <span className={days <= 60 ? 'text-amber-600 font-medium' : 'text-foreground'}>
+    <span className={soon ? 'inline-flex items-center gap-1.5 font-medium text-foreground' : 'text-foreground'} data-expiring={soon ? 'soon' : undefined}>
+      {soon && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />}
       {label} · {days} {days === 1 ? 'day' : 'days'} left
     </span>
   )
@@ -192,31 +222,39 @@ function DocumentButton({ doc }: { doc: MyCertificationItem['documents'][number]
   )
 }
 
-function CertificationCard({ item }: { item: MyCertificationItem }) {
+function CertificationCard({
+  item,
+  windowDays,
+  certificate,
+  onEdit,
+  onWithdraw,
+  onAttach,
+}: {
+  item: MyCertificationItem
+  windowDays: number
+  certificate: ReturnType<typeof useCredentialCertificate>
+  onEdit: (item: MyCertificationItem) => void
+  onWithdraw: (item: MyCertificationItem) => void
+  onAttach: (item: MyCertificationItem) => void
+}) {
   const presentation = COMPLIANCE_PRESENTATION[item.compliance_key] ?? COMPLIANCE_PRESENTATION.compliant
 
+  // PL4a: the verification state is no longer a bare word in the list of facts - it is the chip and the sentence below (waiting for HR / verified / rejected with the reason).
   const facts: Array<{ label: string; value: React.ReactNode }> = [
-    { label: 'Issued by', value: item.issuing_body || '--' },
-    { label: 'Type', value: item.certification_type || '--' },
-    { label: 'Credential ID', value: item.credential_id || '--' },
-    { label: 'Issued on', value: item.issued_date_label ?? '--' },
-    { label: 'Expires', value: <ExpiryLine item={item} /> },
-    {
-      label: 'Verification',
-      value: item.verification_status ? (
-        <StatusBadge status={item.verification_status} label={item.verification_status} />
-      ) : (
-        '--'
-      ),
-    },
+    { label: 'Issued by', value: item.issuing_body || '\u2014' },
+    { label: 'Type', value: item.certification_type || '\u2014' },
+    { label: 'Credential ID', value: item.credential_id || '\u2014' },
+    { label: 'Issued on', value: item.issued_date_label ?? '\u2014' },
+    { label: 'Expires', value: <ExpiryLine item={item} windowDays={windowDays} /> },
+    { label: 'With HR', value: <MyCredentialStatus item={item} /> },
   ]
 
   return (
-    <Card className="shadow-sm">
+    <Card className="shadow-sm" data-testid="my-credential">
       <CardContent className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
-            <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${presentation.tone}`}>
+            <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-muted text-muted-foreground">
               {presentation.icon}
             </div>
             <div className="min-w-0">
@@ -227,7 +265,8 @@ function CertificationCard({ item }: { item: MyCertificationItem }) {
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <StatusBadge status={presentation.badge} label={presentation.label} />
-            {item.status_label ? <StatusBadge status={item.status ?? ''} label={item.status_label} /> : null}
+            {/* One pill, not three: the record's own status is added only when it says something the compliance pill does not ("Active" is the ordinary case). */}
+            {item.status_label && item.status !== 'valid' ? <StatusBadge status={item.status ?? ''} label={item.status_label} /> : null}
           </div>
         </div>
 
@@ -249,7 +288,9 @@ function CertificationCard({ item }: { item: MyCertificationItem }) {
         <div className="mt-4 border-t border-border pt-3">
           {item.documents.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              No certificate file attached. HR records the document against this credential.
+              {canChange(item)
+                ? 'No certificate file attached yet. Attach the file so HR can verify it faster.'
+                : 'No certificate file attached. HR records the document against this credential.'}
             </p>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -259,13 +300,45 @@ function CertificationCard({ item }: { item: MyCertificationItem }) {
             </div>
           )}
         </div>
+
+        {/* PL4c: the certificate PDF, once HR has verified the credential (the control renders nothing before that, or when the server has no such endpoint). */}
+        <CredentialCertificateAction
+          item={item}
+          busy={certificate.busyId === item.id}
+          unavailable={certificate.unavailable}
+          failure={certificate.failure}
+          onDownload={certificate.download}
+        />
+
+        {/* Only while the credential is the person's own and HR has not decided on it (MyCredentialActions renders nothing otherwise). */}
+        <MyCredentialActions item={item} onEdit={onEdit} onAttach={onAttach} onWithdraw={onWithdraw} />
       </CardContent>
     </Card>
   )
 }
 
 export function MyCertifications() {
-  const { loading, error, items, summary, truncated, reload } = useMyCertifications()
+  const { loading, error, items, summary, truncated, windowDays, reload, saving, submit, save, withdraw, attach } = useMyCertifications()
+
+  /* PL4a: the person adds, changes, withdraws and attaches to their own credentials. `editing` is the one being changed (null = adding). */
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<MyCertificationItem | null>(null)
+  const [attaching, setAttaching] = useState<MyCertificationItem | null>(null)
+  const [withdrawing, setWithdrawing] = useState<MyCertificationItem | null>(null)
+  const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
+  const competencies = useCredentialCompetencies(formOpen)
+  const waiting = waitingCount(items)
+  // PL4c: the certificate of a verified credential, downloaded as a file with the header (never a token in an address).
+  const certificate = useCredentialCertificate(myCertificationsService.downloadCertificate)
+
+  const openAdd = () => {
+    setEditing(null)
+    setFormOpen(true)
+  }
+  const openEdit = (item: MyCertificationItem) => {
+    setEditing(item)
+    setFormOpen(true)
+  }
 
   /**
    * Which compliance group the tiles have narrowed to, or null for all.
@@ -287,24 +360,51 @@ export function MyCertifications() {
     <div className="p-6 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+          <h1 className="text-2xl font-semibold text-foreground flex items-center gap-2">
             <BadgeCheck className="w-6 h-6 text-primary" />
-            My Certifications
+            My certifications
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            The credentials recorded against you, and the certificate files attached to them.
+            Your professional credentials, added by you or recorded by HR, and the certificates you earned by completing courses.
           </p>
         </div>
-        <Button variant="outline" onClick={reload} disabled={loading}>
-          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={openAdd}>
+            <Plus className="w-4 h-4 mr-2" />
+            Add a credential
+          </Button>
+          <Button variant="outline" onClick={reload} disabled={loading}>
+            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      {notice ? (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${
+            notice.ok ? 'border-success/40 bg-success/5 text-foreground' : 'border-destructive/40 bg-destructive/5 text-foreground'
+          }`}
+        >
+          <span>{notice.message}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      ) : null}
+
+      <div>
+        <h2 className="text-lg font-semibold text-foreground">Professional credentials</h2>
+        <p className="text-sm text-muted-foreground mt-1">
+          Who issued it, its number and, where it applies, a valid-until date. HR verifies each one
+          {waiting > 0 ? `; ${waiting} ${waiting === 1 ? 'is' : 'are'} waiting for HR now.` : '.'}
+        </p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <SummaryTile
-          icon={<CheckCircle2 className="w-5 h-5" />}
-          tone="bg-primary/10 text-primary"
+          dot={COMPLIANCE_PRESENTATION.compliant.dot}
           label="Compliant"
           value={summary?.compliant ?? null}
           hint="Valid and in date"
@@ -313,19 +413,17 @@ export function MyCertifications() {
           onClick={() => toggle('compliant')}
         />
         <SummaryTile
-          icon={<Clock className="w-5 h-5" />}
-          tone="bg-amber-500/10 text-amber-600"
-          label="Expiring Soon"
+          dot={COMPLIANCE_PRESENTATION.expiring.dot}
+          label="Expiring soon"
           value={summary?.expiring ?? null}
-          hint="Within the next 60 days"
+          hint={withinWindowHint(windowDays)}
           loading={loading}
           active={focus === 'expiring'}
           onClick={() => toggle('expiring')}
         />
         <SummaryTile
-          icon={<AlertCircle className="w-5 h-5" />}
-          tone="bg-destructive/10 text-destructive"
-          label="Needs Attention"
+          dot={COMPLIANCE_PRESENTATION.non_compliant.dot}
+          label="Needs attention"
           value={summary?.non_compliant ?? null}
           hint="Expired or revoked"
           loading={loading}
@@ -355,8 +453,14 @@ export function MyCertifications() {
       ) : items.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck className="w-10 h-10" />}
-          title="No certifications recorded yet"
-          description="Certifications are issued and recorded by HR. Once one is added against your name it appears here, with any certificate file attached to it."
+          title="No professional credentials yet"
+          description="Add a credential you hold and HR will verify it, or wait for HR to record one against your name. Certificates you earn by completing a course are listed below."
+          action={
+            <Button onClick={openAdd}>
+              <Plus className="w-4 h-4 mr-2" />
+              Add a credential
+            </Button>
+          }
         />
       ) : visible.length === 0 ? (
         <EmptyState
@@ -372,10 +476,63 @@ export function MyCertifications() {
       ) : (
         <div className="space-y-4">
           {visible.map((item) => (
-            <CertificationCard key={item.id} item={item} />
+            <CertificationCard
+              key={item.id}
+              item={item}
+              windowDays={windowDays}
+              certificate={certificate}
+              onEdit={openEdit}
+              onAttach={setAttaching}
+              onWithdraw={setWithdrawing}
+            />
           ))}
         </div>
       )}
+
+      {/* QF15: the certificates the LMS issues on completing a course, with the PDF - they never appeared on this page. */}
+      <MyCourseCertificates />
+
+      <MyCredentialDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        initial={editing}
+        competencies={competencies}
+        saving={saving}
+        onSubmit={async (payload, attachment) => {
+          const result = editing ? await save(editing.id, payload, attachment) : await submit(payload as MyCredentialPayload, attachment)
+          if (result.ok) setNotice(result) // a refusal is shown inside the dialog, which stays open
+          return result
+        }}
+      />
+      <MyCredentialAttachDialog
+        open={attaching !== null}
+        onOpenChange={(open) => {
+          if (!open) setAttaching(null)
+        }}
+        name={attaching?.name ?? 'this credential'}
+        saving={saving}
+        onSubmit={async (attachment) => {
+          const result = attaching ? await attach(attaching.id, attachment) : { ok: false, message: 'Choose a credential first.' }
+          if (result.ok) setNotice(result) // a refusal is shown inside the dialog, which stays open
+          return result
+        }}
+      />
+      <ConfirmDialog
+        open={withdrawing !== null}
+        onOpenChange={(open) => {
+          if (!open) setWithdrawing(null)
+        }}
+        title="Withdraw this credential?"
+        description={`${withdrawing?.name ?? 'This credential'} and any file attached to it will be removed from your list. HR has not verified it yet, so nothing else is affected. You can add it again later.`}
+        confirmLabel="Withdraw"
+        busy={saving}
+        onConfirm={async () => {
+          if (!withdrawing) return
+          const result = await withdraw(withdrawing.id)
+          setNotice(result)
+          setWithdrawing(null)
+        }}
+      />
     </div>
   )
 }

@@ -32,6 +32,7 @@
 
 import { CheckCircle2, CircleDashed, AlertTriangle, Info } from 'lucide-react'
 import type { CompetencyGap, CompetencyGapRow } from '@/services/competency/gap'
+import { engineStateLabel, engineStateSentence, isUnreliableState } from '@/lib/competency/engine-state'
 
 function CoverageBar({ coverage }: { coverage: number }) {
   const pct = Math.round(coverage * 100)
@@ -52,6 +53,24 @@ function StateCell({ row }: { row: CompetencyGapRow }) {
       <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
         <CircleDashed className="h-4 w-4 shrink-0" />
         <span className="text-sm">Not yet assessed</span>
+      </div>
+    )
+  }
+
+  // FO1d: an engine switch is on and the reading cannot be called met or short yet. It says so in words - never "Not yet assessed" (something may be rated), never a pass, never a gap.
+  if (isUnreliableState(row.state)) {
+    return (
+      <div className="flex flex-col gap-0.5 text-slate-600 dark:text-slate-400" title={engineStateSentence(row.state) ?? undefined}>
+        <div className="flex items-center gap-1.5">
+          <CircleDashed className="h-4 w-4 shrink-0" />
+          <span className="text-sm font-semibold">{engineStateLabel(row.state)}</span>
+        </div>
+        {row.measured_level !== null && (
+          <span className="text-xs text-muted-foreground">
+            Level {row.measured_level}
+            {row.required_proficiency > 0 ? ` of ${row.required_proficiency} required` : ''}
+          </span>
+        )}
       </div>
     )
   }
@@ -131,7 +150,7 @@ export function CmMyCapability({ gap }: { gap: CompetencyGap | null }) {
                 </td>
                 <td className="px-4 py-3"><StateCell row={row} /></td>
                 <td className="px-4 py-3">
-                  {row.state === 'unmeasured'
+                  {row.state === 'unmeasured' || row.measured_level === null
                     ? <span className="text-xs text-muted-foreground">—</span>
                     : <CoverageBar coverage={row.coverage} />}
                 </td>

@@ -300,6 +300,8 @@ function EmployeeOverviewSheet({
   const [loadError, setLoadError] = useState('')
   const [notice, setNotice] = useState('')
   const [profileData, setProfileData] = useState<EmployeeProfileFullResponse | null>(null)
+  // The Directory's own single-employee read. The legacy edit record above does not carry `total_experience`, this one does (QF13); null until it has been read.
+  const [directoryRecord, setDirectoryRecord] = useState<{ total_experience?: string | null } | null>(null)
   const [isKabaLoading, setIsKabaLoading] = useState(false)
   const [kabaError, setKabaError] = useState<string | null>(null)
   const [hasLoadedKaba, setHasLoadedKaba] = useState(false)
@@ -386,9 +388,13 @@ function EmployeeOverviewSheet({
        * this call has no consumer and is gone rather than left fetching data
        * nothing renders.
        */
-      const [resProfile] = await Promise.allSettled([
+      const [resProfile, resRecord] = await Promise.allSettled([
         fetchEmployeeProfile(employee.id),
+        employeeDirectoryService.get(context, employee.id),
       ])
+
+      // Best effort: an older backend, or a failed call, leaves experience "not loaded" - and a form that never loaded it sends nothing for it (see experienceForSave).
+      setDirectoryRecord(resRecord.status === 'fulfilled' ? (resRecord.value?.data ?? null) : null)
 
       if (resProfile.status === 'fulfilled') {
         setProfileData(resProfile.value)
@@ -406,7 +412,7 @@ function EmployeeOverviewSheet({
     } finally {
       setIsLoading(false)
     }
-  }, [employee?.id])
+  }, [employee?.id, context])
 
   useEffect(() => {
     if (open) {
@@ -531,6 +537,7 @@ function EmployeeOverviewSheet({
     setReadinessNote(null)
     setReadinessError(null)
     setHasLoadedReadiness(false)
+    setDirectoryRecord(null)
   }, [employee?.id])
 
   const handleSavePersonalInfo = async (formData: any) => {
@@ -744,6 +751,8 @@ function EmployeeOverviewSheet({
      * servable URL, never the stored filename".
      */
     image: employee.image || '',
+    // Present only once the Directory's own read has answered WITH the key; absent = "not loaded", which the form must not mistake for "empty" (QF13).
+    ...(directoryRecord && 'total_experience' in directoryRecord ? { total_experience: directoryRecord.total_experience ?? null } : {}),
   }
 
   // The shift, with its hours when it is still in the active list; an inactive

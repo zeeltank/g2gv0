@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   Calendar as CalendarIcon,
@@ -37,6 +37,7 @@ import { useCourseBuilder } from '@/hooks/use-course-builder'
 import type { ContentKind, CourseVisibility, EnrollmentRule } from '@/services/lms'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { LMS_LEARNING_CATALOG_ACCESS_LINK } from '@/lib/gtg-navigation'
+import { parseBuilderStep } from '@/lib/lms/needs-assessment'
 import { CourseCompetencyInlinePanel } from '@/domain/competency/course-competency-inline-panel'
 import { CourseAudiencePanel } from './course-audience-panel'
 import { AiCourseSheet } from '@/domain/lms/catalog/ai-course-sheet'
@@ -142,6 +143,19 @@ export function CreateCoursePage() {
     saveDraft, publish,
     preview, checklist,
   } = builder
+
+  /*
+   * ?step=N - deep-linked from the Capability Gap Inbox's "Create assessment" (step 3, Assessments and Quizzes) so an administrator lands where the work is.
+   * Applied ONCE, after the course has loaded (the builder starts on step 1, and moving a course that is still loading would show step 3 before its modules and
+   * papers exist), and only when an existing course is being edited. Anything that is not a step of this builder is ignored.
+   */
+  const requestedStep = parseBuilderStep(searchParams.get('step'), steps.length)
+  const stepApplied = useRef(false)
+  useEffect(() => {
+    if (stepApplied.current || loadingCourse || !editingId || requestedStep === null) return
+    stepApplied.current = true
+    goToStep(requestedStep)
+  }, [loadingCourse, editingId, requestedStep, goToStep])
 
   // Small local composers — these hold what the user is typing before it is
   // committed to the server, so they belong here rather than in the hook.

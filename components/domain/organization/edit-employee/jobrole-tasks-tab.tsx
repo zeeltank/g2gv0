@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { useSidebarNavigation } from "@/hooks/use-sidebar-navigation";
 import { CAPABILITY_LIBRARY_ACCESS_LINK, TASK_MY_TASKS_ACCESS_LINK } from "@/lib/gtg-navigation";
+import { engineStateLabel, engineStateSentence } from "@/lib/competency/engine-state";
 import type {
   TaskReadinessRow,
   TaskReadinessCounts,
@@ -361,6 +362,10 @@ export function JobroleTasksTab({
                                         {c.level === null ? 'not assessed' : `level ${c.level}`}
                                         {c.required !== null ? ` · target ${c.required}` : ' · no target set'}
                                       </span>
+                                      {/* FO1d: a reading that is neither met nor short says why (an engine switch is on). */}
+                                      {c.state === 'unknown' && (c.reason === 'unverified' || c.reason === 'stale') && (
+                                        <span className="font-semibold text-muted-foreground" title={engineStateSentence(c.reason) ?? undefined}>{engineStateLabel(c.reason)}</span>
+                                      )}
                                       {/* A level speaking for part of a competency
                                           must not read as a complete measurement. */}
                                       {c.level !== null && c.coverage > 0 && c.coverage < 1 && (

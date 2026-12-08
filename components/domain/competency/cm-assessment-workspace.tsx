@@ -55,8 +55,11 @@ import { CmAssessmentConsole } from './cm-assessment-console'
 import { useCompetencyStudio } from '@/hooks/use-competency-studio'
 import { CampaignDetailTabs } from './campaign-detail-tabs'
 import type { CampaignDetailTab } from './campaign-detail-tabs'
+import { RecordReadersOnly } from './record-readers-only'
+import { useRecordReadersGate } from '@/hooks/use-record-readers-gate'
+import { MY_ASSESSMENT_LINK } from '@/lib/competency/record-readers'
 
-export function CmAssessmentWorkspace() {
+function AssessmentWorkspaceScreen() {
   const [activeTab, setActiveTab] = useState('campaigns')
   // Frameworks come from the studio hook so the picker offers exactly what
   // Framework & Role Mapping publishes.
@@ -940,5 +943,19 @@ export function CmAssessmentWorkspace() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+/**
+ * The campaigns, their participants and the review queue are everybody's assessments, so the server answers them only to the people who read people records (QF24). Somebody else is told
+ * where their own assessments are (My Assessment) and this screen never starts, so it never asks for what it would be refused.
+ */
+export function CmAssessmentWorkspace() {
+  const { allowed, openOwn } = useRecordReadersGate(MY_ASSESSMENT_LINK)
+
+  return (
+    <RecordReadersOnly allowed={allowed} screen="The assessment workspace" own={{ label: 'My Assessment', holds: 'the assessments assigned to you', onOpen: openOwn }}>
+      <AssessmentWorkspaceScreen />
+    </RecordReadersOnly>
   )
 }

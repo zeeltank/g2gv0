@@ -17,6 +17,7 @@ import {
 } from '@/services/organization/employee-directory'
 import { AttendanceGrid, emptySchedule } from './attendance-grid'
 import { CenterDepartmentFields } from '../center-department-fields'
+import { EMPLOYEE_NO_HELP_NEW, EXPERIENCE_HELP, experienceError, joinedDateHint, normalizeExperience } from '@/lib/organization/employee-record-fields'
 
 /**
  * Create an employee.
@@ -52,6 +53,7 @@ type FormState = {
   subject_ids: string
   employee_no: string
   joined_date: string
+  total_experience: string
   address: string
   address_2: string
   city: string
@@ -66,7 +68,7 @@ const EMPTY_FORM: FormState = {
   first_name: '', middle_name: '', last_name: '', name_suffix: '',
   email: '', mobile: '', gender: 'M', birthdate: '',
   location_id: '', department_id: '', allocated_standards: '', user_profile_id: '', subject_ids: '',
-  employee_no: '', joined_date: '',
+  employee_no: '', joined_date: '', total_experience: '',
   address: '', address_2: '', city: '', state: '', pincode: '',
   reporting_manager_id: '', bank_name: '', branch_name: '',
 }
@@ -85,7 +87,7 @@ const FIELD_STEP: Record<string, number> = {
   first_name: 1, middle_name: 1, last_name: 1, name_suffix: 1,
   email: 1, mobile: 1, gender: 1, birthdate: 1,
   location_id: 2, department_id: 2, allocated_standards: 2, user_profile_id: 2, subject_ids: 2,
-  employee_no: 2, joined_date: 2,
+  employee_no: 2, joined_date: 2, total_experience: 2,
   address: 3, address_2: 3, city: 3, state: 3, pincode: 3,
   reporting_manager_id: 4, bank_name: 4, branch_name: 4,
   schedule: 5,
@@ -153,6 +155,9 @@ export function AddEmployeeSheet({
       if (!form.user_profile_id) next.user_profile_id = 'Choose a user profile - it decides what they can see.'
       // Once the institute has centers a new person belongs to one (the server refuses otherwise).
       if (referenceData?.centers_required && !form.location_id) next.location_id = 'Choose a center.'
+      // Optional, but when something is typed it must be a plain number of years (the server's own rule).
+      const experience = experienceError(form.total_experience)
+      if (experience) next.total_experience = experience
     }
 
     if (target === 5) {
@@ -184,7 +189,7 @@ export function AddEmployeeSheet({
     try {
       const payload: Record<string, unknown> = { schedule }
       for (const [key, value] of Object.entries(form)) {
-        if (String(value).trim() !== '') payload[key] = value
+        if (String(value).trim() !== '') payload[key] = key === 'total_experience' ? normalizeExperience(String(value)) : value
       }
 
       const response = await employeeDirectoryService.create(context, payload)
@@ -229,7 +234,7 @@ ${result.invite_link}`
     }
   }
 
-  const field = (key: keyof FormState, label: string, extra?: { type?: string; placeholder?: string; required?: boolean }) => (
+  const field = (key: keyof FormState, label: string, extra?: { type?: string; placeholder?: string; required?: boolean; help?: string | null; inputMode?: 'decimal' | 'numeric' }) => (
     <div className="space-y-2">
       <Label htmlFor={`add-${key}`}>
         {label} {extra?.required && <span className="text-destructive">*</span>}
@@ -239,11 +244,12 @@ ${result.invite_link}`
         type={extra?.type ?? 'text'}
         value={form[key]}
         placeholder={extra?.placeholder}
+        inputMode={extra?.inputMode}
         onChange={(event) => set(key, event.target.value)}
         aria-invalid={Boolean(errors[key])}
         className={cn(errors[key] && 'border-destructive')}
       />
-      {errors[key] && <p className="text-xs text-destructive">{errors[key]}</p>}
+      {errors[key] ? <p className="text-xs text-destructive">{errors[key]}</p> : extra?.help ? <p className="text-xs text-muted-foreground">{extra.help}</p> : null}
     </div>
   )
 
@@ -364,8 +370,9 @@ ${result.invite_link}`
                 />
               </div>
 
-              {field('employee_no', 'Employee Number')}
-              {field('joined_date', 'Joined Date', { type: 'date' })}
+              {field('employee_no', 'Employee Number', { help: EMPLOYEE_NO_HELP_NEW })}
+              {field('joined_date', 'Joined Date', { type: 'date', help: joinedDateHint(form.joined_date) })}
+              {field('total_experience', 'Experience (years)', { placeholder: 'e.g. 5 or 2.5', inputMode: 'decimal', help: EXPERIENCE_HELP })}
             </div>
           )}
 
@@ -436,6 +443,7 @@ ${result.invite_link}`
                   })()],
                   ['Employee number', form.employee_no],
                   ['Joined', form.joined_date],
+                  ['Experience (years)', form.total_experience],
                 ]}
               />
               <ReviewBlock

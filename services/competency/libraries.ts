@@ -55,7 +55,7 @@ export type LibraryTabId =
   | 'behaviour'
   | 'invisible'
 
-/** The four KASA tabs share one endpoint that takes the attribute as a segment. */
+/** The Knowledge, Ability, Attitude and Behaviour tabs share one endpoint that takes the kind as a segment (Skill, the fifth KASBA kind, has its own). The route keeps its old `kasa` segment. */
 export const KASA_TABS = ['knowledge', 'ability', 'attitude', 'behaviour'] as const
 export type KasaTabId = (typeof KASA_TABS)[number]
 
@@ -211,7 +211,7 @@ export interface JobroleSkillLink {
   proficiency_description: string | null
   type: string | null
   /**
-   * Per-skill KASA breakdown at this job role's required proficiency level -
+   * Per-skill KASBA breakdown at this job role's required proficiency level -
    * only present via the jobrole detail endpoint. Unlike the role-level
    * `JobroleDetail.kasa` (4 tabs), this also carries a 'skill' bucket - see
    * LibraryController::jobroleAssociations() in the Laravel backend.
@@ -263,9 +263,16 @@ export interface LibraryMeta {
   counts: Record<LibraryTabId, number>
 }
 
+/** The third level (skills only), read-only: it is set on each skill. Optional - an older backend does not send it. */
+export interface TaxonomyThirdLevel {
+  name: string
+  total: number
+}
+
 export interface TaxonomySubCategory {
   name: string
   total: number
+  micro_categories?: TaxonomyThirdLevel[]
 }
 
 export interface TaxonomyCategory {
@@ -277,6 +284,8 @@ export interface TaxonomyCategory {
 export interface TaxonomyTree {
   type: string
   has_sub_level: boolean
+  /** true for the skill library only (QF5); absent from an older backend */
+  has_micro_level?: boolean
   categories: TaxonomyCategory[]
 }
 

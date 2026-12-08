@@ -17,6 +17,7 @@ import { taskService } from '@/services/task'
 import { TaskCompetencyInlinePanel } from '@/domain/competency/task-competency-inline-panel'
 import { TaskDocumentsPanel } from './task-documents-panel'
 import { TaskDutyContext } from './task-duty-context'
+import { TaskEvidenceLinksPanel } from './task-evidence-links-panel'
 import { SectionGroup } from './section'
 import { competencyLibrariesService } from '@/services/competency/libraries'
 import type { JobRoleTask } from '@/services/task'
@@ -1539,6 +1540,11 @@ export function CreateTaskModal({
             )}
           />
         )}
+      </Field>
+      {/* WHAT FINISHING THIS TASK SHOWS (Track EV-C, 7 Dec 2026) - which competencies this task, once done and checked by somebody else, is EVIDENCE of.
+          Not the same as the mapping above (what the duty needs): this is per task. It needs a saved task, so on a new assignment it is a sentence. */}
+      <Field label="What finishing this task shows" span={12}>
+        <TaskEvidenceLinksPanel taskId={isEdit && editTaskId ? Number(editTaskId) : null} />
       </Field>
       <Field label="Key Result Areas (KRAs)" span={4}><Input value={kra} onChange={setKra} /></Field>
       <Field label="Performance Indicators (KPIs)" span={4}><Input value={kpa} onChange={setKpa} /></Field>

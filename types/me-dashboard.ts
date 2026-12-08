@@ -93,6 +93,11 @@ export interface MeCapabilityAxis {
   items_total: number
   items_rated: number
   mandatory: boolean
+  /**
+   * FO1d, present only while an engine switch is on: the state the engine gives this requirement (met, gap, unmeasured, no_target, unverified, stale), so this card says what every
+   * other screen says. Optional: an older back end, and an organisation with every switch off, do not send it.
+   */
+  state?: 'met' | 'gap' | 'unmeasured' | 'no_target' | 'unverified' | 'stale'
 }
 
 export interface MeCapability {

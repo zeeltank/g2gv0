@@ -43,7 +43,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
@@ -55,10 +55,13 @@ import { cn } from '@/lib/utils'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { LMS_COURSE_BUILDER_ACCESS_LINK } from '@/lib/gtg-navigation'
 import { useCapabilityGapInbox, type GapInboxTab } from '@/hooks/use-capability-gap-inbox'
+import { useCourseAssessmentAlerts } from '@/hooks/use-course-assessment-alerts'
+import { assessmentBuilderHref, opensNeedsAssessmentTab } from '@/lib/lms/needs-assessment'
 import type { CapabilityCourseRequestRow } from '@/services/lms/capability-gap'
 import { GapDetailDrawer } from './gap-detail-drawer'
 import { MapExistingCourseDialog } from './map-existing-course-dialog'
 import { DismissReasonDialog } from './dismiss-reason-dialog'
+import { NeedsAssessmentPanel, NeedsAssessmentTab } from './needs-assessment-panel'
 
 const STATUS_LABEL: Record<CapabilityCourseRequestRow['status'], string> = {
   open: 'Needs a course',
@@ -109,6 +112,15 @@ export function CapabilityGapInbox() {
     actionError,
     retry,
   } = useCapabilityGapInbox()
+
+  // The fourth tab, "Needs an assessment", lists COURSES (not competencies), so it is a section of its own beside the three competency tabs. `?tab=assessment` opens it (the in-app notice links there).
+  const searchParams = useSearchParams()
+  const [section, setSection] = useState<'competency' | 'assessment'>(opensNeedsAssessmentTab(searchParams.get('tab')) ? 'assessment' : 'competency')
+  const assessmentAlerts = useCourseAssessmentAlerts()
+  const showTab = (tab: GapInboxTab) => {
+    setSection('competency')
+    setActiveTab(tab)
+  }
 
   const [showFilterSidebar, setShowFilterSidebar] = useState(true)
   const [openRequestId, setOpenRequestId] = useState<number | null>(null)
@@ -273,7 +285,7 @@ export function CapabilityGapInbox() {
             mapping or creating a course, or dismiss with a reason.
           </p>
         </div>
-        <div className="relative hidden md:block">
+        <div className={cn('relative hidden md:block', section === 'assessment' && 'md:hidden')}>
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             className="h-9 w-72 pl-9"
@@ -291,10 +303,10 @@ export function CapabilityGapInbox() {
       )}
 
       {/* KPI strip — each card is a quick filter, same convention as Assignments. */}
-      <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-5">
+      <div className={cn('mb-6 grid grid-cols-1 gap-4 md:grid-cols-5', section === 'assessment' && 'hidden')}>
         <Card
           className="cursor-pointer border-border/80 shadow-sm transition-shadow hover:shadow-md"
-          onClick={() => setActiveTab('needs_action')}
+          onClick={() => showTab('needs_action')}
         >
           <CardContent className="flex items-center gap-4 p-4">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-warning/10">
@@ -312,7 +324,7 @@ export function CapabilityGapInbox() {
         </Card>
         <Card
           className="cursor-pointer border-border/80 shadow-sm transition-shadow hover:shadow-md"
-          onClick={() => setActiveTab('resolved')}
+          onClick={() => showTab('resolved')}
         >
           <CardContent className="flex items-center gap-4 p-4">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-success/10">
@@ -330,7 +342,7 @@ export function CapabilityGapInbox() {
         </Card>
         <Card
           className="cursor-pointer border-border/80 shadow-sm transition-shadow hover:shadow-md"
-          onClick={() => setActiveTab('needs_action')}
+          onClick={() => showTab('needs_action')}
         >
           <CardContent className="flex items-center gap-4 p-4">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
@@ -349,7 +361,7 @@ export function CapabilityGapInbox() {
         <Card
           className="cursor-pointer border-border/80 shadow-sm transition-shadow hover:shadow-md"
           onClick={() => {
-            setActiveTab('needs_action')
+            showTab('needs_action')
             setQuickFilter('stale')
           }}
         >
@@ -369,7 +381,7 @@ export function CapabilityGapInbox() {
         </Card>
         <Card
           className="cursor-pointer border-border/80 shadow-sm transition-shadow hover:shadow-md"
-          onClick={() => setActiveTab('dismissed')}
+          onClick={() => showTab('dismissed')}
         >
           <CardContent className="flex items-center gap-4 p-4">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted">
@@ -394,26 +406,31 @@ export function CapabilityGapInbox() {
             key={tab.id}
             className={cn(
               'flex cursor-pointer items-center gap-2 border-b-2 pb-3 text-sm font-bold transition-colors',
-              activeTab === tab.id
+              section === 'competency' && activeTab === tab.id
                 ? 'border-primary text-primary'
                 : 'border-transparent text-muted-foreground hover:text-foreground',
             )}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => showTab(tab.id)}
           >
             {tab.label}
             <span
               className={cn(
                 'rounded-full px-1.5 py-0.5 text-[10px] font-black leading-none',
-                activeTab === tab.id ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
+                section === 'competency' && activeTab === tab.id ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
               )}
             >
               {tabCounts[tab.id]}
             </span>
           </div>
         ))}
+        <NeedsAssessmentTab active={section === 'assessment'} count={assessmentAlerts.summary.open} onSelect={() => setSection('assessment')} />
       </div>
 
-      <div className="flex flex-col items-stretch gap-6 xl:flex-row">
+      {section === 'assessment' && (
+        <NeedsAssessmentPanel alerts={assessmentAlerts} onCreate={(row) => router.push(assessmentBuilderHref(builderRoute, row.course_id))} />
+      )}
+
+      <div className={cn('flex flex-col items-stretch gap-6 xl:flex-row', section === 'assessment' && 'hidden')}>
         <div className="flex min-w-0 w-full flex-1 flex-col">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-4">

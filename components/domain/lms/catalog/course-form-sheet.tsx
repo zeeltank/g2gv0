@@ -178,7 +178,7 @@ export function CourseFormSheet({
       setMapError(null)
       if (mode === 'create') {
         void competencyLibraryService
-          .list(getLaravelContext(user))
+          .list(getLaravelContext(user), { per_page: 200 })
           .then((res) => {
             setLibrary((res.data ?? []).map((c) => ({ id: c.id, name: c.name })))
             setLibraryError(null)

@@ -17,6 +17,8 @@ export { competencyLibrariesService } from './libraries'
 
 export * from './approvals'
 export { competencyApprovalService } from './approvals'
+export * from './engine-settings'
+export { engineSettingsService } from './engine-settings'
 
 export * from './studio'
 export { competencyStudioService } from './studio'

@@ -25,12 +25,26 @@
  * The copy that drifted from these would be the one nobody tested.
  */
 
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { pickerNote } from '@/lib/competency/picker-items'
+import { categoryChange, categoryHint } from '@/lib/competency/competency-taxonomy'
+import {
+  DEPARTMENT_FIELD,
+  EVIDENCE_FIELDS,
+  PROFICIENCY_NOTE_FIELD,
+  detailsForSave,
+  detailsFromRecord,
+  recordCarriesDetails,
+  type DetailKey,
+  type DetailValues,
+} from '@/lib/competency/competency-details'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { CompetencyLevelDescriptions, describedCount, firstOverLimit } from './competency-level-descriptions'
 import {
   DialogHeader,
   DialogTitle,
@@ -42,6 +56,23 @@ import type {
   CompetencyLibraryItem,
   CompetencyLibraryPayload,
 } from '@/services/competency/library'
+
+/**
+ * What the form hands to the screen NEXT TO the competency's own payload (FO2). Today only the category: it is saved through the taxonomy's own endpoint after the competency itself is
+ * saved, never inside the competency's save (so filing a competency cannot re-open its approval).
+ *   absent / undefined = the Category field was not touched: say nothing, change nothing;
+ *   a number           = file it under this category;
+ *   null               = "No category yet" was chosen for a competency that had one: take it out.
+ */
+export interface CompetencyFormExtras {
+  categoryId?: number | null
+}
+
+/** The Competency Taxonomy as the form needs it: the categories to choose from ("Group › Category") and where this competency is filed now. */
+export interface CompetencyFormTaxonomy {
+  options: { label: string; value: string }[]
+  currentCategoryId: number | null
+}
 
 export interface CompetencyFormProps {
   initial: CompetencyLibraryItem | null
@@ -59,43 +90,61 @@ export interface CompetencyFormProps {
   frameworks: { id: number; name: string }[]
   /** Canonical library items per dimension, so an item resolves to an id. */
   itemOptionsByType: Record<string, { id: number; title: string }[]>
+  /** How many items each library really holds (QF26); the form says when its picker shows fewer. Optional: an older caller shows no note. */
+  itemTotalsByType?: Record<string, number>
   departments: string[]
-  onSubmit: (payload: CompetencyLibraryPayload) => Promise<{ ok: boolean; message: string }>
+  /**
+   * The Competency Taxonomy (FO2). Given only when this server keeps one: without it the form shows no Category field, sends no category and calls `onSubmit` with the payload alone, exactly
+   * as it did before the taxonomy existed (the employee drawer, which mounts this same form, is such a caller).
+   */
+  taxonomy?: CompetencyFormTaxonomy | null
+  onSubmit: (payload: CompetencyLibraryPayload, extras?: CompetencyFormExtras) => Promise<{ ok: boolean; message: string }>
   onCancel: () => void
   onSaved: () => void
 }
 
-/** Free text that is long enough to want its own row in the form grid. */
-const DETAIL_FIELDS: { key: keyof CompetencyLibraryPayload; label: string; help?: string; placeholder?: string }[] = [
-  { key: 'bussiness_links', label: 'Business Link', placeholder: 'https://…' },
-  { key: 'learning_resources', label: 'Learning Resources', placeholder: 'Courses, guides, internal material' },
-  { key: 'assesment_method', label: 'Assessment Method', placeholder: 'e.g. Observation + MCQ' },
-  { key: 'certification_qualifications', label: 'Certifications / Qualifications' },
-  { key: 'experience_project', label: 'Experience / Projects' },
-  { key: 'sop_practice_link', label: 'SOP / Practice Link' },
-  { key: 'related_skills', label: 'Related Competencies', help: 'Comma separated.' },
-  { key: 'custom_tags', label: 'Tags', help: 'Comma separated.' },
-]
+/**
+ * THE TEN DETAIL FIELDS - SHOWN AGAIN, BECAUSE THE SERVER STORES THEM NOW (FO3, 5 Dec 2026; QF4 had hidden them).
+ *
+ * `department`, a proficiency-scale note and eight evidence fields (business link, learning resources, assessment method, certifications, experience, SOP link, related
+ * competencies, tags) used to be shown, typed, POSTED and thrown away - the `competency` table has no column for them (Docs/capability-intelligence GAP7). QF4 hid them until
+ * the owner's decision (DEC12 = "store them") was built: they live in the side table `competency_detail` and travel in ONE block called `details`, in both directions.
+ *
+ * THE SWITCH. Flipped on in FO3 together with the "type it, save it, read it back" test (tests/Feature/CompetencyDetailsTest.php). Set it to `false` to hide all ten again;
+ * nothing is deleted either way.
+ *
+ * THE PROOF, PER RECORD. A switch is not enough: the form is deployed separately from the back end and from the database migration. An EXISTING record shows the boxes only if it
+ * arrived with the `details` block (the proof that this server stores them); a record that did not - an older back end, a database without the table, or the list row used when the
+ * single read fails - shows no box and sends no detail key, so a save can never throw away what was typed or blank what is stored. A NEW competency has no record to prove it, so it
+ * shows them; the server then answers `details_stored: false` and says so in its message when it cannot keep them.
+ *
+ * WHAT A SAVE SAYS (lib/competency/competency-details.ts, detailsForSave): only the keys that changed, or - for a record that never carried a key - only what was typed.
+ */
+const SHOW_DETAIL_FIELDS = true
 
 /**
  * Create / edit a competency.
  *
- * Carries the full column set. The five "Evidence & Resources" fields are what
- * the detail drawer's Attachments tab is built from - while they were only
- * editable on a separate screen, that tab could never show anything for a
- * competency created here.
+ * Saves what the server persists: name, framework, category, description, the KASBA bundle with its level descriptors, and the ten stored details.
  */
 export function CompetencyForm({
   initial,
   saving,
   frameworks,
   itemOptionsByType,
+  itemTotalsByType,
   departments,
+  taxonomy,
   onSubmit,
   onCancel,
   onSaved,
 }: CompetencyFormProps) {
   const editing = Boolean(initial)
+  // UI-2: every label is tied to its box (a screen reader named the description box by nothing at all).
+  const ids = useId()
+
+  // FO2: the Category field's value - the id of the category as text, '' for none. Starts where the competency is filed now.
+  const [categoryValue, setCategoryValue] = useState(() => (taxonomy && taxonomy.currentCategoryId !== null ? String(taxonomy.currentCategoryId) : ''))
 
   // ── KASBA ITEMS — WHAT COMPETENCY DEFINITIONS USED TO OWN ────────────────
   // A competency is a BUNDLE OF CAPABILITY ITEMS across five dimensions, and
@@ -170,11 +219,14 @@ export function CompetencyForm({
 
   const [levelsOpen, setLevelsOpen] = useState(false)
 
-  const setLevel = (level: number, key: 'descriptor' | 'indicators', value: string) =>
-    setLevels((rows) => rows.map((r) => (r.level === level ? { ...r, [key]: value } : r)))
+  // FO7: the words for levels 1-5 (QF18) beside each box. The stored observable signs (`indicators`) are carried through every save untouched: this section edits the description only,
+  // and leaving them out of the payload would clear them.
+  const levelWords = useProficiencyNames()
+  const setLevelText = (level: number, value: string) =>
+    setLevels((rows) => rows.map((r) => (r.level === level ? { ...r, descriptor: value } : r)))
 
   /** How many levels this competency actually describes, for the section header. */
-  const authoredLevelCount = levels.filter((l) => l.descriptor.trim() || l.indicators.trim()).length
+  const authoredLevelCount = describedCount(levels)
 
   const addItem = () => setItems((x) => [...x, { kasba_type: 'knowledge', item_id: '', item_label: '', weight: '1' }])
   const setItem = (i: number, k: string, v: string) =>
@@ -196,13 +248,20 @@ export function CompetencyForm({
     name: initial?.name ?? '',
     framework_id: initial?.framework_id ? String(initial.framework_id) : '',
     competency_type: initial?.competency_type ?? '',
-    department: initial?.department ?? '',
-    proficiency_level: initial?.proficiency_level ?? '',
     status: initial?.approve_status?.trim() || 'Approved',
     description: initial?.description ?? '',
-    ...Object.fromEntries(DETAIL_FIELDS.map((f) => [f.key, (initial?.[f.key as keyof CompetencyLibraryItem] as string) ?? ''])),
   }))
-  const [showDetails, setShowDetails] = useState(false)
+
+  /*
+   * THE TEN DETAILS (FO3). Kept apart from `values` on purpose: they start from the record's `details` block - never from `initial.department` (null on every list row)
+   * or `initial.proficiency_level` (the competency's CRITICALITY, which would otherwise land in the "Proficiency scale note" box) - and a save says only what changed.
+   */
+  const [detailValues, setDetailValues] = useState<DetailValues>(() => detailsFromRecord(initial?.details))
+  const setDetail = (key: DetailKey, value: string) => setDetailValues((current) => ({ ...current, [key]: value }))
+  // An existing record shows the boxes only with the server's proof that it stores them; a new competency has nothing to prove it with, so it shows them.
+  const detailsVisible = SHOW_DETAIL_FIELDS && (!initial || recordCarriesDetails(initial))
+  // Closed by default: eight optional fields would bury the five that identify the competency. Open from the start when the record already holds something in them.
+  const [showDetails, setShowDetails] = useState(() => EVIDENCE_FIELDS.some((field) => detailsFromRecord(initial?.details)[field.key] !== ''))
   const [error, setError] = useState<string | null>(null)
 
   const set = (key: string, value: string) =>
@@ -222,12 +281,19 @@ export function CompetencyForm({
   ]
   const departmentOptions = [
     { label: 'Select department', value: '' },
-    ...withCurrent(departments, values.department).map((d) => ({ label: d, value: d })),
+    ...withCurrent(departments, detailValues.department).map((d) => ({ label: d, value: d })),
   ]
 
   const handleSubmit = async () => {
     if (!values.name.trim()) {
       setError('Competency name is required.')
+      return
+    }
+    // FO7: a description over 500 characters is refused here with the sentence the server would give, and the section is opened so the box can be seen. Nothing is sent.
+    const tooLong = firstOverLimit(levels)
+    if (tooLong) {
+      setLevelsOpen(true)
+      setError(tooLong)
       return
     }
     setError(null)
@@ -270,48 +336,49 @@ export function CompetencyForm({
       // correctly discarded - so the field the user filled in went nowhere and
       // 209 of 226 competencies ended up with no framework at all.
       ...(values.framework_id ? { framework_id: Number(values.framework_id) } : {}),
-      ...optional('department'),
       ...(values.competency_type ? { competency_type: values.competency_type } : {}),
       ...optional('description'),
-      ...optional('proficiency_level'),
       // G-COMP-01: `status` is no longer sent. approve_status is server-owned -
       // the API ignores it, and sending a field the server discards is the
       // silent-data-loss pattern this audit exists to remove. Approval moves
       // through "Submit for Approval" and the approval queue.
-      ...Object.fromEntries(
-        DETAIL_FIELDS.map((f) => [f.key, text(f.key as string)]).filter(([, value]) => {
-          // On edit send blanks too, so a field can be cleared.
-          return editing || value !== ''
-        }),
-      ),
     }
 
-    const result = await onSubmit(payload)
+    // The ten stored details (FO3): ONE block, ONLY the keys that changed (or, for a record that never carried the block, only what was typed). A record that did not arrive
+    // with the block has no boxes on screen and says nothing here - never "clear everything".
+    if (detailsVisible) {
+      const details = detailsForSave(initial?.details, detailValues)
+      if (details) payload.details = details
+    }
+
+    // FO2: the category goes NEXT TO the payload, and only when it changed (undefined = untouched). Without the taxonomy the call is exactly what it always was.
+    const category = taxonomy ? categoryChange(taxonomy.currentCategoryId, categoryValue) : undefined
+    const result = category === undefined ? await onSubmit(payload) : await onSubmit(payload, { categoryId: category })
     if (result.ok) onSaved()
     else setError(result.message)
   }
 
   return (
     <>
-      <DialogHeader className="p-6 pb-4 border-b border-primary/10 m-0">
-        <DialogTitle className="text-xl font-bold text-foreground">
-          {initial ? 'Edit Competency' : 'Create Competency'}
+      <DialogHeader className="p-6 pb-4 border-b border-border m-0">
+        <DialogTitle className="text-xl font-semibold text-foreground">
+          {initial ? 'Edit competency' : 'Create competency'}
         </DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
           {initial
-            ? 'Update this competency. Evidence & resources feed the Attachments tab.'
+            ? 'Update this competency, its framework and its capability items.'
             : 'Add a competency to the library. You can add its capability items after saving.'}
         </DialogDescription>
       </DialogHeader>
 
       <div className="p-6 flex flex-col gap-5 max-h-[65vh] overflow-y-auto g2g-scrollbar">
         <div className="space-y-2">
-          <label className="text-sm font-semibold text-foreground">Competency Name<span className="text-destructive"> *</span></label>
-          <Input value={values.name} onChange={(e) => set('name', e.target.value)} placeholder="Enter name" className="bg-background border-border" />
+          <label htmlFor={`${ids}-name`} className="text-sm font-medium text-foreground">Competency name<span className="text-destructive"> *</span></label>
+          <Input id={`${ids}-name`} value={values.name} onChange={(e) => set('name', e.target.value)} placeholder="Enter name" className="bg-background border-border" aria-label="Competency name" />
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-semibold text-foreground">Framework</label>
+          <label className="text-sm font-medium text-foreground">Framework</label>
           <Select
             value={values.framework_id}
             onChange={(v) => set('framework_id', v)}
@@ -327,7 +394,28 @@ export function CompetencyForm({
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        {/* FO2: the competency's category, read from the Competency Taxonomy (group, then category). Shown only when this server keeps a taxonomy; saved through the taxonomy's own
+            endpoint after the competency itself, so choosing one never re-opens its approval. The old free-text category is not touched: it stays in the record. */}
+        {taxonomy && (
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-foreground">Category</label>
+            <Select
+              value={categoryValue}
+              onChange={setCategoryValue}
+              options={[{ label: 'No category yet', value: '' }, ...taxonomy.options]}
+              placeholder="No category yet"
+              className="bg-background border-border h-9"
+              aria-label="Category"
+            />
+            <p className="text-xs text-muted-foreground">
+              {taxonomy.options.length === 0
+                ? 'No categories exist yet. Add a group and a category in Competency taxonomy first.'
+                : categoryHint(initial?.competency_type, taxonomy.currentCategoryId) ?? 'The group and category this competency is filed under. They are managed in Competency taxonomy.'}
+            </p>
+          </div>
+        )}
+
+        <div className={cn('grid gap-4', detailsVisible ? 'grid-cols-2' : 'grid-cols-1')}>
           <div className="space-y-2">
             {/*
               * DERIVED, NOT ASKED FOR.
@@ -343,7 +431,7 @@ export function CompetencyForm({
               * are left untouched; the form simply stops overwriting a category
               * with a dimension.
               */}
-            <label className="text-sm font-semibold text-foreground">Dimensions</label>
+            <label className="text-sm font-medium text-foreground">Dimensions</label>
             <div className="flex h-9 items-center rounded-md border border-border bg-muted/30 px-3">
               {bundledDimensions.length === 0 ? (
                 <span className="text-sm text-muted-foreground">Set by the KASBA items below</span>
@@ -354,39 +442,54 @@ export function CompetencyForm({
               )}
             </div>
           </div>
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-foreground">Department</label>
-            <Select value={values.department} onChange={(v) => set('department', v)} options={departmentOptions} placeholder="Select department" className="bg-background border-border h-9" aria-label="Department" />
-          </div>
+          {detailsVisible && (
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-foreground">{DEPARTMENT_FIELD.label}</label>
+              <Select value={detailValues.department} onChange={(v) => setDetail('department', v)} options={departmentOptions} placeholder="Select department" className="bg-background border-border h-9" aria-label={DEPARTMENT_FIELD.label} />
+            </div>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-foreground">Proficiency Scale</label>
-            <Input value={values.proficiency_level} onChange={(e) => set('proficiency_level', e.target.value)} placeholder="e.g. 1-5 Level Scale" className="bg-background border-border" />
+        {detailsVisible && (
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label htmlFor={`${ids}-scale`} className="text-sm font-medium text-foreground">{PROFICIENCY_NOTE_FIELD.label}</label>
+              <Input
+                id={`${ids}-scale`}
+                value={detailValues.proficiency_scale}
+                onChange={(e) => setDetail('proficiency_scale', e.target.value)}
+                placeholder={PROFICIENCY_NOTE_FIELD.placeholder}
+                maxLength={PROFICIENCY_NOTE_FIELD.max}
+                className="bg-background border-border"
+                aria-label={PROFICIENCY_NOTE_FIELD.label}
+              />
+              <p className="text-xs text-muted-foreground">{PROFICIENCY_NOTE_FIELD.help}</p>
+            </div>
+            {/*
+              G-COMP-01: the Status dropdown was removed. It wrote straight to
+              approve_status with no reviewer, which bypassed the whole approval
+              workflow from an edit form. The server now owns that field, so
+              leaving the control would show a dropdown that silently does
+              nothing. Approval moves through Submit for Approval and the
+              approval queue.
+            */}
           </div>
-          {/*
-            G-COMP-01: the Status dropdown was removed. It wrote straight to
-            approve_status with no reviewer, which bypassed the whole approval
-            workflow from an edit form. The server now owns that field, so
-            leaving the control would show a dropdown that silently does
-            nothing. Approval moves through Submit for Approval and the
-            approval queue.
-          */}
-        </div>
+        )}
 
         <div className="space-y-2">
-          <label className="text-sm font-semibold text-foreground">Description</label>
+          <label htmlFor={`${ids}-description`} className="text-sm font-medium text-foreground">Description</label>
           <textarea
+            id={`${ids}-description`}
             value={values.description}
             onChange={(e) => set('description', e.target.value)}
-            className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary min-h-[90px] resize-none"
-            placeholder="Enter description..."
+            className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary min-h-24 resize-none"
+            placeholder="What this competency covers"
           />
         </div>
 
-        {/* Collapsed by default: eight optional fields would otherwise bury the
-            five that identify the competency. */}
+        {/* Collapsed by default (open from the start when the record already holds something in it): eight optional fields would otherwise bury the five that
+            identify the competency. Shown only when the server stores them (see SHOW_DETAIL_FIELDS and detailsVisible). */}
+        {detailsVisible && (
         <div className="rounded-xl border border-border">
           <button
             type="button"
@@ -395,9 +498,9 @@ export function CompetencyForm({
             className="flex w-full items-center justify-between px-4 py-3 text-left"
           >
             <span>
-              <span className="block text-sm font-semibold text-foreground">Evidence &amp; Resources</span>
+              <span className="block text-sm font-semibold text-foreground">Evidence and resources</span>
               <span className="block text-xs text-muted-foreground">
-                Learning material, assessment method, certifications — these fill the Attachments tab.
+                Learning material, assessment method, certifications. These fill the Attachments tab of the competency panel.
               </span>
             </span>
             <ChevronDown className={cn('w-4 h-4 text-muted-foreground transition-transform', showDetails && 'rotate-180')} />
@@ -405,14 +508,17 @@ export function CompetencyForm({
 
           {showDetails && (
             <div className="grid grid-cols-1 gap-4 border-t border-border p-4 md:grid-cols-2">
-              {DETAIL_FIELDS.map((field) => (
+              {EVIDENCE_FIELDS.map((field) => (
                 <div key={field.key} className="space-y-2">
-                  <label className="text-sm font-semibold text-foreground">{field.label}</label>
+                  <label htmlFor={`${ids}-ev-${field.key}`} className="text-sm font-medium text-foreground">{field.label}</label>
                   <Input
-                    value={values[field.key as string] ?? ''}
-                    onChange={(e) => set(field.key as string, e.target.value)}
+                    id={`${ids}-ev-${field.key}`}
+                    value={detailValues[field.key]}
+                    onChange={(e) => setDetail(field.key, e.target.value)}
                     placeholder={field.placeholder}
+                    maxLength={field.max}
                     className="bg-background border-border"
+                    aria-label={field.label}
                   />
                   {field.help && <p className="text-xs text-muted-foreground">{field.help}</p>}
                 </div>
@@ -420,21 +526,30 @@ export function CompetencyForm({
             </div>
           )}
         </div>
+        )}
 
         {(
           <div className="space-y-3 rounded-lg border border-border bg-surface-muted/40 p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h4 className="text-sm font-semibold text-foreground">Capability items</h4>
+                <h4 className="text-sm font-medium text-foreground">Capability items</h4>
                 <p className="mt-1 text-xs text-muted-foreground">
                   What this competency is made of. People are rated on these, not on the competency
                   itself — so a competency with none cannot be measured.
                 </p>
               </div>
-              <Button variant="outline" onClick={addItem} className="h-8 shrink-0 px-3 text-xs font-semibold">
+              <Button variant="outline" onClick={addItem} className="h-8 shrink-0 px-3 text-xs">
                 Add item
               </Button>
             </div>
+
+            {/* QF26: say so when a picker is not listing everything the library holds (the server sends 200 a page; the screen follows five pages). */}
+            {(['skill', 'knowledge', 'ability', 'attitude', 'behaviour'] as const)
+              .map((kind) => pickerNote(kind, (itemOptionsByType[kind] ?? []).length, itemTotalsByType?.[kind]))
+              .filter((note): note is string => Boolean(note))
+              .map((note) => (
+                <p key={note} className="text-xs text-muted-foreground" data-testid="picker-note">{note}</p>
+              ))}
 
             {items.length === 0 ? (
               <p className="text-xs text-muted-foreground">
@@ -505,20 +620,20 @@ export function CompetencyForm({
           </div>
         )}
 
-        {/* PROFICIENCY SCALE — collapsed by default.
-            Five long fields expanded would bury the four things that actually
-            create a competency: name, framework, dimensions, bundle. */}
+        {/* WHAT EACH LEVEL LOOKS LIKE (FO7) - collapsed by default.
+            Five boxes expanded would bury the four things that actually create a competency: name, framework, dimensions, bundle. A level left empty keeps the organisation's wording. */}
         <div className="rounded-xl border border-border bg-background/50 p-4 space-y-3">
           <button
             type="button"
             onClick={() => setLevelsOpen((v) => !v)}
+            aria-expanded={levelsOpen}
             className="flex w-full items-center justify-between gap-3 text-left"
           >
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground">Proficiency Scale</p>
+              <p className="text-sm font-semibold text-foreground">What each level looks like</p>
               <p className="text-xs text-muted-foreground">
                 {authoredLevelCount === 0
-                  ? 'Using the organisation default for all five levels.'
+                  ? 'Using the organisation wording for all five levels.'
                   : `${authoredLevelCount} of 5 levels described for this competency.`}
               </p>
             </div>
@@ -530,60 +645,23 @@ export function CompetencyForm({
           {levelsOpen && (
             <div className="space-y-3 pt-1">
               <p className="text-xs text-muted-foreground">
-                What each level means <span className="font-semibold text-foreground">for this competency</span>.
-                Leave a level blank to keep the organisation default — clearing a description restores it.
+                What each level means <span className="font-semibold text-foreground">for this competency</span>, so two people who give a 3 mean the same thing.
+                Leave a level empty to keep the organisation wording; clearing a description restores it.
               </p>
-
-              {levels.map((l) => {
-                const authored = Boolean(l.descriptor.trim() || l.indicators.trim())
-                return (
-                  <div key={l.level} className="rounded-lg border border-border bg-background p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-foreground">Level {l.level}</span>
-                      <span className="text-[10px] font-semibold text-muted-foreground">
-                        {authored ? 'Described here' : 'Inherited'}
-                      </span>
-                    </div>
-
-                    <Input
-                      value={l.descriptor}
-                      onChange={(e) => setLevel(l.level, 'descriptor', e.target.value)}
-                      placeholder={l.default_descriptor ?? 'What someone at this level can do'}
-                      className="bg-background border-border text-sm"
-                      aria-label={`Level ${l.level} descriptor`}
-                    />
-
-                    {/* The inherited text shown in full, not just as a
-                        placeholder that vanishes the moment you type. */}
-                    {!authored && l.default_descriptor && (
-                      <p className="text-[11px] leading-relaxed text-muted-foreground">
-                        Inherits: {l.default_descriptor}
-                      </p>
-                    )}
-
-                    <Input
-                      value={l.indicators}
-                      onChange={(e) => setLevel(l.level, 'indicators', e.target.value)}
-                      placeholder="Observable indicators (optional)"
-                      className="bg-background border-border text-sm"
-                      aria-label={`Level ${l.level} indicators`}
-                    />
-                  </div>
-                )
-              })}
+              <CompetencyLevelDescriptions rows={levels} names={levelWords} disabled={saving} onChange={setLevelText} />
             </div>
           )}
         </div>
 
-        {error && <p className="text-sm font-medium text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
       </div>
 
-      <DialogFooter className="p-6 pt-4 border-t border-primary/5 bg-muted/10 m-0">
-        <Button variant="outline" onClick={onCancel} disabled={saving} className="h-9 px-6 rounded-lg font-bold border-border bg-background">
+      <DialogFooter className="p-6 pt-4 border-t border-border bg-muted/10 m-0">
+        <Button variant="outline" onClick={onCancel} disabled={saving} className="h-9 px-6">
           Cancel
         </Button>
-        <Button onClick={handleSubmit} disabled={saving} className="h-9 px-6 rounded-lg font-bold bg-primary text-primary-foreground hover:bg-primary/90">
-          {saving ? 'Saving…' : initial ? 'Save Changes' : 'Create'}
+        <Button onClick={handleSubmit} disabled={saving} className="h-9 px-6">
+          {saving ? 'Saving…' : initial ? 'Save changes' : 'Create'}
         </Button>
       </DialogFooter>
     </>

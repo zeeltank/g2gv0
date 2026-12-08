@@ -29,8 +29,11 @@ export type TaskReadinessState = 'cleared' | 'not_cleared' | 'unknown' | 'unmapp
 /** Per competency: `met`/`below` are measured verdicts; `unknown` is not. */
 export type TaskCompetencyState = 'met' | 'below' | 'unknown'
 
-/** Why nothing can be said — an assessment is missing, or a target is. */
-export type TaskCompetencyReason = 'not_assessed' | 'no_target' | null
+/**
+ * Why nothing can be said — an assessment is missing, or a target is. FO1d: once an organisation turns an engine switch on, `unverified` (only the person's own rating, and it
+ * would pass) and `stale` (the newest rating is old) are reasons too; neither clears a task, and neither is "below".
+ */
+export type TaskCompetencyReason = 'not_assessed' | 'no_target' | 'unverified' | 'stale' | null
 
 export interface TaskReadinessCompetency {
   id: number

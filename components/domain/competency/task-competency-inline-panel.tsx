@@ -6,6 +6,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { engineStateLabel, engineStateSentence } from '@/lib/competency/engine-state'
 import {
   taskCompetencyInlineService,
   type TaskCompetencyView,
@@ -286,6 +287,10 @@ export function TaskCompetencyInlinePanel({
                     <span className="font-semibold text-destructive">· short by {c.shortfall}</span>
                   )}
                   {c.state === 'met' && <span className="font-semibold text-success">· met</span>}
+                  {/* FO1d: a reading that is neither met nor short says why (an engine switch is on). */}
+                  {c.state === 'unknown' && (c.reason === 'unverified' || c.reason === 'stale') && (
+                    <span className="font-semibold text-muted-foreground" title={engineStateSentence(c.reason) ?? undefined}>· {engineStateLabel(c.reason)}</span>
+                  )}
 
                   {/* A level drawn from part of a competency must not read as a
                       complete measurement. */}

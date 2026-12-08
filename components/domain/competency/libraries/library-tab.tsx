@@ -73,6 +73,8 @@ import { ShapeGrid, SHAPE_ACTION_ICONS, type ShapeAction } from './shape-grid'
 import { LibraryDetailModal } from './library-detail-modal'
 import { LibraryForm } from './library-form'
 import { TaxonomyManager } from './taxonomy-manager'
+import { LibraryDeleteNote } from './library-delete-note'
+import { isDeleteBlocked } from '@/lib/competency/library-delete-impact'
 import { CatalogueAdoptDialog } from './catalogue-adopt-dialog'
 import type { CatalogueKind } from '@/services/competency/catalogue-adopt'
 
@@ -161,6 +163,8 @@ interface LibraryImpact {
   basis: string
   breakdown: { label: string; count: number }[]
   divergence: { by_text: number; difference: number; reason: string } | null
+  /** QF27: the competencies built from this row - what stops the delete. Absent from an older server. */
+  blocking?: { count: number; competencies: { id: number; name: string }[] } | null
 }
 
 export function LibraryTab({ config, meta, active }: LibraryTabProps) {
@@ -1355,42 +1359,18 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent className="sm:max-w-[460px]">
           <DialogHeader>
-            <DialogTitle>Delete this {config.singular.toLowerCase()}?</DialogTitle>
+            <DialogTitle>
+              {isDeleteBlocked(impactState, impact)
+                ? `This ${config.singular.toLowerCase()} cannot be deleted`
+                : `Delete this ${config.singular.toLowerCase()}?`}
+            </DialogTitle>
             <DialogDescription>
               <span className="font-semibold text-foreground">
                 {dash(deleteTarget?.[config.titleKey])}
               </span>{' '}
-              will be removed from the {config.plural.toLowerCase()} library.
-              {impactState === 'loading' && <span className="block pt-2">Checking what depends on it…</span>}
-              {impactState === 'error' && (
-                <span className="block pt-2">
-                  What depends on it could not be checked. This is a connection problem, not a count of zero.
-                </span>
-              )}
-              {impactState === 'idle' && impact && (
-                <span className="block pt-2">
-                  {impact.total === 0 ? (
-                    <span className="font-semibold text-foreground">Nothing depends on it.</span>
-                  ) : (
-                    <>
-                      <span className="font-semibold text-foreground">
-                        {impact.total} record{impact.total === 1 ? '' : 's'} depend on it
-                      </span>{' '}
-                      ({impact.breakdown.filter((b) => b.count > 0).map((b) => `${b.count} ${b.label}`).join(', ')}).
-                      Those records keep their own row and lose what they pointed at.
-                      {/* Named basis, because the product still joins by name in
-                          twelve places and a bare number would hide which one
-                          this is. */}
-                      <span className="block pt-1 text-xs">Counted by key.</span>
-                      {impact.divergence && (
-                        <span className="block text-xs">
-                          Counting by name gives {impact.divergence.by_text} — {impact.divergence.reason}
-                        </span>
-                      )}
-                    </>
-                  )}
-                </span>
-              )}
+              {/* QF27: a promise to remove it would sit directly above the sentence saying it cannot be removed. */}
+              {!isDeleteBlocked(impactState, impact) && <>will be removed from the {config.plural.toLowerCase()} library.</>}
+              <LibraryDeleteNote state={impactState} impact={impact} />
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1399,7 +1379,7 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
             </Button>
             <Button
               onClick={confirmDelete}
-              disabled={saving}
+              disabled={saving || isDeleteBlocked(impactState, impact)}
               className="bg-destructive font-bold text-destructive-foreground hover:bg-destructive/90"
             >
               {saving ? 'Deleting…' : 'Delete'}

@@ -94,6 +94,12 @@ export const LMS_SESSIONS_CALENDAR_ACCESS_LINK = '/module/lms/training-and-recor
  */
 export const CAPABILITY_LIBRARY_ACCESS_LINK = '/module/capability-intelligence/capability-library'
 export const COMPETENCY_LIBRARY_ACCESS_LINK = '/module/capability-intelligence/competency-library'
+/** Competency Framework (menu row 154): Framework Structure, Role Requirements, Task Competencies... Open a tab with `?tab=requirements`. */
+export const COMPETENCY_FRAMEWORK_ACCESS_LINK = '/module/capability-intelligence/competency-framework'
+/** Audit & Activity Center (menu row 208). */
+export const CAPABILITY_AUDIT_ACCESS_LINK = '/module/capability-intelligence/audit'
+/** LMS Assessments (menu row 155; moved here from Capability Intelligence on 2026-08-19, see content-map-m4.ts). */
+export const LMS_ASSESSMENTS_ACCESS_LINK = '/module/lms/assessments'
 /**
  * Task Management - where an employee's job-role tasks are actually worked.
  *
