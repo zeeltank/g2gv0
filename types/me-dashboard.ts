@@ -66,6 +66,8 @@ export interface MeTasks {
   /** Past its date with no status ever set — a record-keeping gap, not lateness. */
   past_due_untracked: number
   due_next_7_days: number
+  /** Ongoing responsibilities (an organization the person owns). Never in `total`, the completion rate or any overdue figure. Absent on a back end that has not sent it yet. */
+  ongoing?: number
 
   /** null when there are no tasks at all, never 0%. */
   completion_rate: number | null
