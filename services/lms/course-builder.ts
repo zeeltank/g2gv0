@@ -15,6 +15,7 @@
 
 import { apiClient } from '@/services/core'
 import { withLaravelParams, type LaravelContext } from '@/lib/laravel-context'
+import type { AfterCompletion, LearnerVersion, CoursePublishFacts } from '@/lib/lms/course-versions'
 
 export interface BuilderApiResponse<T> {
   status: boolean
@@ -47,6 +48,11 @@ export interface CourseSettings {
   certificate_template: string | null
   recert_alerts: boolean
   auto_apply_rating: boolean
+  /**
+   * Do sessions a learner is registered on count toward finishing the course? Absent on a course that has no settings row yet, and then it reads as "yes" - the way every
+   * course has always behaved.
+   */
+  sessions_count?: boolean
   enrollment_rule: EnrollmentRule
   /** hrms_departments.id values. Null means no restriction at all. */
   restrict_departments: number[] | null
@@ -552,6 +558,93 @@ export const lmsCourseBuilderService = {
       ...params(context, profileName),
       ...audience,
     }),
+}
+
+/* ─── Versions and the publish gate (S2) ───────────────────────────────────── */
+
+export type { AfterCompletion, LearnerVersion, CoursePublishFacts }
+
+/** What publishing did, from POST /api/lms/courses/{id}/publish. */
+export interface CoursePublishResult {
+  course_id: number
+  status: number
+  content_version: number
+  /** False when nothing material changed and the call only made sure the course is live. */
+  version_created: boolean
+  first_publish: boolean
+  change_note: string | null
+  after_completion: AfterCompletion | null
+  lesson_count: number
+  completed_learners: number
+  versioning: boolean
+  /** Only after a "require": how many were re-opened, completed again at once, given an assignment, or could not be re-opened. */
+  reopened?: number
+  recompleted?: number
+  assigned?: number
+  failed?: number
+}
+
+/** What the author sends with a material change. */
+export interface CoursePublishInput {
+  change_note: string
+  after_completion: AfterCompletion
+  /** Only meaningful for "require". Empty means the server's default (30). */
+  due_in_days?: number
+}
+
+export interface CourseVersionRow {
+  version: number
+  change_note: string | null
+  after_completion: AfterCompletion
+  lesson_count: number
+  published_by: number | null
+  published_by_name: string | null
+  published_at: string
+}
+
+export interface CourseVersionHistory {
+  course_id: number
+  status: number
+  content_version: number
+  /** Newest first. */
+  versions: CourseVersionRow[]
+}
+
+export const lmsCourseVersionService = {
+  /** POST /api/lms/courses/{id}/publish?preview=1 - what publishing would do; writes nothing. A 422 says the course has no lesson. */
+  preview: (context: LaravelContext, courseId: number, profileName?: string) =>
+    apiClient.post<BuilderApiResponse<CoursePublishFacts>>(`/lms/courses/${courseId}/publish`, {
+      ...params(context, profileName),
+      preview: '1',
+    }),
+
+  /** POST /api/lms/courses/{id}/publish - publish; `input` only for a material change. */
+  publish: (context: LaravelContext, courseId: number, input?: CoursePublishInput, profileName?: string) =>
+    apiClient.post<BuilderApiResponse<CoursePublishResult>>(`/lms/courses/${courseId}/publish`, {
+      ...params(context, profileName),
+      ...(input
+        ? {
+            change_note: input.change_note.trim(),
+            after_completion: input.after_completion,
+            ...(input.due_in_days ? { due_in_days: input.due_in_days } : {}),
+          }
+        : {}),
+    }),
+
+  /** GET /api/lms/courses/{id}/versions - the version log (administrator, HR or the Course Builder edit right). */
+  history: (context: LaravelContext, courseId: number, profileName?: string) =>
+    apiClient.get<BuilderApiResponse<CourseVersionHistory>>(`/lms/courses/${courseId}/versions`, params(context, profileName)),
+
+  /** GET /api/lms/learning/course-versions - the signed-in learner's own picture of every course they are on. */
+  mine: (context: LaravelContext) =>
+    apiClient.get<BuilderApiResponse<LearnerVersion[]>>('/lms/learning/course-versions', params(context)),
+
+  /** POST /api/lms/learning/courses/{id}/refresher - the learner re-opens THEIR OWN completed course on its newer version. */
+  takeRefresher: (context: LaravelContext, courseId: number) =>
+    apiClient.post<BuilderApiResponse<{ course_id: number; content_version: number; completed: boolean; picture: LearnerVersion | null }>>(
+      `/lms/learning/courses/${courseId}/refresher`,
+      params(context),
+    ),
 }
 
 export interface AudiencePayload {

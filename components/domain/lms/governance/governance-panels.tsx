@@ -1,7 +1,8 @@
 'use client'
 
 import React, { useState } from 'react'
-import { Plus, Trash2, Edit2, Pencil, Loader2, ShieldCheck, Save, X } from 'lucide-react'
+import Link from 'next/link'
+import { Plus, Trash2, Edit2, Pencil, Loader2, ShieldCheck, Save, X, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -16,6 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
+import { ROLE_PERMISSIONS_ACCESS_LINK } from '@/lib/gtg-navigation'
 import type { GovernanceState } from '@/hooks/use-governance'
 import type {
   ContractState,
@@ -65,9 +67,40 @@ const INTEGRATION_VARIANT: Record<IntegrationStatus, 'active' | 'inactive' | 'er
 
 /* ─── Roles & permission matrix ────────────────────────────────────────────── */
 
+/**
+ * LMS-237. The matrix below writes the legacy rights table. Neither the sidebar nor the API
+ * guards read it, so a tick here never changed what anybody could see or do, and the save used
+ * to report success all the same. This says so, calmly, for as long as the tab is open - not
+ * only after a save. After a save the server's own wording replaces the default sentence, and
+ * the notice goes away only if the server ever reports the rights as enforced.
+ */
+const LEGACY_RIGHTS_NOTICE =
+  'The rights on this tab are saved, but they are not what the menus or the API use, so changing them here does not change what anybody can see or do.'
+
+function LegacyRightsNotice({ notice }: { notice: string | null }) {
+  return (
+    <div
+      role="note"
+      className="flex items-start gap-3 rounded-xl border border-border/60 bg-muted/30 px-4 py-3 text-sm text-muted-foreground"
+    >
+      <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <p>
+        {notice ?? LEGACY_RIGHTS_NOTICE} The real menu rights live in{' '}
+        <Link
+          href={ROLE_PERMISSIONS_ACCESS_LINK}
+          className="font-medium text-primary hover:underline"
+        >
+          Role &amp; Permissions
+        </Link>
+        .
+      </p>
+    </div>
+  )
+}
+
 export function RolesPanel({ governance }: { governance: GovernanceState }) {
   const {
-    roles, canAdminister, saving,
+    roles, canManageRoles, permissionsNotice, saving,
     matrixProfileId, matrix, matrixLoading, matrixDirty,
     loadMatrix, togglePermission, savePermissions,
     saveRole, removeRole,
@@ -94,6 +127,10 @@ export function RolesPanel({ governance }: { governance: GovernanceState }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {permissionsNotice.enforced !== true && (
+        <LegacyRightsNotice notice={permissionsNotice.notice} />
+      )}
+
       <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
         <div className="flex items-center justify-between border-b border-border/60 bg-muted/10 p-4">
           <div>
@@ -102,7 +139,7 @@ export function RolesPanel({ governance }: { governance: GovernanceState }) {
               {roles.length} role{roles.length === 1 ? '' : 's'} in this institute
             </p>
           </div>
-          {canAdminister && (
+          {canManageRoles && (
             <Button
               size="sm"
               className="gap-2"
@@ -112,6 +149,15 @@ export function RolesPanel({ governance }: { governance: GovernanceState }) {
             </Button>
           )}
         </div>
+
+        {/* LMS-236: a role decides privilege, so only an administrator changes one. The server
+            says who that is (can_manage_roles); HR sees the list and can open a role's rights. */}
+        {!canManageRoles && roles.length > 0 && (
+          <p className="border-b border-border/60 px-4 py-2.5 text-xs text-muted-foreground">
+            Only an administrator can add, rename or delete roles or change what they are
+            allowed to do. You can view them here.
+          </p>
+        )}
 
         {(adding || editingRoleId !== null) && (
           <div className="flex flex-col gap-3 border-b border-border/60 bg-primary/5 p-4">
@@ -219,7 +265,7 @@ export function RolesPanel({ governance }: { governance: GovernanceState }) {
                       >
                         <ShieldCheck className="size-3.5" /> Permissions
                       </Button>
-                      {canAdminister && (
+                      {canManageRoles && (
                         <Button
                           variant="ghost"
                           size="icon"
@@ -238,7 +284,7 @@ export function RolesPanel({ governance }: { governance: GovernanceState }) {
                           <Pencil className="size-4" />
                         </Button>
                       )}
-                      {canAdminister &&
+                      {canManageRoles &&
                         (confirmDelete === role.id ? (
                           <>
                             <Button
@@ -293,7 +339,7 @@ export function RolesPanel({ governance }: { governance: GovernanceState }) {
                 Clearing &quot;View&quot; also clears add, edit and delete for that menu.
               </p>
             </div>
-            {canAdminister && (
+            {canManageRoles && (
               <Button
                 size="sm"
                 className="gap-2"
@@ -343,7 +389,7 @@ export function RolesPanel({ governance }: { governance: GovernanceState }) {
                             className="size-4 rounded border-input accent-primary"
                             aria-label={`${row.menu_name} ${field}`}
                             checked={row[field]}
-                            disabled={!canAdminister || (field !== 'can_view' && !row.can_view)}
+                            disabled={!canManageRoles || (field !== 'can_view' && !row.can_view)}
                             onChange={() => togglePermission(row.id, field)}
                           />
                         </TableCell>

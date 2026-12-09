@@ -1,21 +1,29 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { addDays, endOfWeek, format, startOfWeek } from 'date-fns'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { errorStatus, errorText } from '@/lib/lms/error-text'
+import type { MarkStatus } from '@/lib/lms/teaching'
 import {
   lmsSessionService,
   type CalendarDeadline,
   type SessionAttendee,
   type SessionPayload,
   type SessionStats,
+  type TeachingSession,
   type TrainingSession,
 } from '@/services/lms'
 
+/**
+ * The server's own sentence for a failed read or write, so a refusal such as the 409 "has recorded attendance" reaches the person who pressed the button (LMS-044).
+ * errorText also prefers the first field message of a 422 and replaces the transport's "API Error: 500 ..." placeholder with the screen's own fallback.
+ */
 function toMessage(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback
+  return errorText(error, fallback)
 }
 
 const DATE = 'yyyy-MM-dd'
@@ -277,5 +285,128 @@ export function useSessions(): SessionsState {
     attendees,
     attendeesLoading,
     loadAttendees,
+  }
+}
+
+/* ─── "I'm teaching" ───────────────────────────────────────────────────────── */
+
+export interface TeachingState {
+  /** The server says the caller is a trainer. Until it does (and when the route does not exist) there is no "I'm teaching" tab. */
+  isTrainer: boolean
+  sessions: TeachingSession[]
+  /** First read, nothing to show yet. */
+  loading: boolean
+  /** A read that failed. The tab itself is only shown to a known trainer, so this is for the list inside it. */
+  error: string | null
+  reload: () => void
+}
+
+const NOT_A_TRAINER = { is_trainer: false, sessions: [] as TeachingSession[] }
+
+/**
+ * GET /api/lms/sessions/teaching: the sessions the caller runs (past 30 days and everything ahead).
+ *
+ * A 404 means the server has no such route yet (an older build): the caller is simply not a trainer and nothing is said about it. Any other failure leaves the
+ * tab out too until a read succeeds, because showing a tab whose first act is an error to somebody who may not teach at all would be worse than waiting.
+ */
+export function useTeachingSessions(): TeachingState {
+  const { user } = useAuth()
+  const context = useMemo(() => getLaravelContext(user), [user])
+  const ready = isLaravelContextReady(context)
+
+  const query = useQuery({
+    queryKey: ['lms-teaching', context.subInstituteId, context.userId],
+    queryFn: async () => {
+      try {
+        return (await lmsSessionService.teaching(context)).data ?? NOT_A_TRAINER
+      } catch (error) {
+        if (errorStatus(error) === 404) return NOT_A_TRAINER
+        throw error
+      }
+    },
+    enabled: ready,
+    staleTime: 30_000,
+  })
+
+  return {
+    isTrainer: query.data?.is_trainer === true,
+    sessions: query.data?.sessions ?? [],
+    loading: ready ? query.isPending : false,
+    error: query.isError ? errorText(query.error, 'Your sessions could not be loaded.') : null,
+    reload: () => void query.refetch(),
+  }
+}
+
+export interface MarkResult {
+  ok: boolean
+  message: string
+  /** People the server left alone because they are not registered for the session. */
+  skipped: number
+}
+
+export interface TeachingAttendanceState {
+  attendees: SessionAttendee[]
+  loading: boolean
+  error: string | null
+  reload: () => void
+  /** User ids whose attendance is being written right now: their buttons wait, everyone else's stay live. */
+  pending: number[]
+  mark: (userIds: number[], status: MarkStatus) => Promise<MarkResult>
+}
+
+/**
+ * The attendee list of one session the caller teaches, and marking it.
+ *
+ * Reads the existing GET /sessions/{id}/attendees and writes through the existing POST /sessions/{id}/attendance (both are open to the session's own trainer
+ * on the server). After every write the list is read again, so the buttons show what the server holds and not what the click hoped for, and the trainer's
+ * session list is refreshed so its counts follow.
+ */
+export function useTeachingAttendance(sessionId: number | null): TeachingAttendanceState {
+  const { user } = useAuth()
+  const context = useMemo(() => getLaravelContext(user), [user])
+  const ready = isLaravelContextReady(context)
+  const client = useQueryClient()
+  const profileName = user?.profileName
+  const [pending, setPending] = useState<number[]>([])
+
+  const query = useQuery({
+    queryKey: ['lms-teaching-attendees', context.subInstituteId, context.userId, sessionId ?? 0],
+    queryFn: async () => (await lmsSessionService.attendees(context, sessionId as number)).data ?? [],
+    enabled: ready && sessionId !== null,
+    staleTime: 0,
+  })
+  const { refetch } = query
+
+  const mark = useCallback(
+    async (userIds: number[], status: MarkStatus): Promise<MarkResult> => {
+      if (sessionId === null || userIds.length === 0) return { ok: true, message: '', skipped: 0 }
+
+      setPending((current) => [...current, ...userIds])
+
+      try {
+        const response = await lmsSessionService.markAttendance(context, sessionId, userIds, status, profileName)
+
+        await Promise.all([
+          refetch(),
+          client.invalidateQueries({ queryKey: ['lms-teaching', context.subInstituteId, context.userId] }),
+        ])
+
+        return { ok: true, message: response.message ?? 'Attendance recorded.', skipped: response.data?.skipped ?? 0 }
+      } catch (error) {
+        return { ok: false, message: errorText(error, 'Attendance could not be recorded.'), skipped: 0 }
+      } finally {
+        setPending((current) => current.filter((id) => !userIds.includes(id)))
+      }
+    },
+    [client, context, profileName, refetch, sessionId],
+  )
+
+  return {
+    attendees: query.data ?? [],
+    loading: sessionId !== null && ready ? query.isPending : false,
+    error: query.isError ? errorText(query.error, 'The attendee list could not be loaded.') : null,
+    reload: () => void query.refetch(),
+    pending,
+    mark,
   }
 }

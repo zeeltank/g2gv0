@@ -4,8 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { dismissKey, type LearnerVersion } from '@/lib/lms/course-versions'
+import { errorText } from '@/lib/lms/error-text'
 import {
   lmsCertificateService,
+  lmsCourseVersionService,
   lmsDiscussionService,
   lmsLearningService,
   type ContentStatus,
@@ -43,6 +46,20 @@ export interface MyLearningState {
   courses: LearningCourseSummary[]
   coursesLoading: boolean
   coursesError: string | null
+
+  /**
+   * The learner's own version picture of every course they are on, by course id (S2): whether a newer version of a course they completed is available, or whether a newer version
+   * re-opened it. Empty until it loads, and empty when it cannot be loaded - the course list never waits for it.
+   */
+  versions: Record<number, LearnerVersion>
+  /** The refresher request is in flight. */
+  refresherBusy: boolean
+  /** The learner re-opens their own completed course on its newer version. */
+  takeRefresher: (courseId: number) => Promise<{ ok: boolean; message: string }>
+  /** "Not now": hide the refresher banner for this version of this course in this browser session. */
+  dismissRefresher: (courseId: number) => void
+  /** Has this version's refresher banner been dismissed in this session? */
+  refresherDismissed: (courseId: number) => boolean
 
   /* Selected course */
   courseId: number | null
@@ -146,6 +163,24 @@ export function useMyLearning(): MyLearningState {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const [versions, setVersions] = useState<Record<number, LearnerVersion>>({})
+  const [refresherBusy, setRefresherBusy] = useState(false)
+  // "Not now" is remembered for this browser session only, per course and per version, so a later version asks again. Storage can be blocked (a private window): then it is remembered until the page reloads.
+  const [dismissedKeys, setDismissedKeys] = useState<Set<string>>(() => {
+    const keys = new Set<string>()
+    try {
+      if (typeof window !== 'undefined') {
+        for (let index = 0; index < window.sessionStorage.length; index++) {
+          const key = window.sessionStorage.key(index)
+          if (key?.startsWith('lms.refresher.dismissed:')) keys.add(key)
+        }
+      }
+    } catch {
+      // blocked storage: nothing remembered
+    }
+    return keys
+  })
+
   /* ---------------- Course list ---------------- */
 
   const loadCourses = useCallback(async () => {
@@ -159,6 +194,12 @@ export function useMyLearning(): MyLearningState {
 
     setCoursesLoading(true)
     setCoursesError(null)
+
+    // The version picture rides alongside the list: a failure of it must never cost the learner their courses.
+    lmsCourseVersionService
+      .mine(context)
+      .then((response) => setVersions(Object.fromEntries((response.data ?? []).map((row) => [row.course_id, row]))))
+      .catch(() => setVersions({}))
 
     try {
       const response = await lmsLearningService.getMyCourses(context)
@@ -212,6 +253,56 @@ export function useMyLearning(): MyLearningState {
       void loadDetail()
     })
   }, [loadDetail])
+
+  /* ---------------- A newer version of a course the learner completed ---------------- */
+
+  const takeRefresher = useCallback(
+    async (id: number) => {
+      const context = resolveContext()
+      if (!isLaravelContextReady(context)) {
+        const failure = 'Your session has expired. Sign in again to continue learning.'
+        setError(failure)
+        return { ok: false, message: failure }
+      }
+
+      setRefresherBusy(true)
+      setError(null)
+      setMessage(null)
+
+      try {
+        const response = await lmsCourseVersionService.takeRefresher(context, id)
+        setMessage(response.message ?? 'The course is open again.')
+        // the course is not complete any more (or is complete again on the new version): the list (which also reloads the version picture) and the open course say so
+        await Promise.all([loadCourses(), id === courseId ? loadDetail() : Promise.resolve()])
+        return { ok: true, message: response.message ?? '' }
+      } catch (refresherError) {
+        const failure = errorText(refresherError, 'The refresher could not be started.')
+        setError(failure)
+        return { ok: false, message: failure }
+      } finally {
+        setRefresherBusy(false)
+      }
+    },
+    [resolveContext, loadCourses, loadDetail, courseId],
+  )
+
+  const refresherDismissed = useCallback(
+    (id: number) => dismissedKeys.has(dismissKey(id, versions[id]?.version ?? versions[id]?.content_version)),
+    [dismissedKeys, versions],
+  )
+
+  const dismissRefresher = useCallback(
+    (id: number) => {
+      const key = dismissKey(id, versions[id]?.version ?? versions[id]?.content_version)
+      setDismissedKeys((current) => new Set(current).add(key))
+      try {
+        window.sessionStorage.setItem(key, '1')
+      } catch {
+        // blocked storage: it stays dismissed until the page reloads
+      }
+    },
+    [versions],
+  )
 
   /* ---------------- Assessments + notes for the selected course ---------------- */
 
@@ -729,6 +820,12 @@ export function useMyLearning(): MyLearningState {
     courses,
     coursesLoading,
     coursesError,
+
+    versions,
+    refresherBusy,
+    takeRefresher,
+    dismissRefresher,
+    refresherDismissed,
 
     courseId,
     selectCourse: setCourseId,

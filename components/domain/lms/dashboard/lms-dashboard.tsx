@@ -114,7 +114,6 @@ export function LmsDashboard() {
     actionMessage,
     actionError,
     dismissAction,
-    setCourseStatus,
     unenroll,
     enroll,
   } = useLmsDashboard()
@@ -248,7 +247,6 @@ export function LmsDashboard() {
           error={error}
           retry={retry}
           updatingCourseId={updatingCourseId}
-          onSetStatus={(course, status) => void setCourseStatus(course, status)}
           onUnenroll={(course) => void unenroll(course)}
           onViewAll={() => router.push(resolveAccessLink(LMS_MY_LEARNING_ACCESS_LINK))}
         />

@@ -25,6 +25,15 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Textarea } from '@/components/ui/textarea'
 import { Select } from '@/components/ui/select'
 import { DataTable, type Column } from '@/components/ui/data-table'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -33,7 +42,16 @@ import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
-import { useAssignments } from '@/hooks/use-assignments'
+import { useAssignments, type StatusChangeResult } from '@/hooks/use-assignments'
+import {
+  checkStatusReason,
+  OWN_ASSIGNMENTS_NOTICE,
+  reasonCounterText,
+  STATUS_REASON_MAX,
+  STATUS_REASON_MIN,
+  statusChangeSentence,
+  statusChangeTitle,
+} from '@/lib/lms/assignment-status-reason'
 import {
   assignmentService,
   assignmentPickerService,
@@ -473,6 +491,170 @@ function ImportEnrollmentsDialog({
 }
 
 /* ------------------------------------------------------------------ *
+ * Status reason dialog
+ * ------------------------------------------------------------------ */
+
+/** A status change waiting for its reason: one row from the menu, or the ticked rows. */
+interface PendingStatusChange {
+  status: string
+  count: number
+  /** Set for the row menu; null for the toolbar, which acts on the selection. */
+  single: { id: number; learner: string; course: string } | null
+}
+
+/**
+ * Why is this status being set by hand?
+ *
+ * A hand-set status is an audited override (LMS-137, owner decision D7): the server
+ * wants a reason of 5 to 500 characters, records who changed what from and to and
+ * why, and answers 422 without one. The dialog collects it, counts it live, and
+ * shows the server's own refusal inside itself, where the person is looking.
+ *
+ * It is the shared Radix Dialog, so Esc, the focus trap and returning focus to
+ * the control that opened it are the library's; while a change is in flight Esc,
+ * a click outside and Close are held back so the answer cannot be lost.
+ */
+function StatusReasonDialog({
+  change,
+  onCancel,
+  onConfirm,
+}: {
+  change: PendingStatusChange
+  onCancel: () => void
+  onConfirm: (reason: string) => Promise<StatusChangeResult>
+}) {
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  const check = checkStatusReason(reason)
+  const touched = reason.trim().length > 0
+  const target = {
+    status: change.status,
+    count: change.count,
+    learner: change.single?.learner,
+    course: change.single?.course,
+  }
+
+  const submit = async () => {
+    if (!check.ok || busy) return
+
+    setBusy(true)
+    setRefusal(null)
+
+    const result = await onConfirm(reason.trim())
+
+    // On success the parent closes the dialog; only a refusal comes back here.
+    if (!result.ok) {
+      setRefusal(result.message || 'The status could not be changed.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onCancel()
+      }}
+    >
+      <DialogContent
+        className="max-w-md"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          textareaRef.current?.focus()
+        }}
+        onEscapeKeyDown={(event) => {
+          if (busy) event.preventDefault()
+        }}
+        onInteractOutside={(event) => {
+          if (busy) event.preventDefault()
+        }}
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submit()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{statusChangeTitle(target)}</DialogTitle>
+            <DialogDescription>{statusChangeSentence(target)}</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-1.5">
+            <label htmlFor="assignment-status-reason" className="text-sm font-bold text-foreground">
+              Reason <span className="text-destructive">*</span>
+            </label>
+            <Textarea
+              id="assignment-status-reason"
+              ref={textareaRef}
+              rows={4}
+              value={reason}
+              disabled={busy}
+              onChange={(event) => {
+                setReason(event.target.value)
+                setRefusal(null)
+              }}
+              onKeyDown={(event) => {
+                // Enter adds a line in a text box; Ctrl/Cmd+Enter sends.
+                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                  event.preventDefault()
+                  void submit()
+                }
+              }}
+              aria-invalid={touched && !check.ok}
+              aria-describedby="assignment-status-reason-help assignment-status-reason-count"
+              placeholder="For example: paper certificate sighted by HR on 1 Dec"
+            />
+            <div className="flex items-start justify-between gap-3">
+              <p
+                id="assignment-status-reason-help"
+                className={cn('text-xs', touched && !check.ok ? 'text-destructive' : 'text-muted-foreground')}
+              >
+                {touched && check.problem
+                  ? check.problem
+                  : `${STATUS_REASON_MIN} to ${STATUS_REASON_MAX} characters. It is saved in the audit log with your name, the old status and the new one.`}
+              </p>
+              <span
+                id="assignment-status-reason-count"
+                aria-live="polite"
+                className={cn(
+                  'shrink-0 text-xs tabular-nums',
+                  check.length > STATUS_REASON_MAX ? 'font-semibold text-destructive' : 'text-muted-foreground',
+                )}
+              >
+                {reasonCounterText(reason)}
+              </span>
+            </div>
+          </div>
+
+          {refusal && (
+            <div
+              role="alert"
+              className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+            >
+              {refusal}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" className="font-bold" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" className="gap-2 font-bold" disabled={!check.ok || busy}>
+              {busy && <Loader2 className="size-4 animate-spin" />}
+              {busy ? 'Saving…' : 'Confirm'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/* ------------------------------------------------------------------ *
  * Main Component
  * ------------------------------------------------------------------ */
 
@@ -532,7 +714,34 @@ export function LearningAssignments() {
 
   const { user } = useAuth()
   const resolveContext = React.useCallback(() => getLaravelContext(user), [user])
-  const canReview = isHrAdmin(user?.role)
+  /*
+   * Only admin and HR manage assignments. The server decides the same thing and has
+   * the final word (it answers 403 to everybody else); this keeps the controls out of
+   * sight of people it would refuse, so a person who is not admin/HR sees their own
+   * rows and nothing to press. Mark status, Import and the learner picker (Assign
+   * Learning) are all behind it.
+   */
+  const canManage = isHrAdmin(user?.role)
+  const canReview = canManage
+
+  // The status the person asked for, waiting for its reason (the audited override).
+  const [statusChange, setStatusChange] = useState<PendingStatusChange | null>(null)
+
+  const askForBulkStatus = (status: string) => {
+    if (selectedIds.length === 0) return
+    setStatusChange({ status, count: selectedIds.length, single: null })
+  }
+
+  const confirmStatusChange = async (reason: string): Promise<StatusChangeResult> => {
+    if (!statusChange) return { ok: false }
+
+    const result = statusChange.single
+      ? await changeStatus(statusChange.single.id, statusChange.status, reason)
+      : await handleBulkUpdate(statusChange.status, reason)
+
+    if (result.ok) setStatusChange(null)
+    return result
+  }
 
   // The Approval Queue and Enrollments tabs are different entities from the
   // assignment queue, so each has its own feed rather than re-rendering the
@@ -848,7 +1057,19 @@ export function LearningAssignments() {
                 <DropdownMenuItem
                   key={status}
                   disabled={row.status === status}
-                  onSelect={() => void changeStatus(row.id, status)}
+                  // The reason dialog opens once the menu has finished closing, so the two
+                  // do not fight over focus.
+                  onSelect={() =>
+                    window.setTimeout(
+                      () =>
+                        setStatusChange({
+                          status,
+                          count: 1,
+                          single: { id: row.id, learner: row.learner_name, course: row.course_name },
+                        }),
+                      0,
+                    )
+                  }
                 >
                   Mark {status}
                 </DropdownMenuItem>
@@ -859,6 +1080,9 @@ export function LearningAssignments() {
       ),
     },
   ]
+
+  // Nobody but admin/HR can change a status, so for everyone else the row menu column is not drawn.
+  const visibleColumns = canManage ? columns : columns.filter((column) => column.id !== 'id')
 
   /* ---------------------------------------------------------------- *
    * Quick filter badges - derive active state from hook
@@ -907,12 +1131,22 @@ export function LearningAssignments() {
         onClose={() => setShowImportDialog(false)}
         onImported={retry}
       />
+      {statusChange && canManage && (
+        <StatusReasonDialog
+          change={statusChange}
+          onCancel={() => setStatusChange(null)}
+          onConfirm={confirmStatusChange}
+        />
+      )}
 
       {/* Top Navigation & Actions */}
       <div className="flex items-center justify-between pb-4 border-b border-border/60 mb-6 shrink-0">
         <div className="flex flex-col gap-1.5">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Learning Assignment & Enrollment</h1>
-          <p className="text-sm text-muted-foreground font-medium mt-0.5">Assign courses, enroll learners, and manage enrollment approvals.</p>
+          {/* Someone who is not admin/HR sees their own rows only; one calm line says so. */}
+          <p className="text-sm text-muted-foreground font-medium mt-0.5">
+            {canManage ? 'Assign courses, enroll learners, and manage enrollment approvals.' : OWN_ASSIGNMENTS_NOTICE}
+          </p>
         </div>
         <div className="flex items-center gap-4">
           <div className="relative hidden md:block">
@@ -924,27 +1158,29 @@ export function LearningAssignments() {
               onChange={onSearchChange}
             />
           </div>
-          <div className="flex items-center gap-3 border-l border-border/60 pl-4">
-            <Button
-              variant="outline"
-              className="font-semibold gap-2 shadow-sm"
-              onClick={() => setShowImportDialog(true)}
-            >
-              <FileUp className="size-4" /> Import Enrollments
-            </Button>
-            {/*
-              * This was a split button whose chevron half opened the SAME
-              * dialog as its main half - it looked like a menu of assignment
-              * types and was a duplicate. One button now, which is what it
-              * always was.
-              */}
-            <Button
-              className="font-semibold gap-2 shadow-sm"
-              onClick={() => setShowAssignDialog(true)}
-            >
-              <Plus className="size-4" /> Assign Learning
-            </Button>
-          </div>
+          {canManage && (
+            <div className="flex items-center gap-3 border-l border-border/60 pl-4">
+              <Button
+                variant="outline"
+                className="font-semibold gap-2 shadow-sm"
+                onClick={() => setShowImportDialog(true)}
+              >
+                <FileUp className="size-4" /> Import Enrollments
+              </Button>
+              {/*
+                * This was a split button whose chevron half opened the SAME
+                * dialog as its main half - it looked like a menu of assignment
+                * types and was a duplicate. One button now, which is what it
+                * always was.
+                */}
+              <Button
+                className="font-semibold gap-2 shadow-sm"
+                onClick={() => setShowAssignDialog(true)}
+              >
+                <Plus className="size-4" /> Assign Learning
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1018,7 +1254,8 @@ export function LearningAssignments() {
           { id: 'queue', label: 'Assignment Queue' },
           { id: 'enrollments', label: 'Enrollments' },
           { id: 'approval', label: 'Approval Queue', badge: stats?.pending_approval },
-          { id: 'bulk', label: 'Bulk Operations' },
+          // Import, Assign and the bulk status update are all admin/HR actions.
+          ...(canManage ? [{ id: 'bulk', label: 'Bulk Operations' }] : []),
         ].map((tab) => (
           <div
             key={tab.id}
@@ -1103,24 +1340,29 @@ export function LearningAssignments() {
                 * Progress'), which sets a progress status and creates no
                 * enrolment of any kind. It now says what it does.
                 */}
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 font-bold bg-background shadow-sm"
-                disabled={selectedIds.length === 0}
-                onClick={() => handleBulkUpdate('In Progress')}
-              >
-                Mark In Progress
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 font-bold bg-background shadow-sm"
-                disabled={selectedIds.length === 0}
-                onClick={() => handleBulkUpdate('Completed')}
-              >
-                Mark Completed
-              </Button>
+              {/* Marking a status is an audited override: admin/HR only, and it asks for a reason. */}
+              {canManage && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 font-bold bg-background shadow-sm"
+                    disabled={selectedIds.length === 0}
+                    onClick={() => askForBulkStatus('In Progress')}
+                  >
+                    Mark In Progress
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 font-bold bg-background shadow-sm"
+                    disabled={selectedIds.length === 0}
+                    onClick={() => askForBulkStatus('Completed')}
+                  >
+                    Mark Completed
+                  </Button>
+                </>
+              )}
               {/*
                 These previously called handleBulkUpdate('Completed') and
                 ('Rejected') - which set progress status, not an approval, and
@@ -1232,7 +1474,7 @@ export function LearningAssignments() {
           )}
 
           {/* Bulk Operations — the actions that work on many rows at once. */}
-          {activeTab === 'bulk' && (
+          {activeTab === 'bulk' && canManage && (
             <div className="grid gap-4 sm:grid-cols-2">
               <Card className="rounded-xl border-border/80 shadow-sm">
                 <CardContent className="flex flex-col gap-3 p-5">
@@ -1264,7 +1506,8 @@ export function LearningAssignments() {
                   <h3 className="text-sm font-bold text-foreground">Bulk status update</h3>
                   <p className="text-xs text-muted-foreground">
                     Select rows on the Assignment Queue tab, then set them all to the same
-                    progress status. {selectedIds.length} row(s) currently selected.
+                    progress status. You will be asked for a reason, which is saved in the audit
+                    log. {selectedIds.length} row(s) currently selected.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {(['Not Started', 'In Progress', 'Completed'] as const).map((status) => (
@@ -1274,7 +1517,7 @@ export function LearningAssignments() {
                         size="sm"
                         className="font-bold"
                         disabled={selectedIds.length === 0}
-                        onClick={() => handleBulkUpdate(status)}
+                        onClick={() => askForBulkStatus(status)}
                       >
                         Mark {status}
                       </Button>
@@ -1292,10 +1535,11 @@ export function LearningAssignments() {
             )}
           >
             <DataTable
-              columns={columns}
+              columns={visibleColumns}
               data={pagedAssignments}
               isLoading={loading}
-              selectable={true}
+              // Ticking rows only serves the admin/HR bulk actions.
+              selectable={canManage}
               /*
                * By assignment id, and this table more than any other.
                *
@@ -1310,14 +1554,16 @@ export function LearningAssignments() {
               emptyState={
                 <div className="flex flex-col items-center gap-2 py-4">
                   <p className="text-muted-foreground font-medium">No assignments found</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="font-bold gap-2"
-                    onClick={() => setShowAssignDialog(true)}
-                  >
-                    <Plus className="size-4" /> Create Assignment
-                  </Button>
+                  {canManage && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="font-bold gap-2"
+                      onClick={() => setShowAssignDialog(true)}
+                    >
+                      <Plus className="size-4" /> Create Assignment
+                    </Button>
+                  )}
                 </div>
               }
               className="border-0 shadow-none rounded-none [&_th]:normal-case [&_th]:text-[13px] [&_th]:text-foreground [&_th]:font-bold"
@@ -1376,7 +1622,8 @@ export function LearningAssignments() {
             </div>
           </div>
 
-          {/* Bottom Feature Cards */}
+          {/* Bottom Feature Cards - every one of them is an admin/HR action (assign, review, import). */}
+          {canManage && (
           <Card className="shadow-sm border-border/80 bg-card mt-6 flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-border/60 overflow-hidden">
             <div
               className="flex-1 flex items-start gap-5 p-8 hover:bg-muted/5 transition-colors cursor-pointer group"
@@ -1426,6 +1673,7 @@ export function LearningAssignments() {
               </div>
             </div>
           </Card>
+          )}
         </div>
 
         {/* Filters Sidebar */}

@@ -11,7 +11,6 @@ import {
   type AchievementsData,
   type AvailableCourse,
   type EnrolledCourse,
-  type EnrollmentUpdateStatus,
   type LearningActivity,
   type LearningCalendarEvent,
   type LearningStreakData,
@@ -125,16 +124,12 @@ export interface LmsDashboardState {
    */
   upcomingSessions: TrainingSession[]
 
-  /** PUT /api/enroll/{enrollment_id} - move a course between in-progress and completed. */
+  /** The course an enrol or unenrol call is running for (drives the row spinner). */
   updatingCourseId: number | null
   actionMessage: string | null
   actionError: string | null
   dismissAction: () => void
-  setCourseStatus: (
-    course: DashboardCourse,
-    status: EnrollmentUpdateStatus,
-  ) => Promise<{ ok: boolean; message: string }>
-  /** DELETE /api/enroll/{course_id} - unenrol from a course. */
+  /** DELETE /api/enroll/{course_id} - unenrol from a course (a completed course cannot be removed by the learner). */
   unenroll: (course: DashboardCourse) => Promise<{ ok: boolean; message: string }>
   /** POST /api/enroll - enrol in a catalogue course. */
   enroll: (course: AvailableCourse) => Promise<{ ok: boolean; message: string }>
@@ -388,51 +383,6 @@ export function useLmsDashboard(): LmsDashboardState {
     })
   }, [loadCalendar])
 
-  const setCourseStatus = useCallback(
-    async (course: DashboardCourse, status: EnrollmentUpdateStatus) => {
-      const context = resolveContext()
-      setActionError(null)
-      setActionMessage(null)
-
-      if (!course.enrollment_id) {
-        const message = 'This enrolment cannot be updated because it has no enrolment id.'
-        setActionError(message)
-        return { ok: false, message }
-      }
-
-      setUpdatingCourseId(course.id)
-
-      try {
-        // LmsCourseEnrollController@update revalidates every field, so the full
-        // record has to be resent - a partial payload fails validation.
-        await lmsDashboardService.updateEnrollment(context, course.enrollment_id, {
-          user_id: context.userId,
-          course_id: course.id,
-          status,
-          start_date: course.start_date,
-          end_date: course.end_date,
-          sub_institute_id: context.subInstituteId,
-        })
-
-        await loadCourses()
-
-        const message =
-          status === 'completed'
-            ? `"${course.title}" marked as completed.`
-            : `"${course.title}" moved to in progress.`
-        setActionMessage(message)
-        return { ok: true, message }
-      } catch (updateError) {
-        const message = toMessage(updateError, 'Failed to update this course.')
-        setActionError(message)
-        return { ok: false, message }
-      } finally {
-        setUpdatingCourseId(null)
-      }
-    },
-    [resolveContext, loadCourses],
-  )
-
   const unenroll = useCallback(
     async (course: DashboardCourse) => {
       const context = resolveContext()
@@ -478,8 +428,9 @@ export function useLmsDashboard(): LmsDashboardState {
         const response = await lmsDashboardService.enroll(context, {
           user_id: context.userId,
           course_id: course.id,
-          // 'enrolled' is the create-only starting state; the learner moves it
-          // to in-progress or completed from My Learning afterwards.
+          // 'enrolled' is the only status a learner can ask for (LMS-076): the course
+          // rules turn it into 'pending' where approval is needed, and the lessons
+          // move it to in-progress and completed from there.
           status: 'enrolled',
           start_date: toDateParam(today),
           end_date: toDateParam(due),
@@ -541,7 +492,6 @@ export function useLmsDashboard(): LmsDashboardState {
     actionMessage,
     actionError,
     dismissAction,
-    setCourseStatus,
     unenroll,
     enroll,
   }

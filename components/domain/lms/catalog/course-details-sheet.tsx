@@ -15,7 +15,8 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
-import { lmsCatalogService, type CatalogCourse, type CatalogCourseDetail } from '@/services/lms'
+import { shortDate, versionBadge } from '@/lib/lms/course-versions'
+import { lmsCatalogService, lmsCourseVersionService, type CatalogCourse, type CatalogCourseDetail, type CourseVersionRow } from '@/services/lms'
 
 function formatDate(value: string | null) {
   if (!value) return '—'
@@ -67,6 +68,9 @@ export function CourseDetailsSheet({
   const [detail, setDetail] = useState<CatalogCourseDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The newest version of the course and its note (S2). Only people who may author read the log, so it is asked for only then; a failure leaves the plain version number.
+  const [latestVersion, setLatestVersion] = useState<CourseVersionRow | null>(null)
+  const [versionLoading, setVersionLoading] = useState(false)
 
   // The list response has everything except the chapter count, which needs a
   // per-course query - so the sheet fetches the full record when it opens.
@@ -104,9 +108,41 @@ export function CourseDetailsSheet({
     }
   }, [open, course, user])
 
+  useEffect(() => {
+    if (!open || !course || !canAuthor) return
+
+    let cancelled = false
+
+    queueMicrotask(() => {
+      if (cancelled) return
+      setLatestVersion(null)
+      setVersionLoading(true)
+
+      lmsCourseVersionService
+        .history(getLaravelContext(user), course.id)
+        .then((response) => {
+          if (!cancelled) setLatestVersion(response.data?.versions?.[0] ?? null)
+        })
+        .catch(() => {
+          if (!cancelled) setLatestVersion(null)
+        })
+        .finally(() => {
+          if (!cancelled) setVersionLoading(false)
+        })
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [open, course, canAuthor, user])
+
   if (!course) return null
 
   const shown = detail ?? course
+  // sub_std_map.content_version rides on the course record; the log adds the date and the note.
+  const versionNumber = latestVersion?.version ?? Number((detail as unknown as Record<string, unknown> | null)?.content_version ?? 0)
+  const versionTag = versionBadge(versionNumber)
+  const versionDate = shortDate(latestVersion?.published_at)
   const isActive = shown.status === 1
 
   return (
@@ -184,6 +220,24 @@ export function CourseDetailsSheet({
           <div className="grid grid-cols-[110px_1fr] gap-y-3 text-sm">
             <MetaRow label="Category" value={shown.subject_category || '—'} />
             <MetaRow label="Type" value={shown.subject_type || '—'} />
+            <MetaRow
+              label="Version"
+              value={
+                versionLoading ? (
+                  <Skeleton className="h-5 w-24" />
+                ) : versionTag ? (
+                  <span className="flex flex-wrap items-center gap-x-2">
+                    <span className="inline-flex h-5 items-center rounded-md border border-border bg-muted/40 px-1.5 font-mono text-[11px] font-medium tabular-nums">
+                      {versionTag}
+                    </span>
+                    {versionDate && <span className="text-sm font-normal text-muted-foreground">published {versionDate}</span>}
+                  </span>
+                ) : (
+                  '—'
+                )
+              }
+            />
+            {latestVersion?.change_note && <MetaRow label="Last change" value={<span className="line-clamp-4 break-words font-normal">{latestVersion.change_note}</span>} />}
             <MetaRow label="Course code" value={shown.subject_code || '—'} />
             <MetaRow label="Short name" value={shown.short_name || '—'} />
             <MetaRow label="Job role" value={shown.jobrole || '—'} />

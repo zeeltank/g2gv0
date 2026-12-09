@@ -222,7 +222,7 @@ export function LmsGovernance() {
   const governance = useGovernance()
   const {
     tab, setTab,
-    kpis, health, roles, departments, canAdminister,
+    kpis, health, roles, departments, canAdminister, currentUserId,
     users, userMeta, userSearch, setUserSearch, userStatus, setUserStatus,
     userProfileId, setUserProfileId, userPage, setUserPage, userPerPage, setUserPerPage,
     saveUser, removeUser, importUsers, importErrors,
@@ -230,6 +230,15 @@ export function LmsGovernance() {
     loadMatrix,
     loading, error, saving, message, actionError, dismiss, reload,
   } = governance
+
+  /*
+   * LMS-235. The roles this person may put on an account. The server marks each one
+   * (`assignable`) by the rule it enforces on create, edit and import, so a role above
+   * their own is not offered rather than offered and refused. While editing, the
+   * account's current role stays in the list so the control can still show it.
+   */
+  const roleChoices = (keep?: number | null) =>
+    roles.filter((r) => r.assignable !== false || r.id === keep)
 
   const [userForm, setUserForm] = useState(EMPTY_USER)
   const [editingUser, setEditingUser] = useState<GovernanceUser | null>(null)
@@ -252,7 +261,7 @@ export function LmsGovernance() {
   ]
 
   const quickActions = [
-    { label: 'Add New User', icon: UserPlus, run: () => { setTab('users'); setEditingUser(null); setUserForm(EMPTY_USER); setUserFormOpen(true) } },
+    { label: 'Add New User', icon: UserPlus, run: () => { dismiss(); setTab('users'); setEditingUser(null); setUserForm(EMPTY_USER); setUserFormOpen(true) } },
     { label: 'Manage Roles', icon: Shield, run: () => setTab('roles') },
     { label: 'Permission Matrix', icon: ShieldCheck, run: () => { setTab('roles'); if (roles[0]) void loadMatrix(roles[0].id) } },
     { label: 'Manage Trainers', icon: GraduationCap, run: () => setTab('trainers') },
@@ -260,7 +269,14 @@ export function LmsGovernance() {
     { label: 'View Audit Logs', icon: FileText, run: () => setTab('audit') },
   ]
 
+  /** Nobody changes their own role from here; the server refuses it too (LMS-235). */
+  const editingSelf = Boolean(
+    editingUser && currentUserId && String(editingUser.id) === String(currentUserId),
+  )
+
   const openUserForm = (user?: GovernanceUser) => {
+    // A refusal from the last attempt belongs to that attempt, not to this form.
+    dismiss()
     if (user) {
       setEditingUser(user)
       setUserForm({
@@ -318,6 +334,9 @@ export function LmsGovernance() {
     return <ErrorState title="Couldn't load governance" description={error} retry={reload} />
   }
 
+  const formShowsErrors = tab === 'users' && userFormOpen
+  const bannerError = formShowsErrors ? null : actionError
+
   return (
     <div className="flex flex-col gap-6 pb-6">
       {/* Header */}
@@ -370,17 +389,18 @@ export function LmsGovernance() {
         })}
       </div>
 
-      {/* Banners */}
-      {(message || actionError) && (
+      {/* Banners. While the user form is open its own refusals show inside it, next to the
+          button that caused them, so the same sentence is not repeated up here. */}
+      {(message || bannerError) && (
         <div
           className={cn(
             'flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm',
-            actionError
+            bannerError
               ? 'border-destructive/40 bg-destructive/10 text-destructive'
               : 'border-success/40 bg-success/10 text-success',
           )}
         >
-          <span className="font-medium">{actionError ?? message}</span>
+          <span className="font-medium">{bannerError ?? message}</span>
           <button type="button" onClick={dismiss} aria-label="Dismiss">
             <X className="size-4" />
           </button>
@@ -485,7 +505,7 @@ export function LmsGovernance() {
                   <FormRow>
                     <Field label="Assign role">
                       <Select
-                        options={roles.map((r) => ({ label: r.name, value: String(r.id) }))}
+                        options={roleChoices().map((r) => ({ label: r.name, value: String(r.id) }))}
                         value={importProfileId}
                         onChange={(v) => setImportProfileId(String(v))}
                         placeholder="Select a role"
@@ -558,11 +578,18 @@ export function LmsGovernance() {
                     </Field>
                     <Field label="Role">
                       <Select
-                        options={roles.map((r) => ({ label: r.name, value: String(r.id) }))}
+                        options={roleChoices(editingUser?.user_profile_id).map((r) => ({
+                          label: r.name,
+                          value: String(r.id),
+                        }))}
                         value={userForm.user_profile_id}
                         onChange={(v) => setUserForm({ ...userForm, user_profile_id: String(v) })}
                         placeholder="Select a role"
+                        disabled={editingSelf}
                       />
+                      {editingSelf && (
+                        <p className="text-xs text-muted-foreground">You cannot change your own role.</p>
+                      )}
                     </Field>
                     <Field label="Department">
                       <Select
@@ -600,6 +627,16 @@ export function LmsGovernance() {
                       </span>
                     )}
                   </label>
+                  {/* The server's own sentence for a 403 or 422 (a role above yours, a role of another
+                      organisation, a duplicate email) - not a generic "failed to save". */}
+                  {actionError && (
+                    <p
+                      role="alert"
+                      className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+                    >
+                      {actionError}
+                    </p>
+                  )}
                   <div className="flex gap-2">
                     <Button
                       size="sm"
@@ -615,7 +652,15 @@ export function LmsGovernance() {
                       {saving && <Loader2 className="mr-2 size-4 animate-spin" />}
                       {editingUser ? 'Update User' : 'Create User'}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => { setUserFormOpen(false); setEditingUser(null) }}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setUserFormOpen(false)
+                        setEditingUser(null)
+                        dismiss()
+                      }}
+                    >
                       Cancel
                     </Button>
                     {!editingUser && userForm.password.length > 0 && userForm.password.length < 8 && (

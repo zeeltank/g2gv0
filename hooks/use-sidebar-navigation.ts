@@ -13,6 +13,7 @@ import {
   type ActiveNav,
 } from '@/lib/gtg-navigation'
 import { collapseSignalsNav } from '@/lib/signals-nav'
+import { resolveLegacyModulePath } from '@/lib/legacy-module-route'
 
 type FlatNode = {
   id: number
@@ -293,7 +294,11 @@ export function useSidebarNavigation(): SidebarNavigationResult {
       }
     }
 
-    return closest?.active ?? null
+    if (closest) return closest.active
+
+    // An old numeric bookmark (/module/4/75/82) of a leaf the menu has since moved: the row id names the screen, the parent in the address is wrong now.
+    // Resolved against the same rights-filtered tree, so it can only land on a row the profile can see. See lib/legacy-module-route.ts.
+    return resolveLegacyModulePath(pathname, modules)?.active ?? null
   }
 
   const resolveAccessLink = (accessLink: string): string => {

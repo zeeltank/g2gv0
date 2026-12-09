@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   BookOpen,
   CalendarDays,
-  CheckCircle2,
   ChevronDown,
   Image as ImageIcon,
   Loader2,
@@ -32,7 +31,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
 import type { CourseBucket, DashboardCourse } from '@/hooks/use-lms-dashboard'
-import type { EnrollmentUpdateStatus } from '@/services/lms'
 import {
   DonutChart,
   DonutLegendRow,
@@ -62,7 +60,6 @@ export function MyLearningWidget({
   error,
   retry,
   updatingCourseId,
-  onSetStatus,
   onUnenroll,
   onViewAll,
 }: {
@@ -71,7 +68,6 @@ export function MyLearningWidget({
   error: string | null
   retry: () => void
   updatingCourseId: number | null
-  onSetStatus: (course: DashboardCourse, status: EnrollmentUpdateStatus) => void
   onUnenroll: (course: DashboardCourse) => void
   onViewAll: () => void
 }) {
@@ -153,8 +149,9 @@ export function MyLearningWidget({
             {visible.map((course) => {
               const badge = BUCKET_BADGE[course.bucket]
               const isUpdating = updatingCourseId === course.id
-              const canComplete = course.enrollment_status !== 'completed'
-              const canStart = course.enrollment_status !== 'in-progress'
+              // A completed course carries the learner's certificate record, so the server refuses to remove it
+              // (409, LMS-038); offering the menu there would only lead to that refusal.
+              const canUnenroll = Boolean(course.enrollment_id) && course.enrollment_status !== 'completed'
 
               return (
                 <div
@@ -193,7 +190,7 @@ export function MyLearningWidget({
                     {badge.label}
                   </StatusBadge>
 
-                  {course.enrollment_id ? (
+                  {canUnenroll ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -211,16 +208,6 @@ export function MyLearningWidget({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        {canStart && (
-                          <DropdownMenuItem onSelect={() => onSetStatus(course, 'in-progress')}>
-                            <BookOpen className="mr-2 size-4" /> Move to in progress
-                          </DropdownMenuItem>
-                        )}
-                        {canComplete && (
-                          <DropdownMenuItem onSelect={() => onSetStatus(course, 'completed')}>
-                            <CheckCircle2 className="mr-2 size-4" /> Mark as completed
-                          </DropdownMenuItem>
-                        )}
                         <DropdownMenuItem
                           onSelect={() => setPendingUnenroll(course)}
                           className="text-destructive focus:text-destructive"

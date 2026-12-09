@@ -4,9 +4,21 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { errorStatus, errorText } from '@/lib/lms/error-text'
+import {
+  needsDialog,
+  publishedSentence,
+  savedMessage,
+  statusToSave,
+  type SaveIntent,
+} from '@/lib/lms/course-versions'
 import {
   lmsCatalogService,
   lmsCourseBuilderService,
+  lmsCourseVersionService,
+  type CoursePublishFacts,
+  type CoursePublishInput,
+  type CourseVersionHistory,
   type AssessmentPayload,
   type BuilderAssessment,
   type BuilderCoursePayload,
@@ -61,6 +73,8 @@ export interface CourseBuilderForm {
   recert_alerts: boolean
   /** Passing this course writes the capability rating without a review step. */
   auto_apply_rating: boolean
+  /** Do sessions a learner is registered on count toward finishing the course? On by default, as every course has always behaved. */
+  sessions_count: boolean
 
   // Step 5
   enrollment_rule: EnrollmentRule
@@ -91,6 +105,7 @@ const EMPTY_FORM: CourseBuilderForm = {
   certificate_validity_months: '',
   recert_alerts: false,
   auto_apply_rating: false,
+  sessions_count: true,
   enrollment_rule: 'open',
   restrict_departments: [],
   restrict_roles: [],
@@ -183,6 +198,8 @@ function formFromCourse(
     certificate_validity_months: text(course.certificate_validity_months),
     recert_alerts: Boolean(settings?.recert_alerts),
     auto_apply_rating: Boolean(settings?.auto_apply_rating),
+    // A course with no settings row, or one saved before the switch existed, counts sessions - the way every course has always behaved.
+    sessions_count: settings?.sessions_count ?? true,
     enrollment_rule: settings?.enrollment_rule ?? 'open',
     restrict_departments: settings?.restrict_departments ?? [],
     restrict_roles: settings?.restrict_roles ?? [],
@@ -390,6 +407,7 @@ export function useCourseBuilder(initialCourseId?: number | null) {
         certificate_template: form.certificate_template || null,
         recert_alerts: form.recert_alerts,
         auto_apply_rating: form.auto_apply_rating,
+        sessions_count: form.sessions_count,
         enrollment_rule: form.enrollment_rule,
         restrict_departments: form.restrict_departments.length ? form.restrict_departments : null,
         restrict_roles: form.restrict_roles.length ? form.restrict_roles : null,
@@ -408,7 +426,7 @@ export function useCourseBuilder(initialCourseId?: number | null) {
    * course_id that does not exist until the row does.
    */
   const save = useCallback(
-    async (status: number, successMessage: string) => {
+    async (intent: SaveIntent, successMessage: string) => {
       const context = resolveContext()
 
       if (!isLaravelContextReady(context)) {
@@ -433,6 +451,13 @@ export function useCourseBuilder(initialCourseId?: number | null) {
       setMessage(null)
 
       try {
+        /*
+         * ── A SAVE KEEPS THE STATUS (LMS-198) ───────────────────────────────
+         *
+         * "Continue" and "Save as draft" wrote status 0, so stepping through the wizard of a PUBLISHED course took it off the catalogue, and every learner with it lost it
+         * until somebody pressed Publish again. Only the explicit publish and unpublish actions change the status now; everything else writes what is stored.
+         */
+        const status = statusToSave(savedStatus, intent)
         const payload = buildPayload(status)
 
         /*
@@ -482,11 +507,132 @@ export function useCourseBuilder(initialCourseId?: number | null) {
         setSaving(false)
       }
     },
-    [resolveContext, validateStep, buildPayload, courseId, form.thumbnail, profileName],
+    [resolveContext, validateStep, buildPayload, courseId, form.thumbnail, profileName, savedStatus],
   )
 
-  const saveDraft = useCallback(() => save(0, 'Draft saved.'), [save])
-  const publish = useCallback(() => save(1, 'Course published.'), [save])
+  const saveDraft = useCallback(() => save('keep', savedMessage(savedStatus, false)), [save, savedStatus])
+
+  /* ── Publishing, versions ── */
+
+  /** The dry run's answer while the dialog is open: set means "ask for a note". */
+  const [publishPlan, setPublishPlan] = useState<CoursePublishFacts | null>(null)
+  /** What went wrong inside the dialog (a refusal of the note, a lost race): shown there, not behind it. */
+  const [publishError, setPublishError] = useState<string | null>(null)
+  const [publishing, setPublishing] = useState(false)
+
+  const [history, setHistory] = useState<CourseVersionHistory | null>(null)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+
+  /** The version log. A failure leaves the last good copy on screen and says so. */
+  const loadHistory = useCallback(
+    async (id: number) => {
+      const context = resolveContext()
+      if (!isLaravelContextReady(context)) return
+
+      setHistoryLoading(true)
+      setHistoryError(null)
+
+      try {
+        const response = await lmsCourseVersionService.history(context, id, profileName)
+        setHistory(response.data ?? null)
+      } catch (loadError) {
+        setHistoryError(errorText(loadError, 'The version history could not be loaded.'))
+      } finally {
+        setHistoryLoading(false)
+      }
+    },
+    [resolveContext, profileName],
+  )
+
+  /** Publish for real, with the note and the effect when the course changed. Throws: the callers say where the failure shows. */
+  const sendPublish = useCallback(
+    async (id: number, input?: CoursePublishInput) => {
+      const response = await lmsCourseVersionService.publish(resolveContext(), id, input, profileName)
+      const result = response.data
+
+      setSavedStatus(1)
+      setPublishPlan(null)
+      setPublishError(null)
+      const sentence = publishedSentence(result)
+      setMessage(sentence)
+      void loadHistory(id)
+
+      return sentence
+    },
+    [resolveContext, profileName, loadHistory],
+  )
+
+  /**
+   * The Publish button. Saves what is on screen (keeping the status), asks the server what publishing would do, and then either publishes at once or - when lessons or the
+   * assessment changed on a course that already has a version - hands back `asksForNote` so the page opens the dialog.
+   */
+  const publish = useCallback(async (): Promise<{ ok: boolean; message: string; asksForNote?: boolean }> => {
+    const saved = await save('keep', '')
+    if (!saved.ok || !saved.courseId) return { ok: false, message: saved.message }
+
+    const id = saved.courseId
+    setPublishing(true)
+    setError(null)
+    setMessage(null)
+
+    try {
+      const facts = (await lmsCourseVersionService.preview(resolveContext(), id, profileName)).data
+
+      if (needsDialog(facts)) {
+        setPublishError(null)
+        setPublishPlan(facts)
+        return { ok: true, message: '', asksForNote: true }
+      }
+
+      const sentence = await sendPublish(id)
+      return { ok: true, message: sentence }
+    } catch (publishFailure) {
+      const failure = errorText(publishFailure, 'The course could not be published.')
+      setError(failure)
+      // "A course needs at least one lesson before it is published" is answered where the lessons are
+      if (errorStatus(publishFailure) === 422) setStep(2)
+      return { ok: false, message: failure }
+    } finally {
+      setPublishing(false)
+    }
+  }, [save, resolveContext, profileName, sendPublish])
+
+  /** The dialog's Publish: the material change with its note and effect. */
+  const confirmPublish = useCallback(
+    async (input: CoursePublishInput) => {
+      if (!courseId) return { ok: false, message: 'Save the course first.' }
+
+      setPublishing(true)
+      setPublishError(null)
+
+      try {
+        const sentence = await sendPublish(courseId, input)
+        return { ok: true, message: sentence }
+      } catch (publishFailure) {
+        const failure = errorText(publishFailure, 'The course could not be published.')
+        setPublishError(failure)
+        // a lost race means the log moved on: show the author what is there now
+        if (errorStatus(publishFailure) === 409) void loadHistory(courseId)
+        return { ok: false, message: failure }
+      } finally {
+        setPublishing(false)
+      }
+    },
+    [courseId, sendPublish, loadHistory],
+  )
+
+  const cancelPublish = useCallback(() => {
+    setPublishPlan(null)
+    setPublishError(null)
+  }, [])
+
+  /** The explicit un-publish: the one other thing that changes the status. It never touches the version. */
+  const unpublish = useCallback(async () => {
+    const result = await save('unpublish', 'Course unpublished. Learners no longer see it. The version is kept.')
+    if (result.ok && courseId) void loadHistory(courseId)
+    return result
+  }, [save, courseId, loadHistory])
 
   /* ── Modules and content ── */
 
@@ -882,6 +1028,7 @@ export function useCourseBuilder(initialCourseId?: number | null) {
         await Promise.all([
           reloadModules(initialCourseId),
           reloadAssessments(initialCourseId),
+          loadHistory(initialCourseId),
         ])
       } catch (loadError) {
         if (!cancelled) {
@@ -895,7 +1042,7 @@ export function useCourseBuilder(initialCourseId?: number | null) {
     return () => {
       cancelled = true
     }
-  }, [initialCourseId, resolveContext, reloadModules, reloadAssessments])
+  }, [initialCourseId, resolveContext, reloadModules, reloadAssessments, loadHistory])
 
   /* ── Step navigation ── */
 
@@ -913,7 +1060,7 @@ export function useCourseBuilder(initialCourseId?: number | null) {
       return
     }
 
-    const result = await save(0, 'Progress saved.')
+    const result = await save('keep', savedMessage(savedStatus, true))
     if (!result.ok) return
 
     const id = result.courseId
@@ -924,7 +1071,7 @@ export function useCourseBuilder(initialCourseId?: number | null) {
     }
 
     setStep((current) => Math.min(current + 1, BUILDER_STEPS.length))
-  }, [validateStep, step, save, reloadModules, reloadAssessments])
+  }, [validateStep, step, save, savedStatus, reloadModules, reloadAssessments])
 
   const goBack = useCallback(() => setStep((current) => Math.max(current - 1, 1)), [])
 
@@ -1044,6 +1191,21 @@ export function useCourseBuilder(initialCourseId?: number | null) {
 
     saveDraft,
     publish,
+    /** The status as last stored: 0 draft, 1 published, null before the first save. */
+    savedStatus,
+
+    /** Set while the publish dialog is open: what publishing would do, with the number of completed learners. */
+    publishPlan,
+    publishError,
+    publishing,
+    confirmPublish,
+    cancelPublish,
+    unpublish,
+
+    history,
+    historyLoading,
+    historyError,
+    reloadHistory: () => (courseId ? loadHistory(courseId) : Promise.resolve()),
 
     preview,
     checklist,

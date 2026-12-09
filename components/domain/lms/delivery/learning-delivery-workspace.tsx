@@ -62,7 +62,9 @@ import {
 } from '@/services/lms'
 import { isHrAdmin } from '@/types/role'
 import { isAwaitingAssessment } from '@/lib/lms/awaiting-assessment'
+import { bannerFor, cardMarker, completedOnLabel, type LearnerVersion } from '@/lib/lms/course-versions'
 import { AwaitingAssessmentBadge, AwaitingAssessmentBanner, CertificateAction } from './awaiting-assessment'
+import { CourseVersionBanner } from './course-version-banner'
 
 /* ─── Helpers ──────────────────────────────────────────────────────────────── */
 
@@ -154,8 +156,19 @@ function salesKeyForCourse(course: Pick<LearningCourseSummary, 'subject_category
   return hits.length === 1 ? hits[0].key : null
 }
 
-function CourseCard({ course, onSelect }: { course: LearningCourseSummary; onSelect: (id: number) => void }) {
+function CourseCard({
+  course,
+  onSelect,
+  version,
+}: {
+  course: LearningCourseSummary
+  onSelect: (id: number) => void
+  /** The learner's own version picture of this course (S2), when there is one. */
+  version?: LearnerVersion
+}) {
   const due = formatDate(course.end_date)
+  const marker = cardMarker(version)
+  const completedOn = completedOnLabel(version)
   const overdue =
     course.end_date &&
     new Date(course.end_date) < new Date() &&
@@ -219,6 +232,12 @@ function CourseCard({ course, onSelect }: { course: LearningCourseSummary; onSel
         </StatusBadge>
         {due && <span className="text-[11px] text-muted-foreground">Due {due}</span>}
       </div>
+
+      {marker ? (
+        <p className="text-[11px] font-medium text-primary">{marker}</p>
+      ) : (
+        completedOn && <p className="text-[11px] text-muted-foreground">{completedOn}</p>
+      )}
     </button>
   )
 }
@@ -231,12 +250,15 @@ function CoursePicker({
   onRetry,
   extraCards,
   salesCards,
+  versions,
 }: {
   courses: LearningCourseSummary[]
   loading: boolean
   error: string | null
   onSelect: (id: number) => void
   onRetry: () => void
+  /** The learner's version picture by course id (S2). */
+  versions: Record<number, LearnerVersion>
   /** More course cards shown after the enrolled courses (the sales-training scenarios). */
   extraCards?: React.ReactNode
   /** The Sales row: one card per Sales product. */
@@ -274,7 +296,7 @@ function CoursePicker({
           {(regularCourses.length > 0 || extraCards) && (
             <div className="grid w-full min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {regularCourses.map((course) => (
-                <CourseCard key={course.id} course={course} onSelect={onSelect} />
+                <CourseCard key={course.id} course={course} onSelect={onSelect} version={versions[course.id]} />
               ))}
               {extraCards}
             </div>
@@ -1024,6 +1046,7 @@ function DiscussionsTab({
 export function LearningDeliveryWorkspace() {
   const {
     courses, coursesLoading, coursesError,
+    versions, refresherBusy, takeRefresher, dismissRefresher, refresherDismissed,
     courseId, selectCourse, detail, detailLoading, detailError, reload,
     lessons, currentLesson, selectLesson, goNext, goPrevious, hasNext, hasPrevious,
     savingProgress, markLesson,
@@ -1153,6 +1176,7 @@ export function LearningDeliveryWorkspace() {
           error={coursesError}
           onSelect={selectCourse}
           onRetry={reload}
+          versions={versions}
           extraCards={<SalesTrainingCards onOpen={openSales} keys={['sales']} />}
           salesCards={<SalesTrainingCards onOpen={openSales} title="card" />}
         />
@@ -1170,6 +1194,8 @@ export function LearningDeliveryWorkspace() {
 
   const course = detail?.course
   const due = formatDate(detail?.enrollment?.end_date ?? null)
+  const completedOn = completedOnLabel(versions[courseId])
+  const versionBanner = bannerFor(versions[courseId], refresherDismissed(courseId))
   const courseComplete =
     (detail?.total_content ?? 0) > 0 && (detail?.completed_content ?? 0) === (detail?.total_content ?? 0)
   // Finished the lessons of a course that has no valid assessment yet: progress is kept, nothing is issued, and the Claim button would only come back refused (EV-B)
@@ -1208,6 +1234,7 @@ export function LearningDeliveryWorkspace() {
               {[course?.subject_type, course?.subject_code, course?.standard_name]
                 .filter(Boolean)
                 .join(' · ') || '—'}
+              {completedOn && <span className="tabular-nums"> · {completedOn}</span>}
             </p>
           </div>
         </div>
@@ -1241,6 +1268,13 @@ export function LearningDeliveryWorkspace() {
           <button type="button" onClick={dismiss} aria-label="Dismiss"><X className="size-3.5" /></button>
         </div>
       )}
+
+      <CourseVersionBanner
+        banner={versionBanner}
+        busy={refresherBusy}
+        onTake={() => void takeRefresher(courseId)}
+        onDismiss={() => dismissRefresher(courseId)}
+      />
 
       <div className="flex w-full min-w-0 flex-col gap-4">
           <div className="flex w-full min-w-0 items-center gap-6 overflow-x-auto border-b border-border/60">
