@@ -8,6 +8,7 @@ import type { LaravelContext } from '@/lib/laravel-context'
 import { linkIds } from '@/lib/task/project-link'
 import type { SupportClaim, SupportQueue } from '@/lib/task/support-queue'
 import type {
+  ApprovalOutcome,
   BacklogPayload,
   BacklogResponse,
   CalendarEntriesResponse,
@@ -696,6 +697,10 @@ export const taskService = {
     sort?: WorkspaceSort
     /** `ongoing` lists only the standing responsibilities (no date window needed), `action` everything else; left out, both (CONTRACT C10.2). */
     kind?: 'ongoing' | 'action'
+    /** The department of the assignee (or the department a department-only task is filed under). */
+    departmentId?: string
+    /** `approvals` adds `summary.approvals`, the three Approvals sub-tab counts under the same employee / department / search filters. */
+    with?: 'approvals'
   } = {}) =>
     apiClient.get<WorkspaceResponse>('/task-management/workspace', {
       token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
@@ -705,6 +710,8 @@ export const taskService = {
       ...(params.status ? { status: params.status } : {}), ...(params.priority ? { priority: params.priority } : {}),
       ...(params.projectId ? { project_id: params.projectId } : {}),
       ...(params.assigneeId ? { assignee_id: params.assigneeId } : {}),
+      ...(params.departmentId ? { department_id: params.departmentId } : {}),
+      ...(params.with ? { with: params.with } : {}),
       ...(params.from ? { from: params.from } : {}), ...(params.to ? { to: params.to } : {}),
       page: String(params.page ?? 1), per_page: String(params.perPage ?? 50),
     }),
@@ -738,9 +745,18 @@ export const taskService = {
     apiClient.delete<{ status: 1; message: string }>(`/task-management/workspace/${id}`, {
       token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
     }),
+  /** `data` is the outcome and the row re-read after the write; an older back end answers without it, so it is optional. */
   decideWorkspaceTask: (context: LaravelContext, id: string, decision: 'approve' | 'reject', remarks = '') =>
-    apiClient.patch<{ status: 1; message: string }>(`/task-management/workspace/${id}/approval`, {
+    apiClient.patch<{ status: 1; message: string; data?: { outcome: ApprovalOutcome; task: WorkspaceTask } }>(`/task-management/workspace/${id}/approval`, {
       token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear, decision, remarks,
+    }),
+  /** Approve only, 1 to 50 ids, no remarks. One answer per id, so a batch can legally mix tasks the caller may and may not decide. */
+  bulkApproveTasks: (context: LaravelContext, taskIds: string[]) =>
+    apiClient.post<{ status: 1; message: string; data: {
+      results: Array<{ task_id: string; ok: boolean; outcome: 'approved' | 'step_recorded' | 'already_approved' | 'failed'; reason: string | null; task?: WorkspaceTask }>
+      summary: { succeeded: number; failed: number }
+    } }>('/task-management/workspace/bulk/approve', {
+      token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear, task_ids: taskIds,
     }),
   /** Clones the task into a fresh PENDING one due today + the caller's follow_up_days preference. */
   createFollowUpTask: (context: LaravelContext, id: string) =>

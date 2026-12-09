@@ -856,6 +856,9 @@ export interface WorkspaceTask {
   recurrence_id: string | null
   approved: boolean
   approved_on: string | null
+  /** Who signed the approval (user id) and their name, for the "Approved by ..." line. Optional until the back end sends them. */
+  approved_by?: string | null
+  approved_by_name?: string | null
   /**
    * The decision itself. `approved` is a boolean derived from this and cannot
    * express "rejected" — which is why the Rejected tab used to guess from
@@ -866,7 +869,8 @@ export interface WorkspaceTask {
    *  before the reason was captured. */
   approve_remarks: string | null
   /** The chain this completed task is actually waiting on, when task.execution.approval has an active chain. */
-  approval?: { pending: boolean; step_name: string | null; approver_role: string | null; step: number | null; of: number | null } | null
+  /** `can_decide` is present only while a step is pending: whether THIS viewer may decide it. Absent means the back end did not say, which the screen reads as allowed. */
+  approval?: { pending: boolean; step_name: string | null; approver_role: string | null; step: number | null; of: number | null; can_decide?: boolean } | null
   created_at: string | null
   updated_at: string | null
   attachment: MyTaskAttachment | null
@@ -895,6 +899,8 @@ export interface WorkspaceSummary {
   extension_pending: number
   /** Standing responsibilities in this scope. They are left out of `active`, `by_status` and the workload. Optional until the back end sends it. */
   ongoing?: number
+  /** Only with `with=approvals`: the three sub-tab counts under the employee, department and search filters. Each equals `pagination.total` of the same request with that `quick`. */
+  approvals?: { needs_review: number; approved_review: number; sent_back: number }
 }
 
 export interface WorkspaceResponse {
@@ -911,8 +917,16 @@ export interface WorkspaceResponse {
       status_options: TaskStatusOption[]
       priority_options: TaskPriorityOption[]
     }
+    /** Whether the caller may approve at all. Absent on an older back end, which the screen reads as allowed (the server still enforces it). */
+    viewer?: { can_approve: boolean }
   }
 }
+
+/* The Approvals tab (lib/task/approvals.ts). The sub-tab names are the screen's; the server's quick filters are needs_review / approved_review / sent_back. */
+export type ApprovalOutcome = 'approved' | 'sent_back' | 'step_recorded' | 'already_approved'
+export interface ApprovalCounts { pending: number; approved: number; sentBack: number }
+export type ApprovalView = 'pending' | 'approved' | 'sent_back'
+export interface ApprovalFilters { view: ApprovalView; employee: string; department: string; q: string; page: number }
 
 export type DependencyType = 'FS' | 'SS' | 'FF' | 'SF'
 export interface DependencyTaskRef { id: string; title: string; status: string; due_date: string | null; start_date: string | null }

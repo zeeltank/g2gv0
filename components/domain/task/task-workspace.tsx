@@ -1,23 +1,26 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertCircle, Archive, CalendarDays, CheckCircle2, CheckSquare, Clock, Eye, ListChecks, Plus, Search, XCircle, X } from 'lucide-react'
+import { AlertCircle, Archive, CalendarDays, CheckCircle2, Clock, Eye, ListChecks, Plus, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select } from '@/components/ui/select'
 import type { SearchableOption } from '@/components/ui/searchable-select'
 import { Spinner } from '@/components/ui/spinner'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { Toast } from '@/components/ui/toast'
 import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/page-tabs'
-import { cn } from '@/lib/utils'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { columnCountText, dueDisplay, pickOngoing, pickQuick, workloadBar } from '@/lib/task/ongoing-display'
-import { serverLocalDay } from '@/lib/task/server-time'
+import { adjustCounts, patchRow, stripApprovalKeys } from '@/lib/task/approvals'
+import { ApiError } from '@/services/core'
 import { taskService } from '@/services/task'
 import type {
   BacklogItem, TaskPriorityOption, TaskStatus, TaskStatusOption, WorkspaceQuick, WorkspaceScope, WorkspaceSort, WorkspaceSummary, WorkspaceTask,
 } from '@/types/task-management'
+import type { DecisionApplied, DecisionResult } from './approvals/approval-types'
+import { ApprovalsView } from './approvals/approvals-view'
+import { SendBackDialog } from './approvals/send-back-dialog'
 import { BacklogBoard } from './backlog-board'
 import { CreateTaskModal } from './create-task-modal'
 import { NO_FILTERS, QUICK_LABELS, FilterPopover, LayoutToggle, QuickChips, SortSelect, type DashboardFilters, type DashboardLayout } from './dashboard-controls'
@@ -78,6 +81,11 @@ function writeUrl(tab: DashTab, layout: DashboardLayout) {
   const url = new URL(window.location.href)
   if (tab === 'tasks') url.searchParams.delete('tab'); else url.searchParams.set('tab', tab)
   if (layout === 'list' || tab !== 'tasks') url.searchParams.delete('layout'); else url.searchParams.set('layout', layout)
+  // The Approvals tab keeps its own filters and page in the address (a_*): they belong to that tab and go when it is left.
+  if (tab !== 'approvals') {
+    const rest = new URLSearchParams(stripApprovalKeys(url.search.replace(/^\?/, '')))
+    url.search = rest.toString()
+  }
   window.history.replaceState(window.history.state, '', url)
 }
 
@@ -117,8 +125,15 @@ export function TaskWorkspace() {
   const [createOpen, setCreateOpen] = useState(false)
   const [reload, setReload] = useState(0)
   const [rejecting, setRejecting] = useState<WorkspaceTask | null>(null)
-  const [rejectReason, setRejectReason] = useState('')
-  const [rejectAttempted, setRejectAttempted] = useState(false)
+  const [rejectBusy, setRejectBusy] = useState(false)
+  const [rejectError, setRejectError] = useState('')
+  /** A decision made from the task panel: its answer (or its failure) shows here, over the panel, and clears itself. */
+  const [toastNote, setToastNote] = useState<{ text: string; tone: 'info' | 'error' } | null>(null)
+  /** The Approvals tab listens here, so a decision made anywhere (a row, the panel, the send-back dialog) reaches it once. */
+  const decisionListeners = useRef(new Set<(event: DecisionApplied) => void>())
+  const scopeRef = useRef<WorkspaceScope>('all')
+  const summaryTimer = useRef<number | undefined>(undefined)
+  const summarySeq = useRef(0)
   // Bulk selection: a Set of task ids, not WorkspaceTask rows - rows live in
   // `tasks` already, and an id-only selection survives a page's own data
   // being re-fetched without going stale against a stale WorkspaceTask copy.
@@ -213,30 +228,92 @@ export function TaskWorkspace() {
     setQuick(null); setKind(null); setFilters(NO_FILTERS); setStatus('all'); setScope('all'); setSearchInput(''); setSearch(''); setPage(1)
   }
 
-  const decide = async (task: WorkspaceTask, decision: 'approve' | 'reject', remarks = '') => {
-    /*
-     * A REJECTION MUST CARRY ITS REASON.
-     *
-     * The endpoint and the service both accept `remarks`, and this never sent
-     * any - so `approve_remarks` was NULL on every rejection ever recorded. Three
-     * things depend on it: the employee is told why their work came back, the
-     * notification template reads {payload.approve_remarks}, and the capability
-     * evidence a rejection now raises cites it. Sending a task back with no
-     * stated reason produces a mark on someone's record that nobody can contest.
-     *
-     * It is asked for in a dialog (it used to be window.prompt, which a browser
-     * can block and which cannot validate). The panel is closed first so two
-     * overlays are never stacked. Approval needs no reason, so it is not asked for one.
-     */
-    if (decision === 'reject' && !remarks.trim()) {
-      setSelected(null); setRejectReason(''); setRejectAttempted(false); setRejecting(task)
-      return
-    }
+  useEffect(() => { scopeRef.current = scope }, [scope])
+  useEffect(() => () => window.clearTimeout(summaryTimer.current), [])
 
+  /**
+   * A silent correction of the dashboard numbers a moment after a decision (one request, no spinner, nothing else touched). The cards, the tab badge and the Analytics are
+   * counted by the server, and a decision can move more than the local adjustment knows: a task sent back also leaves "Completed", for one.
+   */
+  const refreshSummarySoon = useCallback(() => {
+    window.clearTimeout(summaryTimer.current)
+    summaryTimer.current = window.setTimeout(() => {
+      const seq = ++summarySeq.current
+      taskService.getWorkspace(getLaravelContext(), { scope: scopeRef.current, page: 1, perPage: 1 })
+        .then((response) => { if (seq === summarySeq.current) setSummary(response.data.summary) })
+        .catch(() => { /* the numbers already moved locally; the next normal load corrects them */ })
+    }, 800)
+  }, [])
+
+  /** What a decision changes on this screen outside the Approvals tab: the row in the Tasks list and the three review numbers. The list is not reloaded. */
+  const afterDecisions = useCallback((events: DecisionApplied[]) => {
+    if (!events.length) return
+    setTasks((current) => events.reduce((rows, event) => patchRow(rows, event.after), current))
+    setSummary((current) => {
+      const moved = events.reduce(
+        (counts, event) => adjustCounts(counts, event.before, event.after),
+        { pending: current.pending_review, approved: current.quick.approved_review, sentBack: current.quick.sent_back },
+      )
+      return { ...current, pending_review: moved.pending, quick: { ...current.quick, approved_review: moved.approved, sent_back: moved.sentBack } }
+    })
+    refreshSummarySoon()
+  }, [refreshSummarySoon])
+
+  const subscribeDecisions = useCallback((listener: (event: DecisionApplied) => void) => {
+    decisionListeners.current.add(listener)
+    return () => { decisionListeners.current.delete(listener) }
+  }, [])
+
+  /**
+   * ONE DECISION, ONE PATH: the Approvals rows, the task panel and the send-back dialog all come through here. It never reloads a list. The server answers with the row as it
+   * reads after the write (an older back end does not, so the one row is fetched), and what comes back is handed to the Tasks list, the numbers and the Approvals tab.
+   */
+  const decideTask = useCallback(async (task: WorkspaceTask, decision: 'approve' | 'reject', remarks = ''): Promise<DecisionResult> => {
+    const context = getLaravelContext()
     try {
-      const response = await taskService.decideWorkspaceTask(getLaravelContext(), task.id, decision, remarks.trim())
-      setMessage(response.message); setSelected(null); setRejecting(null); setReload((value) => value + 1)
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to update approval.') }
+      const response = await taskService.decideWorkspaceTask(context, task.id, decision, remarks.trim())
+      let after = response.data?.task ?? null
+      if (!after) {
+        try { after = (await taskService.getWorkspaceTask(context, task.id)).data } catch { after = null }
+      }
+      const outcome = response.data?.outcome ?? (decision === 'approve' ? 'approved' : 'sent_back')
+      const settledRow: WorkspaceTask = after ?? (decision === 'approve'
+        ? { ...task, approved: true, approve_status: 'approved' }
+        : { ...task, approved: false, approve_status: 'rejected', approve_remarks: remarks.trim() || null, status: 'ON HOLD' })
+      const event: DecisionApplied = { outcome, before: task, after: settledRow }
+      afterDecisions([event])
+      decisionListeners.current.forEach((listener) => listener(event))
+      return { ok: true, message: response.message, ...event }
+    } catch (reason) {
+      return { ok: false, error: reason instanceof Error ? reason.message : 'Unable to update approval.', conflict: reason instanceof ApiError && reason.status === 409 }
+    }
+  }, [afterDecisions])
+
+  /*
+   * A REJECTION MUST CARRY ITS REASON.
+   *
+   * The endpoint and the service both accept `remarks`, and this never sent any - so `approve_remarks` was NULL on every rejection ever recorded. Three things depend on it:
+   * the employee is told why their work came back, the notification template reads {payload.approve_remarks}, and the capability evidence a rejection now raises cites it.
+   * Sending a task back with no stated reason produces a mark on someone's record that nobody can contest.
+   *
+   * It is asked for in a dialog (it used to be window.prompt, which a browser can block and which cannot validate). The panel is closed first so two overlays are never
+   * stacked. Approval needs no reason, so it is not asked for one.
+   */
+  const openSendBack = useCallback((task: WorkspaceTask) => {
+    setSelected(null); setRejectError(''); setRejecting(task)
+  }, [])
+  const submitSendBack = async (reason: string) => {
+    if (!rejecting) return
+    setRejectBusy(true); setRejectError('')
+    const result = await decideTask(rejecting, 'reject', reason)
+    setRejectBusy(false)
+    if (result.ok) { setRejecting(null); setToastNote({ text: 'Sent back for rework.', tone: 'info' }) } else setRejectError(result.error)
+  }
+  /** Approve or Send back pressed in the task panel. A failure is shown over the panel (the old banner sat behind it). */
+  const decideFromPanel = async (task: WorkspaceTask, decision: 'approve' | 'reject') => {
+    if (decision === 'reject') { openSendBack(task); return }
+    const result = await decideTask(task, 'approve')
+    if (result.ok) { setSelected(null); setToastNote({ text: result.message || 'Approved.', tone: 'info' }) } else setToastNote({ text: result.error, tone: 'error' })
   }
   const archive = async (task: WorkspaceTask) => {
     if (!window.confirm(`Archive “${task.title}”?`)) return
@@ -390,12 +467,7 @@ export function TaskWorkspace() {
     {/* APPROVALS ------------------------------------------------------------ */}
     <TabPanel id="approvals" active={tab} idPrefix="tm-dash">
       <div className="pt-4">
-        <TaskApprovals
-          counts={{ pending: summary.pending_review, approved: summary.quick.approved_review, rejected: summary.quick.sent_back }}
-          refreshKey={reload}
-          onSelect={open}
-          onDecision={decide}
-        />
+        <ApprovalsView onOpen={open} decide={decideTask} onSendBack={openSendBack} subscribe={subscribeDecisions} onBulkDecided={afterDecisions} />
       </div>
     </TabPanel>
 
@@ -441,42 +513,14 @@ export function TaskWorkspace() {
       onUpdated={() => setReload((current) => current + 1)}
       dashboardContext={selectedRow ? {
         approved: selectedRow.approved,
-        onApprove: () => void decide(selectedRow, 'approve'),
-        onReject: () => void decide(selectedRow, 'reject'),
+        onApprove: () => void decideFromPanel(selectedRow, 'approve'),
+        onReject: () => void decideFromPanel(selectedRow, 'reject'),
         onArchive: () => void archive(selectedRow),
       } : undefined}
     />
 
-    <Dialog open={!!rejecting} onOpenChange={(next) => { if (!next) setRejecting(null) }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Send back for rework</DialogTitle>
-          <DialogDescription>
-            Why is “{rejecting?.title}” being sent back? The assignee is shown this, and it is kept on the record.
-          </DialogDescription>
-        </DialogHeader>
-        <textarea
-          value={rejectReason}
-          onChange={(event) => setRejectReason(event.target.value)}
-          aria-label="Reason"
-          aria-invalid={rejectAttempted && !rejectReason.trim()}
-          className={cn('min-h-24 w-full rounded-lg border bg-background p-3 text-sm outline-none focus:ring-2 focus:ring-primary/40', rejectAttempted && !rejectReason.trim() ? 'border-destructive' : 'border-input')}
-        />
-        {rejectAttempted && !rejectReason.trim() && <p className="text-xs text-destructive">A rejection needs a reason.</p>}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setRejecting(null)}>Cancel</Button>
-          <Button
-            variant="destructive"
-            onClick={() => {
-              setRejectAttempted(true)
-              if (rejecting && rejectReason.trim()) void decide(rejecting, 'reject', rejectReason)
-            }}
-          >
-            Send back
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <SendBackDialog task={rejecting} busy={rejectBusy} error={rejectError} onClose={() => setRejecting(null)} onSubmit={(reason) => void submitSendBack(reason)} />
+    <Toast message={toastNote?.text ?? null} tone={toastNote?.tone ?? 'info'} onDismiss={() => setToastNote(null)} />
 
     {/* Assigning a backlog item opens the same drawer that creates every other
         task, pre-filled - one task-creation path in the product. */}
@@ -633,97 +677,6 @@ function TaskGrid({ tasks, onSelect, groupBy, priorityOptions }: {
       </section>)}
     </div>
   </div>
-}
-
-/**
- * The completed-work review queue. Each sub-tab reads its own page from the
- * server (`quick` = needs_review / approved_review / sent_back), so it covers
- * every reviewed task in the scope rather than whichever 25 happened to be on the
- * Tasks list - and its three counts are the server's, not a tally of a page.
- */
-function TaskApprovals({ counts, refreshKey, onSelect, onDecision }: {
-  counts: { pending: number; approved: number; rejected: number }
-  refreshKey: number
-  onSelect: (task: WorkspaceTask) => void
-  onDecision: (task: WorkspaceTask, decision: 'approve' | 'reject') => Promise<void>
-}) {
-  const [tab, setTab] = useState<'pending' | 'approved' | 'rejected'>('pending')
-  const [page, setPage] = useState(1)
-  const [visible, setVisible] = useState<WorkspaceTask[]>([])
-  const [pagination, setPagination] = useState(EMPTY_PAGINATION)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  /*
-   * FILTERED ON THE DECISION, NOT ON A PROXY FOR IT.
-   *
-   * `rejected` was `status === 'ON HOLD'`. That was wrong in two directions:
-   * both databases hold ZERO tasks in ON HOLD so the tab was permanently empty,
-   * and ON HOLD is separately counted as "Blocked / Overdue" in the summary, so
-   * a rejected task would have double-counted against itself.
-   *
-   * approve_status says what was actually decided, so each tab now asks its own
-   * question instead of inferring one from the workflow state.
-   */
-  const quick: WorkspaceQuick = ({ pending: 'needs_review', approved: 'approved_review', rejected: 'sent_back' } as const)[tab]
-
-  useEffect(() => {
-    let active = true
-    queueMicrotask(() => {
-      if (!active) return
-      setLoading(true)
-      taskService.getWorkspace(getLaravelContext(), { quick, page, perPage: EMPTY_PAGINATION.per_page })
-        .then((response) => { if (active) { setVisible(response.data.tasks); setPagination(response.data.pagination); setError('') } })
-        .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Unable to load the review queue.') })
-        .finally(() => { if (active) setLoading(false) })
-    })
-    return () => { active = false }
-  }, [quick, page, refreshKey])
-
-  const choose = (next: 'pending' | 'approved' | 'rejected') => { setTab(next); setPage(1) }
-
-  return <section className="rounded-2xl border border-primary/10 bg-card p-6 shadow-sm">
-    <div className="mb-6 flex items-center gap-3"><span className="flex size-12 items-center justify-center rounded-2xl border border-primary/20 bg-primary/5 text-primary shadow-sm"><CheckSquare className="size-6" /></span><h2 className="text-2xl font-bold tracking-tight">Approvals &amp; Reviews</h2></div>
-    <div role="group" aria-label="Review state" className="mb-6 flex w-fit flex-wrap items-center rounded-2xl border bg-muted/20 p-1 shadow-sm">
-      {([
-        ['pending', Clock, 'Pending Reviews', counts.pending], ['approved', CheckCircle2, 'Approved', counts.approved], ['rejected', XCircle, 'Rejected / Rework', counts.rejected],
-      ] as const).map(([value, Icon, label, count]) => <button key={value} aria-pressed={tab === value} onClick={() => choose(value)} className={`flex h-9 items-center gap-2 rounded-xl px-5 text-sm font-semibold transition ${tab === value ? 'bg-primary text-primary-foreground shadow-md' : 'text-muted-foreground hover:text-foreground'}`}><Icon className="size-4" aria-hidden="true" />{label}<span className={`rounded-full px-2 py-0.5 text-[10px] tabular-nums ${tab === value ? 'bg-white/20' : 'bg-muted'}`}>{count}</span></button>)}
-    </div>
-    {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
-    {loading ? <div className="flex h-44 items-center justify-center"><Spinner /></div> : <div className="space-y-4">{visible.length ? visible.map((task) => <article key={task.id} className="relative overflow-hidden rounded-3xl border bg-background p-5 pl-8 shadow-sm">
-      <span className={`absolute inset-y-0 left-0 w-1.5 ${task.approve_status === 'rejected' ? 'bg-destructive/50' : 'bg-primary/35'}`} />
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <button data-task-open={task.id} onClick={() => onSelect(task)} className="flex min-w-0 items-center gap-4 text-left">
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/5 text-xs font-bold text-primary">{task.assignee.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
-          <span className="min-w-0"><span className="flex flex-wrap items-center gap-3"><strong className="truncate text-base">{task.title}</strong><span className="rounded-lg bg-muted px-2 py-1 text-[10px] font-semibold text-muted-foreground">TSK-{task.id}</span><TaskSourceChip source={task.source} linked={false} /></span><span className="mt-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground"><span className="text-primary">●</span><span>{task.project}</span><span className="flex items-center gap-1"><CalendarDays className="size-3.5" />Submitted {formatShortDate(serverLocalDay(task.updated_at) ?? task.due_date)}</span>{task.approval?.pending && (
-            <span className="rounded-lg bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-              Awaiting {task.approval.step_name || task.approval.approver_role || 'approval'}
-              {task.approval.of ? ` (step ${task.approval.step} of ${task.approval.of})` : ''}
-            </span>
-          )}</span>{task.approve_status === 'rejected' && (
-            /* THE REASON, ON THE CARD. Capturing it at rejection is only half
-               the job - an approver reviewing the rework queue needs to see why
-               it was sent back without opening each one. Rejections recorded
-               before the reason was captured have none, and say so rather than
-               showing an empty quote. */
-            <span className="mt-2 block rounded-lg border-l-2 border-destructive/40 bg-destructive/5 px-3 py-1.5 text-xs text-muted-foreground">
-              {task.approve_remarks
-                ? <><span className="font-semibold text-destructive">Sent back:</span> {task.approve_remarks}</>
-                : <span className="italic">Sent back before a reason was recorded.</span>}
-            </span>
-          )}</span>
-        </button>
-        {tab === 'pending' && <div className="flex shrink-0 gap-3"><Button variant="outline" className="min-w-28 rounded-xl" onClick={() => void onDecision(task, 'reject')}><XCircle className="mr-2 size-4" />Reject</Button><Button className="min-w-32 rounded-xl shadow-md" onClick={() => void onDecision(task, 'approve')}><CheckCircle2 className="mr-2 size-4" />Approve</Button></div>}
-        {tab !== 'pending' && <StatusBadge status={tab === 'approved' ? 'Completed' : 'On Hold'} label={tab === 'approved' ? 'Approved' : 'Rework'} />}
-      </div>
-    </article>) : <div className="flex h-44 items-center justify-center rounded-2xl border border-dashed text-sm text-muted-foreground">No {tab === 'pending' ? 'pending reviews' : tab} tasks.</div>}</div>}
-    {!loading && pagination.last_page > 1 && (
-      <div className="mt-4 flex items-center justify-end gap-3 text-sm">
-        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</Button>
-        <span>Page {pagination.current_page} of {pagination.last_page}</span>
-        <Button variant="outline" size="sm" disabled={page >= pagination.last_page} onClick={() => setPage((value) => value + 1)}>Next</Button>
-      </div>
-    )}
-  </section>
 }
 
 /**
