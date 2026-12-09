@@ -38,8 +38,12 @@ import type { ContentKind, CourseVisibility, EnrollmentRule } from '@/services/l
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { LMS_LEARNING_CATALOG_ACCESS_LINK } from '@/lib/gtg-navigation'
 import { parseBuilderStep } from '@/lib/lms/needs-assessment'
+import { noLessonHint, publishButtonLabel, saveButtonLabel } from '@/lib/lms/course-versions'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { CourseCompetencyInlinePanel } from '@/domain/competency/course-competency-inline-panel'
 import { CourseAudiencePanel } from './course-audience-panel'
+import { CourseVersionPanel } from './course-version-panel'
+import { PublishVersionDialog } from './publish-version-dialog'
 import { AiCourseSheet } from '@/domain/lms/catalog/ai-course-sheet'
 import { MultiSelect } from '@/domain/lms/shared/multi-select'
 
@@ -140,7 +144,9 @@ export function CreateCoursePage() {
     addQuestion, updateQuestion, removeQuestion, generateQuestions,
     categories, types, departments, jobRoles, languages, certificateTemplates,
     loadingOptions, loadingCourse, isEditing, saving, message, error, dismiss,
-    saveDraft, publish,
+    saveDraft, publish, savedStatus,
+    publishPlan, publishError, publishing, confirmPublish, cancelPublish, unpublish,
+    history, historyLoading, historyError, reloadHistory,
     preview, checklist,
   } = builder
 
@@ -204,6 +210,13 @@ export function CreateCoursePage() {
    * nobody.
    */
   const [competencyCount, setCompetencyCount] = useState(0)
+  /**
+   * The Publish button, so focus has somewhere to come back to when the publish dialog closes: the button is disabled while the course saves, and a browser drops focus from a
+   * button that becomes disabled.
+   */
+  const publishButtonRef = useRef<HTMLButtonElement>(null)
+  /** The explicit un-publish asks first: it takes the course away from every learner. */
+  const [confirmingUnpublish, setConfirmingUnpublish] = useState(false)
 
   /*
    * Hold the wizard back until the course is in hand.
@@ -246,8 +259,18 @@ export function CreateCoursePage() {
 
   const handlePublish = async () => {
     const result = await publish()
-    if (result.ok) router.push(resolveAccessLink(LMS_LEARNING_CATALOG_ACCESS_LINK))
+    // A change that needed a note stays here: the author reads what it did ("12 people re-opened") before leaving.
+    if (result.ok && !result.asksForNote) router.push(resolveAccessLink(LMS_LEARNING_CATALOG_ACCESS_LINK))
   }
+
+  const handleUnpublish = async () => {
+    setConfirmingUnpublish(false)
+    await unpublish()
+    // the Unpublish button is gone and the Publish button is enabled again only after this render: focus goes there once it has committed
+    requestAnimationFrame(() => publishButtonRef.current?.focus())
+  }
+
+  const lessonHint = noLessonHint(contentCount, form.subject_category)
 
   return (
     <div className="flex h-full w-full flex-col bg-background pb-10">
@@ -277,11 +300,11 @@ export function CreateCoursePage() {
             <Button
               variant="outline"
               className="gap-2 font-semibold shadow-sm"
-              disabled={saving}
+              disabled={saving || publishing}
               onClick={() => void saveDraft()}
             >
               {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-              Save as Draft
+              {saveButtonLabel(savedStatus)}
             </Button>
             <Button variant="outline" className="gap-2 font-semibold shadow-sm" onClick={handleCancel}>
               Cancel
@@ -347,6 +370,7 @@ export function CreateCoursePage() {
       {/* Banners */}
       {(message || error) && (
         <div
+          role={error ? 'alert' : 'status'}
           className={cn(
             'mb-4 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm',
             error
@@ -1420,6 +1444,16 @@ export function CreateCoursePage() {
                   </p>
                 </CardHeader>
                 <CardContent className="flex flex-1 flex-col gap-8 p-6">
+                  {lessonHint && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border/80 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+                      <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 flex-1">{lessonHint}</span>
+                      <Button type="button" variant="outline" size="sm" onClick={() => goToStep(2)}>
+                        Go to Content &amp; Modules
+                      </Button>
+                    </div>
+                  )}
+
                   <div className="space-y-4">
                     <h3 className="flex items-center gap-2 text-sm font-bold">
                       <Globe className="size-4" /> Enrollment Rules
@@ -1585,6 +1619,24 @@ export function CreateCoursePage() {
                         </div>
                       </div>
 
+                      <div className="flex items-start gap-3 rounded-lg border border-border/60 bg-muted/10 p-4 md:col-span-2">
+                        <Checkbox
+                          id="sessions-count"
+                          className="mt-0.5"
+                          checked={form.sessions_count}
+                          onCheckedChange={(checked) => setField('sessions_count', Boolean(checked))}
+                        />
+                        <div className="flex flex-col gap-0.5">
+                          <label htmlFor="sessions-count" className="cursor-pointer text-sm font-bold text-foreground">
+                            Count live sessions toward completion
+                          </label>
+                          <span className="text-xs leading-snug text-muted-foreground">
+                            When on, a learner who is registered on a live session of this course has to attend it before the course completes. Turn it off when
+                            sessions are an optional extra and the lessons alone finish the course.
+                          </span>
+                        </div>
+                      </div>
+
                       <div className="flex flex-col gap-3 rounded-lg border border-border/60 bg-muted/10 p-4 md:col-span-2">
                         <span className="text-sm font-bold text-foreground">Who can see it</span>
                         <RadioGroup
@@ -1637,26 +1689,41 @@ export function CreateCoursePage() {
             )}
 
             {/* Bottom action bar */}
-            <div className="mt-auto flex items-center justify-between rounded-b-xl border-t border-border/40 bg-muted/10 p-6">
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border/40 bg-muted/10 p-6">
               <Button
                 variant="outline"
                 className="px-6 font-bold shadow-sm"
-                disabled={step === 1 || saving}
+                disabled={step === 1 || saving || publishing}
                 onClick={goBack}
               >
                 Back
               </Button>
-              <Button
-                className="gap-2 px-8 font-bold shadow-sm"
-                disabled={saving}
-                onClick={() => (step === steps.length ? void handlePublish() : void goNext())}
-              >
-                {saving && <Loader2 className="size-4 animate-spin" />}
-                {step === steps.length
-                  ? 'Publish Course'
-                  : `Continue to ${steps[step]?.label ?? 'Next Step'}`}
-                <ChevronRight className="size-4" />
-              </Button>
+              <div className="flex flex-wrap items-center gap-3">
+                {/* The explicit un-publish. Saving and Continue never do this (LMS-198). */}
+                {step === steps.length && savedStatus === 1 && (
+                  <Button
+                    variant="outline"
+                    className="px-6 font-bold shadow-sm"
+                    disabled={saving || publishing}
+                    onClick={() => setConfirmingUnpublish(true)}
+                  >
+                    Unpublish
+                  </Button>
+                )}
+                <Button
+                  ref={publishButtonRef}
+                  className="gap-2 px-8 font-bold shadow-sm"
+                  disabled={saving || publishing}
+                  aria-busy={saving || publishing}
+                  onClick={() => (step === steps.length ? void handlePublish() : void goNext())}
+                >
+                  {(saving || publishing) && <Loader2 className="size-4 animate-spin" />}
+                  {step === steps.length
+                    ? publishButtonLabel(savedStatus)
+                    : `Continue to ${steps[step]?.label ?? 'Next Step'}`}
+                  <ChevronRight className="size-4" />
+                </Button>
+              </div>
             </div>
           </Card>
         </div>
@@ -1705,6 +1772,15 @@ export function CreateCoursePage() {
               </div>
             </CardContent>
           </Card>
+
+          <CourseVersionPanel
+            courseSaved={Boolean(courseId)}
+            published={savedStatus === 1}
+            history={history}
+            loading={historyLoading}
+            error={historyError}
+            onRetry={() => void reloadHistory()}
+          />
 
           <Card className="rounded-xl border border-border/80 bg-card shadow-sm">
             <CardHeader className="border-b border-border/40 bg-muted/10 px-5 py-4">
@@ -1795,6 +1871,25 @@ export function CreateCoursePage() {
         * the generated presentation attached as a pptx lesson, so the author
         * can link it here or send learners straight to it.
         */}
+      <PublishVersionDialog
+        facts={publishPlan}
+        busy={publishing}
+        error={publishError}
+        returnFocusRef={publishButtonRef}
+        onCancel={cancelPublish}
+        onConfirm={(input) => void confirmPublish(input)}
+      />
+
+      <ConfirmDialog
+        open={confirmingUnpublish}
+        onOpenChange={setConfirmingUnpublish}
+        title="Unpublish this course?"
+        description="Learners will no longer see it in the catalogue. Their progress, certificates and the version history are kept, and you can publish it again at any time."
+        confirmLabel="Unpublish"
+        tone="default"
+        onConfirm={() => void handleUnpublish()}
+      />
+
       <AiCourseSheet
         open={aiOpen}
         onOpenChange={setAiOpen}

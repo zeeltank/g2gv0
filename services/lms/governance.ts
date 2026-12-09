@@ -110,6 +110,18 @@ export interface GovernanceRole {
   status: number
   user_count: number
   permission_count: number
+  /**
+   * True when the signed-in caller may put this role on an account (LMS-235: only roles
+   * strictly below their own; an administrator may assign any). The server enforces the
+   * same rule on create, edit and import, so this only decides what the pickers offer.
+   * Absent on an older server, which the screen treats as "assignable".
+   */
+  assignable?: boolean
+}
+
+/** The role list, plus whether the caller may change roles at all (administrator only, LMS-236). */
+export interface GovernanceRolesResponse extends GovernanceResponse<GovernanceRole[]> {
+  can_manage_roles?: boolean
 }
 
 export interface RolePayload {
@@ -141,6 +153,15 @@ export interface PermissionUpdate {
   can_add: boolean
   can_edit: boolean
   can_delete: boolean
+}
+
+/**
+ * The permission-matrix save. These rights are the legacy table, which neither the menu
+ * nor the API guards read (LMS-237), so the server says so on every save.
+ */
+export interface SavePermissionsResponse extends GovernanceResponse<{ saved: number }> {
+  enforced?: boolean
+  notice?: string
 }
 
 /* ─── Trainers, vendors, integrations ──────────────────────────────────────── */
@@ -390,7 +411,7 @@ export const lmsGovernanceService = {
   /* Roles */
 
   roles: (context: LaravelContext, profileName?: string) =>
-    apiClient.get<GovernanceResponse<GovernanceRole[]>>(`${BASE}/roles`, params(context, profileName)),
+    apiClient.get<GovernanceRolesResponse>(`${BASE}/roles`, params(context, profileName)),
 
   createRole: (context: LaravelContext, payload: RolePayload, profileName?: string) =>
     apiClient.post<GovernanceResponse<{ id: number }>>(`${BASE}/roles`, {
@@ -422,7 +443,7 @@ export const lmsGovernanceService = {
     permissions: PermissionUpdate[],
     profileName?: string,
   ) =>
-    apiClient.post<GovernanceResponse<{ saved: number }>>(`${BASE}/permissions`, {
+    apiClient.post<SavePermissionsResponse>(`${BASE}/permissions`, {
       ...params(context, profileName),
       profile_id: profileId,
       permissions,

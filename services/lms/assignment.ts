@@ -94,18 +94,23 @@ export const assignmentService = {
       ...payload,
     }),
 
-  /** POST /api/lmsAssignment/updateStatus/{id} — update a single assignment. */
-  updateStatus: (context: LaravelContext, id: number, status: string) =>
+  /**
+   * POST /api/lmsAssignment/updateStatus/{id} — update a single assignment.
+   *
+   * A hand-set status is an audited override (LMS-137): admin/HR only, and the server
+   * refuses it (422) without a `reason` of 5 to 500 characters.
+   */
+  updateStatus: (context: LaravelContext, id: number, status: string, reason: string) =>
     apiClient.post<AssignmentApiResponse<unknown>>(
       `/lmsAssignment/updateStatus/${id}`,
-      { ...params(context), status },
+      { ...params(context), status, reason },
     ),
 
-  /** POST /api/lmsAssignment/bulkUpdateStatus — batch status update. */
-  bulkUpdateStatus: (context: LaravelContext, ids: number[], status: string) =>
+  /** POST /api/lmsAssignment/bulkUpdateStatus — batch status update; same rule, one audit row per assignment. */
+  bulkUpdateStatus: (context: LaravelContext, ids: number[], status: string, reason: string) =>
     apiClient.post<AssignmentApiResponse<unknown>>(
       '/lmsAssignment/bulkUpdateStatus',
-      { ...params(context), ids, status },
+      { ...params(context), ids, status, reason },
     ),
 }
 

@@ -9,6 +9,17 @@ import {
   type LmsAssignment,
   type AssignmentStats,
 } from '@/services/lms/assignment'
+import { statusRefusalText } from '@/lib/lms/assignment-status-reason'
+
+/**
+ * What a hand-set status change answered. `message` is the server's own words
+ * when it refused (a 422 about the reason, a 403, a 404) so the dialog that asked
+ * can show them where the person is looking, instead of a console line.
+ */
+export interface StatusChangeResult {
+  ok: boolean
+  message?: string
+}
 
 /* ------------------------------------------------------------------ *
  * Hook
@@ -40,8 +51,11 @@ export interface UseAssignmentsReturn {
   loading: boolean
   error: string | null
   assignments: LmsAssignment[]
-  /** Change one assignment's status, from the row menu. */
-  changeStatus: (id: number, status: string) => Promise<{ ok: boolean }>
+  /**
+   * Change one assignment's status, from the row menu. An audited override
+   * (LMS-137): `reason` is required (5 to 500 characters) and recorded.
+   */
+  changeStatus: (id: number, status: string, reason: string) => Promise<StatusChangeResult>
   /**
    * The values the three previously-hardcoded filters can actually offer.
    *
@@ -63,7 +77,8 @@ export interface UseAssignmentsReturn {
   resetFilters: () => void
   setQuickFilter: (filter: string) => void
 
-  handleBulkUpdate: (status: string) => Promise<void>
+  /** Same rule for the selected rows: one reason, one audit row per assignment. */
+  handleBulkUpdate: (status: string, reason: string) => Promise<StatusChangeResult>
   handleSearch: (term: string) => void
   retry: () => void
 }
@@ -133,11 +148,13 @@ export function useAssignments(): UseAssignmentsReturn {
   )
 
   const handleBulkUpdate = useCallback(
-    async (status: string) => {
-      if (selectedIds.length === 0) return
+    async (status: string, reason: string): Promise<StatusChangeResult> => {
+      if (selectedIds.length === 0) return { ok: false, message: 'Select at least one assignment.' }
 
       const context = resolveContext()
-      if (!isLaravelContextReady(context)) return
+      if (!isLaravelContextReady(context)) {
+        return { ok: false, message: 'Your session has expired. Sign in again to change a status.' }
+      }
 
       try {
         /*
@@ -157,13 +174,16 @@ export function useAssignments(): UseAssignmentsReturn {
           .map((id) => Number(id))
           .filter((id) => Number.isFinite(id) && id > 0)
 
-        if (actualIds.length === 0) return
+        if (actualIds.length === 0) return { ok: false, message: 'Select at least one assignment.' }
 
-        await assignmentService.bulkUpdateStatus(context, actualIds, status)
+        await assignmentService.bulkUpdateStatus(context, actualIds, status, reason)
         setSelectedIds([])
         await load()
+        return { ok: true }
       } catch (err) {
         console.error('[useAssignments] bulk update failed:', err)
+        // The server's own words (a 422 about the reason, or its refusal of a non-admin).
+        return { ok: false, message: statusRefusalText(err) }
       }
     },
     [selectedIds, resolveContext, load],
@@ -178,17 +198,19 @@ export function useAssignments(): UseAssignmentsReturn {
    * have done it had no onClick at all.
    */
   const changeStatus = useCallback(
-    async (id: number, status: string) => {
+    async (id: number, status: string, reason: string): Promise<StatusChangeResult> => {
       const context = resolveContext()
-      if (!isLaravelContextReady(context)) return { ok: false as const }
+      if (!isLaravelContextReady(context)) {
+        return { ok: false, message: 'Your session has expired. Sign in again to change a status.' }
+      }
 
       try {
-        await assignmentService.updateStatus(context, id, status)
+        await assignmentService.updateStatus(context, id, status, reason)
         await load()
-        return { ok: true as const }
+        return { ok: true }
       } catch (err) {
         console.error('[useAssignments] status change failed:', err)
-        return { ok: false as const }
+        return { ok: false, message: statusRefusalText(err) }
       }
     },
     [resolveContext, load],

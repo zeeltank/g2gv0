@@ -170,6 +170,8 @@ export interface CatalogBulkResult {
   affected: number
   ids: number[]
   skipped: number
+  /** Courses an Activate left as drafts because they have no lesson (LMS-001). Absent from an older back end. */
+  blocked?: number[]
 }
 
 function params(context: LaravelContext, extra?: Record<string, string>) {

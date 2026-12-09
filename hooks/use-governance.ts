@@ -61,6 +61,20 @@ export function useGovernance() {
   const [userPerPage, setUserPerPage] = useState(10)
 
   const [roles, setRoles] = useState<GovernanceRole[]>([])
+  /**
+   * From the server, not guessed from the role: only an administrator changes roles and the
+   * permission matrix (LMS-236), and HR, who may administer people, may not.
+   */
+  const [canManageRoles, setCanManageRoles] = useState(false)
+  /**
+   * What the last permission save said about itself (LMS-237). Null until one has been made.
+   * The Roles tab shows its legacy-rights notice from the start; this only supplies the
+   * server's own wording, and withdraws the notice if a save ever reports `enforced: true`.
+   */
+  const [permissionsNotice, setPermissionsNotice] = useState<{
+    enforced: boolean | null
+    notice: string | null
+  }>({ enforced: null, notice: null })
   const [departments, setDepartments] = useState<CatalogDepartment[]>([])
 
   // Permission matrix
@@ -124,6 +138,7 @@ export function useGovernance() {
       setKpis(kpiResult?.data ?? null)
       setHealth(healthResult?.data ?? [])
       setRoles(roleResult?.data ?? [])
+      setCanManageRoles(roleResult?.can_manage_roles === true)
       setDepartments(deptResult?.data?.departments ?? [])
 
       if (!kpiResult && !healthResult && !roleResult) {
@@ -344,6 +359,10 @@ export function useGovernance() {
           profileName,
         )
         setMatrixDirty(false)
+        setPermissionsNotice({
+          enforced: typeof response.enforced === 'boolean' ? response.enforced : null,
+          notice: response.notice ?? null,
+        })
         await loadHeader()
         return response.message ?? 'Permissions saved.'
       }, 'Failed to save permissions.'),
@@ -531,6 +550,10 @@ export function useGovernance() {
     roles,
     departments,
     canAdminister,
+    canManageRoles,
+    permissionsNotice,
+    /** The signed-in account's own tbluser id, so the user form can refuse to change one's own role. */
+    currentUserId: user?.id ?? null,
 
     users,
     userMeta,

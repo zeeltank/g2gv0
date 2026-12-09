@@ -129,6 +129,44 @@ export interface CalendarDeadline {
   kind: 'course-deadline' | 'event'
 }
 
+/**
+ * One session the caller teaches (GET /api/lms/sessions/teaching, S5 "I'm teaching").
+ *
+ * A trainer is a person with a live trainer record that points at their own account. The list covers the past 30 days and everything to come.
+ *
+ * THE THREE COUNTS ARE EXCLUSIVE BY REGISTRATION STATUS: `registered` is the people still plain "registered" (not yet marked), `attended` and `no_show` are the people
+ * marked, and a cancelled seat counts nowhere. Seats held = registered + attended + no_show (lib/lms/teaching.ts: seatsHeld); people to mark = registered.
+ */
+export interface TeachingSession {
+  id: number
+  /** The session's own name (`room_name`). */
+  title: string | null
+  course_id: number | null
+  course_title: string | null
+  event_date: string | null
+  from_time: string | null
+  to_time: string | null
+  session_type: SessionType | null
+  venue: string | null
+  url: string | null
+  seats_total: number | null
+  registered: number
+  attended: number
+  no_show: number
+  status: string | null
+  /**
+   * NOT sent by the server today (the merged teaching() has no marking window): optional, and absent means the trainer may mark. If a later server closes attendance
+   * after a window and sends false (with a reason), the sheet turns read-only; until then these are never read.
+   */
+  can_mark?: boolean
+  mark_closed_reason?: string | null
+}
+
+export interface TeachingPayload {
+  is_trainer: boolean
+  sessions: TeachingSession[]
+}
+
 function params(
   context: LaravelContext,
   profileName?: string,
@@ -158,6 +196,13 @@ export const lmsSessionService = {
       '/lms/sessions/deadlines',
       params(context, undefined, { from, to }),
     ),
+
+  /**
+   * GET /api/lms/sessions/teaching — the sessions the caller runs. `is_trainer` is false for everybody else, and the screen then shows no "I'm teaching" tab.
+   * An older server has no such route and answers 404; the caller treats that as "not a trainer", silently.
+   */
+  teaching: (context: LaravelContext) =>
+    apiClient.get<SessionApiResponse<TeachingPayload>>('/lms/sessions/teaching', params(context)),
 
   /** GET /api/lms/sessions/{id}/attendees */
   attendees: (context: LaravelContext, sessionId: number) =>

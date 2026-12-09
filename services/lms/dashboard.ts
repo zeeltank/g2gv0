@@ -27,11 +27,13 @@ export interface LmsApiResponse<T> {
  * ------------------------------------------------------------------ */
 
 /**
- * The three values LmsCourseEnrollController@store accepts. Note that @update
- * only accepts 'completed' | 'in-progress' - 'enrolled' is create-only.
+ * The values LmsCourseEnrollController@store accepts.
+ *
+ * Since LMS-038 / LMS-076 a learner can only ask for 'enrolled' (the course rules
+ * decide 'enrolled' or 'pending'); 'in-progress' and 'completed' follow the lessons
+ * and are written by hand only by admin/HR, a completion with a reason.
  */
 export type EnrollmentStatus = 'enrolled' | 'in-progress' | 'completed'
-export type EnrollmentUpdateStatus = Extract<EnrollmentStatus, 'in-progress' | 'completed'>
 
 /**
  * A row from GET /api/enrolled_courses: the whole `sub_std_map` record plus the
@@ -89,15 +91,6 @@ export interface EnrollPayload {
   start_date?: string | null
   end_date?: string | null
   sub_institute_id?: string | number | null
-}
-
-export interface EnrollmentUpdatePayload {
-  user_id: string | number
-  course_id: number
-  status: EnrollmentUpdateStatus
-  start_date?: string | null
-  end_date?: string | null
-  sub_institute_id: string | number
 }
 
 /** Both mutations answer with a bare {message, data} - no `status` flag. */
@@ -271,21 +264,6 @@ export const lmsDashboardService = {
    */
   unenroll: (context: LaravelContext, courseId: number) =>
     apiClient.delete<EnrollmentMutationResponse>(`/enroll/${courseId}`, params(context)),
-
-  /**
-   * PUT /api/enroll/{enrollmentId} - move an existing enrolment between
-   * 'in-progress' and 'completed'. `{id}` is the enrolment row id, which is why
-   * enrolled_courses now returns `enrollment_id`.
-   */
-  updateEnrollment: (
-    context: LaravelContext,
-    enrollmentId: number,
-    payload: EnrollmentUpdatePayload,
-  ) =>
-    apiClient.put<EnrollmentMutationResponse>(`/enroll/${enrollmentId}`, {
-      ...params(context),
-      ...payload,
-    }),
 
   /** GET /api/skill-development/progress - per-skill-category progress. */
   getSkillProgress: (context: LaravelContext) =>
