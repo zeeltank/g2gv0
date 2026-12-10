@@ -21,7 +21,6 @@ import {
   Users,
   Save,
   Trash2,
-  FolderTree,
   ListTree,
   AlertCircle,
   Check,
@@ -66,8 +65,10 @@ import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/
 import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import { useCompetencyLibrary, useCompetencyDetail } from '@/hooks/use-competency-library'
-import { useLibraryMeta, useTaxonomy } from '@/hooks/use-competency-libraries'
+import { useLibraryMeta } from '@/hooks/use-competency-libraries'
 import { useApprovalTrail, useSubmitForApproval } from '@/hooks/use-competency-approvals'
+import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { CAPABILITY_AUDIT_ACCESS_LINK } from '@/lib/gtg-navigation'
 import { competencyLibraryService } from '@/services/competency'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { apiClient } from '@/services/core'
@@ -80,8 +81,6 @@ import { isHrAdmin } from '@/types/role'
 import { useCompetencyLevels } from '@/hooks/use-competency-levels'
 import { useProficiencyNames } from '@/hooks/use-proficiency-names'
 import { CompetencyLevelsSection } from './competency-level-descriptions'
-import { SKILL_LIBRARY_CONFIG } from './libraries/library-config'
-import { TaxonomyManager } from './libraries/taxonomy-manager'
 // FO2: the Competency Taxonomy (group, then category) - its manager, its hooks and its words.
 import { CompetencyTaxonomyManager } from './competency-taxonomy-manager'
 import { useCompetencyTaxonomy, useNeedsCategoryRows, useTaxonomyAssignments } from '@/hooks/use-competency-taxonomy'
@@ -143,6 +142,16 @@ const STATUS_DISPLAY: Record<string, string> = { Cancelled: 'Archived' }
  * could have made the claim true was permanently invisible.
  */
 const NOT_SUBMITTED = 'Not submitted'
+
+/**
+ * WHAT "NOT SUBMITTED" MEANS, IN ONE SENTENCE (10 Dec 2026).
+ *
+ * The status was the most common one on the screen (a competency has no review state until somebody sends it) and nothing said what it meant or where to go next. This sentence is the
+ * accessible description of every such badge in the table (aria-describedby points at one hidden copy of it; the badge's title shows it to a mouse). The longer help line under the
+ * filters, for the people who can act on it, is drawn from the same words.
+ */
+const NOT_SUBMITTED_HELP = 'Not submitted: nobody has sent this for approval yet.'
+const NOT_SUBMITTED_HELP_ID = 'competency-not-submitted-help'
 
 function statusDisplay(value: string | null | undefined): string {
   const raw = (value ?? '').trim() || NOT_SUBMITTED
@@ -217,6 +226,15 @@ function dash(value: string | null | undefined): string {
 /** The REVIEW state. See NOT_SUBMITTED — null is its own answer, not 'Pending'. */
 function statusLabel(item: CompetencyLibraryItem): string {
   return item.approve_status?.trim() || NOT_SUBMITTED
+}
+
+/**
+ * The rows that offer "Submit for approval" in the table: never submitted, or rejected (revise it, then send it again). Not Pending (it is already in the queue), not Approved
+ * (re-review stays a deliberate choice, made from the competency's own menu) and not archived. The drawer's menu keeps its wider rule; both go through handleSubmitForApproval.
+ */
+function canSubmitFromRow(item: CompetencyLibraryItem): boolean {
+  const label = statusLabel(item)
+  return label === NOT_SUBMITTED || label === 'Rejected'
 }
 
 /**
@@ -298,11 +316,11 @@ function readSavedViews(): SavedView[] {
  * One banner for what just happened (UI-2, 7 Dec 2026; audit UX2 change 6). The text is the foreground colour on a faint tint of the state's colour, with a small icon in that colour: the old success
  * banners drew emerald and `text-success` TEXT on their own tint, which measured 3.5 and 2.2 to 1 (4.5 is the floor), and the error banner 4.18. The words are announced (status or alert).
  */
-function Banner({ tone, text, onDismiss }: { tone: 'error' | 'success'; text: string; onDismiss: () => void }) {
+function Banner({ tone, text, onDismiss, live = true }: { tone: 'error' | 'success'; text: string; onDismiss: () => void; live?: boolean }) {
   const Icon = tone === 'error' ? AlertCircle : Check
   return (
     <div
-      role={tone === 'error' ? 'alert' : 'status'}
+      role={live ? (tone === 'error' ? 'alert' : 'status') : undefined}
       className={cn(
         'flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-sm font-medium text-foreground',
         tone === 'error' ? 'border-destructive/30 bg-destructive/10' : 'border-success/30 bg-success/10',
@@ -315,6 +333,13 @@ function Banner({ tone, text, onDismiss }: { tone: 'error' | 'success'; text: st
       <button type="button" onClick={onDismiss} className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Dismiss</button>
     </div>
   )
+}
+
+/**
+ * Where "Open approvals" goes: the Audit & Activity Center, opened on its Approvals tab (`?tab=approvals`; `&` when the address already carries a query).
+ */
+export function approvalsAddress(path: string): string {
+  return `${path}${path.includes('?') ? '&' : '?'}tab=approvals`
 }
 
 /** Windowed page list with ellipsis for the pager. */
@@ -334,6 +359,46 @@ function pageWindow(current: number, last: number): (number | 'gap')[] {
  * Create / Edit form dialog
  * ------------------------------------------------------------------ */
 
+
+/* ------------------------------------------------------------------ *
+ * The Status cell of one row: the badge and, where it applies, Submit for approval
+ * ------------------------------------------------------------------ */
+
+/**
+ * THE STATUS CELL (10 Dec 2026). Submitting a competency for approval used to be reachable only by opening it, finding the "..." menu and choosing it from there, so the 200-odd competencies
+ * that read "Not submitted" had no visible way forward. The row now offers it beside the status, for the people who may write the library and only where it makes sense (canSubmitFromRow).
+ * It is a real button with a name that says WHICH competency (a list of identical "Submit for approval" buttons tells a screen reader nothing), it opens nothing else (the row's own click
+ * is stopped), and it calls the SAME handler as the drawer's menu item.
+ */
+function RowStatus({ item, canSubmit, busy, onSubmit }: { item: CompetencyLibraryItem; canSubmit: boolean; busy: boolean; onSubmit: (item: CompetencyLibraryItem) => void }) {
+  const label = statusLabel(item)
+  const unsent = label === NOT_SUBMITTED
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <StatusBadge
+        status={label}
+        className="whitespace-nowrap"
+        title={unsent ? NOT_SUBMITTED_HELP : undefined}
+        aria-describedby={unsent ? NOT_SUBMITTED_HELP_ID : undefined}
+      >
+        {statusDisplay(label)}
+      </StatusBadge>
+      {canSubmit && canSubmitFromRow(item) && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          aria-label={`Submit for approval: ${item.name}`}
+          onClick={(event) => { event.stopPropagation(); onSubmit(item) }}
+          className="whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Submit for approval
+        </Button>
+      )}
+    </div>
+  )
+}
 
 /* ------------------------------------------------------------------ *
  * Sortable table header cell
@@ -457,20 +522,16 @@ export function CmCompetencyLibrary() {
   const [formOpen, setFormOpen] = useState(false)
   const [formInitial, setFormInitial] = useState<CompetencyLibraryItem | null>(null)
   const [formLoading, setFormLoading] = useState(false)
-  const [taxonomyOpen, setTaxonomyOpen] = useState(false)
-  const [approvalNote, setApprovalNote] = useState<string | null>(null)
 
   const router = useRouter()
   const { user } = useAuth()
+  const { resolveAccessLink, loading: menuLoading } = useSidebarNavigation()
   // UI-2 (owner decision 3): a write control the server would refuse is not drawn (lib/competency/library-rights.ts). Reading, exporting and the per-browser saved views stay for everybody.
   const rights = competencyLibraryRights(user?.role)
   // UI-2 (owner decision 6): archive and restore ask first, through the project's one ConfirmDialog (Cancel takes the focus, Escape and a click outside answer no).
   const { confirm, confirmDialog } = useConfirm()
   // UI-2 (TE4 finding d): focus goes back to the button that opened the form or the drawer.
   const { remember, onCloseAutoFocus } = useReturnFocus()
-  // Categories come from the skill taxonomy so the form, the filters and the
-  // Skill Taxonomy tree all describe the same tree.
-  const taxonomy = useTaxonomy('skill')
 
   /*
    * THE COMPETENCY TAXONOMY (FO2, 5 Dec 2026; decisions DEC5 = A, DEC16 = A): a managed two-level tree - group, then category - that competencies are filed under.
@@ -485,7 +546,8 @@ export function CmCompetencyLibrary() {
   const [competencyTaxonomyOpen, setCompetencyTaxonomyOpen] = useState(false)
   const [needsCategoryOnly, setNeedsCategoryOnly] = useState(false)
   const [formCategoryId, setFormCategoryId] = useState<number | null>(null)
-  const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
+  // `silent`: a success the always-mounted announcer (top of the page) says aloud, so the banner is not a second live region.
+  const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string; silent?: boolean } | null>(null)
   const taxonomyReady = competencyTaxonomy.available === true
   const queueMode = needsCategoryOnly && taxonomyReady
   // The queue is its own list (the library's list cannot filter on a table it does not know): the competencies with no category, as ordinary list rows.
@@ -494,12 +556,24 @@ export function CmCompetencyLibrary() {
   const shown = queueMode
     ? { loading: queue.loading, error: queue.error, items: queue.rows as CompetencyLibraryItem[], pagination: queue.pagination, retry: queue.retry }
     : { loading, error, items, pagination, retry }
+  // After a submit succeeds the row's button is gone and focus would fall to the page. The competency to come back to is noted here and focused once the list has reloaded (see the effect below).
+  const focusAfterRef = useRef<number | null>(null)
+  const tableRegionRef = useRef<HTMLDivElement>(null)
   // Where each listed competency is filed - one page at a time (and the one in the drawer). In the queue nobody is filed, so nothing is asked.
   const assignmentIds = useMemo(
     () => [...(queueMode ? [] : items.map((item) => item.id)), ...(selectedItem ? [selectedItem.id] : [])],
     [queueMode, items, selectedItem],
   )
   const assignments = useTaxonomyAssignments(assignmentIds, taxonomyReady, competencyTaxonomy.revision)
+  // Focus goes to the competency's own name button once the list is back (it is always in its row, whatever its status is now); if that row is no longer listed (a status filter that no longer matches it), to the table.
+  useEffect(() => {
+    const wanted = focusAfterRef.current
+    if (wanted === null || shown.loading) return
+    focusAfterRef.current = null
+    const region = tableRegionRef.current
+    const target = region?.querySelector<HTMLElement>(`[data-competency-id="${wanted}"]`) ?? region
+    target?.focus()
+  }, [shown.loading, shown.items])
   const placeOf = (item: CompetencyLibraryItem): TaxonomyFiling | null =>
     (item as { taxonomy?: TaxonomyFiling | null }).taxonomy ?? assignments[item.id] ?? null
 
@@ -516,10 +590,10 @@ export function CmCompetencyLibrary() {
   /*
    * The competency taxonomy (frameworks) and the canonical item lists.
    *
-   *  above stays: the LIST FILTERS and the Skill Taxonomy tree on
-   * this screen are genuinely about skills. What changed is that the create /
-   * edit FORM no longer files a competency under a skill category - it files it
-   * under a framework, which is what the backend stores and reads back.
+   * The create / edit FORM files a competency under a framework, which is what
+   * the backend stores and reads back - not under a skill category. The skill
+   * category tree is no longer edited from this screen: it lives on Libraries &
+   * Taxonomy (Skill tab, Taxonomy button).
    */
   // `frameworkOptionsForForm` is declared above `params`, which needs it to
   // resolve the selected framework name to the id the API filters on.
@@ -745,13 +819,40 @@ export function CmCompetencyLibrary() {
 
   /** Move a competency into the approval queue. */
   const handleSubmitForApproval = async (item: CompetencyLibraryItem) => {
+    // ONE ANSWER ON SCREEN. Every banner of this screen is cleared first, so a green "submitted" and a red refusal from two clicks never sit side by side, and each one says WHICH competency it is about.
     clearMessages()
+    setImportError(null)
+    setNotice(null)
     const result = await submitForApproval('competency', item.id)
-    setApprovalNote(result.message)
     if (result.ok) {
+      // Silent banner: the announcer at the top of the page says it aloud (an inserted, already-filled status is not reliably announced).
+      setNotice({ tone: 'success', text: `Submitted for approval: ${item.name}.`, silent: true })
+      focusAfterRef.current = item.id
       setSelectedItem(null)
       retry()
+      // In the "Needs a category" queue the table shows the queue's own rows, which the library's reload does not touch.
+      if (queueMode) queue.retry()
+    } else {
+      // A refusal is an error, not good news: it used to be drawn in the green "success" banner (the row button made that visible).
+      setNotice({ tone: 'error', text: `${item.name}: ${result.message}` })
     }
+  }
+
+  /**
+   * Open the Audit & Activity Center on its Approvals tab, where reviewers decide (`?tab=approvals`, see approvalsAddress).
+   * resolveAccessLink falls back to '/dashboard' when this profile cannot see the screen; landing there silently looks like a broken link, so say it instead (the same rule as the Dashboard's
+   * links). It also answers '/dashboard' for EVERY link while the sidebar menu is still loading, so nothing is said or done until the menu has arrived: the button is disabled meanwhile, and
+   * the guard below holds even if it is clicked anyway.
+   */
+  const openApprovals = () => {
+    if (menuLoading) return
+    const path = resolveAccessLink(CAPABILITY_AUDIT_ACCESS_LINK)
+    if (path === '/dashboard') {
+      setNotice({ tone: 'error', text: 'You do not have access to the Audit & Activity Center. Ask an administrator to grant it under Role & Permissions.' })
+      return
+    }
+    setNotice(null)
+    router.push(approvalsAddress(path))
   }
 
   /**
@@ -918,6 +1019,8 @@ export function CmCompetencyLibrary() {
 
   return (
     <div className="flex h-full flex-col gap-6 p-6 overflow-y-auto g2g-scrollbar">
+      {/* Says a submit's success aloud. It is mounted from the start and only its text changes, which is what screen readers announce reliably; an inserted, already-filled status often is not. It takes no room. */}
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-testid="competency-announcer">{notice?.silent ? notice.text : ''}</div>
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -926,23 +1029,6 @@ export function CmCompetencyLibrary() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {/* Every control that changes the library is drawn only for the people the server lets use it (lib/competency/library-rights.ts); the matrix lock stays the authority. */}
-          {rights.write && (
-            <Button
-              variant="outline"
-              onClick={(event) => { remember(event.currentTarget); setTaxonomyOpen(true) }}
-              className="h-10 gap-2"
-            >
-              {/* NAMED FOR WHAT IT EDITS. It opens TaxonomyManager with
-                  SKILL_LIBRARY_CONFIG, i.e. the SKILL categories. On a screen
-                  called Competency Library a button labelled "Taxonomy" or "Skill
-                  Taxonomy" read as the competency taxonomy, which does not exist
-                  yet (a competency's "category" is a free-text type; its
-                  "framework" is managed on Competency Framework). Renamed
-                  "Skill categories"; the Competency taxonomy (FO2) has its own
-                  button beside it, shown when the server keeps one. */}
-              <FolderTree className="w-4 h-4" /> Skill categories
-            </Button>
-          )}
           {/* FO2: the competency taxonomy - groups and categories that competencies are filed under. Only when the server keeps one. */}
           {taxonomyReady && rights.write && (
             <Button
@@ -1011,16 +1097,16 @@ export function CmCompetencyLibrary() {
       </div>
 
       {/* Action feedback (mutations + client-side import parse errors) */}
-      {(actionMessage || actionError || importError || approvalNote) && (
+      {(actionMessage || actionError || importError) && (
         <Banner
           tone={actionError || importError ? 'error' : 'success'}
-          text={importError || actionError || actionMessage || approvalNote || ''}
-          onDismiss={() => { clearMessages(); setImportError(null); setApprovalNote(null) }}
+          text={importError || actionError || actionMessage || ''}
+          onDismiss={() => { clearMessages(); setImportError(null) }}
         />
       )}
 
       {/* FO2: what happened when a competency was filed under a category, or when the address named a competency that could not be opened. */}
-      {notice && <Banner tone={notice.tone} text={notice.text} onDismiss={() => setNotice(null)} />}
+      {notice && <Banner tone={notice.tone} text={notice.text} live={!notice.silent} onDismiss={() => setNotice(null)} />}
 
       {/* Filters */}
       <div className="relative z-20 flex flex-wrap items-start justify-between gap-4 bg-card border border-border rounded-xl p-4 shadow-sm">
@@ -1067,6 +1153,20 @@ export function CmCompetencyLibrary() {
             )}
           </div>
           {queueMode && <p className="text-xs text-muted-foreground">{QUEUE_NOTE}</p>}
+          {/* The people who can send a competency for approval are told what "Not submitted" means, where to send it, and where it is decided. One quiet line; everybody gets the same words on the badge itself. */}
+          {rights.write && (
+            <p className="text-xs text-muted-foreground" data-testid="not-submitted-help">
+              Not submitted means nobody has sent the competency for approval yet. Use Submit for approval on its row to send it. Reviewers decide in the Audit &amp; Activity Center, on the Approvals tab.{' '}
+              <button
+                type="button"
+                disabled={menuLoading}
+                onClick={openApprovals}
+                className="rounded-sm font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              >
+                Open approvals
+              </button>
+            </p>
+          )}
         </div>
 
         {/* Saved Views */}
@@ -1120,7 +1220,9 @@ export function CmCompetencyLibrary() {
           <ErrorState title="Couldn't load competencies" description={shown.error} retry={shown.retry} className="m-6" />
         ) : (
           <>
-            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Competencies table">
+            {/* The one copy of the sentence that every "Not submitted" badge points at (aria-describedby). */}
+            <span id={NOT_SUBMITTED_HELP_ID} className="sr-only">{NOT_SUBMITTED_HELP}</span>
+            <div ref={tableRegionRef} className="overflow-x-auto" tabIndex={0} role="region" aria-label="Competencies table">
               <Table className="w-full text-sm">
                 <TableHeader className="bg-muted/30 border-b border-border text-xs font-medium text-muted-foreground">
                   <TableRow className="hover:bg-transparent">
@@ -1165,6 +1267,7 @@ export function CmCompetencyLibrary() {
                           {/* TE4 (c): the row acts on a click, so its name is a real button - Tab reaches it, Enter and Space open the drawer. What a click does is unchanged. */}
                           <button
                             type="button"
+                            data-competency-id={comp.id}
                             onClick={(event) => { event.stopPropagation(); remember(event.currentTarget); setActiveTab('overview'); setSelectedItem(comp) }}
                             className="rounded-sm text-left font-medium text-foreground outline-none group-hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
                           >
@@ -1193,7 +1296,7 @@ export function CmCompetencyLibrary() {
                         </TableCell>
                         <TableCell className="px-6 py-4 text-muted-foreground">{dash(comp.proficiency_level)}</TableCell>
                         <TableCell className="px-6 py-4">
-                          <StatusBadge status={statusLabel(comp)} className="whitespace-nowrap">{statusDisplay(statusLabel(comp))}</StatusBadge>
+                          <RowStatus item={comp} canSubmit={rights.write} busy={submitting} onSubmit={handleSubmitForApproval} />
                         </TableCell>
                         <TableCell className="px-6 py-4 text-muted-foreground">{dash(comp.owner)}</TableCell>
                         <TableCell className="px-6 py-4 text-muted-foreground">{formatDate(comp.updated_at || comp.created_at)}</TableCell>
@@ -1533,37 +1636,6 @@ export function CmCompetencyLibrary() {
           )}
         </DialogContent>
       </Dialog>
-
-      {/* Skill taxonomy editor - the category tree this library and the Skill
-          Taxonomy screen both read. */}
-      <Sheet open={taxonomyOpen} onOpenChange={setTaxonomyOpen}>
-        <SheetContent
-          side="right"
-          onCloseAutoFocus={onCloseAutoFocus}
-          className="flex w-full flex-col border-l border-border bg-card p-0 shadow-lg sm:w-[560px] sm:max-w-none [&>button]:flex [&>button]:size-6 [&>button]:items-center [&>button]:justify-center"
-        >
-          <TaxonomyManager
-            config={SKILL_LIBRARY_CONFIG}
-            taxonomy={taxonomy}
-            onClose={() => {
-              setTaxonomyOpen(false)
-              /*
-               * This used to reset the filter unless the selection appeared in
-               * `taxonomy.categories` — the SKILL taxonomy. Since the filter
-               * holds a FRAMEWORK name, that test failed for every legitimate
-               * value, so editing skill categories silently cleared a correct
-               * competency filter.
-               *
-               * Editing the skill taxonomy cannot invalidate a framework name,
-               * so there is nothing to reset here at all. Renaming a framework
-               * happens on the Competency Framework screen, and `retry()` below
-               * reloads the rows either way.
-               */
-              retry()
-            }}
-          />
-        </SheetContent>
-      </Sheet>
 
       {/* FO2: the competency taxonomy - groups and the categories inside them. Reached from the "Competency taxonomy" button; "Show the N that need a category" switches the list to the queue. */}
       <Sheet open={competencyTaxonomyOpen} onOpenChange={setCompetencyTaxonomyOpen}>

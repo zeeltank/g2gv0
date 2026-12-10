@@ -17,6 +17,10 @@ import type { LibraryTabConfig } from './library-config'
 import type { UseTaxonomyState } from '@/hooks/use-competency-libraries'
 import { LevelsOfResponsibility } from './levels-of-responsibility'
 
+/** The arrow at the start of a level 1 or level 2 row: a 24px target (not the 16px icon alone) with a visible keyboard focus ring. */
+const CHEVRON_BUTTON =
+  'flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+
 interface TaxonomyManagerProps {
   config: LibraryTabConfig
   taxonomy: UseTaxonomyState
@@ -41,8 +45,14 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
   const hasSubLevel = tree?.has_sub_level ?? Boolean(config.subCategoryKey)
   // QF5: the skill library stores a third level; show it (read-only) when the server sends it. An older backend omits the flag and the drawer stays two-level.
   const hasMicroLevel = tree?.has_micro_level === true
+  // The server hides a third level that only repeats its parent (TaxonomyTree.php), so a skill library can send has_micro_level true and still have nothing at level 3 (tenant 7 copied the
+  // sub-category into the third column for every skill). "Is there a third level to see" therefore asks the rows, not the flag.
+  const hasThirdLevelItems =
+    hasMicroLevel && (tree?.categories ?? []).some((node) => node.sub_categories.some((sub) => (sub.micro_categories?.length ?? 0) > 0))
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  // Level 2 rows that have their third level open. Keyed by category AND sub-category, because two categories can each hold a sub-category with the same name.
+  const [expandedSubs, setExpandedSubs] = useState<Record<string, boolean>>({})
   const [addingCategory, setAddingCategory] = useState(false)
   const [newCategory, setNewCategory] = useState('')
   const [addingSubFor, setAddingSubFor] = useState<string | null>(null)
@@ -54,6 +64,14 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
 
   const toggle = (category: string) =>
     setExpanded((current) => ({ ...current, [category]: !current[category] }))
+
+  // JSON, not a joined string: a name may contain any character, so no separator is safe.
+  const subKey = (category: string, sub: string) => JSON.stringify([category, sub])
+  const toggleSub = (category: string, sub: string) =>
+    setExpandedSubs((current) => {
+      const key = subKey(category, sub)
+      return { ...current, [key]: !current[key] }
+    })
 
   const submitCategory = async () => {
     const name = newCategory.trim()
@@ -110,8 +128,8 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
             {config.id === 'skill' ? 'Skill categories' : `${config.singular} Taxonomy`}
           </SheetTitle>
           <p className="text-sm text-muted-foreground">
-            {hasMicroLevel
-              ? `Organise ${config.plural.toLowerCase()} into categories and sub-categories. A third level is shown under each sub-category.`
+            {hasThirdLevelItems
+              ? `Organise ${config.plural.toLowerCase()} into categories and sub-categories. Open the arrow beside a sub-category to see the third level under it.`
               : hasSubLevel
                 ? `Organise ${config.plural.toLowerCase()} into categories and sub-categories.`
                 : `Organise ${config.plural.toLowerCase()} into ${config.categoryLabel.toLowerCase()} groups.`}
@@ -169,6 +187,13 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
           </div>
         )}
 
+        {/* A skill library whose rows carry no third level of their own: say so once, so an empty level 3 is not mistaken for a missing feature. */}
+        {!loading && !error && config.id === 'skill' && hasSubLevel && (tree?.categories.length ?? 0) > 0 && !hasThirdLevelItems && (
+          <p className="text-xs text-muted-foreground">
+            These {config.plural.toLowerCase()} have two levels. A third level shows here when {config.plural.toLowerCase()} carry their own third category.
+          </p>
+        )}
+
         {loading ? (
           <div className="space-y-2">
             {[0, 1, 2, 3].map((index) => (
@@ -194,14 +219,14 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
                     <button
                       type="button"
                       onClick={() => toggle(node.category)}
-                      className="text-muted-foreground hover:text-foreground shrink-0"
+                      className={CHEVRON_BUTTON}
                       aria-label={isOpen ? `Collapse ${node.category}` : `Expand ${node.category}`}
                       aria-expanded={isOpen}
                     >
                       {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                     </button>
                   ) : (
-                    <span className="w-4 shrink-0" />
+                    <span className="size-6 shrink-0" />
                   )}
 
                   {isEditing ? (
@@ -314,7 +339,7 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
                       </div>
                     )}
 
-                    {hasMicroLevel && node.sub_categories.length > 0 && (
+                    {hasMicroLevel && node.sub_categories.some((sub) => (sub.micro_categories?.length ?? 0) > 0) && (
                       <p className="text-xs text-muted-foreground">
                         The third level is set on each skill, so it is shown here but changed by editing the skill.
                       </p>
@@ -324,6 +349,9 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
                     ) : (
                       node.sub_categories.map((sub) => {
                         const editing = editingSub?.category === node.category && editingSub.name === sub.name
+                        // Only a library that sends a third level has anything at level 3; an older backend omits the flag and the field.
+                        const thirdLevel = hasMicroLevel ? (sub.micro_categories ?? []) : []
+                        const subOpen = expandedSubs[subKey(node.category, sub.name)] ?? false
 
                         return editing ? (
                           <div key={sub.name} className="flex items-center gap-2">
@@ -352,6 +380,20 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
                         ) : (
                           <div key={sub.name} className="space-y-1">
                             <div className="group flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2">
+                              {thirdLevel.length > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleSub(node.category, sub.name)}
+                                  className={CHEVRON_BUTTON}
+                                  aria-label={`${subOpen ? 'Hide' : 'Show'} ${thirdLevel.length} ${thirdLevel.length === 1 ? 'micro category' : 'micro categories'} under ${sub.name}`}
+                                  aria-expanded={subOpen}
+                                >
+                                  {subOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                </button>
+                              ) : (
+                                // No third level here: keep the arrow's width so every sub-category name lines up.
+                                <span className="size-6 shrink-0" aria-hidden="true" />
+                              )}
                               <span className="min-w-0 flex-1 truncate text-sm text-foreground">{sub.name}</span>
                               <span className="shrink-0 text-xs text-muted-foreground">{sub.total}</span>
                               <button
@@ -381,10 +423,10 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                            {/* QF5: the third level, read-only. A level that only repeats its parent is already left out by the server. */}
-                            {hasMicroLevel && (sub.micro_categories?.length ?? 0) > 0 && (
-                              <ul className="ml-4 space-y-0.5 border-l border-border pl-3" aria-label={`Third level under ${sub.name}`}>
-                                {sub.micro_categories!.map((micro) => (
+                            {/* QF5: the third level, read-only, closed until its arrow is used. A level that only repeats its parent is already left out by the server. */}
+                            {subOpen && thirdLevel.length > 0 && (
+                              <ul className="ml-6 space-y-0.5 border-l border-border pl-3" aria-label={`Third level under ${sub.name}`}>
+                                {thirdLevel.map((micro) => (
                                   <li key={micro.name} className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
                                     <span className="min-w-0 flex-1 truncate">{micro.name}</span>
                                     <span className="shrink-0">{micro.total}</span>

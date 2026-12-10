@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { BookOpen, Check, ExternalLink, Layers, ListChecks, Network, X } from 'lucide-react'
 
@@ -10,9 +10,14 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/hooks/use-auth'
 import { useApprovalGate, useApprovalQueue } from '@/hooks/use-competency-approvals'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
+import { approveAllQuestion, QUEUE_NOT_FOR_YOU, READ_ONLY_QUEUE_NOTE } from '@/lib/competency/approval-queue-copy'
 import { recordDestination, recordHref } from '@/lib/competency/approval-record-link'
+import { readsEveryone } from '@/lib/competency/record-readers'
+import { isHrAdmin } from '@/types/role'
 import type { ApprovalRequest, ApprovalStatus, ApprovalSubjectType } from '@/services/competency'
 import { ApprovalGatePanel } from './approval-gate-panel'
 import { ApprovalRejectDialog } from './approval-reject-dialog'
@@ -38,10 +43,41 @@ const FILTERS: { label: string; value: ApprovalSubjectType | 'all' }[] = [
  * Competencies and frameworks are actioned here. Role-mapping reviews are shown
  * for completeness but keep their own approve/reject in Framework & Role
  * Mapping, which carries the per-competency change detail a reviewer needs.
+ *
+ * `onPendingCount` hands the number of requests waiting to the screen around it (the Approvals tab shows it), each time the queue has loaded.
+ *
+ * Only the people who may READ the queue are shown it (`readsEveryone`: App\Support\SubjectAuthority::RECORD_READERS). `GET /competency/approvals` answers anybody else with a 403, so for them
+ * nothing is requested at all and one calm sentence stands where the queue would be, instead of an error. A person who is not known yet sees nothing.
  */
-export function ApprovalQueue() {
+export function ApprovalQueue({ onPendingCount }: { onPendingCount?: (pending: number) => void }) {
+  const { user } = useAuth()
+  if (!user) return null
+  if (!readsEveryone(user.role)) {
+    return (
+      <EmptyState
+        data-testid="queue-not-for-you"
+        className="border-0"
+        icon={<ListChecks className="h-10 w-10" />}
+        title={QUEUE_NOT_FOR_YOU.title}
+        description={QUEUE_NOT_FOR_YOU.description}
+      />
+    )
+  }
+  return <ReadableQueue onPendingCount={onPendingCount} />
+}
+
+function ReadableQueue({ onPendingCount }: { onPendingCount?: (pending: number) => void }) {
   const router = useRouter()
+  const { user } = useAuth()
   const { resolveAccessLink } = useSidebarNavigation()
+  // "Approve all" asks first, with the project's one question dialog (Cancel holds the focus; Escape and a click outside answer no).
+  const { confirm, confirmDialog } = useConfirm()
+  const approveAllButton = useRef<HTMLButtonElement>(null)
+  const resultBanner = useRef<HTMLDivElement>(null)
+
+  // Who may DECIDE. The server answers a decision (approve, reject, approve all) from anybody outside the record-owner tier with a 403 (routes/api.php: `subject:record_owners`; administrator, HR manager,
+  // HR executive), so those controls are drawn for that tier only (the same helper every other screen of this module asks, types/role.ts). Reading the queue is wider (the record readers).
+  const mayDecide = isHrAdmin(user?.role)
 
   const [status, setStatus] = useState<ApprovalStatus>('pending')
   const [subject, setSubject] = useState<ApprovalSubjectType | 'all'>('all')
@@ -55,8 +91,33 @@ export function ApprovalQueue() {
 
   const actionable = items.filter((item) => item.source === 'approval' && item.status === 'pending')
 
+  // The Approvals tab shows how many are waiting: the queue knows the true number every time it has loaded (and after each decision).
+  useEffect(() => {
+    if (!loading && !error) onPendingCount?.(counts.pending)
+  }, [loading, error, counts.pending, onPendingCount])
+
   // The two approval switches and "Approve existing" (FO10). Hidden when the back end does not have them yet or the person may not read them: the queue works without.
   const gate = useApprovalGate(retry)
+
+  const approveAll = async () => {
+    const ids = actionable.map((item) => item.id)
+    if (ids.length === 0) return
+
+    const answeredYes = await confirm(approveAllQuestion(ids.length))
+    if (!answeredYes) {
+      // Radix gives focus back to a dialog's trigger only, and this one has none (hooks/use-return-focus.ts): it goes back to the button that asked once the dialog is gone.
+      window.setTimeout(() => {
+        const button = approveAllButton.current
+        if (button && button.isConnected && !button.disabled) button.focus()
+      }, 0)
+      return
+    }
+
+    await bulkApprove(ids)
+    // After a yes the button cannot take the focus back: it is disabled while the request runs and stays disabled when nothing is left to approve. The focus goes to the result instead
+    // (it is announced, and stays on screen until dismissed), so a keyboard or screen-reader user lands on what happened.
+    window.setTimeout(() => resultBanner.current?.focus(), 0)
+  }
 
   const confirmReject = async () => {
     // A rejection needs a reason (the server refuses an empty one too).
@@ -125,20 +186,33 @@ export function ApprovalQueue() {
           </div>
         </div>
 
-        <Button
-          variant="outline"
-          disabled={saving || actionable.length === 0}
-          onClick={() => bulkApprove(actionable.map((item) => item.id))}
-          className="h-9 gap-2 font-semibold"
-        >
-          <ListChecks className="h-4 w-4" /> Approve All ({actionable.length})
-        </Button>
+        {mayDecide ? (
+          <Button
+            ref={approveAllButton}
+            variant="outline"
+            disabled={saving || actionable.length === 0}
+            onClick={() => {
+              void approveAll()
+            }}
+            className="h-9 gap-2 font-semibold"
+          >
+            <ListChecks className="h-4 w-4" /> Approve all ({actionable.length})
+          </Button>
+        ) : (
+          <p data-testid="read-only-queue-note" className="max-w-md text-xs text-muted-foreground">
+            {READ_ONLY_QUEUE_NOTE}
+          </p>
+        )}
       </div>
 
       {(actionMessage || actionError) && (
         <div
+          ref={resultBanner}
+          data-testid="queue-result"
+          role={actionError ? 'alert' : 'status'}
+          tabIndex={-1}
           className={cn(
-            'flex items-center justify-between rounded-xl border px-4 py-2.5 text-sm font-medium',
+            'flex items-center justify-between rounded-xl border px-4 py-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
             actionError
               ? 'border-destructive/30 bg-destructive/5 text-destructive'
               : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-600',
@@ -176,9 +250,13 @@ export function ApprovalQueue() {
             const meta = SUBJECT_META[item.subject_type]
             const Icon = meta?.icon ?? BookOpen
             const canAct = item.source === 'approval' && item.status === 'pending'
-            // The button goes to the real screen, or is not shown when this person's profile cannot see it (see lib/competency/approval-record-link.ts).
+            // The link goes to the real screen, or is not shown when this person's profile cannot see it (see lib/competency/approval-record-link.ts). It is drawn on a PENDING card too:
+            // a reviewer has to be able to look at what they are approving before they decide.
             const destination = recordDestination(item)
             const href = recordHref(destination, resolveAccessLink)
+            // A rejected request's note is shown in full and labelled "Note", not "Reason": the row carries ONE note field, and the server keeps the submitter's note when the reviewer gave none
+            // (ApprovalController::update, `$request->input('note') ?: $approval->note`; rejections before 5 Dec 2026 needed no reason), so the data cannot say whose words it is.
+            const rejectedNote = item.status === 'rejected' && item.source === 'approval' ? item.note : null
 
             return (
               <div
@@ -221,12 +299,19 @@ export function ApprovalQueue() {
                       <span className="truncate font-medium text-foreground">{item.reviewer_name}</span>
                     </div>
                   )}
-                  {item.note && <p className="pt-1 text-xs italic text-muted-foreground">“{item.note}”</p>}
+                  {rejectedNote ? (
+                    <div data-testid="rejected-note" className="pt-1">
+                      <p className="text-xs font-semibold text-foreground">Note</p>
+                      <p className="break-words text-xs text-foreground">{rejectedNote}</p>
+                    </div>
+                  ) : (
+                    item.note && <p className="pt-1 text-xs italic text-muted-foreground">“{item.note}”</p>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  {canAct ? (
-                    <>
+                <div className="flex flex-col gap-2">
+                  {canAct && mayDecide && (
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         variant="outline"
                         disabled={saving}
@@ -247,13 +332,14 @@ export function ApprovalQueue() {
                       >
                         <X className="mr-2 h-4 w-4" /> Reject
                       </Button>
-                    </>
-                  ) : href ? (
-                    <Button variant="outline" onClick={() => router.push(href)} className="flex-1 gap-2 font-semibold">
+                    </div>
+                  )}
+                  {href && (
+                    <Button variant="outline" onClick={() => router.push(href)} className="w-full gap-2 font-semibold">
                       <ExternalLink className="h-4 w-4" />
                       {destination?.label}
                     </Button>
-                  ) : null}
+                  )}
                 </div>
               </div>
             )
@@ -272,6 +358,8 @@ export function ApprovalQueue() {
         onCancel={() => setRejecting(null)}
         onConfirm={confirmReject}
       />
+
+      {confirmDialog}
     </div>
   )
 }

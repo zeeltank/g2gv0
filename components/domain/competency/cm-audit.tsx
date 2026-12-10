@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { ApprovalQueue } from './audit/approval-queue'
 import {
   Search,
@@ -49,6 +49,10 @@ import {
   useAuditUserActions,
   useCompetencyAudit,
 } from '@/hooks/use-competency-audit'
+import { useAuth } from '@/hooks/use-auth'
+import { usePendingApprovalCount } from '@/hooks/use-competency-approvals'
+import { approvalsTabLabel } from '@/lib/competency/approval-queue-copy'
+import { readsEveryone } from '@/lib/competency/record-readers'
 import type { AuditEntry, AuditListParams, AuditTab } from '@/services/competency'
 
 /**
@@ -185,8 +189,14 @@ function downloadCsv(rows: AuditEntry[]) {
 
 export function CmAudit() {
   const router = useRouter()
+  const { user } = useAuth()
+  // The number waiting on the Approvals tab (10 Dec 2026). One small read, only for the people who may read the queue, silent when it fails; the open queue keeps it current (see usePendingApprovalCount).
+  const pendingApprovals = usePendingApprovalCount(readsEveryone(user?.role))
 
-  const [activeTab, setActiveTab] = useState<AuditTab>('timeline')
+  // `?tab=approvals` opens that tab, so a link from another screen (the Competency Library's "Open approvals") lands where the work is; any of the six tab ids works, and a missing or unknown one
+  // opens the Activity Timeline. Read once, on open, and nothing is written to the address: this screen keeps no other state there, so a click on a tab stays a click.
+  const requestedTab = useSearchParams()?.get('tab') ?? null
+  const [activeTab, setActiveTab] = useState<AuditTab>(() => TABS.find((tab) => tab.id === requestedTab)?.id ?? 'timeline')
   const [selectedActivity, setSelectedActivity] = useState<number | null>(null)
 
   const [search, setSearch] = useState('')
@@ -601,29 +611,34 @@ export function CmAudit() {
       {/* Main Split View */}
       <Card className="flex flex-col shadow-sm overflow-hidden flex-1 min-h-[600px]">
         <div className="flex items-center gap-8 border-b border-border px-6 pt-4 bg-muted/10">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => {
-                setActiveTab(tab.id)
-                setSelectedActivity(null)
-                userActions.selectUser(null)
-              }}
-              className={`pb-3 text-sm font-semibold transition-colors relative ${activeTab === tab.id ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
-            >
-              {tab.label}
-              {activeTab === tab.id && (
-                <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-t-full" />
-              )}
-            </button>
-          ))}
+          {TABS.map((tab) => {
+            // Only the Approvals tab carries a number, and none at zero.
+            const shown = approvalsTabLabel(tab.label, tab.id === 'approvals' ? pendingApprovals.count : null)
+            return (
+              <button
+                key={tab.id}
+                aria-label={shown.name}
+                onClick={() => {
+                  setActiveTab(tab.id)
+                  setSelectedActivity(null)
+                  userActions.selectUser(null)
+                }}
+                className={`pb-3 text-sm font-semibold transition-colors relative ${activeTab === tab.id ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                {shown.text}
+                {activeTab === tab.id && (
+                  <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-t-full" />
+                )}
+              </button>
+            )
+          })}
         </div>
 
         {activeTab === 'approvals' ? (
           // Was a read-only filter on approval log rows, which meant the module
           // had nowhere to actually approve a competency or publish a framework.
           <div className="flex-1 overflow-auto g2g-scrollbar bg-card p-6">
-            <ApprovalQueue />
+            <ApprovalQueue onPendingCount={pendingApprovals.report} />
           </div>
         ) : activeTab === 'actions' ? (
           <UserActionsTab state={userActions} />

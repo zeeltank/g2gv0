@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
+import { ALL_ROLES, isHrAdmin } from '../../types/role'
 import { recordDestination, recordHref } from './approval-record-link'
+import { RECORD_OWNERS } from './approval-queue-fixtures'
 
 /**
  * The "Open record" button in the approval queue went to `/module/m2/<screen>/<screen>`, a path that is not in the menu (FO10; audit point #12, 5 Dec 2026). The route of a screen is
@@ -47,9 +49,35 @@ describe('where a queue row\'s button goes', () => {
   it('and the screen no longer builds the dead path, and uses these helpers, the reject dialog and the panel', () => {
     const src = readFileSync(join(__dirname, '..', '..', 'components/domain/competency/audit/approval-queue.tsx'), 'utf8').replace(/\r\n/g, '\n')
     assert.ok(!src.includes('/module/m2/'), 'the dead path is gone')
-    for (const wired of ['recordHref(', 'recordDestination(', '<ApprovalRejectDialog', '<ApprovalGatePanel', 'useApprovalGate(', 'resolveAccessLink']) {
+    for (const wired of ['recordHref(', 'recordDestination(', '<ApprovalRejectDialog', '<ApprovalGatePanel', 'useApprovalGate(', 'resolveAccessLink', 'useConfirm(', 'approveAllQuestion(', 'isHrAdmin(']) {
       assert.ok(src.includes(wired), `the queue uses ${wired}`)
     }
     assert.ok(!src.includes('Reason (optional)'), 'the reason is no longer optional')
+  })
+})
+
+describe('the target of the link really reads what the link sends (10 Dec 2026)', () => {
+  const read = (path: string) => readFileSync(join(__dirname, '..', '..', path), 'utf8').replace(/\r\n/g, '\n')
+
+  it('the Library opens the competency named by `competency_id`, through the same hooks the other drill-throughs use', () => {
+    const library = read('components/domain/competency/cm-competency-library.tsx')
+    assert.ok(library.includes('useCompetencyFocus()'), 'the Library reads the address')
+    assert.ok(library.includes('useOpenCompetencyFromAddress'), 'and opens the competency it names')
+    assert.match(read('hooks/use-competency-focus.ts'), /params\.get\('competency_id'\)/, 'under the name the link sends')
+
+    const sent = new URLSearchParams(recordDestination(COMPETENCY)!.query.slice(1))
+    assert.equal(sent.get('competency_id'), '12')
+    assert.equal(sent.get('competency'), 'Secure Software Engineering')
+  })
+
+  it('the old comment that said the Library ignores the id is gone', () => {
+    assert.ok(!/ignores `competency_id`/.test(read('lib/competency/approval-record-link.ts')))
+  })
+})
+
+describe('who the queue draws the decision buttons for', () => {
+  it("is the server's record-owner tier, role by role (administrator, HR manager, HR executive), through the helper every other screen asks", () => {
+    for (const role of ALL_ROLES) assert.equal(isHrAdmin(role), RECORD_OWNERS.includes(role), role)
+    for (const nobody of [null, undefined, 'visitor' as never]) assert.equal(isHrAdmin(nobody), false)
   })
 })

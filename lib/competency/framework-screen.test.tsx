@@ -9,7 +9,7 @@ import { routerHarness } from '../signals/router-harness'
  * The real screen (`CmFrameworkMapping`) is rendered as an employee (reads) and as an HR Manager (writes), with only the service calls replaced by fakes in the shape the back end sends.
  * Pinned: a person who may not write is drawn no write control on any tab (create, clone, add, edit, delete, reword, approve, reject, bulk approve); delete a framework and reject a mapping change
  * ask first, Cancel changes nothing and only the destructive button sends; "Use for a role" is drawn for an ACTIVE framework only and says why beside any other; the default-level panel is mounted and
- * a save reads the tree again WITHOUT putting the screen back on a skeleton; the tab is written to the address and the tabs are a real tab list; the saved notice is announced; focus goes back to the
+ * a save reads the tree again WITHOUT putting the screen back on a skeleton; the screen opens on Framework structure every time (unless the address names a tab) and goes back to it when the address loses its tab; the tab is written to the address and the tabs are a real tab list; the saved notice is announced; focus goes back to the
  * button that opened a dialog when Escape closes it.
  */
 
@@ -34,7 +34,7 @@ const REVIEW = { id: 5, jobrole: 'Analyst', department: 'Data', status: 'pending
 
 type Kit = Awaited<ReturnType<typeof kit>>
 
-async function mountScreen(role: string, search = '') {
+async function mountScreen(role: string, search = '', options: { withRoles?: boolean } = {}) {
   const k = await kit()
   const router = await routerHarness(search, '/module/capability-intelligence/competency-framework')
   // `require`, not `import()`: the screen's hooks load the CommonJS build of the auth context, and a second copy would be a second context.
@@ -46,7 +46,7 @@ async function mountScreen(role: string, search = '') {
   const { frameworkDefaultLevelsService } = await import('../../services/competency/framework-default-levels')
   const { CmFrameworkMapping } = await import('../../components/domain/competency/cm-framework-mapping')
 
-  const calls = { structureReads: 0, deleted: [] as number[], reviewActions: [] as string[], levelSaves: [] as Array<[number, number | null]>, cloned: [] as number[] }
+  const calls = { structureReads: 0, matrixLoads: 0, deleted: [] as number[], reviewActions: [] as string[], levelSaves: [] as Array<[number, number | null]>, cloned: [] as number[] }
   let savedLevel12: number | null = null
   mock.method(competencyStudioService, 'getSummary', (async () => ({
     status: 1,
@@ -65,7 +65,9 @@ async function mountScreen(role: string, search = '') {
       { id: 8, name: 'Draft model', status: 'draft', version: 'v0.1', description: '', jobrole: null, jobrole_id: null },
     ],
   })) as never)
-  mock.method(competencyStudioService, 'getRoles', (async () => ({ status: 1, data: [] })) as never)
+  // With `withRoles` the studio has a role to build the matrix's columns from, so the matrix data is read (the header's Export reads it).
+  mock.method(competencyStudioService, 'getRoles', (async () => ({ status: 1, data: options.withRoles ? [{ id: 10, jobrole: 'Analyst', department: 'Data' }] : [] })) as never)
+  mock.method(competencyStudioService, 'getMatrix', (async () => { calls.matrixLoads++; return { status: 1, data: { category: null, roles: ['Analyst'], competencies: [], cells: {} } } }) as never)
   mock.method(competencyStudioService, 'getRequirementsMatrix', (async () => ({ status: 1, data: { competencies: [], roles: [], cells: {} }, meta: { competencies: 0, roles_shown: 0, role_total: 0, roles_truncated: false } })) as never)
   mock.method(competencyStudioService, 'getAdoptionPreview', (async (_c: unknown, frameworkId: number, roleId: number) => ({
     status: 1,
@@ -87,12 +89,16 @@ async function mountScreen(role: string, search = '') {
     return { status: 1, message: 'saved', data: { id: 1, competency_id: competencyId, required_proficiency: level } }
   }) as never)
 
+  // A stand-in for "somebody else moves the address" (the sidebar entry for this very screen): the router the screen is under, handed out to the test.
+  const { useRouter } = await import('next/navigation')
+  const nav: { go: (url: string) => void } = { go: () => undefined }
+  const NavProbe = () => { const r = useRouter(); nav.go = (url) => r.replace(url); return null }
   await k.render(router.wrap(k.h(
     AuthContext.Provider, { value: { user: { id: '28', email: 'a@b.c', name: 'Person', role } } as never },
-    k.h(CmFrameworkMapping, null),
+    k.h(k.React.Fragment, null, k.h(NavProbe, null), k.h(CmFrameworkMapping, null)),
   )))
   await k.tick(120)
-  return { k, calls, router }
+  return { k, calls, router, navigate: (url: string) => k.act(async () => { nav.go(url) }) }
 }
 
 const names = (k: Kit) => k.all('button').map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').replace(/\s+/g, ' ').trim())
@@ -120,7 +126,8 @@ describe('the tabs are a real tab list, in sentence case', () => {
     ])
     assert.ok(k.one('[role="tablist"]'), 'a tab list')
     assert.equal(tabs.filter((t) => t.getAttribute('aria-selected') === 'true').length, 1, 'exactly one tab is selected')
-    assert.equal(tab(k, 'Role mapping matrix (view)').getAttribute('aria-selected'), 'true', 'the matrix opens first, as before')
+    assert.equal(tab(k, 'Framework structure').getAttribute('aria-selected'), 'true', 'Framework structure opens first (owner, 10 Dec 2026)')
+    assert.equal(tab(k, 'Role mapping matrix (view)').getAttribute('aria-selected'), 'false', 'and the matrix does not')
     assert.deepEqual(router.written, [], 'nothing is written to the address just by opening the screen')
 
     await openTab(k, 'Role requirements')
@@ -139,12 +146,97 @@ describe('the tabs are a real tab list, in sentence case', () => {
   })
 })
 
+const selectedTabs = (k: Kit) => k.all('[role="tab"]').filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => t.textContent?.trim())
+
+describe('the screen opens on Framework structure, every time (owner, 10 Dec 2026)', () => {
+  it('opens on Framework structure when the address names no tab, shows that tab and not the matrix, and writes nothing to the address', async () => {
+    const { k, router } = await mountScreen('hr_manager')
+    assert.deepEqual(selectedTabs(k), ['Framework structure'])
+    assert.ok(k.one('[data-testid="default-levels"]'), 'the framework structure is what is on the page')
+    assert.ok(!names(k).includes('Edit in role requirements'), 'and not the matrix, which is where that button is drawn')
+    assert.deepEqual(router.written, [], 'nothing is written to the address just by opening')
+  })
+
+  it('still opens on the tab a link names: framework, matrix, requirements, proficiency and workflow, each with nothing written to the address', async () => {
+    const links: Array<[string, string]> = [
+      ['framework', 'Framework structure'],
+      ['matrix', 'Role mapping matrix (view)'],
+      ['requirements', 'Role requirements'],
+      ['proficiency', 'Proficiency scale'],
+      ['workflow', 'Workflow & review'],
+    ]
+    for (const [id, label] of links) {
+      const { k, router } = await mountScreen('hr_manager', `tab=${id}`)
+      assert.deepEqual(selectedTabs(k), [label], `?tab=${id} opens "${label}"`)
+      assert.deepEqual(router.written, [], `?tab=${id}: nothing is written on open`)
+      await k.unmount()
+    }
+  })
+
+  it('a link that also carries a role (the readiness shortcut) opens Role requirements', async () => {
+    const { k } = await mountScreen('hr_manager', 'tab=requirements&role_id=10&role=Analyst')
+    assert.deepEqual(selectedTabs(k), ['Role requirements'])
+  })
+
+  it('an unknown ?tab= falls back to Framework structure, not to a blank pane', async () => {
+    const { k } = await mountScreen('hr_manager', 'tab=zzz')
+    assert.deepEqual(selectedTabs(k), ['Framework structure'])
+    assert.ok(k.one('[data-testid="default-levels"]'), 'with its content')
+  })
+
+  it('goes back to Framework structure when the address loses its tab while the screen stays open (a click on this screen\'s own sidebar entry)', async () => {
+    const { k, navigate } = await mountScreen('hr_manager', 'tab=requirements')
+    assert.deepEqual(selectedTabs(k), ['Role requirements'])
+
+    await navigate('/module/capability-intelligence/competency-framework')
+    await k.tick(120)
+    assert.deepEqual(selectedTabs(k), ['Framework structure'], 'the bare path puts the screen back on its first tab')
+    assert.ok(k.one('[data-testid="default-levels"]'), 'and shows it')
+
+    // The same after the person has moved around by clicking: the address then names the tab they chose.
+    await openTab(k, 'Proficiency scale')
+    assert.deepEqual(selectedTabs(k), ['Proficiency scale'])
+    await navigate('/module/capability-intelligence/competency-framework')
+    await k.tick(120)
+    assert.deepEqual(selectedTabs(k), ['Framework structure'], 'every time, not only the first time')
+  })
+
+  it('the header Export is usable on open, once the matrix data it reads has loaded; on a tab that does not read it, it waits', async () => {
+    const opening = await mountScreen('employee', '', { withRoles: true })
+    assert.equal(opening.calls.matrixLoads, 1, 'the matrix data is read when the screen opens on Framework structure')
+    assert.equal((opening.k.withText('Export') as HTMLButtonElement).disabled, false, 'Export is enabled on the tab the screen opens on')
+    await opening.k.unmount()
+
+    const elsewhere = await mountScreen('employee', 'tab=requirements', { withRoles: true })
+    assert.equal(elsewhere.calls.matrixLoads, 0, 'a screen opened on Role requirements does not read it')
+    assert.equal((elsewhere.k.withText('Export') as HTMLButtonElement).disabled, true, 'so Export waits there, as it always did')
+  })
+
+  it('a click on a tab is not undone by the reset: the tab stays chosen and the address names it (a refresh keeps it)', async () => {
+    const { k, router } = await mountScreen('hr_manager')
+    await openTab(k, 'Proficiency scale')
+    await k.tick(120)
+    assert.deepEqual(selectedTabs(k), ['Proficiency scale'])
+    assert.equal(router.lastSearch(), 'tab=proficiency')
+
+    // A refresh opens the same address again: it lands on the chosen tab (the address records the tab, as designed).
+    await k.unmount()
+    const again = await mountScreen('hr_manager', router.lastSearch())
+    assert.deepEqual(selectedTabs(again.k), ['Proficiency scale'])
+  })
+})
+
 describe('a person who may only read', () => {
   it('is drawn no write control on the header, the structure, the proficiency scale or the workflow, and can still export', async () => {
     const { k } = await mountScreen('employee')
     let all = names(k)
     for (const write of ['Clone framework', 'Create framework', 'More ways to create a framework']) assert.ok(!all.includes(write), `no "${write}"`)
     assert.ok(all.includes('Export'), 'reading out is still allowed')
+
+    // The "Open role requirements" button is drawn on the matrix tab only, which is no longer the tab the screen opens on.
+    assert.ok(!all.includes('Open role requirements'), 'not on Framework structure, where the screen opens')
+    await openTab(k, 'Role mapping matrix (view)')
+    all = names(k)
     assert.ok(all.includes('Open role requirements'), 'the matrix leads on to Role requirements, worded as a read')
     assert.ok(!all.includes('Edit in role requirements'))
 
@@ -175,7 +267,12 @@ describe('a person who may only read', () => {
   it('an HR Manager is drawn all of them', async () => {
     const { k } = await mountScreen('hr_manager')
     let all = names(k)
-    for (const write of ['Clone framework', 'Create framework', 'More ways to create a framework', 'Edit in role requirements']) assert.ok(all.includes(write), `"${write}" is drawn`)
+    for (const write of ['Clone framework', 'Create framework', 'More ways to create a framework']) assert.ok(all.includes(write), `"${write}" is drawn`)
+
+    // "Edit in role requirements" belongs to the matrix tab, so the person has to open that tab to be drawn it.
+    assert.ok(!all.includes('Edit in role requirements'), 'not on Framework structure, where the screen opens')
+    await openTab(k, 'Role mapping matrix (view)')
+    assert.ok(names(k).includes('Edit in role requirements'), '"Edit in role requirements" is drawn on the matrix tab')
 
     await openTab(k, 'Framework structure')
     assert.ok(names(k).includes('Add framework'))
@@ -327,8 +424,12 @@ describe('the saved notice and the focus', () => {
 
   it('the two menus that were icon-only now have names, and the tree rows can be reached by keyboard (TE4 a, c, g)', async () => {
     const { k } = await mountScreen('hr_manager')
-    const iconOnly = k.all('button').filter((b) => !(b.getAttribute('aria-label') ?? b.textContent ?? '').trim())
-    assert.deepEqual(iconOnly.map((b) => b.outerHTML.slice(0, 80)), [], 'no button without an accessible name')
+    const iconOnlyNow = () => k.all('button').filter((b) => !(b.getAttribute('aria-label') ?? b.textContent ?? '').trim()).map((b) => b.outerHTML.slice(0, 80))
+    assert.deepEqual(iconOnlyNow(), [], 'no button without an accessible name where the screen opens (Framework structure)')
+    assert.ok(k.one('[data-testid="default-levels"]'), 'and that is the tab that was checked')
+
+    await openTab(k, 'Role mapping matrix (view)')
+    assert.deepEqual(iconOnlyNow(), [], 'nor on the matrix tab, where the screen used to open')
 
     await openTab(k, 'Framework structure')
     const row = k.all('div[role="button"]').find((r) => r.textContent?.includes('Analytics model'))!
