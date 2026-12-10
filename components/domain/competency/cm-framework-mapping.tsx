@@ -84,6 +84,17 @@ const TABS: { id: string; label: string }[] = [
 ]
 
 /**
+ * The tab the screen opens on, every time it is opened: the framework structure (owner, 10 Dec 2026; it used to open on the role mapping matrix).
+ * A link can still name another tab with `?tab=`: the Command Center's shortcuts and the approval queue do. See `tabNamed` and the reset below.
+ */
+const DEFAULT_TAB = 'framework'
+
+/** The tab a `?tab=` value names, or the default when there is none or it is not one of ours (never a blank pane). */
+function tabNamed(value: string | null): string {
+  return TABS.some((t) => t.id === value) ? (value as string) : DEFAULT_TAB
+}
+
+/**
  * THE ROLE MAPPING MATRIX IS A VIEW, NOT AN AUTHORING SURFACE.
  *
  * ── WHY ─────────────────────────────────────────────────────────────────────
@@ -179,15 +190,23 @@ export function CmFrameworkMapping() {
   const headerMenuTrigger = useRef<HTMLButtonElement>(null)
   const cardMenuTrigger = useRef<HTMLButtonElement>(null)
 
-  // `?tab=requirements` opens that tab, so a shortcut (the capability dashboard's "Set role requirements") lands where the work is. Read once, on open;
-  // an unknown value falls back to the matrix rather than to a blank pane.
+  // `?tab=requirements` opens that tab, so a shortcut (the capability dashboard's "Set role requirements") lands where the work is. With no `?tab=`, or one that is not a tab of ours,
+  // the screen opens on Framework structure (DEFAULT_TAB), never on a blank pane.
   const searchParams = useSearchParams()
   const requestedTab = searchParams?.get('tab') ?? null
   const router = useRouter()
   const pathname = usePathname()
   // QF16: the role a Reconciliation row sends you to; Role Requirements opens on it.
   const [requirementsRoleId, setRequirementsRoleId] = useState<number | null>(null)
-  const [activeTab, setActiveTabState] = useState(() => (TABS.some((t) => t.id === requestedTab) ? (requestedTab as string) : 'matrix'))
+  const [activeTab, setActiveTabState] = useState(() => tabNamed(requestedTab))
+  // "Framework structure every time": a click on this screen's own sidebar entry goes to the bare path while the screen stays mounted, so the address LOSES its `?tab=`. Only that move
+  // (a tab was named, now none is) puts the screen back on the default; opening on a bare path needs nothing, and a click on a tab (state first, address a moment later) is not that move.
+  // Done while rendering, from the previous value, as React advises for state that follows a prop (no effect, so no flash of the old tab).
+  const [seenRequestedTab, setSeenRequestedTab] = useState(requestedTab)
+  if (seenRequestedTab !== requestedTab) {
+    setSeenRequestedTab(requestedTab)
+    if (requestedTab === null) setActiveTabState(DEFAULT_TAB)
+  }
   // UI-3 (UX3): the tab is written back to ?tab=, so refresh and a pasted link land on the same tab. `replace`, not `push`: switching tabs adds no history entry. Nothing is written on open.
   const setActiveTab = (id: string) => {
     setActiveTabState(id)
@@ -281,7 +300,9 @@ export function CmFrameworkMapping() {
      * back to all approved), so the matrix loads unfiltered until it is itself
      * rebuilt on competencies.
      */
-    if (activeTab === 'matrix' && rolesList.length > 0) {
+    // The header's Export reads this data (`exportMatrix` is disabled until it is here). It used to be loaded on open because the matrix was the opening tab; the opening tab is now the
+    // framework structure, so it is loaded there too: Export stays usable on open, as before. Nothing else on that tab reads it.
+    if ((activeTab === 'matrix' || activeTab === DEFAULT_TAB) && rolesList.length > 0) {
       loadMatrix(null, rolesList)
     }
   }, [activeTab, rolesKey, loadMatrix])

@@ -138,6 +138,37 @@ export function useApprovalQueue(
 }
 
 /**
+ * How many requests are waiting, for the number on the Approvals tab (10 Dec 2026).
+ *
+ * One small read, made once, and only for people who may read the queue (`enabled`): `GET /competency/approvals` is answered to the record readers only, so nobody else is asked and refused.
+ * Its `counts` describe the whole queue whatever status was asked for, so `counts.pending` is the number. It fails SILENTLY: a number on a tab is a courtesy, never a reason for an error
+ * banner, and nothing is retried or polled. Once the queue itself is open it knows a fresher number (after an approval or a rejection) and hands it back through `report`.
+ */
+export function usePendingApprovalCount(enabled: boolean) {
+  const resolveContext = useLaravelContext()
+  const [count, setCount] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!enabled) return
+
+    let cancelled = false
+    queueMicrotask(async () => {
+      try {
+        const response = await competencyApprovalService.list(resolveContext(), { status: 'pending' })
+        if (!cancelled && typeof response.counts?.pending === 'number') setCount(response.counts.pending)
+      } catch {
+        // Silent on purpose: no number is shown rather than an error.
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled, resolveContext])
+
+  return { count: enabled ? count : null, report: setCount as (pending: number) => void }
+}
+
+/**
  * Submit-for-approval, for the screens that own the subject (Competency
  * Library, Framework & Role Mapping). Separate from the queue hook so a screen
  * can submit without loading the inbox.

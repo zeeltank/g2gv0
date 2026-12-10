@@ -67,6 +67,7 @@ import {
 } from '@/services/competency'
 import { getLaravelContext, isLaravelContextReady, withLaravelParams } from '@/lib/laravel-context'
 import { useAuth } from '@/hooks/use-auth'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 
 import { type LibraryTabConfig } from './library-config'
 import { ShapeGrid, SHAPE_ACTION_ICONS, type ShapeAction } from './shape-grid'
@@ -178,7 +179,6 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
   const [department, setDepartment] = useState(ALL)
   const [jobrole, setJobrole] = useState(ALL)
   const [workFunction, setWorkFunction] = useState(ALL)
-  const [proficiency, setProficiency] = useState(ALL)
   const [approveStatus, setApproveStatus] = useState(ALL)
   const [sort, setSort] = useState(config.sortOptions[0]?.value ?? '')
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc')
@@ -205,7 +205,6 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
       ...(department !== ALL ? { department } : {}),
       ...(jobrole !== ALL ? { jobrole } : {}),
       ...(workFunction !== ALL ? { critical_work_function: workFunction } : {}),
-      ...(proficiency !== ALL ? { proficiency_level: proficiency } : {}),
       ...(approveStatus !== ALL ? { approve_status: approveStatus } : {}),
       ...(sort ? { sort, direction } : {}),
       page,
@@ -213,7 +212,7 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
     }),
     [
       search, category, subCategory, department, jobrole, workFunction,
-      proficiency, approveStatus, sort, direction, page, perPage,
+      approveStatus, sort, direction, page, perPage,
     ],
   )
 
@@ -280,6 +279,8 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
     return () => { cancelled = true }
   }, [deleteTarget, config.id])
   const [taxonomyOpen, setTaxonomyOpen] = useState(false)
+  // The drawer is opened from state, not from a Radix trigger, so without this focus falls to <body> when it closes.
+  const taxonomyFocus = useReturnFocus()
   const [cloning, setCloning] = useState(false)
   /*
    * MERGING TWO JOB ROLES.
@@ -369,18 +370,6 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
   const showWorkFunctionFilter = config.id === 'jobrole-task'
   const showSkillFilters = config.id === 'skill'
 
-  const proficiencyOptions = useMemo(() => {
-    const set = new Set(meta.proficiency_levels.filter(Boolean))
-    if (proficiency !== ALL) set.add(proficiency)
-    return [
-      { label: 'All Proficiency', value: ALL },
-      ...Array.from(set)
-        // Numeric where possible, so 10 sorts after 9 rather than after 1.
-        .sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b))
-        .map((value) => ({ label: `Level ${value}`, value })),
-    ]
-  }, [meta.proficiency_levels, proficiency])
-
   /*
    * The three enum members, plus the unset state the table renders.
    *
@@ -429,7 +418,6 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
     department !== ALL ||
     jobrole !== ALL ||
     workFunction !== ALL ||
-    proficiency !== ALL ||
     approveStatus !== ALL
 
   const clearAll = () => {
@@ -440,7 +428,6 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
     setDepartment(ALL)
     setJobrole(ALL)
     setWorkFunction(ALL)
-    setProficiency(ALL)
     setApproveStatus(ALL)
     setPage(1)
   }
@@ -784,7 +771,10 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
             {config.hasTaxonomy && (
               <Button
                 variant="outline"
-                onClick={() => setTaxonomyOpen(true)}
+                onClick={(event) => {
+                  taxonomyFocus.remember(event.currentTarget)
+                  setTaxonomyOpen(true)
+                }}
                 className="h-10 gap-2 rounded-xl font-semibold"
               >
                 <FolderTree className="h-4 w-4" /> Taxonomy
@@ -882,33 +872,20 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
             </div>
           )}
 
+          {/* No proficiency-level filter: a skill is one of the five KASBA kinds now, its levels are not a way to find one, and the Skill form no longer carries the field. */}
           {showSkillFilters && (
-            <>
-              <div className="w-40">
-                <Select
-                  value={proficiency}
-                  onChange={(value) => {
-                    setProficiency(value)
-                    setPage(1)
-                  }}
-                  options={proficiencyOptions}
-                  className="h-9 rounded-lg border-border bg-background/50"
-                  aria-label="Proficiency level"
-                />
-              </div>
-              <div className="w-40">
-                <Select
-                  value={approveStatus}
-                  onChange={(value) => {
-                    setApproveStatus(value)
-                    setPage(1)
-                  }}
-                  options={statusOptions}
-                  className="h-9 rounded-lg border-border bg-background/50"
-                  aria-label="Status"
-                />
-              </div>
-            </>
+            <div className="w-40">
+              <Select
+                value={approveStatus}
+                onChange={(value) => {
+                  setApproveStatus(value)
+                  setPage(1)
+                }}
+                options={statusOptions}
+                className="h-9 rounded-lg border-border bg-background/50"
+                aria-label="Status"
+              />
+            </div>
           )}
 
           <div className="w-44">
@@ -1296,6 +1273,7 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
         <Sheet open={taxonomyOpen} onOpenChange={setTaxonomyOpen}>
           <SheetContent
             side="right"
+            onCloseAutoFocus={taxonomyFocus.onCloseAutoFocus}
             className="flex w-full flex-col border-l border-primary/10 bg-card p-0 shadow-2xl sm:w-[560px] sm:max-w-none"
           >
             <TaxonomyManager

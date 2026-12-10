@@ -9,8 +9,9 @@ import type { ApprovalRequest } from '@/services/competency'
  *
  * `resolveAccessLink` answers '/dashboard' when the person's profile cannot see the screen. A button that lands on the home page looks broken, so then there is no button at all.
  *
- * The Competency Library does not open one competency from the address yet (it ignores `competency_id`): the button opens the Library, and the id and name ride along in the same two
- * parameters the other screens already send, so the day the Library reads them the link lands on the record.
+ * The Competency Library opens the competency named by `competency_id` (read in source, 10 Dec 2026: cm-competency-library.tsx reads it with useCompetencyFocus and opens that competency's panel
+ * once through useOpenCompetencyFromAddress, which also works for a competency that is waiting for approval: `GET /competency-library/competency/{id}` does not filter on the approval status).
+ * The name rides along in `competency`, the same two parameters the other screens already send, and a reviewer reaches the record from a PENDING card as well as from a decided one.
  */
 export interface RecordDestination {
   accessLink: string

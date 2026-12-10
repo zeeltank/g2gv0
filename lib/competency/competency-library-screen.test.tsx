@@ -7,9 +7,11 @@ import { routerHarness } from '../signals/router-harness'
  * THE COMPETENCY LIBRARY, REAL, FOR EACH ROLE (UI-2, 7 Dec 2026; owner decisions 3 and 6, and TE4 findings a, c and d).
  *
  * The real screen is rendered with only the HTTP client replaced by a fake that answers each address in the shape the back end sends, so every call can be counted:
- *   - a person who may not write the library (an employee) is drawn no Create, Skill categories, Competency taxonomy or Import control, and in the drawer no Edit, no menu of writes and no
+ *   - a person who may not write the library (an employee) is drawn no Create, Competency taxonomy or Import control, and in the drawer no Edit, no menu of writes and no
  *     Archive: only Export and Close; nothing is ever sent to the server;
  *   - the HR and administrator roles are drawn all of them; Archive is offered ONCE (the footer) and asks first: Cancel changes nothing, the destructive button acts once;
+ *   - NOBODY is drawn a "Skill categories" button any more (10 Dec 2026): the skill category tree is edited on Libraries & Taxonomy (Skill tab, Taxonomy), and this screen no longer asks
+ *     for that tree at all;
  *   - every button on the page has a name a screen reader can say (the TE4 axe `button-name` finding: the pager arrows, the import and export menu, the drawer's Close);
  *   - a row's name is a real button (a keyboard reaches it), and the drawer's five sections are real tabs;
  *   - after Escape closes the create form, focus is back on the button that opened it.
@@ -34,11 +36,16 @@ const DETAIL = {
 async function mount(role: string) {
   const k = await kit()
   const router = await routerHarness('', '/module/capability-intelligence/competency-library')
+  // `require`, not `import()`: the screen's own hooks load the CommonJS build of react-query, and a second copy would be a second context (as in certification-register-rights.test.tsx).
   /* eslint-disable @typescript-eslint/no-require-imports */
+  const { QueryClient, QueryClientProvider } = require('@tanstack/react-query') as typeof import('@tanstack/react-query')
   const { AuthContext } = require('../../components/auth/gtg-auth') as typeof import('../../components/auth/gtg-auth')
   /* eslint-enable @typescript-eslint/no-require-imports */
   k.w.localStorage.setItem('userData', JSON.stringify({ token: 'test', sub_institute_id: 6, user_id: 28, syear: 2026 }))
   const { apiClient } = await import('../../services/core')
+  // The screen reads the sidebar to open the Audit & Activity Center from its help line; an empty menu is a profile that cannot reach it.
+  const { sidebarService } = await import('../../services/navigation/sidebar')
+  mock.method(sidebarService, 'getMenu', (async () => ({ status_code: 1, message: 'ok', data: [] })) as never)
   const { CmCompetencyLibrary } = await import('../../components/domain/competency/cm-competency-library')
 
   const calls: string[] = []
@@ -54,7 +61,12 @@ async function mount(role: string) {
     mock.method(apiClient, method, (async (url: string) => { calls.push(`${method.toUpperCase()} ${url}`); return { status: 1, message: 'ok', data: { id: 7, approve_status: 'Cancelled' } } }) as never)
   }
 
-  await k.render(router.wrap(k.h(AuthContext.Provider, { value: { user: { id: '28', email: 'a@b.c', name: 'Person', role } } as never }, k.h(CmCompetencyLibrary, null))))
+  // gcTime 0: a cached query keeps a five-minute timer alive, and the test process would wait for it.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  await k.render(router.wrap(k.h(
+    QueryClientProvider, { client },
+    k.h(AuthContext.Provider, { value: { user: { id: '28', email: 'a@b.c', name: 'Person', role } } as never }, k.h(CmCompetencyLibrary, null)),
+  )))
   await k.tick(120)
   return { k, calls }
 }
@@ -76,7 +88,8 @@ describe('an employee, who may read the library and write nothing', () => {
     const { k } = await mount('employee')
     assert.match(k.bodyText(), /Secure coding/, 'the list is there')
     const all = names(k)
-    for (const write of ['Create competency', 'Skill categories', 'Competency taxonomy', 'Import and export']) assert.ok(!all.includes(write), `no "${write}"`)
+    for (const write of ['Create competency', 'Competency taxonomy', 'Import and export']) assert.ok(!all.includes(write), `no "${write}"`)
+    assert.ok(!all.includes('Skill categories'), 'no "Skill categories" for an employee')
     assert.ok(all.includes('Export library'))
     assert.ok(!k.one('input[type="file"]'), 'and no hidden import field')
   })
@@ -96,9 +109,17 @@ describe('an administrator', () => {
   it('is drawn every control, and every button on the page has a name', async () => {
     const { k } = await mount('administrator')
     const all = names(k)
-    for (const control of ['Create competency', 'Skill categories', 'Competency taxonomy', 'Import and export', 'Previous page', 'Next page', 'Page 1']) assert.ok(all.includes(control), `"${control}" is drawn`)
+    for (const control of ['Create competency', 'Competency taxonomy', 'Import and export', 'Previous page', 'Next page', 'Page 1']) assert.ok(all.includes(control), `"${control}" is drawn`)
     const unnamed = k.all('button').filter((b) => nameOf(b) === '')
     assert.deepEqual(unnamed.map((b) => b.outerHTML.slice(0, 120)), [], 'no unnamed button')
+  })
+
+  it('is drawn no "Skill categories" button and no skill taxonomy drawer, and the screen does not ask for the skill taxonomy', async () => {
+    const { k, calls } = await mount('administrator')
+    assert.ok(!names(k).includes('Skill categories'), 'no "Skill categories" button')
+    assert.ok(names(k).includes('Competency taxonomy'), 'the Competency taxonomy button is untouched')
+    assert.ok(!k.withText('Skill categories'), 'and the words are nowhere on the page')
+    assert.deepEqual(calls.filter((c) => /library\/taxonomy\/skill/.test(c)), [], 'the skill taxonomy is not fetched on every visit any more')
   })
 
   it('reaches a row by its name (a button) and shows five real tabs in the drawer, the first selected', async () => {
