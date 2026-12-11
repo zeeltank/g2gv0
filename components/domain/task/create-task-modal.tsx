@@ -815,9 +815,8 @@ export function CreateTaskModal({
       if (supervisorResponse?.data) {
         const supervisor = { id: String(supervisorResponse.data.id), name: supervisorResponse.data.name }
         setObservers((current) => current.some((item) => item.id === supervisor.id) ? current : [...current, supervisor])
-        // Suggest, never overrule. If the assigner has already named an
-        // observer, that answer stands.
-        // On EDIT the saved observer counts as the assigner's answer too.
+        // The supervisor is added to the choices, but never selected silently.
+        // Observer is an explicit, visible assignment decision.
         if (shouldSuggestObserver({ isEdit, observerTouched: observerTouched.current, observerId })) { setObserverId(supervisor.id); setObserverName(supervisor.name) }
         setSupervisorGap('')
       } else {
@@ -1231,12 +1230,11 @@ export function CreateTaskModal({
         localStorage.setItem(key, JSON.stringify([...existing, notification]))
         localStorage.setItem('pendingTasksCount', String(Number(localStorage.getItem('pendingTasksCount') || 0) + 1))
       } catch { /* local notification storage is best-effort */ }
-      try {
-        await fetch(`${readLaravelSession()?.APP_URL ?? ''}/api/send-notification`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${context.token}` },
-          body: JSON.stringify(notification),
-        })
-      } catch { /* backend notification is best-effort */ }
+      // The old call targeted `/api/send-notification`, a route that does not
+      // exist. It produced a 404 and was misleadingly described as a sent
+      // notification. Keep this local inbox record only until a real,
+      // permissioned notification contract is approved; do not make a blind
+      // network call to an unknown recipient.
     }
     window.dispatchEvent(new CustomEvent('notificationUpdated'))
   }

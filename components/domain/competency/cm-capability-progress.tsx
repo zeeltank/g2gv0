@@ -208,6 +208,16 @@ export function CmCapabilityProgress({
         </p>
       </div>
 
+      <div className="rounded-lg border border-border/60 bg-muted/10 px-3 py-3" data-testid="overall-capability-score">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Overall capability score</span>
+          <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
+            {data?.overall_score === null || data?.overall_score === undefined ? 'Not measured' : `${Number(data.overall_score).toFixed(1)} / 100`}
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">Weighted role requirements; self-only or stale evidence counts at half confidence.</p>
+      </div>
+
       {/* ── WHERE THEY ARE, AND WHERE THEY STARTED ── */}
       <ul className="flex flex-col gap-2">
         {competencies.map((row) => (

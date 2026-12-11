@@ -52,6 +52,13 @@ export function readinessVariant(key: string | null | undefined): 'active' | 'pr
   return 'inactive'
 }
 
+/** R4 automatic readiness variants. Older responses use the legacy helper above. */
+export function automaticReadinessVariant(key: string | null | undefined): 'active' | 'processing' | 'pending' | 'inactive' {
+  if (key === 'ready') return 'active'
+  if (key === 'almost_ready') return 'processing'
+  return 'pending'
+}
+
 /** The label to print: the server's own word, or the mirrored one for a key it sent without a label, or the safest one for a key this build has never heard of. */
 export function readinessLabel(next: Pick<ExplorerNextRole, 'readiness' | 'label'>): string {
   const sent = (next.label ?? '').trim()

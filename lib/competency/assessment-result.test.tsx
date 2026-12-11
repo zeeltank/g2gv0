@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict'
+import { afterEach, describe, it, mock } from 'node:test'
+import { disposeAll, kit } from '../scaffolds/dom-test-kit'
+import type { MyResult } from '../../services/competency/ai-assessment'
+
+afterEach(async () => {
+  mock.restoreAll()
+  await disposeAll()
+})
+
+describe('assessment result', () => {
+  it('renders decimal values returned as strings by MariaDB-backed API responses', async () => {
+    const k = await kit()
+    const { aiAssessmentService } = await import('../../services/competency/ai-assessment')
+    const { AuthContext } = await import('../../components/auth/gtg-auth')
+    const { CmAssessmentResult } = await import('../../components/domain/competency/cm-assessment-result')
+
+    const rawApiResult = JSON.parse(JSON.stringify({
+      attempt: {
+        id: 2,
+        test_id: 8,
+        title: '[TEST] Software Testing and Quality',
+        percent: '75.00',
+        total_score: '9.00',
+        max_score: '12.00',
+        awaiting_review: 0,
+        pass_percent: '60.00',
+        submitted_at: '2026-12-11 05:00:00',
+        status: 'scored',
+      },
+      questions: [{
+        id: 1,
+        question_text: 'Which test checks a small unit?',
+        format: 'mcq',
+        max_score: '1.00',
+        cited_item_label: 'Unit testing',
+        cited_kasba_type: 'skill',
+        cited_competency_name: 'Software Testing and Quality',
+        score: '1.00',
+        scored_by: 'auto',
+        answered_at: '2026-12-11 05:00:00',
+      }],
+      proposals: [{
+        item_label: 'Unit testing',
+        kasba_type: 'skill',
+        questions: 2,
+        scored_percent: '75.00',
+        proposed_rating: 3,
+        current_rating: 2,
+        status: 'pending',
+      }],
+      passed: true,
+      bands: {},
+    })) as MyResult
+
+    mock.method(aiAssessmentService, 'myResult', async () => rawApiResult)
+
+    await k.render(k.h(
+      AuthContext.Provider,
+      { value: { user: { id: '63', email: 'milan@example.test', name: 'Milan', role: 'employee' } } as never },
+      k.h(CmAssessmentResult, null),
+    ))
+    await k.tick(100)
+
+    assert.equal(k.one('.text-3xl')?.textContent?.trim(), '75%')
+    assert.equal(k.one('[data-testid="error-state"]'), null)
+  })
+})

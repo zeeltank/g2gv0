@@ -49,13 +49,15 @@ export function shouldClearObserverWhenAssigneesEmpty({ isEdit }: { isEdit: bool
 
 /**
  * May the supervisor lookup for a newly chosen assignee write the observer?
- * The rule stays what it was: suggest, never overrule a deliberate choice. In edit mode the saved observer IS a choice somebody already made, so it also stands while it is
- * set; only an observer the saved task never had may be filled in.
+ * No. A supervisor is a useful option, not authorization to observe a task.
+ * The person assigning the task must see the Observer field and choose it
+ * deliberately, so an unrelated supervisor is never silently made a recipient.
  */
 export function shouldSuggestObserver({ isEdit, observerTouched, observerId }: { isEdit: boolean; observerTouched: boolean; observerId: string }): boolean {
-  if (observerTouched) return false
-  if (isEdit && observerId !== '') return false
-  return true
+  void isEdit
+  void observerTouched
+  void observerId
+  return false
 }
 
 /**

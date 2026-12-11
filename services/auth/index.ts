@@ -1,10 +1,10 @@
 /**
  * Auth Service
  *
- * Backed by the Laravel web route `Route::resource('login', authController::class)`
- * (App\Http\Controllers\auth\authController::index). The controller reads
- * email / password / type from the query string and replies with JSON when
- * `type=API`, so the call is a GET - exactly like the Laravel-side client.
+ * Backed by the Laravel web route `POST /login`
+ * (App\Http\Controllers\auth\authController::index). Credentials are sent in
+ * the JSON body; putting a password in a GET URL would expose it to browser,
+ * proxy and web-server logs.
  */
 
 import { webClient } from '@/services/core'
@@ -107,7 +107,7 @@ export const authService = {
    * cookie is accepted when the frontend is served from an allowed origin.
    */
   login: (credentials: LoginCredentials) =>
-    webClient.get<LaravelLoginResponse>(
+    webClient.post<LaravelLoginResponse>(
       '/login',
       {
         email: credentials.email,

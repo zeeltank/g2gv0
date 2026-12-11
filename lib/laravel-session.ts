@@ -1,7 +1,7 @@
 /**
  * Laravel session store
  *
- * `authController::index` (GET /login?type=API) returns a `sessionData` bundle
+ * `authController::index` (POST /login with `type=API`) returns a `sessionData` bundle
  * holding the per-user Sanctum token plus the tenant coordinates
  * (sub_institute_id, syear, user_id) that every other Laravel endpoint expects.
  *

@@ -82,6 +82,9 @@ export interface CapabilityProgress {
   user: { id: number; name: string }
   competencies: CapabilityProgressRow[]
   history: CapabilityChange[]
+  overall_score: number | null
+  overall_score_items: Array<{ competency_id: number; required_level: number; measured_level: number | null; attainment: number; confidence_factor: number; weight: number; state: string }>
+  overall_score_history: Array<{ month: string; score: number | null; measured_at: string | null }>
   is_self: boolean
 }
 

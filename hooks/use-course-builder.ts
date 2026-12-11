@@ -352,7 +352,7 @@ export function useCourseBuilder(initialCourseId?: number | null) {
 
         const attempts = toNumberOrNull(form.max_attempts)
         if (form.max_attempts.trim() && (attempts === null || attempts < 1 || attempts > 100)) {
-          found.max_attempts = 'Attempts must be between 1 and 100.'
+          found.max_attempts = 'Attempts must be between 1 and 100, or leave blank for Unlimited.'
         }
       }
 

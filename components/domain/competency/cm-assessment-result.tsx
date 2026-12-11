@@ -25,9 +25,8 @@ import { aiAssessmentService, type MyResult } from '@/services/competency/ai-ass
  *   see your score per question and what it was out of, which shows where marks
  *   were lost without handing out the answer key to a live test.
  *
- *   IT DOES NOT PRESENT A PROPOSAL AS A RESULT. Every proposed rating is
- *   labelled pending and shown next to the rating you hold today. Somebody has
- *   to approve it before your record changes, and this says so.
+ *   IT DOES NOT HIDE THE EVIDENCE DECISION. Automatically applied rows say so;
+ *   only documented exceptions remain pending for a person.
  *
  *   IT DOES NOT SHOW AN UNMARKED ANSWER AS ZERO. "Not yet marked" and "marked
  *   zero" are different facts about a person, and only one of them is a
@@ -82,7 +81,12 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
   }
 
   const { attempt, questions, proposals, passed } = result
-  const percent = attempt.percent ?? 0
+  const percentValue = Number(attempt.percent ?? 0)
+  const percent = Number.isFinite(percentValue) ? percentValue : 0
+  const totalScore = Number(attempt.total_score ?? 0)
+  const maxScore = Number(attempt.max_score ?? 0)
+  const awaitingReview = Number(attempt.awaiting_review ?? 0)
+  const automaticCount = proposals.filter((proposal) => proposal.status === 'auto_applied').length
 
   return (
     <div className="flex flex-col gap-5">
@@ -93,7 +97,7 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Your result</p>
             <h3 className="mt-0.5 truncate text-lg font-semibold text-foreground">{attempt.title}</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              {attempt.total_score ?? 0} of {attempt.max_score ?? 0} marks
+              {totalScore} of {maxScore} marks
               {attempt.submitted_at ? ` · submitted ${new Date(attempt.submitted_at).toLocaleDateString()}` : ''}
             </p>
           </div>
@@ -106,7 +110,7 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
                 inventing a threshold nobody set. */}
             {passed !== null && (
               <p className={cn('text-xs font-medium', passed ? 'text-success' : 'text-destructive')}>
-                {passed ? 'Passed' : 'Below the pass mark'} ({attempt.pass_percent}%)
+                {passed ? 'Passed' : 'Below the pass mark'} ({Number(attempt.pass_percent ?? 0)}%)
               </p>
             )}
             {passed === null && <p className="text-xs text-muted-foreground">No pass mark set</p>}
@@ -115,11 +119,11 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
 
         <Progress value={percent} className="mt-4" />
 
-        {attempt.awaiting_review > 0 && (
+        {awaitingReview > 0 && (
           <p className="mt-3 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 p-2.5 text-xs">
             <Clock3 className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
             <span>
-              <strong>{attempt.awaiting_review}</strong> written answer(s) are still to be marked, so this score
+              <strong>{awaitingReview}</strong> written answer(s) are still to be marked, so this score
               can still go up. They are <strong>not</strong> counted as zero — they are simply not counted yet.
             </span>
           </p>
@@ -134,14 +138,17 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
             What this suggests about your capability
           </h4>
           <p className="mt-1 text-xs text-muted-foreground">
-            These are <strong>proposals</strong>. Nothing on your record has changed — someone reviews each one
-            before it counts.
+            {automaticCount > 0
+              ? <><strong>{automaticCount}</strong> capability item(s) were applied automatically from verified assessment evidence. Pending rows are exceptions that require a person.</>
+              : 'These measured results remain visible. A pending row is an exception that requires a person; a bare course completion never changes proficiency.'}
           </p>
 
           <div className="mt-3 overflow-hidden rounded-md border border-border">
             {proposals.map((p, index) => {
-              const change = p.proposed_rating !== null && p.current_rating !== null
-                ? p.proposed_rating - p.current_rating
+              const proposedRating = p.proposed_rating === null ? null : Number(p.proposed_rating)
+              const currentRating = p.current_rating === null ? null : Number(p.current_rating)
+              const change = proposedRating !== null && currentRating !== null
+                ? proposedRating - currentRating
                 : null
               return (
                 <div key={`${p.item_label}-${index}`}
@@ -154,7 +161,7 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
                     </p>
                   </div>
 
-                  {p.proposed_rating === null ? (
+                  {proposedRating === null ? (
                     // Measured, but not enough of it. Said plainly rather than
                     // shown as a low rating.
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -164,7 +171,7 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
                   ) : (
                     <span className="flex items-center gap-2 text-xs">
                       <span className="text-muted-foreground">
-                        {p.current_rating !== null ? `now ${p.current_rating}` : 'unrated'}
+                        {currentRating !== null ? `now ${currentRating}` : 'unrated'}
                       </span>
                       {change !== null && change !== 0 && (
                         change > 0
@@ -172,9 +179,11 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
                           : <TrendingDown className="size-3.5 text-warning" aria-hidden="true" />
                       )}
                       <span className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                        suggests {p.proposed_rating}
+                        suggests {proposedRating}
                       </span>
-                      <span className="text-muted-foreground">pending</span>
+                      <span className={p.status === 'auto_applied' ? 'text-success' : 'text-muted-foreground'}>
+                        {p.status === 'auto_applied' ? 'applied automatically' : p.status === 'pending' ? 'pending review' : p.status}
+                      </span>
                     </span>
                   )}
                 </div>
@@ -211,7 +220,7 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
                   unmarked ? 'text-muted-foreground' : full ? 'text-success' : 'text-warning')}>
                   {unmarked
                     ? (q.answered_at ? 'not marked yet' : 'not answered')
-                    : <>{Number(q.score)} / {q.max_score}{full && <CheckCircle2 className="ml-1 inline size-3.5" aria-hidden="true" />}</>}
+                    : <>{Number(q.score)} / {Number(q.max_score)}{full && <CheckCircle2 className="ml-1 inline size-3.5" aria-hidden="true" />}</>}
                 </span>
               </li>
             )

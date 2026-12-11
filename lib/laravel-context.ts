@@ -38,7 +38,7 @@ function stable(next: LaravelContext): LaravelContext {
 /**
  * Resolves the tenant coordinates Laravel expects on every request.
  *
- * These come exclusively from the session that GET /login?type=API returned and
+ * These come exclusively from the session that POST /login with type=API returned and
  * that `saveLaravelSession` persisted. There are deliberately no defaults: a
  * hardcoded sub_institute_id / token would silently point every browser at the
  * same tenant with one shared credential.
