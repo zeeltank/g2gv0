@@ -196,6 +196,10 @@ function ReadyPage({
         onOpenCourse={openCourse}
         onGoToAssessment={() => scrollTo(assessmentRef.current)}
       />
+      {/* The report is the first evidence surface after the role requirements. It reads the shared
+       * capability-progress contract, so the employee sees the same history and source facts as
+       * the separate Capability Progress screen. */}
+      <div className="empty:hidden">{progress}</div>
       {/*
        * Sibling panel, directly under the requirements — reads the SAME `gap` object rather than fetching again. `assigned_course` / `no_course_available` ride on the same
        * CompetencyGapRow this screen already has in hand, so there is no second request to fail independently of the table above it.
@@ -204,7 +208,6 @@ function ReadyPage({
       {/* Takes no props. It cannot be pointed at another person because it accepts no subject — the endpoints behind it have no user_id. */}
       <div ref={selfRatingRef} className="empty:hidden">{selfRating}</div>
       <div ref={assessmentRef} className="empty:hidden">{assessment}</div>
-      <div className="empty:hidden">{progress}</div>
     </div>
   )
 }
