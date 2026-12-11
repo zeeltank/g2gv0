@@ -4,6 +4,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/use-auth'
 import { useEngineSettings } from '@/hooks/use-engine-settings'
 import { EngineSettingsPanel } from './engine-settings-panel'
+import { EvidenceSettingsPanel } from './evidence-settings-panel'
+import { useEvidenceSettings } from '@/hooks/use-evidence-settings'
 
 /**
  * The capability-engine switches on the Weighting & Configuration tab of the Competency Framework screen (FO1d, 7 Dec 2026): no new screen and no new menu row.
@@ -19,24 +21,15 @@ export function CmEngineSettings() {
   const { user } = useAuth()
   const mayRead = !!user?.role && !ROLES_WITHOUT_READ.includes(user.role)
   const { available, loading, settings, preview, canEdit, saving, message, error, save, previewDays } = useEngineSettings(mayRead)
+  const evidence = useEvidenceSettings(mayRead)
 
-  if (loading) return <Skeleton className="h-48 w-full rounded-2xl" />
-  if (!available) return null
+  if (loading || evidence.loading) return <Skeleton className="h-48 w-full rounded-2xl" />
+  if (!available && !evidence.available) return null
 
   return (
-    <EngineSettingsPanel
-      settings={settings}
-      canEdit={canEdit}
-      saving={saving}
-      preview={preview}
-      message={message}
-      error={error}
-      onSave={(patch) => {
-        void save(patch)
-      }}
-      onPreviewDays={(days) => {
-        void previewDays(days)
-      }}
-    />
+    <>
+      {available && <EngineSettingsPanel settings={settings} canEdit={canEdit} saving={saving} preview={preview} message={message} error={error} onSave={(patch) => { void save(patch) }} onPreviewDays={(days) => { void previewDays(days) }} />}
+      {evidence.available && <EvidenceSettingsPanel key={`${evidence.settings.evidence_mode}-${evidence.settings.task_moves_level}-${evidence.settings.task_min_verified}-${evidence.settings.task_window_days}`} settings={evidence.settings} canEdit={evidence.canEdit} saving={evidence.saving} message={evidence.message} error={evidence.error} onSave={(patch) => { void evidence.save(patch) }} />}
+    </>
   )
 }

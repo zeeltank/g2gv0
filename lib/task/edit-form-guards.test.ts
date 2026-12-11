@@ -80,11 +80,11 @@ describe('The observer', () => {
     assert.equal(shouldClearObserverWhenAssigneesEmpty({ isEdit: true }), false)
   })
 
-  it('create mode suggests the supervisor while the assigner has not chosen an observer', () => {
-    assert.equal(shouldSuggestObserver({ isEdit: false, observerTouched: false, observerId: '' }), true)
+  it('create mode never silently assigns the employee\'s supervisor as observer', () => {
+    assert.equal(shouldSuggestObserver({ isEdit: false, observerTouched: false, observerId: '' }), false)
   })
-  it('create mode keeps the old rule: a suggestion may replace an observer the assigner never touched', () => {
-    assert.equal(shouldSuggestObserver({ isEdit: false, observerTouched: false, observerId: '55' }), true)
+  it('create mode keeps the explicitly selected observer unchanged', () => {
+    assert.equal(shouldSuggestObserver({ isEdit: false, observerTouched: false, observerId: '55' }), false)
   })
   it('create mode never overrules a deliberate choice', () => {
     assert.equal(shouldSuggestObserver({ isEdit: false, observerTouched: true, observerId: '55' }), false)
@@ -92,8 +92,8 @@ describe('The observer', () => {
   it('edit mode never overwrites the saved observer with the new assignee\'s supervisor', () => {
     assert.equal(shouldSuggestObserver({ isEdit: true, observerTouched: false, observerId: '55' }), false)
   })
-  it('edit mode may still fill an observer the saved task never had', () => {
-    assert.equal(shouldSuggestObserver({ isEdit: true, observerTouched: false, observerId: '' }), true)
+  it('edit mode never fills a missing observer from the supervisor', () => {
+    assert.equal(shouldSuggestObserver({ isEdit: true, observerTouched: false, observerId: '' }), false)
   })
   it('edit mode never overrules a deliberate choice made in the form', () => {
     assert.equal(shouldSuggestObserver({ isEdit: true, observerTouched: true, observerId: '' }), false)

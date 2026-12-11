@@ -55,6 +55,9 @@ export interface AttemptResult {
   proposals: number
   /** True when written answers still need marking. Ask for it separately. */
   marking_pending: boolean
+  auto_applied?: number
+  auto_unchanged?: number
+  exceptions?: number
 }
 
 export interface StartResult {
@@ -67,11 +70,11 @@ export interface StartResult {
 }
 
 /**
- * A rating this result SUGGESTS - never one it applied.
+ * A rating this result measured. Automatic evidence is marked auto_applied;
+ * pending rows are reserved for the documented human exceptions.
  *
- * `status` is 'pending' until somebody decides. Shown to the person so they can
- * see what is being proposed about them, which is fairer than finding out after
- * their record has already changed.
+ * `status` remains in the server ledger so the screen can distinguish an
+ * automatic result from an exception awaiting a person.
  */
 export interface RatingProposal {
   item_label: string | null
@@ -81,7 +84,7 @@ export interface RatingProposal {
   /** Null when too few questions were scored to justify proposing anything. */
   proposed_rating: number | null
   current_rating: number | null
-  status: 'pending' | 'approved' | 'rejected' | string
+  status: 'pending' | 'approved' | 'rejected' | 'auto_applied' | string
 }
 
 export interface MyResult {
@@ -116,6 +119,43 @@ export interface MyResult {
   bands: Record<string, { min: number; label: string }>
 }
 
+function numberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function normalizeMyResult(result: MyResult | null): MyResult | null {
+  if (!result) return null
+
+  return {
+    ...result,
+    attempt: {
+      ...result.attempt,
+      id: numberOrNull(result.attempt.id) ?? 0,
+      test_id: numberOrNull(result.attempt.test_id) ?? 0,
+      percent: numberOrNull(result.attempt.percent),
+      total_score: numberOrNull(result.attempt.total_score),
+      max_score: numberOrNull(result.attempt.max_score),
+      awaiting_review: numberOrNull(result.attempt.awaiting_review) ?? 0,
+      pass_percent: numberOrNull(result.attempt.pass_percent),
+    },
+    questions: result.questions.map((question) => ({
+      ...question,
+      id: numberOrNull(question.id) ?? 0,
+      max_score: numberOrNull(question.max_score) ?? 0,
+      score: numberOrNull(question.score),
+    })),
+    proposals: result.proposals.map((proposal) => ({
+      ...proposal,
+      questions: numberOrNull(proposal.questions) ?? 0,
+      scored_percent: numberOrNull(proposal.scored_percent),
+      proposed_rating: numberOrNull(proposal.proposed_rating),
+      current_rating: numberOrNull(proposal.current_rating),
+    })),
+  }
+}
+
 export interface AiQuestion {
   id: number
   format: 'mcq' | 'short_answer' | string
@@ -139,6 +179,13 @@ export interface AiTest {
 export interface MyTestResult {
   test: AiTest | null
   questions: AiQuestion[]
+  attempt: {
+    id: number
+    started_at: string | null
+    submitted_at: string | null
+    status: string
+    seconds_remaining: number | null
+  } | null
   total: number
   answered: number
   /** Outstanding, never reported as a score of nothing. */
@@ -312,6 +359,13 @@ export const aiAssessmentService = {
 
     return {
       ...res.data,
+      attempt: res.data.attempt
+        ? {
+            ...res.data.attempt,
+            id: numberOrNull(res.data.attempt.id) ?? 0,
+            seconds_remaining: numberOrNull(res.data.attempt.seconds_remaining),
+          }
+        : null,
       empty_is_expected: res.empty_is_expected,
       empty_reason: res.empty_reason,
     }
@@ -340,12 +394,13 @@ export const aiAssessmentService = {
     answers: { question_id: number; selected_option?: string | null; answer_text?: string | null }[],
     context: LaravelContext,
     final = false,
+    testId?: number,
   ): Promise<{
     answers_written: number
     auto_scored: number
     awaiting_review: number
     dropped: number
-    result: AttemptResult | null
+    result: (AttemptResult & { auto_applied?: number; auto_unchanged?: number; exceptions?: number }) | null
     proficiency_unchanged: boolean
     message: string
   }> {
@@ -353,7 +408,8 @@ export const aiAssessmentService = {
       status: number
       data: {
         answers_written: number; auto_scored: number; awaiting_review: number
-        dropped: number; result: AttemptResult | null
+        dropped: number; result: (AttemptResult & { auto_applied?: number; auto_unchanged?: number; exceptions?: number }) | null
+        auto_applied?: number; auto_unchanged?: number; exceptions?: number
       }
       proficiency_unchanged: boolean
       message: string
@@ -361,6 +417,7 @@ export const aiAssessmentService = {
       ...withLaravelParams(context),
       answers,
       final,
+      ...(testId ? { test_id: testId } : {}),
     })
 
     return {
@@ -454,6 +511,6 @@ export const aiAssessmentService = {
       '/competency/ai-assessment/my-result',
       { ...withLaravelParams(context), ...(testId ? { test_id: String(testId) } : {}) },
     )
-    return res.data
+    return normalizeMyResult(res.data)
   },
 }

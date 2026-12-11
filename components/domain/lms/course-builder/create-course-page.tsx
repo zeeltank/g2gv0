@@ -45,6 +45,7 @@ import { CourseAudiencePanel } from './course-audience-panel'
 import { CourseVersionPanel } from './course-version-panel'
 import { PublishVersionDialog } from './publish-version-dialog'
 import { AiCourseSheet } from '@/domain/lms/catalog/ai-course-sheet'
+import { newQuestionDraft, type QuestionDraft } from '@/lib/lms/question-draft'
 import { MultiSelect } from '@/domain/lms/shared/multi-select'
 
 /* ─── Helpers ──────────────────────────────────────────────────────────────── */
@@ -196,12 +197,7 @@ export function CreateCoursePage() {
    * treats that as the discriminator, and refuses options with none correct,
    * because that combination can never be marked by anything.
    */
-  const [questionDraft, setQuestionDraft] = useState<{
-    id: number | null
-    question_title: string
-    points: string
-    options: { answer: string; correct: boolean }[]
-  } | null>(null)
+  const [questionDraft, setQuestionDraft] = useState<QuestionDraft | null>(null)
   /**
    * How many capabilities this course is mapped to, reported by the panel.
    *
@@ -860,7 +856,9 @@ export function CreateCoursePage() {
                       onClick={() =>
                         void addAssessment({
                           paper_name: quizName.trim(),
-                          attempt_allowed: Number(form.max_attempts) || null,
+                          // The legacy question_paper column is NOT nullable.
+                          // Zero is its established unlimited-attempts sentinel.
+                          attempt_allowed: Number(form.max_attempts) || 0,
                           exam_type: 'quiz',
                         }).then((result) => {
                           if (result.ok) setQuizName('')
@@ -1031,18 +1029,7 @@ export function CreateCoursePage() {
                                       size="sm"
                                       className="w-fit gap-2 font-semibold"
                                       onClick={() =>
-                                        setQuestionDraft({
-                                          id: null,
-                                          question_title: '',
-                                          points: '1',
-                                          // Two blank options is the shape most
-                                          // authors want; clearing both makes it
-                                          // a written answer instead.
-                                          options: [
-                                            { answer: '', correct: true },
-                                            { answer: '', correct: false },
-                                          ],
-                                        })
+                                        setQuestionDraft(newQuestionDraft())
                                       }
                                     >
                                       <Plus className="size-4" /> Add question

@@ -33,6 +33,7 @@ export function CmMyAssessment({ hideWhenEmpty = false }: { /** P2: draw nothing
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [draft, setDraft] = useState<Record<number, { selected_option?: string; answer_text?: string }>>({})
   /*
@@ -52,6 +53,7 @@ export function CmMyAssessment({ hideWhenEmpty = false }: { /** P2: draw nothing
     try {
       const res = await aiAssessmentService.mine(getLaravelContext(user))
       setState(res)
+      setSecondsLeft(res.attempt?.seconds_remaining ?? null)
       // Seed the form from answers already recorded, so returning to a
       // part-finished test shows what was given rather than a blank page.
       const seeded: Record<number, { selected_option?: string; answer_text?: string }> = {}
@@ -75,22 +77,31 @@ export function CmMyAssessment({ hideWhenEmpty = false }: { /** P2: draw nothing
     void load()
   }, [load])
 
-  // Opening the test starts the sitting. Doing it here rather than behind a
-  // "Begin" button means the clock starts when the questions become readable,
-  // which is the honest moment - not when somebody notices a button.
-  useEffect(() => {
-    const testId = state?.test?.id
-    if (!testId || state?.submitted) return
-    let active = true
-    aiAssessmentService
-      .start(Number(testId), getLaravelContext(user))
-      .then((res) => {
-        if (!active) return
-        setSecondsLeft(res.seconds_remaining)
-      })
-      .catch(() => { /* a test with no limit still works; the clock is optional */ })
-    return () => { active = false }
-  }, [state?.test?.id, state?.submitted, user])
+  async function startAssessment() {
+    if (!state?.test?.id) return
+    setStarting(true)
+    setError(null)
+    try {
+      const result = await aiAssessmentService.start(Number(state.test.id), getLaravelContext(user))
+      setSecondsLeft(result.seconds_remaining)
+      setState((current) => current
+        ? {
+            ...current,
+            attempt: {
+              id: result.attempt_id,
+              started_at: result.started_at,
+              submitted_at: result.submitted_at,
+              status: 'in_progress',
+              seconds_remaining: result.seconds_remaining,
+            },
+          }
+        : current)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The assessment could not be started.')
+    } finally {
+      setStarting(false)
+    }
+  }
 
   // One tick a second, and only while there is time to count.
   useEffect(() => {
@@ -140,7 +151,7 @@ export function CmMyAssessment({ hideWhenEmpty = false }: { /** P2: draw nothing
           answer_text: d.answer_text ?? null,
         }))
 
-      const res = await aiAssessmentService.submitAnswers(answers, getLaravelContext(user), final)
+      const res = await aiAssessmentService.submitAnswers(answers, getLaravelContext(user), final, state.test?.id)
 
       // The server's own counts, shown rather than summarised away. `dropped`
       // is never silent: it means a question id was not part of this person's
@@ -216,6 +227,29 @@ export function CmMyAssessment({ hideWhenEmpty = false }: { /** P2: draw nothing
         title="No assessment for you right now"
         description={state?.empty_reason ?? 'Nothing has been published for your job role yet.'}
       />
+    )
+  }
+
+  const attemptStarted = Boolean(state.attempt?.started_at && state.attempt.status !== 'expired')
+  if (!attemptStarted) {
+    const expired = state.attempt?.status === 'expired'
+    return (
+      <div className="flex flex-col gap-4 rounded-xl border border-border bg-background p-6">
+        <div>
+          <h2 className="text-lg font-semibold">{state.test.title}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {expired
+              ? 'This assessment attempt has expired. Your saved answers were kept; ask HR for a new attempt.'
+              : 'Review the instructions, then click Start assessment when you are ready. The clock begins only after that click.'}
+          </p>
+        </div>
+        {error && <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+        {!expired && (
+          <Button onClick={() => void startAssessment()} disabled={starting} className="w-fit">
+            {starting ? 'Starting…' : 'Start assessment'}
+          </Button>
+        )}
+      </div>
     )
   }
 

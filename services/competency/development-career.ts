@@ -544,6 +544,17 @@ export interface ExplorerNextRole {
   not_met: NextRoleRequirement[]
   source: string
   career_path_id: number | null
+  /** R4 automatic readiness; optional for compatibility with older APIs. */
+  automatic_readiness?: {
+    key: 'ready' | 'almost_ready' | 'not_ready' | string
+    label: string
+    score: number
+    requirement_count: number
+    met_count: number
+    mandatory_more_than_one_short: boolean
+  }
+  requirements_source?: 'defined' | 'derived' | string
+  requirements_note?: string | null
 }
 
 export interface RoleOption {

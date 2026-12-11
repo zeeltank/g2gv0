@@ -68,7 +68,7 @@ const STEP_63: MyNextStep = {
   measured_level: 2.27, gap: 0.73, items_below: 3, course: null,
 }
 
-const NO_TEST: MyTestResult = { test: null, questions: [], total: 0, answered: 0, unanswered: 0, submitted: false, empty_is_expected: true, empty_reason: 'No assessment has been published for your job role yet.' }
+const NO_TEST: MyTestResult = { test: null, questions: [], attempt: null, total: 0, answered: 0, unanswered: 0, submitted: false, empty_is_expected: true, empty_reason: 'No assessment has been published for your job role yet.' }
 const PLAN_63 = { id: 2247, title: 'Close the Secure Software Engineering gap', status: 'active', progress: 0, start_date: '25 Aug 2026', due_date: '23 Nov 2026' }
 
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data })

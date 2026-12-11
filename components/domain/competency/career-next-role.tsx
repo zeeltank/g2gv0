@@ -7,6 +7,7 @@ import { engineStateVariant } from '@/lib/competency/engine-state'
 import {
   ASK_FOR_A_PLAN,
   READING_NOTE,
+  automaticReadinessVariant,
   measuredLine,
   metLine,
   nextRoleView,
@@ -69,6 +70,8 @@ export function CareerNextRole({
   }
 
   const next = view.next
+  const automatic = next.automatic_readiness
+  const label = automatic?.label ?? readinessLabel(next)
   const rows = next.not_met.map(requirementRow)
   const prefill = explorer.employee_id
     ? planPrefill(next, { employeeId: explorer.employee_id, currentRole: explorer.current_role, pathName: explorer.career_path_id ? explorer.name : null })
@@ -81,8 +84,15 @@ export function CareerNextRole({
           <p className="text-xs font-medium text-muted-foreground">{own ? 'Your next step' : 'Next step'}</p>
           <h4 className="truncate text-base font-semibold text-foreground">{next.jobrole}</h4>
         </div>
-        <StatusBadge variant={readinessVariant(next.readiness)} label={readinessLabel(next)} data-testid="next-role-label" />
+        <StatusBadge variant={automatic ? automaticReadinessVariant(automatic.key) : readinessVariant(next.readiness)} label={label} data-testid="next-role-label" />
       </div>
+
+      {automatic && (
+        <p className="text-xs text-muted-foreground" data-testid="automatic-readiness">
+          Automatic readiness: {Number(automatic.score).toFixed(1)}% of weighted requirements met at the required level.
+          {next.requirements_source === 'derived' && ` ${next.requirements_note ?? 'Derived, not defined by HR'}.`}
+        </p>
+      )}
 
       <p className="text-sm text-foreground" data-testid="next-role-sentence">
         {next.sentence}

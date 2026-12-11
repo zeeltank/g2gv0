@@ -6,8 +6,14 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
-import { courseCompetenciesService, type CourseCompetency } from '@/services/competency/course-competencies'
+import { courseCompetenciesService, type CourseCompetency, type CourseCompetencyInput } from '@/services/competency/course-competencies'
 import { competencyLibraryService } from '@/services/competency/library'
+import { mappingItems, mappingWithChange } from '@/lib/lms/course-competency-mapping'
+
+const LEVEL_OPTIONS = [
+  { label: 'No target level', value: '' },
+  ...[1, 2, 3, 4, 5].map((level) => ({ label: `Builds to level ${level}`, value: String(level) })),
+]
 
 /**
  * WHAT THIS COURSE BUILDS — inside the course builder.
@@ -103,7 +109,7 @@ export function CourseCompetencyInlinePanel({
   }, [initialCompetencyId, loading, mapped, available])
 
   /** Always sends the FULL set — see constraint 1 above. */
-  async function sync(nextIds: number[]) {
+  async function sync(nextItems: CourseCompetencyInput[]) {
     if (!courseId) return
     setSaving(true)
     setError(null)
@@ -111,7 +117,7 @@ export function CourseCompetencyInlinePanel({
       await courseCompetenciesService.save(
         getLaravelContext(user),
         courseId,
-        nextIds.map((id) => ({ competency_id: id })),
+        nextItems,
       )
       await load()
       setPicked('')
@@ -139,7 +145,7 @@ export function CourseCompetencyInlinePanel({
       }
       return
     }
-    await sync(remaining.map((m) => m.competency_id))
+    await sync(mappingItems(remaining))
   }
 
   // A CONTROL THAT LOOKS LIVE AND DOES NOTHING IS WORSE THAN ONE THAT SAYS IT
@@ -186,9 +192,45 @@ export function CourseCompetencyInlinePanel({
               key={row.id}
               className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-3 py-2"
             >
-              <span className="text-sm font-medium">{row.competency_name}</span>
-              {row.competency_code && (
-                <span className="text-xs tabular-nums text-muted-foreground">{row.competency_code}</span>
+              <div className="min-w-48 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium">{row.competency_name}</span>
+                  {row.competency_code && (
+                    <span className="text-xs tabular-nums text-muted-foreground">{row.competency_code}</span>
+                  )}
+                </div>
+                <span className="text-[11px] text-muted-foreground">
+                  Target: {row.proficiency_level === null ? 'No target level' : `Level ${row.proficiency_level}`}
+                </span>
+              </div>
+              {!readOnly && (
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="sr-only">Primary capability</span>
+                  <input
+                    type="checkbox"
+                    checked={row.is_primary}
+                    aria-label={`${row.competency_name} is primary`}
+                    disabled={saving}
+                    onChange={(event) => void sync(mappingWithChange(mapped, row.competency_id, { is_primary: event.target.checked }))}
+                  />
+                  Primary
+                </label>
+              )}
+              {!readOnly && (
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="sr-only">Level this course builds</span>
+                  <select
+                    aria-label={`Level this course builds for ${row.competency_name}`}
+                    className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                    value={row.proficiency_level === null ? '' : String(row.proficiency_level)}
+                    disabled={saving}
+                    onChange={(event) => void sync(mappingWithChange(mapped, row.competency_id, {
+                      proficiency_level: event.target.value === '' ? null : Number(event.target.value),
+                    }))}
+                  >
+                    {LEVEL_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
               )}
               {row.is_primary && (
                 <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
@@ -225,7 +267,7 @@ export function CourseCompetencyInlinePanel({
           <Button
             variant="outline"
             disabled={!picked || saving}
-            onClick={() => void sync([...mappedIds, Number(picked)])}
+            onClick={() => void sync([...mappingItems(mapped), { competency_id: Number(picked), proficiency_level: null, is_primary: false }])}
             className="h-9 px-3 text-xs font-semibold"
           >
             {saving ? 'Saving…' : 'Add'}
