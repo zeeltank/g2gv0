@@ -36,6 +36,7 @@ import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { pendingRatingCount } from '@/lib/lms/quiz-result'
 import {
   lmsCertificateService,
   type LearningCertificate,
@@ -316,6 +317,8 @@ export function CourseQuizPanel({
   /* ── Result ──────────────────────────────────────────────────────────── */
 
   if (result) {
+    const pendingRatings = pendingRatingCount(result)
+
     return (
       <Card className="w-full min-w-0 overflow-hidden rounded-xl border-border/80 shadow-sm">
         <CardContent className="flex flex-col gap-4 p-5">
@@ -352,10 +355,10 @@ export function CourseQuizPanel({
               </p>
             )}
 
-            {result.ratings_proposed > result.ratings_applied && (
+            {pendingRatings > 0 && (
               <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-                {result.ratings_proposed - result.ratings_applied} rating change
-                {result.ratings_proposed - result.ratings_applied > 1 ? 's are' : ' is'} waiting
+                {pendingRatings} rating change
+                {pendingRatings > 1 ? 's are' : ' is'} waiting
                 for review before it takes effect.
               </p>
             )}
