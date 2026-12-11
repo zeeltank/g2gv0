@@ -108,6 +108,8 @@ export interface QuizSubmitResponse {
   /** How many competency ratings this result proposed, and how many applied. */
   ratings_proposed: number
   ratings_applied: number
+  /** Proposal rows that remain pending after automatic application and protected-rating checks. */
+  ratings_pending?: number
   certificate_available: boolean
 }
 
