@@ -51,6 +51,7 @@ import { CmCandidateAssessments } from './cm-candidate-assessments'
 // is where an HR user already comes to create an assessment — a separate menu
 // would need its own rights row to say the same thing twice.
 import { CmAssessmentGenerator } from './cm-assessment-generator'
+import { CmAssessmentAuthor } from './cm-assessment-author'
 import { CmAssessmentConsole } from './cm-assessment-console'
 import { useCompetencyStudio } from '@/hooks/use-competency-studio'
 import { CampaignDetailTabs } from './campaign-detail-tabs'
@@ -342,6 +343,8 @@ function AssessmentWorkspaceScreen() {
       {activeTab === 'campaigns' && (
         <div className="mb-4 flex flex-col gap-6">
           <CmAssessmentGenerator />
+          {/* The same draft, written by a person: no AI key, no cost. It lands in the console below like a generated one. */}
+          <CmAssessmentAuthor />
           {/* The generator only ever showed a four-row summary of what it wrote.
               This is where the questions themselves become readable, where a
               test gets assigned, where a written answer gets marked, and where

@@ -150,6 +150,9 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
               const change = proposedRating !== null && currentRating !== null
                 ? proposedRating - currentRating
                 : null
+              // `current_rating` on a proposal is the rating BEFORE it was applied. Once the rating has been applied
+              // (automatically or approved) the row is history: "was 3, now 5". Only a pending row is still a suggestion.
+              const applied = p.status === 'auto_applied' || p.status === 'approved'
               return (
                 <div key={`${p.item_label}-${index}`}
                   className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2.5 text-sm last:border-b-0">
@@ -171,7 +174,9 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
                   ) : (
                     <span className="flex items-center gap-2 text-xs">
                       <span className="text-muted-foreground">
-                        {currentRating !== null ? `now ${currentRating}` : 'unrated'}
+                        {applied
+                          ? (currentRating !== null ? `was ${currentRating}` : 'was unrated')
+                          : (currentRating !== null ? `now ${currentRating}` : 'unrated')}
                       </span>
                       {change !== null && change !== 0 && (
                         change > 0
@@ -179,10 +184,10 @@ export function CmAssessmentResult({ onRetake }: { onRetake?: () => void }) {
                           : <TrendingDown className="size-3.5 text-warning" aria-hidden="true" />
                       )}
                       <span className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                        suggests {proposedRating}
+                        {applied ? `now ${proposedRating}` : `suggests ${proposedRating}`}
                       </span>
                       <span className={p.status === 'auto_applied' ? 'text-success' : 'text-muted-foreground'}>
-                        {p.status === 'auto_applied' ? 'applied automatically' : p.status === 'pending' ? 'pending review' : p.status}
+                        {p.status === 'auto_applied' ? 'applied automatically' : p.status === 'approved' ? 'approved' : p.status === 'pending' ? 'pending review' : p.status}
                       </span>
                     </span>
                   )}

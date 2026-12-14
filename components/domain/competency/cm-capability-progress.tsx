@@ -54,7 +54,7 @@ function LevelTrack({ row }: { row: CapabilityProgressRow }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground">
         <span>{snapshot.previous === null ? 'No prior level' : `Before ${formatLevel(snapshot.previous)}`}</span>
-        <span className="font-mono tabular-nums text-foreground">Now {formatLevel(snapshot.current)}{snapshot.required === null ? '' : ` / ${formatLevel(snapshot.required)}`}</span>
+        <span className="font-mono tabular-nums text-foreground">{snapshot.current === null ? `Not yet assessed${snapshot.required === null ? '' : ` (target ${formatLevel(snapshot.required)})`}` : `Now ${formatLevel(snapshot.current)}${snapshot.required === null ? '' : ` / ${formatLevel(snapshot.required)}`}`}</span>
       </div>
     </div>
   )

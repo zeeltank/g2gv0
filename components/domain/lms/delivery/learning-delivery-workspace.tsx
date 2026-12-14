@@ -63,6 +63,7 @@ import {
 import { isHrAdmin } from '@/types/role'
 import { isAwaitingAssessment } from '@/lib/lms/awaiting-assessment'
 import { bannerFor, cardMarker, completedOnLabel, type LearnerVersion } from '@/lib/lms/course-versions'
+import { courseCardStatus } from '@/lib/lms/course-card-status'
 import { AwaitingAssessmentBadge, AwaitingAssessmentBanner, CertificateAction } from './awaiting-assessment'
 import { CourseVersionBanner } from './course-version-banner'
 
@@ -169,10 +170,8 @@ function CourseCard({
   const due = formatDate(course.end_date)
   const marker = cardMarker(version)
   const completedOn = completedOnLabel(version)
-  const overdue =
-    course.end_date &&
-    new Date(course.end_date) < new Date() &&
-    course.enrollment_status !== 'completed'
+  // One rule for the chip: completed, overdue (by calendar day), not started, or in progress (lib/lms/course-card-status.ts).
+  const status = courseCardStatus(course)
 
   return (
     <button
@@ -214,21 +213,11 @@ function CourseCard({
 
       <div className="flex items-center justify-between">
         <StatusBadge
-          variant={
-            course.enrollment_status === 'completed'
-              ? 'success'
-              : overdue
-                ? 'error'
-                : 'processing'
-          }
+          variant={status.tone}
           size="sm"
           className="text-[10px] font-bold uppercase tracking-wider"
         >
-          {course.enrollment_status === 'completed'
-            ? 'Completed'
-            : overdue
-              ? 'Overdue'
-              : 'In Progress'}
+          {status.label}
         </StatusBadge>
         {due && <span className="text-[11px] text-muted-foreground">Due {due}</span>}
       </div>

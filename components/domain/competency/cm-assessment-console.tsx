@@ -24,6 +24,7 @@ import {
 // A second one would be a second answer to "who works here".
 import { taskService } from '@/services/task'
 import { LoadState } from './load-state'
+import { writtenBy } from '@/lib/competency/assessment-author'
 
 /**
  * THE ADMINISTRATOR'S CONSOLE for AI assessments.
@@ -235,7 +236,7 @@ function TestDrawer({ test, user, onClose, onChanged, onError }: {
         <SheetHeader className="shrink-0 border-b px-6 py-4">
           <SheetTitle className="pr-10">{test.title}</SheetTitle>
           <SheetDescription>
-            {test.questions} question(s) · written by {test.model ?? 'an unknown model'} · <StatusPill status={test.status} inline />
+            {test.questions} question(s) · written by {writtenBy(test.model)} · <StatusPill status={test.status} inline />
           </SheetDescription>
         </SheetHeader>
 
