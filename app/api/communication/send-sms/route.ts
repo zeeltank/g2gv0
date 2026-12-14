@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { refuseWhenSwitchedOff } from '@/lib/crm/send-switch'
 
 export const runtime = 'nodejs'
 
@@ -58,6 +59,10 @@ function extractClean10DigitNumbers(raw: unknown): string[] {
  * (teacherSendSmsParentsAPI with add_adminSendSmsAPI fallback).
  */
 export async function POST(request: NextRequest) {
+  // COM-002: while the server's sending switch is off (lib/crm/send-switch.ts) this reads nothing and calls nothing; it would only forward to /api/crm/bulk-message, which refuses the same way.
+  const refused = refuseWhenSwitchedOff()
+  if (refused) return refused
+
   try {
     const body = (await request.json()) as SmsRequestBody
     const message = (body.message || body.smsText || '').trim()
