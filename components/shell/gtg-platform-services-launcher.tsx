@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * THE LAST NAVBAR BUTTON'S PANEL — PLATFORM SERVICES AND AI & INTELLIGENCE.
+ * THE LAST NAVBAR BUTTON'S PANEL — PLATFORM SERVICES, AI AND INSIGHTS, SIGNAL ENGINE.
  *
  * ═══════════════════════════════════════════════════════════════════════════
  * WHY THIS FILE EXISTS (replacing `gtg-floating-toolbar.tsx`)
@@ -25,11 +25,14 @@
  * `platformright` (routes/platform.php and routes/ai.php alike) — what appears
  * here is exactly what will not 403. A section with nothing visible does not
  * render at all, rather than showing a heading over an empty list.
+ *
+ * This file decides WHAT is in the panel and for whom; `platform-launcher-panel.tsx`
+ * decides how it is laid out (one row of three sections, the Agent Management
+ * dropdown) and holds the reasons for it.
  */
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useRouter } from 'next/navigation'
-import type { LucideIcon } from 'lucide-react'
 import { AI_CAPABILITIES } from '@shared/ai-intelligence-core'
 import { PLATFORM_MENU_SECTION } from '@shared/platform-services-core'
 import { platformServiceIcon } from '@/lib/platform/icons'
@@ -47,6 +50,14 @@ import {
   AG_MULTI_AGENT_ACCESS_LINK,
   AG_REFLECTION_ACCESS_LINK,
 } from '@/lib/gtg-navigation'
+import {
+  MAX_ROWS_PER_COLUMN,
+  PlatformLauncherPanel,
+  splitIntoColumns,
+  type MenuItem,
+  type MenuLinkItem,
+  type MenuSection,
+} from '@/components/shell/platform-launcher-panel'
 import type { PlatformService } from '@shared/platform-services-core'
 import type { AiCapability } from '@shared/ai-intelligence-core'
 
@@ -58,9 +69,9 @@ import type { AiCapability } from '@shared/ai-intelligence-core'
  * G2G module screens, not independent product capabilities. The single
  * `ai.agents` ("Agent Management") registry entry stays as-is — it still
  * backs `/ai/agents`'s description page and the roadmap — but is excluded
- * from the flat AI capability list below and replaced here by this labeled
- * sub-column of its real screens, the same shape "Setup and configuration"
- * already uses under Platform services.
+ * from the flat AI capability list below and replaced here by one "Agent
+ * Management" row that opens a dropdown of its real screens, so seven rows
+ * cost the panel one.
  *
  * No role check gates these: each is resolved per-screen against the
  * signed-in profile's own rights on its (pre-existing) tblmenumaster_g2g
@@ -91,28 +102,6 @@ const KNOWLEDGE_GRAPH_SCREENS = [
   { id: 'knowledge-graph.centralized', label: 'Knowledge Graph', href: '/ai/knowledge-graph' },
   { id: 'knowledge-graph.context', label: 'Context Graph', href: '/ai/context-graph' },
 ] as const
-
-interface MenuItem {
-  id: string
-  label: string
-  icon: LucideIcon | undefined
-  href: string
-  /** `WIP` / `Soon`. Absent for anything live — a badge on everything says nothing. */
-  badge?: string
-}
-
-interface MenuColumn {
-  label?: string
-  items: MenuItem[]
-}
-
-interface MenuSection {
-  id: string
-  label: string
-  href: string
-  span: 1 | 2
-  columns: MenuColumn[]
-}
 
 function useMenuSections(): MenuSection[] {
   const resolveService = usePlatformDestination()
@@ -151,7 +140,7 @@ function useMenuSections(): MenuSection[] {
   }
 
   // ai.agents has no case here — it's filtered out of the input list before
-  // this runs (see the aiColumns block below) and resolved separately via
+  // this runs (see the capabilityRows block below) and resolved separately via
   // AGENTIC_SCREENS instead.
   const isCapabilityVisible = (capability: AiCapability): boolean => {
     switch (capability.id) {
@@ -198,69 +187,72 @@ function useMenuSections(): MenuSection[] {
     // label over nothing.
     .filter((column) => column.items.length > 0)
 
-  const aiColumns = [
-    {
-      // ai.agents is excluded here — it's replaced by the labeled "Agent
-      // Management" column below, listing its real screens instead of the
-      // one generic description page.
-      items: AI_CAPABILITIES.filter((c) => c.id !== 'ai.agents')
-        .filter(isCapabilityVisible)
-        .flatMap((capability) => {
-          const badge =
-            capability.status === 'live' ? undefined : capability.status === 'in-progress' ? 'WIP' : 'Soon'
+  // ai.agents is excluded here — it's replaced by the "Agent Management"
+  // dropdown row below, listing its real screens instead of the one generic
+  // description page.
+  const capabilityRows: MenuLinkItem[] = AI_CAPABILITIES.filter((c) => c.id !== 'ai.agents')
+    .filter(isCapabilityVisible)
+    .flatMap((capability) => {
+      const badge =
+        capability.status === 'live' ? undefined : capability.status === 'in-progress' ? 'WIP' : 'Soon'
 
-          if (capability.id === 'ai.knowledge-graph') {
-            return KNOWLEDGE_GRAPH_SCREENS.map((screen) => ({
-              id: screen.id,
-              label: screen.label,
-              icon: undefined,
-              href: screen.href,
-              badge,
-            }))
-          }
+      if (capability.id === 'ai.knowledge-graph') {
+        return KNOWLEDGE_GRAPH_SCREENS.map((screen) => ({
+          id: screen.id,
+          label: screen.label,
+          icon: undefined,
+          href: screen.href,
+          badge,
+        }))
+      }
 
-          return [
-            {
-              id: capability.id,
-              label: capability.name,
-              icon: undefined,
-              href: resolveCapability(capability).href,
-              badge,
-            },
-          ]
-        }),
-    },
-    {
-      label: 'Agent Management',
-      items: AGENTIC_SCREENS.filter((screen) => {
-        const resolved = resolveAccessLink(screen.accessLink)
-        return resolved !== '/dashboard'
-      }).map((screen) => ({
-        id: screen.id,
-        label: screen.label,
-        icon: undefined,
-        href: resolveAccessLink(screen.accessLink),
-        badge: undefined,
-      })),
-    },
-    {
-      /*
-       * THE SIGNAL GENERATION ENGINE: the Signals screens (Market Signals, Ingestion Engine, Product Portfolio; Outreach is left out on purpose), listed directly like Agent Management above (they are G2G
-       * module screens, not a cross-product capability, so the shared registry is left untouched). Shown only to a person whose own menu already contains Signals
-       * (`signalsTabs` is null when it does not); the screens' own backend checks apply either way.
-       */
-      label: 'Signal engine',
-      items: signalsTabs === null
-        ? []
-        : SIGNALS_TABS.filter((tab) => tab.key !== 'outreach').map((tab) => ({
+      return [
+        {
+          id: capability.id,
+          label: capability.name,
+          icon: undefined,
+          href: resolveCapability(capability).href,
+          badge,
+        },
+      ]
+    })
+
+  const agentLinks: MenuLinkItem[] = AGENTIC_SCREENS.filter((screen) => {
+    const resolved = resolveAccessLink(screen.accessLink)
+    return resolved !== '/dashboard'
+  }).map((screen) => ({
+    id: screen.id,
+    label: screen.label,
+    icon: undefined,
+    href: resolveAccessLink(screen.accessLink),
+    badge: undefined,
+  }))
+
+  // First in the list, so its dropdown opens over the rows beneath it and stays inside
+  // the panel's own height. No row at all when none of the seven screens is in this
+  // person's menu — a dropdown with nothing in it is worse than no dropdown.
+  const aiRows: MenuItem[] = [
+    ...(agentLinks.length > 0
+      ? [{ id: 'agentic', label: 'Agent Management', icon: undefined, items: agentLinks }]
+      : []),
+    ...capabilityRows,
+  ]
+
+  /*
+   * THE SIGNAL GENERATION ENGINE: the Signals screens (Market Signals, Ingestion Engine, Product Portfolio; Outreach is left out on purpose), listed directly like Agent Management above (they are G2G
+   * module screens, not a cross-product capability, so the shared registry is left untouched). Shown only to a person whose own menu already contains Signals
+   * (`signalsTabs` is null when it does not); the screens' own backend checks apply either way.
+   */
+  const signalRows: MenuLinkItem[] =
+    signalsTabs === null
+      ? []
+      : SIGNALS_TABS.filter((tab) => tab.key !== 'outreach').map((tab) => ({
           id: `signals.${tab.key}`,
           label: tab.label,
           icon: undefined,
           href: tab.route as string,
           badge: undefined,
-        })),
-    },
-  ].filter((column) => column.items.length > 0)
+        }))
 
   const sections: MenuSection[] = []
 
@@ -269,106 +261,30 @@ function useMenuSections(): MenuSection[] {
       id: PLATFORM_MENU_SECTION.id,
       label: PLATFORM_MENU_SECTION.label,
       href: PLATFORM_MENU_SECTION.href,
-      span: PLATFORM_MENU_SECTION.span,
       columns: platformColumns,
     })
   }
 
-  if (aiColumns.length > 0) {
+  if (aiRows.length > 0) {
     sections.push({
       id: 'ai-intelligence',
       label: 'AI and insights',
       href: '/ai',
-      span: aiColumns.length > 1 ? 2 : 1,
-      columns: aiColumns,
+      columns: splitIntoColumns(aiRows, MAX_ROWS_PER_COLUMN).map((items) => ({ items })),
+    })
+  }
+
+  // The heading opens the first screen, which is the engine's own front door.
+  if (signalRows.length > 0) {
+    sections.push({
+      id: 'signal-engine',
+      label: 'Signal engine',
+      href: signalRows[0].href,
+      columns: [{ items: signalRows }],
     })
   }
 
   return sections
-}
-
-/**
- * One section of the panel: a heading that is itself a destination, then its columns.
- *
- * The rule sits above the whole section rather than above each column, so a two-column
- * section reads as one heading over two lists instead of as two headings that happen to
- * be adjacent.
- */
-function MenuSectionBlock({
-  section,
-  onNavigate,
-}: {
-  section: MenuSection
-  onNavigate: (href: string) => void
-}) {
-  const headingId = `platform-launcher-section-${section.id}`
-
-  return (
-    <nav
-      aria-labelledby={headingId}
-      className={section.span === 2 ? 'min-w-0 sm:col-span-2' : 'min-w-0'}
-    >
-      <div className="px-1 pb-2">
-        <button
-          type="button"
-          id={headingId}
-          onClick={() => onNavigate(section.href)}
-          className="max-w-full truncate rounded-md text-left text-sm font-bold text-popover-foreground transition-colors outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {section.label}
-        </button>
-      </div>
-
-      <div
-        className={`grid gap-x-3 gap-y-4 border-t border-border pt-2 ${
-          section.span === 2 ? 'sm:grid-cols-2' : ''
-        }`}
-      >
-        {section.columns.map((column, index) => (
-          <div key={column.label ?? index} className="min-w-0">
-            {column.label && (
-              <p className="px-1 pb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                {column.label}
-              </p>
-            )}
-
-            <ul className="space-y-1">
-              {column.items.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(item.href)}
-                    title={item.label}
-                    className="flex h-10 w-full items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 text-left text-sm font-semibold text-muted-foreground shadow-xs transition-all outline-none hover:border-muted-foreground/30 hover:bg-muted/60 hover:text-foreground hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {/* A label with no glyph falls back to its own initial, which is
-                        what the sidebar does for an unresolvable icon — a missing
-                        glyph never costs the row its shape. */}
-                    <span
-                      className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
-                      aria-hidden="true"
-                    >
-                      {item.icon ? (
-                        <item.icon className="size-[15px]" />
-                      ) : (
-                        item.label.charAt(0).toUpperCase()
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                    {item.badge && (
-                      <span className="shrink-0 text-[10px] tracking-wider text-muted-foreground/70 uppercase">
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-    </nav>
-  )
 }
 
 export default function PlatformServicesLauncher({
@@ -447,7 +363,8 @@ export default function PlatformServicesLauncher({
     }
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      // An open Agent Management dropdown takes the key first and marks it handled.
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         onOpenChange(false)
       }
     }
@@ -471,22 +388,22 @@ export default function PlatformServicesLauncher({
       className="fixed right-0 z-50 flex items-start pr-4"
       style={{ top: topOffset }}
     >
+      {/*
+        * No `backdrop-blur`, `transform` or `filter` on this box or above it: the Agent
+        * Management dropdown is `fixed` and would then be placed against this box, not the
+        * screen (see platform-launcher-panel.tsx). The height is whatever the screen has
+        * below the button, not a share of it, so the panel scrolls only on a window too
+        * short for its seven rows.
+        */}
       <div
         role="dialog"
         aria-modal="false"
         aria-label="Platform services and AI and insights"
-        className="pointer-events-auto flex max-h-[85vh] w-[min(calc(100vw-1.5rem),18rem)] flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl sm:w-auto"
+        className="pointer-events-auto flex w-[min(calc(100vw-1.5rem),18rem)] flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl sm:w-auto"
+        style={{ maxHeight: `calc(100dvh - ${topOffset}px - 1rem)` }}
       >
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
-          {sections.length > 0 ? (
-            <div className="grid grid-cols-1 gap-x-3 gap-y-5 sm:grid-cols-[repeat(3,220px)]">
-              {sections.map((section) => (
-                <MenuSectionBlock key={section.id} section={section} onNavigate={go} />
-              ))}
-            </div>
-          ) : (
-            <p className="p-2 text-sm text-muted-foreground">No platform services available.</p>
-          )}
+          <PlatformLauncherPanel sections={sections} onNavigate={go} />
         </div>
       </div>
     </div>
