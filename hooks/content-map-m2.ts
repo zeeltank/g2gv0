@@ -16,6 +16,20 @@ const CmFrameworkMapping = createLazyComponent(() => import('@/domain/competency
 // an API and no way to reach either: menu row 231 created 2026-08-13.
 const CmAudit = createLazyComponent(() => import('@/domain/competency/cm-audit').then((m) => ({ default: m.CmAudit })))
 
+// ── THE CAPABILITY SCREENS THAT USED TO SIT IN TALENT MANAGEMENT AND THE LMS, 2026-12-14 ─────────────────────────
+// capability:group-sidebar (hp_erp) files these nine menu rows under Capability Intelligence, so the sidebar now tells the shell their module is 2 and the content map is
+// read from HERE. The URL is unchanged (it is an identifier, not a statement of ownership), and the same entries are still in content-map-m3.ts and content-map-m4.ts on
+// purpose: the front end can be deployed before or after the database move and every screen opens either way. Remove those copies once the move is made on every database.
+const CmEmployeeProfiles = createLazyComponent(() => import('@/domain/competency/cm-employee-profiles').then((m) => ({ default: m.CmEmployeeProfiles })))
+const CmDevelopmentCareer = createLazyComponent(() => import('@/domain/competency/cm-development-career').then((m) => ({ default: m.CmDevelopmentCareer })))
+const CmCertifications = createLazyComponent(() => import('@/domain/competency/cm-certifications').then((m) => ({ default: m.CmCertifications })))
+const MyCertifications = createLazyComponent(() => import('@/domain/competency/my-certifications').then((m) => ({ default: m.MyCertifications })))
+const CmMyCapabilityScreen = createLazyComponent(() => import('@/domain/competency/cm-my-capability-screen').then((m) => ({ default: m.CmMyCapabilityScreen })))
+const CapabilityProgressRecord = createLazyComponent(() => import('@/domain/talent/development/capability-progress-record').then((m) => ({ default: m.CapabilityProgressRecord })))
+const CmAssessmentWorkspace = createLazyComponent(() => import('@/domain/competency/cm-assessment-workspace').then((m) => ({ default: m.CmAssessmentWorkspace })))
+const CmMyAssessment = createLazyComponent(() => import('@/domain/competency/cm-my-assessment').then((m) => ({ default: m.CmMyAssessment })))
+const CapabilityGapInbox = createLazyComponent(() => import('@/domain/lms/gap-inbox').then((m) => ({ default: m.CapabilityGapInbox })))
+
 // accessLink is the stable tblmenumaster_g2g column (Competency Library menu,
 // id 34, of module 2); submenuId is kept as a fallback.
 //
@@ -80,4 +94,14 @@ export const M2_CONTENT: ContentRoute[] = [
   // Menu removed 2026-08-19 (local 231 / live 227 - the ids differ). Set by the
   // person defining the role, on the Capability screen's Job Role tab.
   { accessLink: '/module/capability-intelligence/audit', submenuId: '208', component: CmAudit }, // Audit & Activity Center
+  // Moved in from Talent Management and the LMS (see the note at the top). Order here is not display order: the sidebar's order is the menu rows' sort_order.
+  { accessLink: '/module/talent-management/employee-profiles', submenuId: '156', component: CmEmployeeProfiles }, // Employee Profiles
+  { accessLink: '/module/lms/assessments', submenuId: '155', component: CmAssessmentWorkspace }, // Competency Assessments
+  { accessLink: '/module/lms/training-and-records/capability-gap-inbox', component: CapabilityGapInbox }, // Capability Gap Inbox
+  { accessLink: '/module/talent-management/development-and-career-paths', submenuId: '157', component: CmDevelopmentCareer }, // Development & Career Paths
+  { accessLink: '/module/talent-management/capability-progress', submenuId: '303', component: CapabilityProgressRecord }, // Capability Progress
+  { accessLink: '/module/talent-management/certifications', submenuId: '158', component: CmCertifications }, // Certifications
+  { accessLink: '/module/talent-management/my-capability', submenuId: '404', component: CmMyCapabilityScreen }, // My Capability
+  { accessLink: '/module/lms/learning/my-assessment', submenuId: '301', component: CmMyAssessment }, // My Competency Assessment
+  { accessLink: '/module/talent-management/my-certifications', submenuId: '401', component: MyCertifications }, // My Certifications
 ]
