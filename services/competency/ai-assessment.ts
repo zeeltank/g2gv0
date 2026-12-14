@@ -1,6 +1,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import type { AuthorPayloadQuestion } from '@/lib/competency/assessment-author'
 
 /**
  * AI-GENERATED CAPABILITY ASSESSMENT — the client half.
@@ -208,6 +209,21 @@ export interface GenerateResult {
   message: string
 }
 
+/** What saving a hand-written test returns. Same shape as GenerateResult, plus the items it does not ask about. */
+export interface AuthorResult {
+  test_id: number
+  jobrole_id: number
+  model: string | null
+  items_available: number
+  questions_saved: number
+  /** Items in scope that this test does not ask about. Their ratings are left alone. */
+  items_without_questions: string[]
+  status_is: string
+  questions_requested: number
+  questions_dropped: number
+  message: string
+}
+
 export interface PublishResult {
   test_id: number
   jobrole_id: number
@@ -310,6 +326,54 @@ export const aiAssessmentService = {
 
     return {
       ...res.data,
+      questions_requested: Number(res.questions_requested ?? 0),
+      questions_dropped: Number(res.questions_dropped ?? 0),
+      message: String(res.message ?? ''),
+    }
+  },
+
+  /**
+   * HR/Admin — save a test somebody WROTE, with no AI call. Route-guarded profile:admin,hr, like generate().
+   *
+   * Multiple choice only: a written or coding answer is marked by the paid AI, which is what this path avoids. The server refuses a bad question
+   * by number and saves nothing, so a failure here is shown as the server said it. It stores a DRAFT; publishing is the same second step as for
+   * a generated test.
+   */
+  async author(
+    input: {
+      jobrole_id: number
+      title: string
+      questions: AuthorPayloadQuestion[]
+      scope_type?: 'jobrole' | 'competency'
+      competency_id?: number | null
+      /** Minutes for the WHOLE test. Omit for untimed. */
+      time_limit_minutes?: number | null
+      /** Omit so the test reports a score and makes no pass/fail claim. */
+      pass_percent?: number | null
+      is_open?: boolean
+    },
+    context: LaravelContext,
+  ): Promise<AuthorResult> {
+    const res = await apiClient.post<{ status: number; data: AuthorResult } & Record<string, unknown>>(
+      '/competency/ai-assessment/author',
+      {
+        ...withLaravelParams(context),
+        jobrole_id: input.jobrole_id,
+        title: input.title,
+        questions: input.questions,
+        scope_type: input.scope_type ?? 'jobrole',
+        // Sent only when it means something, as generate() does: a competency_id on a whole-role test would contradict the questions inside it.
+        ...(input.scope_type === 'competency' && input.competency_id ? { competency_id: input.competency_id } : {}),
+        // Absent, not zero: a missing limit is untimed and a missing pass mark claims no pass or fail; 0 would mean no time and everybody passes.
+        ...(input.time_limit_minutes ? { time_limit_minutes: input.time_limit_minutes } : {}),
+        ...(input.pass_percent !== null && input.pass_percent !== undefined ? { pass_percent: input.pass_percent } : {}),
+        is_open: Boolean(input.is_open),
+      },
+    )
+
+    return {
+      ...res.data,
+      items_without_questions: res.data.items_without_questions ?? [],
       questions_requested: Number(res.questions_requested ?? 0),
       questions_dropped: Number(res.questions_dropped ?? 0),
       message: String(res.message ?? ''),

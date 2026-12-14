@@ -111,17 +111,18 @@ describe('Capability progress (a row)', () => {
 
   it('reads each state in words, case-insensitively (the chip is drawn in capitals)', async () => {
     const expected: Array<[string, number | null, number | null, RegExp, RegExp | null]> = [
-      ['met', 3.6, 3, /^met$/i, /3\.60/],
-      ['gap', 2.27, 3, /^gap$/i, /2\.27/],
-      ['unmeasured', null, 3, /^unmeasured$/i, /not yet assessed/i],
-      ['unverified', 4, 3, /^unverified$/i, /4\.00/],
-      ['stale', 2, 3, /^stale: re-check first$/i, /2\.00/],
-      ['no_target', 4, 0, /^no target$/i, /4\.00/],
+      ['met', 3.6, 3, /met$/i, /3\.60/],
+      ['gap', 2.27, 3, /gap$/i, /2\.27/],
+      ['unmeasured', null, 3, /not assessed$/i, /not yet assessed/i],
+      ['unverified', 4, 3, /unverified$/i, /Now 4\b/],
+      ['stale', 2, 3, /stale: re-check first$/i, /Now 2\b/],
+      ['no_target', 4, 0, /no target$/i, /Now 4\b/],
     ]
     for (const [state, level, required, chip, level_text] of expected) {
       const k = await draw(progressRow(state, level, required))
       const text = (k.one('li')?.textContent ?? '').replace(/\s+/g, ' ').trim()
-      const badge = k.one('li > div')?.textContent?.trim() ?? ''
+      // The chip is the last item of the header row (competency name, Required, then the chip).
+      const badge = (k.one('li > div')?.textContent ?? '').replace(/\s+/g, ' ').trim()
       assert.match(badge, chip, `${state}: the chip`)
       if (level_text) assert.match(text, level_text, `${state}: the level`)
       await disposeAll()

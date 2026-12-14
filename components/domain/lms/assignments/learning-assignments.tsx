@@ -52,6 +52,7 @@ import {
   statusChangeSentence,
   statusChangeTitle,
 } from '@/lib/lms/assignment-status-reason'
+import { assignmentDueState } from '@/lib/lms/assignment-due'
 import {
   assignmentService,
   assignmentPickerService,
@@ -949,10 +950,8 @@ export function LearningAssignments() {
       id: 'due_date',
       header: 'Due Date ↓',
       render: (_, row) => {
-        const isOverdue = row.due_date && new Date(row.due_date) < new Date()
-        const daysLeft = row.due_date
-          ? Math.ceil((new Date(row.due_date).getTime() - Date.now()) / 86400000)
-          : null
+        // By calendar day, and a completed assignment is never late (lib/lms/assignment-due.ts).
+        const due = assignmentDueState(row.due_date, row.status)
         return (
           <div className="flex flex-col">
             <span className="text-sm font-bold text-foreground leading-snug">
@@ -967,14 +966,10 @@ export function LearningAssignments() {
             <span
               className={cn(
                 'text-xs font-semibold',
-                isOverdue ? 'text-destructive' : 'text-warning',
+                due.tone === 'overdue' ? 'text-destructive' : due.tone === 'done' ? 'text-muted-foreground' : 'text-warning',
               )}
             >
-              {isOverdue
-                ? 'Overdue'
-                : daysLeft != null && daysLeft >= 0
-                  ? `${daysLeft} days left`
-                  : ''}
+              {due.text}
             </span>
           </div>
         )
