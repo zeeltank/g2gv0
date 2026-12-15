@@ -94,6 +94,12 @@ export interface PlatformService {
    */
   decentralizedModules?: readonly string[]
   /**
+   * Whether the menu lists this service. Absent means yes; `false` keeps the service's route, its rights check and its place in the registry, and takes it out of the
+   * launcher's list only. For a console that now lives inside another screen (the event-store console is the Audit Log's Pipeline tab) but whose own address must keep
+   * working for every link and bookmark that points at it.
+   */
+  listed?: boolean
+  /**
    * Which phase gives this service a working screen.
    *
    * This is what replaces LMS K-12's separate `lib/roadmap/registry.ts`. "What's Coming"

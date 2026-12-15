@@ -24,7 +24,7 @@
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 
-import { PLATFORM_SERVICES, platformStatusCounts } from '@shared/platform-services-core'
+import { LISTED_SERVICES, platformStatusCounts } from '@shared/platform-services-core'
 import { StatusChip } from '@/components/shared/console-ui'
 import { PlatformServiceIcon } from '@/lib/platform/icons'
 import { usePlatformDestination } from '@/hooks/use-platform-destination'
@@ -43,7 +43,7 @@ export default function PlatformServicesConsolePage() {
       description="The services this platform provides once and every module uses, and the screens an administrator operates to configure this organisation. Each row says where its screen is today — some are reached through the module navigation, some are their own page, and the ones that are not built yet say so rather than showing an empty screen."
     >
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile label="Total services" value={PLATFORM_SERVICES.length} />
+        <StatTile label="Total services" value={LISTED_SERVICES.length} />
         <StatTile label="Live" value={counts.live} tone="text-emerald-600 dark:text-emerald-400" />
         <StatTile
           label="In progress"
@@ -72,7 +72,7 @@ export default function PlatformServicesConsolePage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {PLATFORM_SERVICES.map((service) => {
+            {LISTED_SERVICES.map((service) => {
               const { isRealScreen } = resolve(service)
 
               return (
@@ -156,7 +156,7 @@ function WhereItIs({
   service,
   isRealScreen,
 }: {
-  service: (typeof PLATFORM_SERVICES)[number]
+  service: (typeof LISTED_SERVICES)[number]
   isRealScreen: boolean
 }) {
   const { destination } = service
