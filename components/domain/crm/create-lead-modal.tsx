@@ -17,6 +17,9 @@ import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
 import { ProductPicker } from '@/components/domain/portfolio/product-picker'
 import { useProductChoices } from '@/lib/product-picker/use-product-choices'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { PmOption } from '@/services/product-master/types'
 import type { CrmPicklistValue, Lead, LeadPayload } from '@/types/crm'
 import { useAssignableEmployees } from './lead-employees'
@@ -46,6 +49,8 @@ const EMPTY: LeadPayload = {
 export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: Props) {
   const context = useMemo(() => getLaravelContext(), [])
   const employees = useAssignableEmployees(context, isOpen)
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded while the dialog is open and sent with the save, where the server checks every one.
+  const custom = useCustomFields({ entity: 'crm_leads', surface: lead ? 'edit' : 'create', recordId: lead ? Number(lead.id) : null, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<Lead | null | 'unset'>('unset')
   const [form, setForm] = useState<LeadPayload>(EMPTY)
@@ -81,6 +86,7 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
       // A new lead starts assigned to the person adding it: the server has no rotation to fall back on unless the tenant turned one on, and answers 422 without an owner.
       : { ...EMPTY, assignedTo: context.userId })
     setError('')
+    custom.setValues({})
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
     setProductMasterId('')
@@ -112,6 +118,10 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
       setError('Your ERP session is unavailable. Please sign in again.')
       return
     }
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
 
     setSubmitting(true)
     setError('')
@@ -129,12 +139,16 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
           ? (existingProductId !== chosenProductId ? { productMasterId: chosenProductId } : {})
           : (chosenProductId !== null ? { productMasterId: chosenProductId } : {})),
       }
+      // The answers go WITH the request: the server checks them before the lead is made (a refused answer means no lead) and stores them with it.
+      const body: LeadPayload & { custom_fields?: CustomFieldsPayload } = { ...payload }
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
       const response = lead
-        ? await crmService.updateLead(context, lead.id, payload)
-        : await crmService.createLead(context, payload)
+        ? await crmService.updateLead(context, lead.id, body)
+        : await crmService.createLead(context, body)
       onSaved(response.message)
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that lead.')
     } finally {
       setSubmitting(false)
@@ -309,6 +323,16 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
             <Label htmlFor="lead-email-opt-out" className="cursor-pointer">Email Opt Out</Label>
             <Switch id="lead-email-opt-out" checked={!!form.emailOptOut} onChange={(e) => set('emailOptOut', e.target.checked)} />
           </div>
+
+          <CustomFieldsSection
+            entity="crm_leads"
+            surface={lead ? 'edit' : 'create'}
+            recordId={lead ? Number(lead.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
 
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>

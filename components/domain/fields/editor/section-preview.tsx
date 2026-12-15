@@ -42,9 +42,12 @@ export function SectionPreview({ section, canManage, busyId, onAdd, onOpen, onMo
           <ul aria-label={COPY.builtInHeading(section.label)} className="hidden flex-col gap-1 sm:flex">
             {further > 0 && <li className="px-3 text-xs text-muted-foreground">{COPY.builtInMore(further)}</li>}
             {near.map((item) => (
-              <li key={item.label} className="flex items-center gap-3 rounded-lg border border-dashed border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+              <li key={item.label} className="flex min-h-14 items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-muted-foreground">
                 <Lock className="size-4 shrink-0" aria-hidden="true" />
-                {item.label}
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">{item.label}</span>
+                  <span className="block truncate text-xs">{COPY.builtInRow}</span>
+                </span>
               </li>
             ))}
           </ul>

@@ -13,6 +13,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { CrmPicklistValue, Organization, OrganizationPayload } from '@/types/crm'
 import { useAssignableEmployees } from './lead-employees'
 
@@ -36,6 +39,8 @@ const EMPTY: OrganizationPayload = {
 export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization, parentOptions = [], picklists }: Props) {
   const context = useMemo(() => getLaravelContext(), [])
   const employees = useAssignableEmployees(context, isOpen)
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded while the dialog is open and sent with the save, where the server checks every one.
+  const custom = useCustomFields({ entity: 'crm_organizations', surface: organization ? 'edit' : 'create', recordId: organization ? Number(organization.id) : null, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<Organization | null | 'unset'>('unset')
   const [form, setForm] = useState<OrganizationPayload>(EMPTY)
@@ -62,6 +67,7 @@ export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization
         }
       : EMPTY)
     setError('')
+    custom.setValues({})
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
   }
@@ -83,6 +89,10 @@ export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization
       setError('Your ERP session is unavailable. Please sign in again.')
       return
     }
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
 
     setSubmitting(true)
     setError('')
@@ -92,13 +102,16 @@ export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization
       delete sendable.billingStateId
       delete sendable.billingCityId
       const ids = placeIds(place)
-      const body: OrganizationPayload = { ...sendable, ...(placeTouched && ids.stateId !== undefined ? { billingStateId: ids.stateId, billingCityId: ids.cityId ?? null } : {}) }
+      // The answers go WITH the request: the server checks them before the organization is made (a refused answer means no organization) and stores them with it.
+      const body: OrganizationPayload & { custom_fields?: CustomFieldsPayload } = { ...sendable, ...(placeTouched && ids.stateId !== undefined ? { billingStateId: ids.stateId, billingCityId: ids.cityId ?? null } : {}) }
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
       const response = organization
         ? await crmService.updateOrganization(context, organization.id, body)
         : await crmService.createOrganization(context, body)
       onSaved(response.message)
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that organization.')
     } finally {
       setSubmitting(false)
@@ -229,6 +242,16 @@ export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization
             <Label htmlFor="org-description">Description</Label>
             <Textarea id="org-description" rows={3} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} />
           </div>
+
+          <CustomFieldsSection
+            entity="crm_organizations"
+            surface={organization ? 'edit' : 'create'}
+            recordId={organization ? Number(organization.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
 
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>

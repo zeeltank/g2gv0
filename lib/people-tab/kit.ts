@@ -153,6 +153,17 @@ export function crmApi(world: World) {
     if (call.method === 'GET' && path === '/crm/picklist-values') {
       return { status: 1, message: 'ok', data: { contacts: { salutation: [{ value: 'Mrs.', label: 'Mrs.' }], lead_source: [{ value: 'Referral', label: 'Referral' }], contact_role: (world.roles ?? []).map((r, i) => ({ id: String(i), module: 'contacts', fieldKey: 'contact_role', sortOrder: i, isDefault: false, ...r })) } } }
     }
+    // The organisation's own questions, as the screens now ask for them (the same route every form uses): what `world.customFields` defines, for whichever screen of whichever record asks.
+    const asked = /\/platform\/field-settings\/resolve\/([a-z_]+)\/([a-z]+)/.exec(call.path)
+    if (call.method === 'GET' && asked) {
+      return {
+        success: true, message: 'ok', errors: null,
+        data: {
+          entity: asked[1], surface: asked[2],
+          fields: (world.customFields ?? []).map((f) => ({ id: f.id, key: `f${f.id}`, label: f.field_label, type: f.field_type, required: false, editable: true, masked: false, help_text: null, section: null, options: [], number_min: null, number_max: null, preset: null, reason: '', value: f.value })),
+        },
+      }
+    }
     if (/\/platform\/fields\/values\//.test(call.path)) {
       return { success: true, message: 'ok', errors: null, data: { record_table: 'crm_contacts', record_id: 31, fields: (world.customFields ?? []).map((f) => ({ field_name: `f${f.id}`, field_message: null, required: false, sort_order: f.id, min_value: null, max_value: null, validation_pattern: null, options: [], ...f })), saved: 1, ignored: [], invalid: {} } }
     }

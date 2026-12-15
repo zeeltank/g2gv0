@@ -221,6 +221,72 @@ describe('useCustomFields: what is sent', () => {
   })
 })
 
+describe('useCustomFields: a form that is closed and opened again', () => {
+  afterEach(disposeAll)
+
+  it('starts clean: no answer and no sentence from the last time, and the fields are read again', async () => {
+    const client = createFakeFieldsClient()
+    const { k, get, show, act } = await mount({ client })
+
+    await act(() => {
+      assert.equal(get().validate(), false)
+    })
+    await act(() => get().setValue(11, '+91 98765 43210'))
+    assert.deepEqual(get().errors, { 12: REQUIRED_MESSAGE })
+    assert.equal(get().values[11], '+91 98765 43210')
+    const reads = client.callsTo('resolveFields').length
+
+    await show({ enabled: false })
+    assert.deepEqual(get().fields, [], 'switched off: nothing to show')
+
+    await show({ enabled: true })
+    await settle(k)
+    assert.equal(client.callsTo('resolveFields').length, reads + 1, 'read again, not remembered from the last opening')
+    assert.deepEqual(get().errors, {}, 'the sentence of the last attempt is not under a box that has not been touched')
+    assert.equal(get().values[11] ?? null, null, 'and what was typed is gone')
+  })
+
+  it('does not drop the sentences of a form that stays open', async () => {
+    const { get, show, act } = await mount({ client: createFakeFieldsClient() })
+
+    await act(() => {
+      assert.equal(get().validate(), false)
+    })
+    await show({})
+    assert.deepEqual(get().errors, { 12: REQUIRED_MESSAGE })
+  })
+})
+
+describe('useCustomFields: typing in the whole-map way', () => {
+  afterEach(disposeAll)
+
+  it('takes away the sentence of the field whose answer changed and keeps the others', async () => {
+    const { get, act } = await mount({ client: createFakeFieldsClient() })
+
+    await act(() => get().setValues({ 11: '12', 12: null }))
+    await act(() => {
+      assert.equal(get().validate(), false)
+    })
+    assert.deepEqual(Object.keys(get().errors).sort(), ['11', '12'], 'a bad phone number and a missing required answer')
+
+    await act(() => get().setValues({ ...get().values, 12: 'a_positive' }))
+    assert.deepEqual(Object.keys(get().errors), ['11'], 'the blood group was answered: its sentence goes; the phone number is still wrong')
+
+    await act(() => get().setValues({ ...get().values, 11: '+91 98765 43210' }))
+    assert.deepEqual(get().errors, {})
+  })
+
+  it('leaves a sentence alone when the map is handed back with the same answers', async () => {
+    const { get, act } = await mount({ client: createFakeFieldsClient() })
+
+    await act(() => {
+      assert.equal(get().validate(), false)
+    })
+    await act(() => get().setValues({ ...get().values }))
+    assert.deepEqual(get().errors, { 12: REQUIRED_MESSAGE })
+  })
+})
+
 describe('useCustomFields: checking before sending', () => {
   afterEach(disposeAll)
 

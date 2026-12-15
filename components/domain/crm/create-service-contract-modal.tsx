@@ -6,6 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
 import type { CrmPicklistValue, CrmServiceContract, CrmServiceContractPayload } from '@/types/crm'
@@ -39,6 +42,8 @@ export function CreateServiceContractModal({ isOpen, onClose, onSaved, serviceCo
   const employees = useAssignableEmployees(context, isOpen)
   const organizations = useOrganizationOptions(context, isOpen)
   const contacts = useContactOptions(context, isOpen)
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded when the modal opens, sent with the save, where the server checks every one.
+  const custom = useCustomFields({ entity: 'crm_service_contracts', surface: serviceContract ? 'edit' : 'create', recordId: serviceContract ? Number(serviceContract.id) : null, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<CrmServiceContract | null | 'unset'>('unset')
   const [form, setForm] = useState<CrmServiceContractPayload>(emptyForm(picklists.contractStatus))
@@ -56,6 +61,7 @@ export function CreateServiceContractModal({ isOpen, onClose, onSaved, serviceCo
           priority: serviceContract.priority ?? '', assignedTo: serviceContract.assignedTo ?? '',
         }
       : emptyForm(picklists.contractStatus))
+    custom.setValues({})
     setError('')
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
@@ -81,16 +87,24 @@ export function CreateServiceContractModal({ isOpen, onClose, onSaved, serviceCo
       setError('Your ERP session is unavailable. Please sign in again.')
       return
     }
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
 
     setSubmitting(true)
     setError('')
     try {
+      // The answers go WITH the request, so the server checks them before the contract is saved and stores them with it.
+      const body: CrmServiceContractPayload & { custom_fields?: CustomFieldsPayload } = { ...form }
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
       const response = serviceContract
-        ? await crmService.updateServiceContract(context, serviceContract.id, form)
-        : await crmService.createServiceContract(context, form)
+        ? await crmService.updateServiceContract(context, serviceContract.id, body)
+        : await crmService.createServiceContract(context, body)
       onSaved(response.message)
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that service contract.')
     } finally {
       setSubmitting(false)
@@ -212,6 +226,16 @@ export function CreateServiceContractModal({ isOpen, onClose, onSaved, serviceCo
               placeholder="Choose an employee…"
             />
           </div>
+
+          <CustomFieldsSection
+            entity="crm_service_contracts"
+            surface={serviceContract ? 'edit' : 'create'}
+            recordId={serviceContract ? Number(serviceContract.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
 
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>

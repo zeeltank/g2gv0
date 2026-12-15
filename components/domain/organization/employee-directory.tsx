@@ -41,10 +41,16 @@ import { BulkActionsBar } from './employee-directory-parts/bulk-actions-bar'
 import { EmployeeNetworkView } from './employee-directory-parts/network-view'
 import { EmployeeTransferDialog } from './employee-transfer-dialog'
 import { CustomFieldFilters } from '@/components/domain/fields/custom-field-filters'
+import { customColumnsThatFit } from '@/lib/fields/columns-that-fit'
 import { useListFields, type AnswerReader } from '@/lib/fields/use-list-fields'
 
-/** How many custom fields the table shows as columns (the first ones in the order set in Field settings); a download carries all of them, read when it is asked for. */
-const CUSTOM_COLUMNS_SHOWN = 3
+// The window's width, as the table needs it: it decides how many custom fields fit as columns (the first ones in the order set in Field settings; a download carries all of them, read when it is asked for).
+const subscribeToWidth = (notify: () => void) => {
+  window.addEventListener('resize', notify)
+  return () => window.removeEventListener('resize', notify)
+}
+const widthNow = () => window.innerWidth
+const widthOnTheServer = () => 1440
 
 const LazyEmployeeDirectorySheets = lazy(() =>
   import('@/domain/organization/employee-directory-sheets').then((module) => ({
@@ -124,6 +130,7 @@ export function EmployeeDirectory() {
   // Custom-field filters: field id to what is asked for, and a counter that empties the typed boxes after a reset.
   const [customFilter, setCustomFilter] = React.useState<Record<string, string>>({})
   const [customReset, setCustomReset] = React.useState(0)
+  const windowWidth = React.useSyncExternalStore(subscribeToWidth, widthNow, widthOnTheServer)
   // Counts the times the list was read, so the custom answers are asked for again when the same people are listed again.
   const [listVersion, setListVersion] = React.useState(0)
 
@@ -153,7 +160,7 @@ export function EmployeeDirectory() {
     entity: 'tbluser',
     recordIds: employees.map((employee) => Number(employee.id)),
     version: listVersion,
-    shown: CUSTOM_COLUMNS_SHOWN,
+    shown: customColumnsThatFit(windowWidth),
   })
 
   function clearCustomFilters() {

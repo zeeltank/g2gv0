@@ -58,7 +58,7 @@ describe('the words of the editor', () => {
   })
 
   it('does not end a short label with a period', () => {
-    const labels = [COPY.addField, COPY.save, COPY.done, COPY.cancel, COPY.hideFromForms, COPY.showAgain, COPY.retry, COPY.nameLabel, COPY.typeLegend, COPY.requiredLabel, COPY.whoLegend, COPY.moreToggle, COPY.choiceAdd, COPY.whoAll, COPY.offeredTitle, COPY.helpLabel]
+    const labels = [COPY.addField, COPY.save, COPY.done, COPY.cancel, COPY.builtInRow, COPY.hideFromForms, COPY.showAgain, COPY.retry, COPY.nameLabel, COPY.typeLegend, COPY.requiredLabel, COPY.whoLegend, COPY.moreToggle, COPY.choiceAdd, COPY.whoAll, COPY.offeredTitle, COPY.helpLabel]
     for (const label of labels) assert.ok(!label.endsWith('.'), label)
     for (const { title } of Object.values(TYPE_COPY)) assert.ok(!title.endsWith('.'), title)
   })

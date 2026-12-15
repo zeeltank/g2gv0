@@ -32,7 +32,7 @@ export function TypeTiles({ value, onChange, locked, disabled = false }: TypeTil
     <fieldset disabled={off} className="flex min-w-0 flex-col gap-2">
       <legend className="mb-2 text-sm font-medium text-foreground">{COPY.typeLegend}</legend>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid auto-rows-fr grid-cols-2 gap-2">
         {FIELD_TYPES.map((type) => (
           <label
             key={type}

@@ -70,6 +70,7 @@ export const COPY = {
   builtInHeading: (section: string) => `Built in to ${section}`,
   builtInCount: (count: number) => `${count} built-in ${plural(count, 'field', 'fields')}`,
   builtInMore: (count: number) => `and ${count} more built in`,
+  builtInRow: 'Built in',
 
   // A field row
   moveUp: (label: string) => `Move "${label}" up`,

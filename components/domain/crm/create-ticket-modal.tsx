@@ -9,8 +9,11 @@ import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { SubProductPicker } from '@/components/domain/portfolio/product-picker'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { PICKER_RULES } from '@/lib/product-picker/consumer-rules'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { crmService } from '@/services/crm'
 import type { CrmPicklistValue, CrmTicket, CrmTicketPayload } from '@/types/crm'
 import { useAssignableEmployees } from './lead-employees'
@@ -44,6 +47,9 @@ export function CreateTicketModal({ isOpen, onClose, onSaved, ticket, ticketStat
   const assets = useAssetOptions(context, isOpen)
   const serviceContracts = useServiceContractOptions(context, isOpen)
 
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded when the modal opens and sent with the request, where the server checks every one.
+  const custom = useCustomFields({ entity: 'crm_tickets', surface: ticket ? 'edit' : 'create', recordId: ticket ? Number(ticket.id) : null, enabled: isOpen })
+
   const [seededFrom, setSeededFrom] = useState<CrmTicket | null | 'unset'>('unset')
   const [form, setForm] = useState<CrmTicketPayload>(emptyForm(ticketStatuses))
   const [submitting, setSubmitting] = useState(false)
@@ -61,6 +67,7 @@ export function CreateTicketModal({ isOpen, onClose, onSaved, ticket, ticketStat
         }
       : emptyForm(ticketStatuses))
     setError('')
+    custom.setValues({}) // the answers of the last time this modal was open must not come back
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
   }
@@ -77,15 +84,26 @@ export function CreateTicketModal({ isOpen, onClose, onSaved, ticket, ticketStat
       return
     }
 
+    // The organisation's own fields: the same rules the server applies, checked here first so a problem is shown beside its field and nothing is sent.
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
+
     setSubmitting(true)
     setError('')
     try {
+      // The answers go WITH the request: the server checks them before the ticket is made (a refused answer means no ticket) and stores them with it.
+      const body: CrmTicketPayload & { custom_fields?: CustomFieldsPayload } = { ...form }
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
+
       const response = ticket
-        ? await crmService.updateTicket(context, ticket.id, form)
-        : await crmService.createTicket(context, form)
+        ? await crmService.updateTicket(context, ticket.id, body)
+        : await crmService.createTicket(context, body)
       onSaved(response.message)
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that ticket.')
     } finally {
       setSubmitting(false)
@@ -230,6 +248,16 @@ export function CreateTicketModal({ isOpen, onClose, onSaved, ticket, ticketStat
             <Label htmlFor="ticket-solution">Solution</Label>
             <Textarea id="ticket-solution" rows={3} value={form.solution ?? ''} onChange={(e) => set('solution', e.target.value)} />
           </div>
+
+          <CustomFieldsSection
+            entity="crm_tickets"
+            surface={ticket ? 'edit' : 'create'}
+            recordId={ticket ? Number(ticket.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
 
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>

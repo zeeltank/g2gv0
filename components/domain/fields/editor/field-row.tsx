@@ -43,7 +43,7 @@ export function FieldRowItem({ row, index, count, movable, busy, onOpen, onMove,
   }
 
   return (
-    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-card px-3 py-2">
+    <li className="flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-card px-3 py-2">
       <button
         type="button"
         onClick={() => onOpen(row)}

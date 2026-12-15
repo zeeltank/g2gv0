@@ -8,7 +8,10 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { crmService } from '@/services/crm'
 import type { CrmPicklistValue, CrmQuote, CrmQuotePayload } from '@/types/crm'
 import { useAssignableEmployees } from './lead-employees'
@@ -48,6 +51,9 @@ export function CreateQuoteModal({ isOpen, onClose, onSaved, quote, prefill, quo
   const contacts = useContactOptions(context, isOpen)
   const opportunities = useOpportunityOptions(context, isOpen)
 
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded when the modal opens and sent with the request, where the server checks every one.
+  const custom = useCustomFields({ entity: 'crm_quotes', surface: quote ? 'edit' : 'create', recordId: quote ? Number(quote.id) : null, enabled: isOpen })
+
   const [seededFrom, setSeededFrom] = useState<CrmQuote | null | 'unset'>('unset')
   const [form, setForm] = useState<CrmQuotePayload>(emptyForm(prefill, quoteStages))
   const [submitting, setSubmitting] = useState(false)
@@ -68,6 +74,7 @@ export function CreateQuoteModal({ isOpen, onClose, onSaved, quote, prefill, quo
         }
       : emptyForm(prefill, quoteStages))
     setError('')
+    custom.setValues({}) // the answers of the last time this modal was open must not come back
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
   }
@@ -90,15 +97,26 @@ export function CreateQuoteModal({ isOpen, onClose, onSaved, quote, prefill, quo
       return
     }
 
+    // The organisation's own fields: the same rules the server applies, checked here first so a problem is shown beside its field and nothing is sent.
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
+
     setSubmitting(true)
     setError('')
     try {
+      // The answers go WITH the request: the server checks them before the quote is made (a refused answer means no quote) and stores them with it.
+      const body: CrmQuotePayload & { custom_fields?: CustomFieldsPayload } = { ...form }
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
+
       const response = quote
-        ? await crmService.updateQuote(context, quote.id, form)
-        : await crmService.createQuote(context, form)
+        ? await crmService.updateQuote(context, quote.id, body)
+        : await crmService.createQuote(context, body)
       onSaved(response.message)
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that quote.')
     } finally {
       setSubmitting(false)
@@ -227,6 +245,16 @@ export function CreateQuoteModal({ isOpen, onClose, onSaved, quote, prefill, quo
             <Label htmlFor="quote-description">Description</Label>
             <Textarea id="quote-description" rows={2} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} />
           </div>
+
+          <CustomFieldsSection
+            entity="crm_quotes"
+            surface={quote ? 'edit' : 'create'}
+            recordId={quote ? Number(quote.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
 
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>

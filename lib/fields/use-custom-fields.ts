@@ -159,6 +159,19 @@ export function useCustomFields(options: UseCustomFieldsOptions): UseCustomField
   const [edits, setEdits] = useState<Keyed<AnswerValues> | null>(null)
   const [failures, setFailures] = useState<Keyed<AnswerErrors> | null>(null)
 
+  // A form that is switched off (a dialog that closed) forgets what was typed and what was said about it: the same dialog opened again is a new opening, and must not show the sentence of
+  // the last one under an empty box, or the fields it loaded then. Adjusted while rendering, the way React asks for state that follows a prop, so no effect copies state into state.
+  const [openKey, setOpenKey] = useState<string | null>(requestKey)
+  if (openKey !== requestKey) {
+    setOpenKey(requestKey)
+
+    if (requestKey === null) {
+      setLoaded(null)
+      setEdits(null)
+      setFailures(null)
+    }
+  }
+
   useEffect(() => {
     if (!requestKey || !entity) return
 
@@ -213,9 +226,28 @@ export function useCustomFields(options: UseCustomFieldsOptions): UseCustomField
 
   const setValues = useCallback(
     (next: AnswerValues) => {
-      if (requestKey !== null) setEdits({ key: requestKey, value: next })
+      if (requestKey === null) return
+
+      setEdits({ key: requestKey, value: next })
+      // A sentence is about the answer that was typed when it was said. Once that answer is changed the sentence goes (the others stay), as it does for `setValue`; the section hands over
+      // the whole map at every keystroke, so this is where "typing clears that field's message" has to happen for it.
+      setFailures((previous) => {
+        if (previous === null || previous.key !== requestKey) return previous
+
+        const kept: AnswerErrors = {}
+        let dropped = false
+
+        for (const [id, sentence] of Object.entries(previous.value)) {
+          const field = Number(id)
+
+          if ((next[field] ?? null) === (values[field] ?? null)) kept[field] = sentence
+          else dropped = true
+        }
+
+        return dropped ? { key: requestKey, value: kept } : previous
+      })
     },
-    [requestKey],
+    [requestKey, values],
   )
 
   const validate = useCallback((): boolean => {

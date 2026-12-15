@@ -42,7 +42,7 @@ describe('FieldsEditor: what it shows', () => {
   it('draws two of the form’s own fields next to the custom ones, greyed, and one line for the rest: not a skeleton of the whole form', async () => {
     const e = await open()
     const built = e.root().querySelector('ul[aria-label="Built in to Personal details"]') as HTMLElement
-    assert.deepEqual(Array.from(built.querySelectorAll('li')).map(textOf), ['and 2 more built in', 'Gender', 'Marital status'])
+    assert.deepEqual(Array.from(built.querySelectorAll('li')).map(textOf), ['and 2 more built in', 'Gender Built in', 'Marital status Built in'])
     assert.ok(!textOf(e.root()).includes('Full name'), 'the others are not drawn')
     assert.ok(e.root().textContent?.includes('4 built-in fields'), 'the phone-width line')
     assert.equal(e.root().querySelector('ul[aria-label="Built in to Additional details"]'), null, 'a section with none has no list')

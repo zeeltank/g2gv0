@@ -355,7 +355,8 @@ export function FieldPanel({ row, entity, organisation, startSection, canManage,
               )}
               <div className="ml-auto flex items-center gap-2">
                 <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>
-                  {dirty ? COPY.cancel : COPY.done}
+                  {/* The word says what pressing it does. Cancel: there is a field being made, or changes, that are not saved. Done: there is a saved field and nothing waiting. (Not "Close": the drawer's own X already has that name.) */}
+                  {dirty || fieldId === null ? COPY.cancel : COPY.done}
                 </Button>
                 {!readOnly && (
                   <Button type="submit" form={FORM_ID} disabled={busy || (locked && !dirty)}>

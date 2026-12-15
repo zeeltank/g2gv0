@@ -7,7 +7,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { SubProductPicker } from '@/components/domain/portfolio/product-picker'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { PICKER_RULES } from '@/lib/product-picker/consumer-rules'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
@@ -51,6 +54,8 @@ export function CreateAssetModal({ isOpen, onClose, onSaved, asset }: Props) {
   const employees = useAssignableEmployees(context, isOpen)
   const organizations = useOrganizationOptions(context, isOpen)
   const invoices = useInvoiceOptions(isOpen)
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded when the modal opens, sent with the save, where the server checks every one.
+  const custom = useCustomFields({ entity: 'crm_assets', surface: asset ? 'edit' : 'create', recordId: asset ? Number(asset.id) : null, enabled: isOpen })
   const [statusOptions, setStatusOptions] = useState<CrmPicklistValue[]>([])
 
   useEffect(() => {
@@ -76,6 +81,7 @@ export function CreateAssetModal({ isOpen, onClose, onSaved, asset }: Props) {
           invoiceId: asset.invoiceId, description: asset.description ?? '', assignedTo: asset.assignedTo ?? '',
         }
       : EMPTY)
+    custom.setValues({})
     setError('')
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
@@ -92,16 +98,24 @@ export function CreateAssetModal({ isOpen, onClose, onSaved, asset }: Props) {
       setError('Your ERP session is unavailable. Please sign in again.')
       return
     }
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
 
     setSubmitting(true)
     setError('')
     try {
+      // The answers go WITH the request, so the server checks them before the asset is saved and stores them with it.
+      const body: CrmAssetPayload & { custom_fields?: CustomFieldsPayload } = { ...form }
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
       const response = asset
-        ? await crmService.updateAsset(context, asset.id, form)
-        : await crmService.createAsset(context, form)
+        ? await crmService.updateAsset(context, asset.id, body)
+        : await crmService.createAsset(context, body)
       onSaved(response.message)
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that asset.')
     } finally {
       setSubmitting(false)
@@ -211,6 +225,16 @@ export function CreateAssetModal({ isOpen, onClose, onSaved, asset }: Props) {
             <Label htmlFor="asset-description">Description</Label>
             <Textarea id="asset-description" rows={3} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} />
           </div>
+
+          <CustomFieldsSection
+            entity="crm_assets"
+            surface={asset ? 'edit' : 'create'}
+            recordId={asset ? Number(asset.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
 
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>

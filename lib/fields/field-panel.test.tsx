@@ -760,13 +760,18 @@ describe('FieldPanel: losing work', () => {
     assert.equal(leave(), false, 'saved')
   })
 
-  it('offers Done, not Cancel, when there is nothing to cancel', async () => {
+  it('says what the closing button does: Cancel while a new field is not saved (even before anything is typed), Done once it is saved', async () => {
     const e = await open()
     await add(e)
-    assert.ok(e.named('Done', dialogOf(e)))
-    assert.equal(e.named('Cancel', dialogOf(e)), null)
-    await e.type('x')
+    assert.ok(e.named('Cancel', dialogOf(e)), 'a new field that is not saved: the way out is Cancel, not "Done", which would say the work is finished')
+    assert.ok(e.named('Done', dialogOf(e)) === null, 'nothing has been done yet')
+    await e.type('Shoe size')
     assert.ok(e.named('Cancel', dialogOf(e)))
+    await save(e)
+    assert.ok(e.named('Done', dialogOf(e)), 'saved: the work is finished')
+    assert.ok(e.named('Cancel', dialogOf(e)) === null)
+    const closers = Array.from(dialogOf(e).querySelectorAll('button')).filter((button) => (button.getAttribute('aria-label') ?? button.textContent ?? '').trim() === 'Close')
+    assert.equal(closers.length, 1, 'one button called Close in the dialog (the X), never two')
   })
 })
 
@@ -808,7 +813,7 @@ describe('FieldPanel: the keyboard', () => {
     await add(e)
     const reached = tabOrder(e)
     const at = (needle: string) => reached.findIndex((name) => name.includes(needle))
-    const wanted = ['Name', 'Short text', 'Required', 'Only ABC School', 'Field name', 'More', 'Done', 'Save and show']
+    const wanted = ['Name', 'Short text', 'Required', 'Only ABC School', 'Field name', 'More', 'Cancel', 'Save and show']
     for (let index = 1; index < wanted.length; index += 1) {
       assert.ok(at(wanted[index - 1]) >= 0 && at(wanted[index - 1]) < at(wanted[index]), `${wanted[index - 1]} before ${wanted[index]} in ${JSON.stringify(reached)}`)
     }
