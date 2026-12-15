@@ -64,6 +64,14 @@ export interface TargetOptions {
 }
 
 /** What can be chosen as "Who", in the order a person looks for it. */
+/**
+ * The scope's words narrowed to the ones THIS field allows. A field that names its own words (an approval can be decided by a person, a role, someone's manager or their
+ * department head, and by nobody else) sends them in `options`; a field that names none (a notice, a task) keeps every word the scope has.
+ */
+export function restrictWords(allowed: readonly string[], limit: readonly string[] | null | undefined): string[] {
+  return limit && limit.length > 0 ? allowed.filter((word) => limit.includes(word)) : [...allowed]
+}
+
 export function targetChoices(options: TargetOptions): TargetChoice[] {
   return ORDER.filter((word) => {
     if (!options.allowed.includes(word)) return false
