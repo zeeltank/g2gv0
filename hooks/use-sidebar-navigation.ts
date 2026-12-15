@@ -115,6 +115,11 @@ export interface SidebarNavigationResult {
   /** `modules` minus `SIDEBAR_HIDDEN_ACCESS_LINKS` — what `<GtgSidebar>` should render. */
   sidebarModules: NavModule[]
   loading: boolean
+  /**
+   * The menu was READ successfully - an empty menu counts. False while it loads and when the request failed, so "the role has no screens" can be told
+   * apart from "the menu did not come" (`modules` is empty in both).
+   */
+  loaded: boolean
   error: string | null
   /** null when nothing is mapped — the caller must decline to navigate, not guess. */
   getRoutePath: (active: ActiveNav) => string | null
@@ -144,6 +149,17 @@ export function clearSidebarCache() {
 }
 
 /**
+ * A menu worth keeping for the tab: one with something in it.
+ *
+ * An EMPTY menu is what a role with no screens gets, and the shell then tells the person to ask an administrator. Kept in the tab it would be served as fresh for
+ * five minutes, and again after every reload (the cache below counts its age from the page load), so the person would go on being told that after the administrator has
+ * given the role its screens. An empty menu is cheap to ask for again, so it is never written to the tab and never read back from it.
+ */
+function hasMenu(response: SidebarMenuResponse | null | undefined): response is SidebarMenuResponse {
+  return !!response && Array.isArray(response.data) && response.data.length > 0
+}
+
+/**
  * Loads Modules -> Menus -> Submenus from tblmenumaster_g2g (via
  * ajax_sidebar_menu_g2g), already filtered server-side to the caller's
  * profile rights. Cached by react-query so every consumer (GtgAppShell,
@@ -163,7 +179,8 @@ export function useSidebarNavigation(): SidebarNavigationResult {
     try {
       const stored = window.sessionStorage.getItem(cacheKey)
       if (stored) {
-        return JSON.parse(stored) as SidebarMenuResponse
+        const menu = JSON.parse(stored) as SidebarMenuResponse
+        return hasMenu(menu) ? menu : undefined
       }
     } catch {
       // Storage unavailable
@@ -175,7 +192,7 @@ export function useSidebarNavigation(): SidebarNavigationResult {
     queryKey: ['sidebar-navigation-v3', context.token, context.subInstituteId, context.profileId],
     queryFn: async () => {
       const res = await sidebarService.getMenu(context)
-      if (cacheKey && res?.data && typeof window !== 'undefined') {
+      if (cacheKey && hasMenu(res) && typeof window !== 'undefined') {
         try {
           window.sessionStorage.setItem(cacheKey, JSON.stringify(res))
         } catch {}
@@ -315,6 +332,7 @@ export function useSidebarNavigation(): SidebarNavigationResult {
     modules,
     sidebarModules,
     loading: ready && query.isLoading,
+    loaded: query.isSuccess,
     error: query.error instanceof Error ? query.error.message : null,
     getRoutePath,
     parseRoutePath,

@@ -245,6 +245,8 @@ export function useRolePermissions(): RolePermissionsResult {
       queryClient.invalidateQueries({ queryKey: ['sidebar-navigation'] })
       queryClient.refetchQueries({ queryKey: ['sidebar-navigation-v3'] })
       queryClient.invalidateQueries({ queryKey: ['platform-services-access'] })
+      // The screens a role may open are what was just saved: the shell's "no access" answer (hooks/use-screen-access.ts) is read again, not kept for its minute.
+      queryClient.invalidateQueries({ queryKey: ['screen-access'] })
     },
     onError: (error, vars) => {
       if (activeRoleIdRef.current !== vars.roleId) return

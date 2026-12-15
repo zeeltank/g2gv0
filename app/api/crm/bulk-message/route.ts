@@ -3,6 +3,7 @@ import nodemailer, { type Transporter } from 'nodemailer'
 import { dbQuery } from '@/lib/mcp/server/datasource/mariadb'
 import { resolveAuthenticatedTenant } from '@/lib/crm/request-auth'
 import { toWhatsappTemplateText } from '@/lib/crm/message-channels'
+import { refuseWhenSwitchedOff } from '@/lib/crm/send-switch'
 
 export const runtime = 'nodejs'
 
@@ -71,6 +72,10 @@ function isValidEmail(email: unknown): boolean {
 }
 
 export async function POST(request: NextRequest) {
+  // COM-002: while the server's sending switch is off (lib/crm/send-switch.ts) nothing below runs: no sign-in check, no database read, no mail transport, no call out.
+  const refused = refuseWhenSwitchedOff()
+  if (refused) return refused
+
   try {
     const auth = await resolveAuthenticatedTenant(request)
     if (!auth) {
@@ -203,9 +208,11 @@ export async function POST(request: NextRequest) {
 
     if (channel === 'email') {
       try {
+        // The caller's own organisation's mailbox only, its default one first. This used to fall back to any organisation's default mailbox, so an organisation with no mailbox of its
+        // own sent from someone else's address (COM-002); now it finds none, and every recipient gets the "not configured" failure below.
         const smtpRows = await dbQuery<any[]>(
-          `SELECT * FROM smtp_details WHERE (sub_institute_id = ? OR module_key = 'default') AND (deleted_at IS NULL) ORDER BY (sub_institute_id = ?) DESC, id DESC LIMIT 1`,
-          [tenantId, tenantId],
+          `SELECT * FROM smtp_details WHERE sub_institute_id = ? AND deleted_at IS NULL ORDER BY (module_key = 'default') DESC, id DESC LIMIT 1`,
+          [tenantId],
         )
         const smtp = smtpRows && smtpRows.length > 0 ? smtpRows[0] : null
 
