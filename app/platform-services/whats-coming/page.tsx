@@ -33,7 +33,7 @@
 import Link from 'next/link'
 
 import { AI_CAPABILITIES } from '@shared/ai-intelligence-core'
-import { PLATFORM_SERVICES } from '@shared/platform-services-core'
+import { LISTED_SERVICES } from '@shared/platform-services-core'
 import { StatusChip, type ConsoleStatus } from '@/components/shared/console-ui'
 import { PlatformShell } from '@/components/shell/platform-shell'
 
@@ -48,7 +48,7 @@ interface RoadmapRow {
 }
 
 function upcomingServices(): RoadmapRow[] {
-  return PLATFORM_SERVICES.filter((service) => service.status !== 'live').map((service) => ({
+  return LISTED_SERVICES.filter((service) => service.status !== 'live').map((service) => ({
     key: service.id,
     name: service.name,
     purpose: service.purpose,

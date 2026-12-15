@@ -18,6 +18,12 @@ export type {
   PlatformServiceStatus,
 } from './types'
 
+/**
+ * The services every list shows: all of them except those marked `listed: false` (see `PlatformService.listed`). The launcher, the console index, its counts and
+ * What's coming all read this, so a service taken out of the menu is taken out of every list at once and keeps its route and its rights.
+ */
+export const LISTED_SERVICES: readonly PlatformService[] = PLATFORM_SERVICES.filter((service) => service.listed !== false)
+
 export function getPlatformService(id: string): PlatformService | undefined {
   return PLATFORM_SERVICES.find((service) => service.id === id)
 }
@@ -47,7 +53,7 @@ export function platformServiceHref(service: PlatformService): string {
 }
 
 export function platformStatusCounts(): Record<PlatformServiceStatus, number> {
-  return PLATFORM_SERVICES.reduce(
+  return LISTED_SERVICES.reduce(
     (counts, service) => {
       counts[service.status] += 1
       return counts

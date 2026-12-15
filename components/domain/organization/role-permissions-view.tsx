@@ -5,6 +5,7 @@ import { Loader2, Pencil, Save, ShieldCheck, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Toast } from '@/components/ui/toast'
+import { RoleHistoryButton } from '@/components/domain/audit/role-history'
 import { cn } from '@/lib/utils'
 import { deleteBlockedReason, grantsNothing, peopleLabel, summarizeGrants } from '@/lib/role-permissions'
 import type { RolePermissionsResult } from '@/hooks/use-role-permissions'
@@ -202,24 +203,28 @@ export function RolePermissionsView({
                   )}
                   <span>{peopleLabel(activeRole.user_count)}</span>
                 </div>
-                {canManage && (
-                  <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setDialog('edit')}>
-                      <Pencil className="size-3.5" aria-hidden="true" /> Edit role
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={deleteBlocked !== null}
-                      title={deleteBlocked ?? undefined}
-                      // A disabled button swallows pointer events by default, and with them its tooltip: the reason is the point of it.
-                      className="disabled:pointer-events-auto disabled:cursor-not-allowed"
-                      onClick={() => guard(() => setDialog('delete'))}
-                    >
-                      <Trash2 className="size-3.5" aria-hidden="true" /> Delete role
-                    </Button>
-                  </div>
-                )}
+                <div className="flex items-center gap-2">
+                  {/* Renders nothing unless the viewer may read a role's history (the full tier): a button that answered "not found" is not shown. */}
+                  <RoleHistoryButton roleId={activeRole.id} roleName={activeRole.name} />
+                  {canManage && (
+                    <>
+                      <Button variant="outline" size="sm" onClick={() => setDialog('edit')}>
+                        <Pencil className="size-3.5" aria-hidden="true" /> Edit role
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={deleteBlocked !== null}
+                        title={deleteBlocked ?? undefined}
+                        // A disabled button swallows pointer events by default, and with them its tooltip: the reason is the point of it.
+                        className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                        onClick={() => guard(() => setDialog('delete'))}
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" /> Delete role
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
 
               {!canManage && (

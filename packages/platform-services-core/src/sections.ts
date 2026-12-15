@@ -37,7 +37,8 @@ export interface MenuSectionLayout {
 }
 
 export function servicesInSection(section: PlatformSection): readonly PlatformService[] {
-  return PLATFORM_SERVICES.filter((service) => service.section === section)
+  // `listed: false` is a service that keeps its route and its rights but takes no row in the menu (see `PlatformService.listed`).
+  return PLATFORM_SERVICES.filter((service) => service.section === section && service.listed !== false)
 }
 
 /**

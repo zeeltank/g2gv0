@@ -181,10 +181,10 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     whyCentral:
       'A trail that each module wrote its own way could not be searched across modules, which is the only way the question is ever actually asked.',
     todayInG2g:
-      'g2g_audit_log is projected from the event store by AuditLogProjector and read at /settings?s=audit. Read-only by construction: the endpoint behind it is a single GET, because a trail the product can edit is not one.',
+      'g2g_event, with g2g_audit_change for the changed fields, is read directly by /api/audit (events, history, mine, facets, export, health), so the screen cannot lag behind the writers. /platform-services/audit-log groups entries by day, gives each one readable sentence and a before and after table, and has filters, My activity and a Pipeline tab that holds the event-store console. Nothing on it edits or deletes an entry, because a trail the product can edit is not one.',
     toBuild: [],
     status: 'live',
-    destination: { kind: 'existing-route', href: '/settings?s=audit' },
+    destination: { kind: 'own-route', href: '/platform-services/audit-log' },
     phase: 1,
   },
   {
@@ -217,6 +217,8 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     toBuild: [],
     status: 'live',
     destination: { kind: 'own-route', href: '/platform-services/event-bus' },
+    // Not a tile of its own any more: this console is the Pipeline tab of the Audit Log. The route, `access.eventBus` and every link to it are unchanged.
+    listed: false,
     phase: 2,
   },
 

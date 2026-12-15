@@ -114,6 +114,16 @@ const EmployeeAttendanceInline = lazy(() =>
   })),
 )
 
+/**
+ * This person's audit trail: who changed what about them, newest first. The server decides who may read it (the person, HR, the people managers) and answers "not
+ * available" to anyone else, which the timeline says in a sentence. Lazy, like the other tabs, so the drawer does not carry it until it is opened.
+ */
+const AuditTimeline = lazy(() =>
+  import('@/components/domain/audit/audit-timeline').then((m) => ({
+    default: m.AuditTimeline,
+  })),
+)
+
 const TOP_TABS = [
   { id: 'personal-info', label: 'Personal Information' },
   /*
@@ -152,6 +162,7 @@ const TOP_TABS = [
   { id: 'capability-progress', label: 'Capability Progress' },
   { id: 'certificates', label: 'Certificates' },
   { id: 'transfers', label: 'Transfer History' },
+  { id: 'history', label: 'History' },
 ] as const
 
 type EmployeeDirectorySheetsProps = {
@@ -1053,7 +1064,20 @@ function EmployeeOverviewSheet({
                 refreshKey={transferRefreshKey}
               />
             )}
-            {activeTopTab !== 'personal-info' && activeTopTab !== 'attendance' && activeTopTab !== 'upload-docs' && activeTopTab !== 'jobrole-skill' && activeTopTab !== 'jobrole-tasks' && activeTopTab !== 'responsibility' && activeTopTab !== 'competency' && activeTopTab !== 'capability-progress' && activeTopTab !== 'certificates' && activeTopTab !== 'transfers' && (
+            {activeTopTab === 'history' && (
+              <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading…</div>}>
+                {/* This tab's container clips its content, so the timeline scrolls inside its own box. key: paging to another person must not keep the last one's list. */}
+                <div className="h-full overflow-y-auto overscroll-contain p-1">
+                  <AuditTimeline
+                    key={Number(mergedEmployee.id)}
+                    subjectType="employee"
+                    subjectId={Number(mergedEmployee.id)}
+                    label={`History of ${mergedEmployee.full_name}`}
+                  />
+                </div>
+              </Suspense>
+            )}
+            {activeTopTab !== 'personal-info' && activeTopTab !== 'attendance' && activeTopTab !== 'upload-docs' && activeTopTab !== 'jobrole-skill' && activeTopTab !== 'jobrole-tasks' && activeTopTab !== 'responsibility' && activeTopTab !== 'competency' && activeTopTab !== 'capability-progress' && activeTopTab !== 'certificates' && activeTopTab !== 'transfers' && activeTopTab !== 'history' && (
               <div className="flex h-full flex-col items-center justify-center space-y-4 text-muted-foreground">
                 <div className="rounded-full bg-muted/50 p-4">
                   <Briefcase className="size-8 opacity-50" />
