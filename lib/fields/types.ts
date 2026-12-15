@@ -33,6 +33,9 @@ export function hasChoices(type: string): boolean {
 /** The screens of a record that can show a custom field. */
 export type SurfaceKey = 'create' | 'edit' | 'detail' | 'list'
 
+/** What a list screen asks the server about, beside `list`: the fields a person may narrow the list by, and the ones a download carries. The editor does not offer these as screens. */
+export type ListSurfaceKey = 'filter' | 'export'
+
 /** `org`: this organisation only. `group`: this organisation and its branches. `platform`: offered to every organisation, each decides whether to use it. */
 export type FieldScope = 'org' | 'group' | 'platform'
 
@@ -217,9 +220,14 @@ export interface ResolvedField {
 
 export interface ResolveResult {
   entity: string
-  surface: SurfaceKey
+  surface: SurfaceKey | ListSurfaceKey
   /** May this person change the fields of this kind of record in Field settings. A form shows "Add or change custom fields" only when it is true. */
   can_manage?: boolean
+  /**
+   * May this person see the records of this kind in general, not only their own. A list shows custom columns and filters only when it is true: somebody who may see only
+   * their own record would otherwise be offered a column that is empty for everybody else, and a filter that is refused. Absent (an older server) reads as false.
+   */
+  can_view_all?: boolean
   fields: ResolvedField[]
 }
 

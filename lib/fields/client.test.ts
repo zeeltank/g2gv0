@@ -131,6 +131,19 @@ describe('every call', () => {
     for (const call of sent) assert.equal(parts(call).query.size, 0)
   })
 
+  it('asks for the answers of a list for every field, or only for the fields named', async () => {
+    const c = await client()
+    await c.getValues('tbluser', [5, 6])
+    await c.getValues('tbluser', [5, 6], [])
+    await c.getValues('tbluser', [5, 6], [11, 12])
+
+    assert.deepEqual(sent.map((call) => parts(call).path), ['/field-settings/values/tbluser', '/field-settings/values/tbluser', '/field-settings/values/tbluser'])
+    assert.equal(parts(sent[0]).query.get('ids'), '5,6')
+    assert.equal(parts(sent[0]).query.has('fields'), false, 'no field named: every field the person may see in a list')
+    assert.equal(parts(sent[1]).query.has('fields'), false, 'an empty list names no field')
+    assert.equal(parts(sent[2]).query.get('fields'), '11,12')
+  })
+
   it('returns what is inside the envelope', async () => {
     const c = await client()
     ok({ answers: 312 })
@@ -194,6 +207,13 @@ describe('a refusal', () => {
     assert.deepEqual(c.fieldMessages(new Error('plain')), {})
     assert.deepEqual(c.fieldMessages(null), {})
     assert.deepEqual(c.fieldMessages(new c.PlatformApiError('x', 500)), {})
+
+    // The older client of the Sales and Marketing screens carries the same sentences as `errors`.
+    const older = Object.assign(new Error('Some custom fields need attention.'), { errors: { 'custom_fields.11': ['This field is required.'], note: 'Single.', empty: [''], odd: 7 } })
+    assert.deepEqual(c.fieldMessages(older), { 'custom_fields.11': ['This field is required.'], note: ['Single.'] })
+    assert.deepEqual(c.fieldMessages(Object.assign(new Error('x'), { errors: 'not an object' })), {})
+    assert.deepEqual(c.fieldMessages(Object.assign(new Error('x'), { errors: ['a list'] })), {})
+    assert.deepEqual(c.fieldMessages({ errors: { a: ['not an Error'] } }), {}, 'only a failure carries messages')
   })
 
   it('has the object a screen takes: every route, once', async () => {

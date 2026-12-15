@@ -22,6 +22,7 @@ import type {
   FormView,
   IdResult,
   ImpactResult,
+  ListSurfaceKey,
   MoveDirection,
   OfferPreview,
   OrgStateResult,
@@ -87,13 +88,13 @@ export function getImpact(id: number): Promise<ImpactResult> {
 }
 
 /** The fields one form shows this person, in order, with the record's answers when `record` is given. */
-export function resolveFields(entity: string, surface: SurfaceKey, record?: number | null): Promise<ResolveResult> {
+export function resolveFields(entity: string, surface: SurfaceKey | ListSurfaceKey, record?: number | null): Promise<ResolveResult> {
   return platformRequest<ResolveResult>(`${BASE}/resolve/${part(entity)}/${part(surface)}`, record ? { record } : undefined)
 }
 
-/** The answers of a list of records in one call. */
-export function getValues(entity: string, ids: readonly number[]): Promise<ValuesBatch> {
-  return platformRequest<ValuesBatch>(`${BASE}/values/${part(entity)}`, { ids: ids.join(',') })
+/** The answers of a list of records in one call: of every field the person may see in a list, or only of the fields named (a table that shows three columns asks for three). */
+export function getValues(entity: string, ids: readonly number[], fields?: readonly number[]): Promise<ValuesBatch> {
+  return platformRequest<ValuesBatch>(`${BASE}/values/${part(entity)}`, { ids: ids.join(','), ...(fields && fields.length > 0 ? { fields: fields.join(',') } : {}) })
 }
 
 /**
@@ -158,11 +159,14 @@ export const fieldsClient: FieldsClient = {
  * `errors[key][0]` off that would show its first LETTER. Blank values and anything that is not text are dropped.
  */
 export function fieldMessages(cause: unknown): Record<string, string[]> {
-  if (!(cause instanceof PlatformApiError)) return {}
+  // The platform's own failure carries `fieldErrors`; the older client the Sales and Marketing screens use (`ApiError`) carries the same Laravel `{ field: [sentences] }` as `errors`.
+  const carried: unknown = cause instanceof PlatformApiError ? cause.fieldErrors : cause instanceof Error ? (cause as Error & { errors?: unknown }).errors : undefined
+
+  if (carried === undefined || carried === null || typeof carried !== 'object' || Array.isArray(carried)) return {}
 
   const out: Record<string, string[]> = {}
 
-  for (const [key, value] of Object.entries(cause.fieldErrors ?? {}) as Array<[string, unknown]>) {
+  for (const [key, value] of Object.entries(carried) as Array<[string, unknown]>) {
     const list = (Array.isArray(value) ? value : [value]).filter((item): item is string => typeof item === 'string' && item.trim() !== '')
     if (list.length > 0) out[key] = list
   }

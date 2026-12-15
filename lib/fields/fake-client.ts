@@ -15,6 +15,7 @@ import type {
   FieldRow,
   FieldUpdate,
   FormView,
+  ListSurfaceKey,
   ResolvedField,
   SurfaceKey,
 } from './types'
@@ -140,6 +141,8 @@ export interface FakeOptions {
   catalogue?: Catalogue
   rows?: Array<FieldRow & { entity?: string }>
   answers?: FakeFieldsClient['answers']
+  /** False is a person who may see only their own record: a list gives them no custom columns and no filters. Default true. */
+  canViewAll?: boolean
 }
 
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
@@ -201,7 +204,7 @@ export function createFakeFieldsClient(options: FakeOptions = {}): FakeFieldsCli
     }
   }
 
-  const editable = (surface: SurfaceKey) => surface === 'create' || surface === 'edit'
+  const editable = (surface: SurfaceKey | ListSurfaceKey) => surface === 'create' || surface === 'edit'
 
   const client: FakeFieldsClient = {
     calls,
@@ -330,6 +333,8 @@ export function createFakeFieldsClient(options: FakeOptions = {}): FakeFieldsCli
         entityOf(entityKey)
         const fields: ResolvedField[] = store
           .filter((row) => row.entity === entityKey && row.state === 'active' && (row.scope !== 'platform' || row.org_on))
+          // A filter is never offered for an answer this person sees only as hidden (the server refuses it: it would read the answer out a guess at a time).
+          .filter((row) => !(surface === 'filter' && masked.has(row.id)))
           .map((row) => ({
             id: row.id,
             key: row.key,
@@ -347,14 +352,20 @@ export function createFakeFieldsClient(options: FakeOptions = {}): FakeFieldsCli
             reason: 'Yours: made by this organisation.',
             ...(record ? { value: masked.has(row.id) ? null : (answers[entityKey]?.[record]?.[row.id] ?? null) } : {}),
           }))
-        return { entity: entityKey, surface, fields }
+        const viewsAll = options.canViewAll !== false
+
+        return { entity: entityKey, surface, can_view_all: viewsAll, fields: surface === 'filter' && !viewsAll ? [] : fields }   // like the server, it does not say `can_manage` unless asked to (a test adds it)
       }),
 
-    getValues: (entityKey, ids) =>
-      route('getValues', [entityKey, ids], () => ({
-        fields: store.filter((row) => row.entity === entityKey && row.state === 'active').map((row) => ({ id: row.id, key: row.key, label: row.label, type: row.type })),
-        values: Object.fromEntries(ids.map((id) => [String(id), Object.fromEntries(Object.entries(answers[entityKey]?.[id] ?? {}))])),
-      })),
+    getValues: (entityKey, ids, only) =>
+      route('getValues', only && only.length > 0 ? [entityKey, ids, only] : [entityKey, ids], () => {
+        const wanted = (id: number) => !only || only.length === 0 || only.includes(id)
+
+        return {
+          fields: store.filter((row) => row.entity === entityKey && row.state === 'active' && wanted(row.id)).map((row) => ({ id: row.id, key: row.key, label: row.label, type: row.type })),
+          values: Object.fromEntries(ids.map((id) => [String(id), Object.fromEntries(Object.entries(answers[entityKey]?.[id] ?? {}).filter(([fieldId]) => wanted(Number(fieldId))))])),
+        }
+      }),
 
     getRecordValues: (entityKey, id) =>
       route('getRecordValues', [entityKey, id], () => ({
