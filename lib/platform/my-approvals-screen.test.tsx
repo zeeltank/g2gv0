@@ -13,6 +13,8 @@ import type { ApprovalItem } from './approvals'
 beforeEach(() => { mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-19T06:00:00Z') }) })
 
 const item = (over: Partial<ApprovalItem> = {}): ApprovalItem => ({
+  key: 'wf:5',
+  kind: 'workflow',
   id: 5,
   title: 'Approve the purchase',
   body: 'Hello Meena Iyer',
@@ -23,10 +25,12 @@ const item = (over: Partial<ApprovalItem> = {}): ApprovalItem => ({
   escalated: false,
   require_comment: false,
   about: 'Meena Iyer',
+  can_answer: true,
+  open_url: null,
   ...over,
 })
 
-const inbox = (items: ApprovalItem[]) => ({ items, total: items.length, zone: 'Asia/Kolkata', now: '2026-12-19T06:00:00Z' })
+const inbox = (items: ApprovalItem[], older_unavailable = false) => ({ items, total: items.length, zone: 'Asia/Kolkata', now: '2026-12-19T06:00:00Z', older_unavailable })
 
 async function open(world: World) {
   const m = await mountWorld(world, '', '/platform-services/my-approvals')
@@ -51,7 +55,7 @@ describe('the My approvals page', () => {
   afterEach(async () => { await disposeAll(); mock.timers.reset() })
 
   it('names itself and lists each question with what it asks, where it came from, when and about whom, and the two answers', async () => {
-    const m = await open({ answers: { 'GET /automations/inbox': inbox([item(), item({ id: 6, title: 'Sign the offer', body: '', about: null })]) } })
+    const m = await open({ answers: { 'GET /automations/inbox': inbox([item(), item({ key: 'wf:6', id: 6, title: 'Sign the offer', body: '', about: null })]) } })
 
     assert.deepEqual(m.k.all('h1').map((h) => h.textContent), ['My approvals'])
     assert.equal(gets(m).length, 1, 'one read of the inbox, nothing else is asked for')
@@ -75,14 +79,14 @@ describe('the My approvals page', () => {
 
   it('approving sends the answer, takes the question off the page and says what the server said', async () => {
     const m = await open({ answers: {
-      'GET /automations/inbox': inbox([item(), item({ id: 6, title: 'Sign the offer' })]),
+      'GET /automations/inbox': inbox([item(), item({ key: 'wf:6', id: 6, title: 'Sign the offer' })]),
       'POST /automations/approvals/5/decide': { id: 5, decision: 'approved', run_id: 77, message: 'Approved. The workflow carries on.' },
     } })
 
     await m.press(m.button('Approve: Approve the purchase'))
 
     assert.deepEqual(posts(m).map((c) => [c.path, c.body]), [['/automations/approvals/5/decide', { decision: 'approved' }]], 'no reason typed means no comment sent')
-    assert.deepEqual(cards(m).map((c) => c.getAttribute('data-approval')), ['6'], 'the answered question is gone, the other stays')
+    assert.deepEqual(cards(m).map((c) => c.getAttribute('data-approval')), ['wf:6'], 'the answered question is gone, the other stays')
     assert.ok(m.text().includes('Approve the purchase: Approved. The workflow carries on.'))
     assert.ok(m.text().includes('1 request is waiting for you'))
   })
@@ -199,6 +203,65 @@ describe('the My approvals page', () => {
 
     assert.ok(m.text().includes('Your approvals could not be loaded. Check your connection and try again.'))
     assert.ok(!m.text().includes('Failed to fetch'))
+  })
+
+  it('an item that belongs to an older part of the product is LISTED with a link to where it is decided, and has no answer buttons', async () => {
+    const leave = item({ key: 'leave:12', kind: 'leave', id: 12, title: 'Leave request: Meena Iyer, 22 to 24 Dec 2026 (casual leave)', body: '', workflow: { id: null, name: 'Leave approval' }, run_id: null, can_answer: false, open_url: '/module/hrms/leave-management/leave-requests' })
+    const m = await open({ answers: { 'GET /automations/inbox': inbox([item(), leave]) } })
+
+    assert.equal(cards(m).length, 2)
+    const card = cards(m)[1]
+    assert.ok((card.textContent ?? '').includes('Leave request: Meena Iyer, 22 to 24 Dec 2026 (casual leave)'))
+    assert.equal(card.querySelector('textarea'), null, 'no reason box: it is not decided here')
+    assert.equal(m.button('Approve: Leave request: Meena Iyer, 22 to 24 Dec 2026 (casual leave)'), null, 'no Approve')
+    assert.equal(m.button('Reject: Leave request: Meena Iyer, 22 to 24 Dec 2026 (casual leave)'), null, 'no Reject')
+    const link = card.querySelector('a[href]') as HTMLAnchorElement | null
+    assert.ok(link, 'a link to where it is decided')
+    assert.equal(link!.getAttribute('href'), '/module/hrms/leave-management/leave-requests')
+    assert.equal(link!.textContent, 'Open to decide')
+    assert.ok((card.textContent ?? '').includes('Leave approval') && !(card.textContent ?? '').includes('From “Leave approval”'), 'the kind of request is named; "From" is for a workflow, which is what it would name')
+    assert.ok(m.button('Approve: Approve the purchase'), 'the workflow question next to it still has its buttons')
+    assert.equal(posts(m).length, 0)
+  })
+
+  it('an item with no screen to send the person to says so instead of drawing a dead link', async () => {
+    const m = await open({ answers: { 'GET /automations/inbox': inbox([item({ key: 'point:33', kind: 'approval', id: 33, title: 'Transfer #9', can_answer: false, open_url: null })]) } })
+
+    const card = cards(m)[0]
+    assert.equal(card.querySelector('a[href]'), null, 'no link when there is nowhere to go')
+    assert.ok((card.textContent ?? '').includes('This is decided on the screen where it was raised.'))
+    assert.equal(card.querySelector('button'), null)
+  })
+
+  it('two items of different kinds with the same number are two items, and answering one leaves the other', async () => {
+    const same = item({ key: 'point:5', kind: 'approval', id: 5, title: 'Offer for Ravi Shah', can_answer: false, open_url: '/module/talent-management/offers' })
+    const m = await open({ answers: {
+      'GET /automations/inbox': inbox([item(), same]),
+      'POST /automations/approvals/5/decide': { id: 5, decision: 'approved', run_id: 77, message: 'Approved. The workflow carries on.' },
+    } })
+
+    await m.press(m.button('Approve: Approve the purchase'))
+
+    assert.deepEqual(cards(m).map((c) => c.getAttribute('data-approval')), ['point:5'], 'only the workflow question left; the older item with the same number stays')
+  })
+
+  it('says so when the older requests could not be listed, so a partial list never looks complete, and says nothing when they could', async () => {
+    const partial = await open({ answers: { 'GET /automations/inbox': inbox([item()], true) } })
+    assert.ok(partial.text().includes('Older requests (leave, offers and similar) could not be listed just now'), 'the person is told the list may be missing some')
+    assert.equal(cards(partial).length, 1, 'what could be read is still shown')
+    assert.ok(partial.button('Approve: Approve the purchase'), 'and can still be answered')
+    await disposeAll()
+
+    const whole = await open({ answers: { 'GET /automations/inbox': inbox([item()], false) } })
+    assert.ok(!whole.text().includes('could not be listed just now'))
+  })
+
+  it('does not say "Nothing is waiting for you" when the older requests are the part that failed: it says only what is known', async () => {
+    const m = await open({ answers: { 'GET /automations/inbox': inbox([], true) } })
+
+    assert.ok(m.text().includes('No workflow question is waiting for you.'))
+    assert.ok(!m.text().includes('Nothing is waiting for you.'), '"nothing" would be a claim about the part that could not be read')
+    assert.ok(m.text().includes('could not be listed just now'))
   })
 
   it('shows that a reminder was sent or that the question was passed up, in words', async () => {

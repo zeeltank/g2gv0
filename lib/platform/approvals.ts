@@ -19,20 +19,31 @@ const BASE = '/automations'
 
 export type ApprovalDecision = 'approved' | 'rejected'
 
+/**
+ * Where a question comes from. `workflow`: a workflow put it to the person, and it is ANSWERED HERE. `approval` and `leave`: it belongs to an older part of the product (an offer, a
+ * requisition, a transfer, a leave request ...), which decides it on its own screen; this inbox only LISTS it, so one place shows everything that waits for the person.
+ */
+export type ApprovalKind = 'workflow' | 'approval' | 'leave'
+
 /** A time as the server sends it for a person to read. */
 export interface ApprovalTime {
   utc: string
   label: string
 }
 
-/** One question a workflow put to the signed-in person. Title and details have their `{{words}}` filled in already. */
+/** One thing that waits for the signed-in person. Title and details have their `{{words}}` filled in already. */
 export interface ApprovalItem {
+  /** Unique on the page: ids of different kinds can be the same number ('wf:5', 'point:33', 'leave:12'). */
+  key: string
+  kind: ApprovalKind
+  /** The id the server answers to; for a `workflow` item it goes in the address of the answer. */
   id: number
   title: string
   /** Empty when the workflow gave no details. */
   body: string
-  workflow: { id: number; name: string }
-  run_id: number
+  /** For an item that is not a workflow's question `id` is null and `name` is the kind of request ("Leave request", "Job offer"). */
+  workflow: { id: number | null; name: string }
+  run_id: number | null
   asked_at: ApprovalTime | null
   /** The old sweep stamped a reminder: the person has been nudged. */
   reminded: boolean
@@ -41,6 +52,10 @@ export interface ApprovalItem {
   require_comment: boolean
   /** The person the run is about, when it is about one ("Meena Iyer"). */
   about: string | null
+  /** True only for a `workflow` question: Approve and Reject are drawn for it. For the older kinds the person decides on the screen `open_url` names. */
+  can_answer: boolean
+  /** An address inside the product where an item that cannot be answered here is decided, or null when there is none. */
+  open_url: string | null
 }
 
 export interface ApprovalInbox {
@@ -48,6 +63,8 @@ export interface ApprovalInbox {
   total: number
   zone: string
   now: string
+  /** True when the older requests (leave, offers ...) could not be read just now: the list then holds the workflows' questions only, and the screen says so instead of looking complete. */
+  older_unavailable: boolean
 }
 
 export interface ApprovalAnswered {
