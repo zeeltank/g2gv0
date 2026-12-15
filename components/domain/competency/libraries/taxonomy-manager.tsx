@@ -123,9 +123,9 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
     <div className="flex h-full flex-col">
       <div className="flex items-start justify-between gap-4 border-b border-border p-6 pr-14">
         <div className="space-y-1">
-          {/* The skill drawer is opened by the "Skill categories" button (QF1), so it carries the same name; the other library tabs keep "<Type> Taxonomy". */}
-          <SheetTitle className="text-xl font-semibold text-foreground">
-            {config.id === 'skill' ? 'Skill categories' : `${config.singular} Taxonomy`}
+          {/* Every tab's drawer is opened by its "Categories" button. The skill drawer is named "Skill categories" (QF1); the others say whose categories they are. */}
+          <SheetTitle className="text-xl font-medium text-foreground">
+            {config.id === 'skill' ? 'Skill categories' : `Categories for ${config.plural.toLowerCase()}`}
           </SheetTitle>
           <p className="text-sm text-muted-foreground">
             {hasThirdLevelItems
@@ -201,7 +201,7 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
             ))}
           </div>
         ) : error ? (
-          <ErrorState title="Couldn't load the taxonomy" description={error} retry={retry} />
+          <ErrorState title="Couldn’t load the categories" description={error} retry={retry} />
         ) : (tree?.categories.length ?? 0) === 0 ? (
           <EmptyState
             title="No categories yet"
@@ -256,7 +256,7 @@ export function TaxonomyManager({ config, taxonomy, onClose }: TaxonomyManagerPr
                   ) : (
                     <>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-foreground">{node.category}</p>
+                        <p className="truncate text-sm font-medium text-foreground">{node.category}</p>
                         <p className="text-xs text-muted-foreground">
                           {node.total} {node.total === 1 ? config.singular.toLowerCase() : config.plural.toLowerCase()}
                           {hasSubLevel && node.sub_categories.length > 0

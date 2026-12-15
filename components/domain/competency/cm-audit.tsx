@@ -8,7 +8,6 @@ import {
   Filter,
   Download,
   Settings,
-  FileText,
   CheckCircle2,
   Edit3,
   MessageSquare,
@@ -53,29 +52,37 @@ import { useAuth } from '@/hooks/use-auth'
 import { usePendingApprovalCount } from '@/hooks/use-competency-approvals'
 import { approvalsTabLabel } from '@/lib/competency/approval-queue-copy'
 import { readsEveryone } from '@/lib/competency/record-readers'
-import type { AuditEntry, AuditListParams, AuditTab } from '@/services/competency'
+import type { ApprovalSubjectType, AuditEntry, AuditListParams, AuditTab } from '@/services/competency'
 
 /**
  * Tab ids are explicit constants, never derived from the labels: deriving them
  * is what left two sibling competency screens opening on a blank tab.
  */
 const TABS: { id: AuditTab; label: string }[] = [
-  { id: 'timeline', label: 'Activity Timeline' },
+  { id: 'timeline', label: 'Activity timeline' },
+  // The queue of things waiting for a decision: competencies, frameworks and role requirement changes (not the log of approval steps - that is the Activity timeline).
   { id: 'approvals', label: 'Approvals' },
   { id: 'comments', label: 'Comments' },
-  { id: 'history', label: 'Version History' },
-  { id: 'io', label: 'Imports / Exports' },
-  { id: 'actions', label: 'User Actions Log' },
+  { id: 'history', label: 'Version history' },
+  { id: 'io', label: 'Imports and exports' },
+  // Was "User Actions Log": one row per person, with what they did and which screens they opened.
+  { id: 'actions', label: 'Activity by person' },
 ]
+
+/**
+ * The kinds of request the Approvals tab can open on (`?tab=approvals&subject=role-mapping`): the Framework screen's old `?tab=workflow` address sends people to the role requirement changes.
+ * Anything else, or nothing, opens the whole queue.
+ */
+const SUBJECTS: ApprovalSubjectType[] = ['competency', 'framework', 'role-mapping']
 
 const ALL = 'all'
 
 const SORT_COLUMNS: { key: NonNullable<AuditListParams['sort']>; label: string }[] = [
-  { key: 'date', label: 'Date & Time' },
+  { key: 'date', label: 'Date and time' },
   { key: 'user', label: 'User' },
   { key: 'action', label: 'Action' },
-  { key: 'type', label: 'Record Type' },
-  { key: 'record', label: 'Record Name' },
+  { key: 'type', label: 'Record type' },
+  { key: 'record', label: 'Record name' },
 ]
 
 const PER_PAGE_OPTIONS = [
@@ -87,8 +94,8 @@ const PER_PAGE_OPTIONS = [
 /** Columns the gear popover can hide. Date & Time and Action always stay. */
 const TOGGLEABLE_COLUMNS = [
   { key: 'user', label: 'User' },
-  { key: 'record_type', label: 'Record Type' },
-  { key: 'record_name', label: 'Record Name' },
+  { key: 'record_type', label: 'Record type' },
+  { key: 'record_name', label: 'Record name' },
   { key: 'module', label: 'Module' },
 ] as const
 
@@ -123,43 +130,47 @@ function readSettings(): DisplaySettings {
   }
 }
 
-/** The row icon follows the derived action class, with a few exact-verb cases. */
+/**
+ * The row icon follows the derived action class, with a few exact-verb cases. One neutral colour (15 Dec 2026: it was indigo, cyan, violet, orange and primary); only the two kinds that
+ * carry a meaning keep one - a removal or a send-back is red, and a decision that went through is green. The word beside the icon always says the same thing, so colour never carries it alone.
+ */
 function actionIcon(entry: Pick<AuditEntry, 'action' | 'action_class'>) {
-  const className = 'w-4 h-4'
+  const className = 'w-4 h-4 shrink-0'
+  const quiet = `${className} text-muted-foreground`
 
   switch (entry.action) {
     case 'Rejected':
-      return <XCircle className={`${className} text-destructive`} />
+      return <XCircle className={`${className} text-destructive`} aria-hidden="true" />
     case 'Imported':
-      return <ArrowDownToLine className={`${className} text-indigo-500`} />
+      return <ArrowDownToLine className={quiet} aria-hidden="true" />
     case 'Exported':
     case 'Uploaded':
-      return <ArrowUpFromLine className={`${className} text-indigo-500`} />
+      return <ArrowUpFromLine className={quiet} aria-hidden="true" />
     case 'Mapped':
     case 'Unmapped':
-      return <Link2 className={`${className} text-cyan-600`} />
+      return <Link2 className={quiet} aria-hidden="true" />
     case 'Assigned':
     case 'Unassigned':
-      return <UserCheck className={`${className} text-violet-500`} />
+      return <UserCheck className={quiet} aria-hidden="true" />
     default:
       break
   }
 
   switch (entry.action_class) {
     case 'create':
-      return <PlusCircle className={`${className} text-primary`} />
+      return <PlusCircle className={quiet} aria-hidden="true" />
     case 'update':
-      return <Edit3 className={`${className} text-orange-500`} />
+      return <Edit3 className={quiet} aria-hidden="true" />
     case 'delete':
-      return <Trash2 className={`${className} text-destructive`} />
+      return <Trash2 className={`${className} text-destructive`} aria-hidden="true" />
     case 'approval':
-      return <CheckCircle2 className={`${className} text-success`} />
+      return <CheckCircle2 className={`${className} text-success`} aria-hidden="true" />
     case 'comment':
-      return <MessageSquare className={`${className} text-primary`} />
+      return <MessageSquare className={quiet} aria-hidden="true" />
     case 'io':
-      return <ArrowUpFromLine className={`${className} text-indigo-500`} />
+      return <ArrowUpFromLine className={quiet} aria-hidden="true" />
     default:
-      return <History className={`${className} text-muted-foreground`} />
+      return <History className={quiet} aria-hidden="true" />
   }
 }
 
@@ -195,7 +206,10 @@ export function CmAudit() {
 
   // `?tab=approvals` opens that tab, so a link from another screen (the Competency Library's "Open approvals") lands where the work is; any of the six tab ids works, and a missing or unknown one
   // opens the Activity Timeline. Read once, on open, and nothing is written to the address: this screen keeps no other state there, so a click on a tab stays a click.
-  const requestedTab = useSearchParams()?.get('tab') ?? null
+  const searchParams = useSearchParams()
+  const requestedTab = searchParams?.get('tab') ?? null
+  // `?subject=role-mapping` opens the Approvals queue on "Role requirement changes" (where the Framework screen's old Workflow & review tab leads now); read once, like the tab.
+  const requestedSubject = SUBJECTS.find((subject) => subject === searchParams?.get('subject')) ?? 'all'
   const [activeTab, setActiveTab] = useState<AuditTab>(() => TABS.find((tab) => tab.id === requestedTab)?.id ?? 'timeline')
   const [selectedActivity, setSelectedActivity] = useState<number | null>(null)
 
@@ -337,29 +351,29 @@ export function CmAudit() {
     })),
   ]
 
+  // Five figures, each a number with its label and what it counts (15 Dec 2026: the round coloured icon tiles are gone - they said nothing the label did not). Each is still a shortcut.
+  // "Approvals" counted the approval STEPS written to the activity log (approved, sent back, submitted, verified, published...), not the requests waiting in the Approvals tab, yet it opened
+  // that tab: the number and where it led disagreed. It is "Approval steps" now and opens the timeline narrowed to those steps; the queue is one click away on the Approvals tab.
   const kpis = [
     {
       key: 'total',
       value: metrics?.total,
-      label: 'Total Activities',
-      icon: <FileText className="w-5 h-5" />,
-      tone: 'bg-primary/10 text-primary',
+      label: 'All activity',
       onClick: () => setActionClass(ALL),
     },
     {
       key: 'approvals',
       value: metrics?.approvals,
-      label: 'Approvals',
-      icon: <CheckCircle2 className="w-5 h-5" />,
-      tone: 'bg-success/10 text-success',
-      onClick: () => setActiveTab('approvals'),
+      label: 'Approval steps',
+      onClick: () => {
+        setActiveTab('timeline')
+        setActionClass('approval')
+      },
     },
     {
       key: 'updates',
       value: metrics?.updates,
       label: 'Updates',
-      icon: <Edit3 className="w-5 h-5" />,
-      tone: 'bg-orange-500/10 text-orange-500',
       onClick: () => {
         setActiveTab('timeline')
         setActionClass('update')
@@ -369,16 +383,12 @@ export function CmAudit() {
       key: 'comments',
       value: metrics?.comments,
       label: 'Comments',
-      icon: <MessageSquare className="w-5 h-5" />,
-      tone: 'bg-primary/10 text-primary',
       onClick: () => setActiveTab('comments'),
     },
     {
       key: 'io',
       value: metrics?.imports_exports,
-      label: 'Imports / Exports',
-      icon: <ArrowUpFromLine className="w-5 h-5" />,
-      tone: 'bg-destructive/10 text-destructive',
+      label: 'Imports and exports',
       onClick: () => setActiveTab('io'),
     },
   ]
@@ -409,39 +419,38 @@ export function CmAudit() {
        stretching the page and clipping the cards and filter bar above it. */
     <div className="flex flex-col gap-6 p-6 min-h-max min-w-0">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            Audit &amp; Activity Center
-          </h1>
+          {/* The page title is the menu's name (15 Dec 2026): Approvals & Audit Trail. It was "Audit & Activity Center". */}
+          <h1 className="text-2xl font-semibold text-foreground">Approvals &amp; Audit Trail</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Track all changes, approvals, comments, and user actions across competencies and related records.
+            Decide what waits for approval, and see who changed what across competencies and related records.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <Button
             variant="outline"
-            className="h-10 px-4 rounded-xl font-semibold border-border bg-background gap-2"
+            className="h-10 px-4 gap-2"
             onClick={handleExport}
             disabled={exporting || loading}
           >
-            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-            {exporting ? 'Exporting...' : 'Export'}
+            {exporting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Download className="w-4 h-4" aria-hidden="true" />}
+            {exporting ? 'Exporting…' : 'Export'}
           </Button>
 
           <Popover>
             <PopoverTrigger asChild>
               <Button
                 variant="outline"
-                className="h-10 w-10 p-0 rounded-xl font-semibold border-border bg-background"
+                className="h-10 w-10 p-0"
                 aria-label="Display settings"
               >
-                <Settings className="w-4 h-4 text-muted-foreground" />
+                <Settings className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-64 p-4" align="end">
-              <p className="text-sm font-bold text-foreground mb-3">Display settings</p>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+              <p className="text-sm font-medium text-foreground mb-3">Display settings</p>
+              <p className="text-xs font-medium text-muted-foreground mb-2">
                 Columns
               </p>
               <div className="flex flex-col gap-2 mb-4">
@@ -462,7 +471,7 @@ export function CmAudit() {
                   </label>
                 ))}
               </div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+              <p className="text-xs font-medium text-muted-foreground mb-2">
                 Rows per page
               </p>
               <Select
@@ -470,6 +479,7 @@ export function CmAudit() {
                 value={settings.perPage}
                 onChange={(value) => persistSettings({ ...settings, perPage: value })}
                 className="h-9 w-full"
+                aria-label="Rows per page"
               />
             </PopoverContent>
           </Popover>
@@ -477,31 +487,26 @@ export function CmAudit() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-5 gap-4 min-w-0">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4 min-w-0">
         {kpis.map((kpi) => (
-          <Card key={kpi.key} className="shadow-sm min-w-0">
+          <Card key={kpi.key} className="min-w-0">
             <CardContent className="p-0">
               <button
                 type="button"
                 onClick={kpi.onClick}
-                className="w-full text-left p-5 flex items-start gap-4 rounded-xl hover:bg-muted/30 transition-colors"
+                className="w-full text-left p-4 flex flex-col gap-1 rounded-xl hover:bg-muted/30 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${kpi.tone}`}>
-                  {kpi.icon}
-                </div>
-                <div>
-                  {metricsLoading ? (
-                    <Skeleton className="h-7 w-16 mb-1" />
-                  ) : (
-                    <p className="text-2xl font-bold text-foreground leading-none mb-1">
-                      {(kpi.value ?? 0).toLocaleString()}
-                    </p>
-                  )}
-                  <p className="text-sm font-semibold text-foreground">{kpi.label}</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {metrics?.range_label ?? 'All time'}
-                  </p>
-                </div>
+                <span className="text-sm font-medium text-foreground">{kpi.label}</span>
+                {metricsLoading ? (
+                  <Skeleton className="h-8 w-16" />
+                ) : (
+                  <span className="text-2xl font-semibold text-foreground leading-none tabular-nums">
+                    {(kpi.value ?? 0).toLocaleString()}
+                  </span>
+                )}
+                <span className="text-xs text-muted-foreground">
+                  {metrics?.range_label ?? 'All time'}
+                </span>
               </button>
             </CardContent>
           </Card>
@@ -509,7 +514,7 @@ export function CmAudit() {
       </div>
 
       {/* Filters */}
-      <Card className="shadow-sm">
+      <Card>
         <CardContent className="p-4 flex flex-col gap-3 bg-card rounded-xl">
           {/* One row, as designed. NOTE Select's own root is always
               `inline-block w-full` and the className lands on its inner button,
@@ -528,39 +533,40 @@ export function CmAudit() {
             </div>
             <div className="w-44 shrink-0">
               <Select
-                options={withOption(filterOptions?.record_types, 'All Record Types')}
+                options={withOption(filterOptions?.record_types, 'All record types')}
                 value={recordType}
                 onChange={setRecordType}
-                placeholder="All Record Types"
+                placeholder="All record types"
                 className="h-10 bg-background"
                 aria-label="Record type"
               />
             </div>
             <div className="w-44 shrink-0">
               <Select
-                options={withOption(filterOptions?.modules, 'All Modules')}
+                options={withOption(filterOptions?.modules, 'All modules')}
                 value={moduleFilter}
                 onChange={setModuleFilter}
-                placeholder="All Modules"
+                placeholder="All modules"
                 className="h-10 bg-background"
                 aria-label="Module"
               />
             </div>
             <div className="w-40 shrink-0">
               <Select
-                options={withOption(filterOptions?.users, 'All Users')}
+                options={withOption(filterOptions?.users, 'All users')}
                 value={userFilter}
                 onChange={setUserFilter}
-                placeholder="All Users"
+                placeholder="All users"
                 className="h-10 bg-background"
                 aria-label="User"
               />
             </div>
 
             <div className="relative flex-1 min-w-[160px]">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
               <Input
-                placeholder="Search by keyword..."
+                placeholder="Search by keyword…"
+                aria-label="Search by keyword"
                 className="h-10 pl-8 bg-background border-border"
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
@@ -570,32 +576,33 @@ export function CmAudit() {
             <Button
               variant="outline"
               className={`h-10 px-4 gap-2 bg-background border-border text-sm shrink-0 ${showAdvanced ? 'border-primary text-primary' : ''}`}
+              aria-expanded={showAdvanced}
               onClick={() => setShowAdvanced((current) => !current)}
             >
-              <Filter className="w-4 h-4" /> Filters
+              <Filter className="w-4 h-4" aria-hidden="true" /> Filters
             </Button>
 
             <Button
               variant="link"
-              className="text-primary font-semibold text-sm shrink-0 px-0 disabled:opacity-40"
+              className="text-primary font-medium text-sm shrink-0 px-0 disabled:opacity-40"
               onClick={clearAll}
               disabled={!hasActiveFilters}
             >
-              Clear All
+              Clear all
             </Button>
           </div>
 
           {showAdvanced && (
             <div className="flex items-center gap-3 border-t border-border pt-3 min-w-0">
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide shrink-0">
+              <span className="text-xs font-medium text-muted-foreground shrink-0">
                 Action type
               </span>
               <div className="w-56 shrink-0">
                 <Select
-                  options={withOption(filterOptions?.action_classes, 'All Actions')}
+                  options={withOption(filterOptions?.action_classes, 'All actions')}
                   value={actionClass}
                   onChange={setActionClass}
-                  placeholder="All Actions"
+                  placeholder="All actions"
                   className="h-9 bg-background"
                   aria-label="Action type"
                 />
@@ -609,24 +616,41 @@ export function CmAudit() {
       </Card>
 
       {/* Main Split View */}
-      <Card className="flex flex-col shadow-sm overflow-hidden flex-1 min-h-[600px]">
-        <div className="flex items-center gap-8 border-b border-border px-6 pt-4 bg-muted/10">
-          {TABS.map((tab) => {
+      <Card className="flex flex-col overflow-hidden flex-1 min-h-[600px]">
+        {/* A real tab list (role, selected state, arrow keys). It wraps instead of scrolling sideways, so no tab hides at 1280 px. */}
+        <div role="tablist" aria-label="Approvals and audit trail sections" className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border px-6 pt-4 bg-muted/10">
+          {TABS.map((tab, index) => {
             // Only the Approvals tab carries a number, and none at zero.
             const shown = approvalsTabLabel(tab.label, tab.id === 'approvals' ? pendingApprovals.count : null)
+            const isActive = activeTab === tab.id
             return (
               <button
                 key={tab.id}
+                id={`audit-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                tabIndex={isActive ? 0 : -1}
                 aria-label={shown.name}
                 onClick={() => {
                   setActiveTab(tab.id)
                   setSelectedActivity(null)
                   userActions.selectUser(null)
                 }}
-                className={`pb-3 text-sm font-semibold transition-colors relative ${activeTab === tab.id ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                onKeyDown={(event) => {
+                  const move = event.key === 'ArrowRight' ? index + 1 : event.key === 'ArrowLeft' ? index - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : null
+                  if (move === null) return
+                  event.preventDefault()
+                  const target = TABS[(move + TABS.length) % TABS.length]
+                  setActiveTab(target.id)
+                  setSelectedActivity(null)
+                  userActions.selectUser(null)
+                  document.getElementById(`audit-tab-${target.id}`)?.focus()
+                }}
+                className={`pb-3 text-sm font-medium transition-colors relative whitespace-nowrap rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${isActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
               >
                 {shown.text}
-                {activeTab === tab.id && (
+                {isActive && (
                   <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-t-full" />
                 )}
               </button>
@@ -638,7 +662,7 @@ export function CmAudit() {
           // Was a read-only filter on approval log rows, which meant the module
           // had nowhere to actually approve a competency or publish a framework.
           <div className="flex-1 overflow-auto g2g-scrollbar bg-card p-6">
-            <ApprovalQueue onPendingCount={pendingApprovals.report} />
+            <ApprovalQueue onPendingCount={pendingApprovals.report} initialSubject={requestedSubject} />
           </div>
         ) : activeTab === 'actions' ? (
           <UserActionsTab state={userActions} />
@@ -646,7 +670,7 @@ export function CmAudit() {
           <div className="flex flex-1 overflow-hidden">
             {/* Table */}
             <div
-              className={`flex flex-col h-full min-w-0 border-r border-border transition-all duration-300 ${selectedActivity ? 'w-2/3' : 'w-full'}`}
+              className={`flex flex-col h-full min-w-0 border-r border-border ${selectedActivity ? 'w-2/3' : 'w-full'}`}
             >
               <div className="flex-1 overflow-auto g2g-scrollbar relative bg-card">
                 {error ? (
@@ -658,7 +682,7 @@ export function CmAudit() {
                     />
                   </div>
                 ) : loading ? (
-                  <div className="p-6 flex flex-col gap-3">
+                  <div role="status" aria-label="Loading activity…" className="p-6 flex flex-col gap-3">
                     {Array.from({ length: 8 }).map((_, index) => (
                       <Skeleton key={index} className="h-12 w-full" />
                     ))}
@@ -694,23 +718,24 @@ export function CmAudit() {
                               (column.key === 'type' ? 'record_type' : column.key === 'record' ? 'record_name' : column.key) as ColumnKey
                             ],
                         ).map((column) => (
-                          <TableHead key={column.key} className="px-6 py-3 font-bold text-foreground">
+                          <TableHead key={column.key} className="px-6 py-3 font-medium text-foreground" aria-sort={sort === column.key ? (direction === 'asc' ? 'ascending' : 'descending') : undefined}>
                             <button
                               type="button"
                               onClick={() => toggleSort(column.key)}
-                              className="inline-flex items-center gap-1.5 hover:text-primary transition-colors"
+                              className="inline-flex items-center gap-2 rounded-sm hover:text-primary transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               {column.label}
                               <ArrowUpDown
-                                className={`w-3.5 h-3.5 ${sort === column.key ? 'text-primary' : 'text-muted-foreground/50'}`}
+                                className={`w-4 h-4 ${sort === column.key ? 'text-primary' : 'text-muted-foreground/50'}`}
+                                aria-hidden="true"
                               />
                             </button>
                           </TableHead>
                         ))}
                         {settings.columns.module && (
-                          <TableHead className="px-6 py-3 font-bold text-foreground">Module</TableHead>
+                          <TableHead className="px-6 py-3 font-medium text-foreground">Module</TableHead>
                         )}
-                        <TableHead className="px-6 py-3 font-bold text-foreground text-center">
+                        <TableHead className="px-6 py-3 font-medium text-foreground text-center">
                           Details
                         </TableHead>
                       </TableRow>
@@ -728,7 +753,7 @@ export function CmAudit() {
                           {settings.columns.user && (
                             <TableCell className="px-6 py-4">
                               <div className="flex items-center gap-2">
-                                <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-[10px] font-bold text-secondary-foreground shrink-0 border border-border">
+                                <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-[10px] font-medium text-secondary-foreground shrink-0 border border-border">
                                   {row.initials}
                                 </div>
                                 <span className="font-medium text-foreground whitespace-nowrap">
@@ -771,7 +796,18 @@ export function CmAudit() {
                             <TableCell className="px-6 py-4 text-muted-foreground">{row.module}</TableCell>
                           )}
                           <TableCell className="px-6 py-4 text-center">
-                            <ChevronRight className="w-5 h-5 text-muted-foreground mx-auto" />
+                            {/* The row opens its details on a click; this is the same action for the keyboard and for a screen reader. */}
+                            <button
+                              type="button"
+                              aria-label={`Show details: ${row.action}${row.record_name ? `, ${row.record_name}` : ''}`}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                setSelectedActivity(row.id)
+                              }}
+                              className="mx-auto flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                            </button>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -811,17 +847,19 @@ export function CmAudit() {
                   </Button>
                   {pageNumbers.map((value, index) =>
                     value === 'gap' ? (
-                      <span key={`gap-${index}`} className="px-1">
-                        ...
+                      <span key={`gap-${index}`} className="px-1" aria-hidden="true">
+                        …
                       </span>
                     ) : (
                       <Button
                         key={value}
                         variant="outline"
                         size="sm"
-                        className={`h-8 w-8 p-0 ${value === page ? 'bg-primary text-primary-foreground border-primary' : ''}`}
+                        className={`h-8 w-8 p-0 tabular-nums ${value === page ? 'bg-primary text-primary-foreground border-primary' : ''}`}
                         onClick={() => setPage(value)}
                         disabled={loading}
+                        aria-label={`Page ${value}`}
+                        aria-current={value === page ? 'page' : undefined}
                       >
                         {value}
                       </Button>
@@ -849,7 +887,7 @@ export function CmAudit() {
             {selectedActivity !== null && (
               <div className="w-1/3 flex flex-col h-full bg-muted/5 relative overflow-hidden">
                 <div className="p-4 border-b border-border flex items-center justify-between bg-card z-10 shrink-0">
-                  <h3 className="font-bold text-foreground text-sm">Activity Details</h3>
+                  <h3 className="font-medium text-foreground text-sm">Activity details</h3>
                   <Button
                     variant="ghost"
                     className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
@@ -877,11 +915,11 @@ export function CmAudit() {
                       {/* Overview */}
                       <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
                         <div className="px-4 py-3 border-b border-border bg-muted/20">
-                          <h4 className="text-sm font-bold text-foreground">Overview</h4>
+                          <h4 className="text-sm font-medium text-foreground">Overview</h4>
                         </div>
                         <div className="p-4 flex flex-col gap-4">
                           <div className="grid grid-cols-3 gap-2">
-                            <span className="text-sm text-muted-foreground">Date &amp; Time</span>
+                            <span className="text-sm text-muted-foreground">Date and time</span>
                             <span className="text-sm font-medium text-foreground col-span-2">
                               {detail.entry.date ?? '-'}
                             </span>
@@ -889,7 +927,7 @@ export function CmAudit() {
                           <div className="grid grid-cols-3 gap-2 items-center">
                             <span className="text-sm text-muted-foreground">User</span>
                             <div className="flex items-center gap-2 col-span-2">
-                              <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-[10px] font-bold text-secondary-foreground border border-border">
+                              <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-[10px] font-medium text-secondary-foreground border border-border">
                                 {detail.entry.initials}
                               </div>
                               <span className="text-sm font-medium text-foreground">
@@ -905,13 +943,13 @@ export function CmAudit() {
                             </div>
                           </div>
                           <div className="grid grid-cols-3 gap-2">
-                            <span className="text-sm text-muted-foreground">Record Type</span>
+                            <span className="text-sm text-muted-foreground">Record type</span>
                             <span className="text-sm font-medium text-foreground col-span-2">
                               {detail.entry.record_type}
                             </span>
                           </div>
                           <div className="grid grid-cols-3 gap-2">
-                            <span className="text-sm text-muted-foreground">Record Name</span>
+                            <span className="text-sm text-muted-foreground">Record name</span>
                             <span className="text-sm font-semibold text-foreground col-span-2 break-words">
                               {detail.entry.record_name ?? '-'}
                             </span>
@@ -933,15 +971,15 @@ export function CmAudit() {
                         </div>
                       </div>
 
-                      {/* Change Summary - always present, so the panel has the
+                      {/* Change summary - always present, so the panel has the
                           same shape for every entry. Only field-level edits
                           carry a diff; anything else says so explicitly rather
                           than silently dropping the card. */}
                       <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
                         <div className="px-4 py-3 border-b border-border bg-muted/20 flex items-center justify-between gap-2">
-                          <h4 className="text-sm font-bold text-foreground">Change Summary</h4>
+                          <h4 className="text-sm font-medium text-foreground">Change summary</h4>
                           {detail.entry.has_changes && (
-                            <span className="text-[11px] font-semibold text-muted-foreground">
+                            <span className="text-xs font-medium text-muted-foreground">
                               {detail.entry.changes_count} field{detail.entry.changes_count === 1 ? '' : 's'} changed
                             </span>
                           )}
@@ -965,8 +1003,8 @@ export function CmAudit() {
                               <TableHeader className="bg-transparent">
                                 <TableRow className="hover:bg-transparent">
                                   <TableHead className="h-8 font-semibold text-muted-foreground">Field</TableHead>
-                                  <TableHead className="h-8 font-semibold text-muted-foreground">Old Value</TableHead>
-                                  <TableHead className="h-8 font-semibold text-muted-foreground">New Value</TableHead>
+                                  <TableHead className="h-8 font-semibold text-muted-foreground">Old value</TableHead>
+                                  <TableHead className="h-8 font-semibold text-muted-foreground">New value</TableHead>
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -991,7 +1029,7 @@ export function CmAudit() {
 
                       {/* Record Link */}
                       <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden p-4">
-                        <h4 className="text-sm font-bold text-foreground mb-3">Record Link</h4>
+                        <h4 className="text-sm font-medium text-foreground mb-3">Record link</h4>
                         {detail.entry.submenu_id ? (
                           <Button
                             variant="link"
@@ -1011,7 +1049,7 @@ export function CmAudit() {
                       {detail.entry.related.length > 0 && (
                         <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
                           <div className="px-4 py-3 border-b border-border bg-muted/20">
-                            <h4 className="text-sm font-bold text-foreground">
+                            <h4 className="text-sm font-medium text-foreground">
                               Other activity on this record
                             </h4>
                           </div>
@@ -1063,7 +1101,7 @@ function UserActionsTab({
   return (
     <div className="flex flex-1 overflow-hidden">
       <div
-        className={`flex flex-col h-full min-w-0 border-r border-border transition-all duration-300 ${selectedUserId ? 'w-2/3' : 'w-full'}`}
+        className={`flex flex-col h-full min-w-0 border-r border-border ${selectedUserId ? 'w-2/3' : 'w-full'}`}
       >
         <div className="flex-1 overflow-auto g2g-scrollbar bg-card">
           {error ? (
@@ -1071,7 +1109,7 @@ function UserActionsTab({
               <ErrorState title="Could not load the user actions log" description={error} retry={retry} />
             </div>
           ) : loading ? (
-            <div className="p-6 flex flex-col gap-3">
+            <div role="status" aria-label="Loading activity by person…" className="p-6 flex flex-col gap-3">
               {Array.from({ length: 6 }).map((_, index) => (
                 <Skeleton key={index} className="h-12 w-full" />
               ))}
@@ -1088,15 +1126,15 @@ function UserActionsTab({
             <Table className="w-full text-sm">
               <TableHeader className="bg-muted/30 border-b border-border sticky top-0 z-20">
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="px-6 py-3 font-bold text-foreground">User</TableHead>
-                  <TableHead className="px-6 py-3 font-bold text-foreground text-right">Actions</TableHead>
-                  <TableHead className="px-6 py-3 font-bold text-foreground text-right">Created</TableHead>
-                  <TableHead className="px-6 py-3 font-bold text-foreground text-right">Updated</TableHead>
-                  <TableHead className="px-6 py-3 font-bold text-foreground text-right">Deleted</TableHead>
-                  <TableHead className="px-6 py-3 font-bold text-foreground text-right">Approved</TableHead>
-                  <TableHead className="px-6 py-3 font-bold text-foreground text-right">Comments</TableHead>
-                  <TableHead className="px-6 py-3 font-bold text-foreground">Last Active</TableHead>
-                  <TableHead className="px-6 py-3 font-bold text-foreground text-center">Details</TableHead>
+                  <TableHead className="px-6 py-3 font-medium text-foreground">User</TableHead>
+                  <TableHead className="px-6 py-3 font-medium text-foreground text-right">Actions</TableHead>
+                  <TableHead className="px-6 py-3 font-medium text-foreground text-right">Created</TableHead>
+                  <TableHead className="px-6 py-3 font-medium text-foreground text-right">Updated</TableHead>
+                  <TableHead className="px-6 py-3 font-medium text-foreground text-right">Deleted</TableHead>
+                  <TableHead className="px-6 py-3 font-medium text-foreground text-right">Approved</TableHead>
+                  <TableHead className="px-6 py-3 font-medium text-foreground text-right">Comments</TableHead>
+                  <TableHead className="px-6 py-3 font-medium text-foreground">Last active</TableHead>
+                  <TableHead className="px-6 py-3 font-medium text-foreground text-center">Details</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="divide-y divide-border">
@@ -1108,26 +1146,37 @@ function UserActionsTab({
                   >
                     <TableCell className="px-6 py-4">
                       <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-[10px] font-bold text-secondary-foreground shrink-0 border border-border">
+                        <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-[10px] font-medium text-secondary-foreground shrink-0 border border-border">
                           {row.initials}
                         </div>
                         <span className="font-medium text-foreground whitespace-nowrap">{row.user}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="px-6 py-4 text-right font-semibold text-foreground">
+                    <TableCell className="px-6 py-4 text-right font-medium tabular-nums text-foreground">
                       {row.total.toLocaleString()}
                     </TableCell>
-                    <TableCell className="px-6 py-4 text-right text-muted-foreground">{row.created}</TableCell>
-                    <TableCell className="px-6 py-4 text-right text-muted-foreground">{row.updated}</TableCell>
-                    <TableCell className="px-6 py-4 text-right text-muted-foreground">{row.deleted}</TableCell>
-                    <TableCell className="px-6 py-4 text-right text-muted-foreground">{row.approved}</TableCell>
-                    <TableCell className="px-6 py-4 text-right text-muted-foreground">{row.commented}</TableCell>
+                    <TableCell className="px-6 py-4 text-right tabular-nums text-muted-foreground">{row.created}</TableCell>
+                    <TableCell className="px-6 py-4 text-right tabular-nums text-muted-foreground">{row.updated}</TableCell>
+                    <TableCell className="px-6 py-4 text-right tabular-nums text-muted-foreground">{row.deleted}</TableCell>
+                    <TableCell className="px-6 py-4 text-right tabular-nums text-muted-foreground">{row.approved}</TableCell>
+                    <TableCell className="px-6 py-4 text-right tabular-nums text-muted-foreground">{row.commented}</TableCell>
                     <TableCell className="px-6 py-4 text-muted-foreground whitespace-nowrap">
                       {row.last_active ?? '-'}
                     </TableCell>
                     <TableCell className="px-6 py-4 text-center">
                       {row.user_id ? (
-                        <ChevronRight className="w-5 h-5 text-muted-foreground mx-auto" />
+                        // The row opens this person's activity on a click; this is the same action for the keyboard and for a screen reader.
+                        <button
+                          type="button"
+                          aria-label={`Show activity of ${row.user}`}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            if (row.user_id) selectUser(row.user_id)
+                          }}
+                          className="mx-auto flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                        </button>
                       ) : (
                         <span className="text-xs text-muted-foreground">-</span>
                       )}
@@ -1143,7 +1192,7 @@ function UserActionsTab({
       {selectedUserId !== null && (
         <div className="w-1/3 flex flex-col h-full bg-muted/5 overflow-hidden">
           <div className="p-4 border-b border-border flex items-center justify-between bg-card z-10 shrink-0">
-            <h3 className="font-bold text-foreground text-sm">
+            <h3 className="font-medium text-foreground text-sm">
               {detail?.user.name ?? 'User activity'}
             </h3>
             <Button
@@ -1168,7 +1217,7 @@ function UserActionsTab({
               <>
                 <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
                   <div className="px-4 py-3 border-b border-border bg-muted/20">
-                    <h4 className="text-sm font-bold text-foreground">Record changes</h4>
+                    <h4 className="text-sm font-medium text-foreground">Record changes</h4>
                   </div>
                   {detail.changes.length === 0 ? (
                     <p className="p-4 text-sm text-muted-foreground">
@@ -1196,7 +1245,7 @@ function UserActionsTab({
 
                 <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
                   <div className="px-4 py-3 border-b border-border bg-muted/20">
-                    <h4 className="text-sm font-bold text-foreground">Screen access log</h4>
+                    <h4 className="text-sm font-medium text-foreground">Screen access log</h4>
                   </div>
                   {detail.access_log.length === 0 ? (
                     <p className="p-4 text-sm text-muted-foreground">

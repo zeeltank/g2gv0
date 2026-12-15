@@ -27,7 +27,7 @@ const MyCertifications = createLazyComponent(() => import('@/domain/competency/m
 const CmMyCapabilityScreen = createLazyComponent(() => import('@/domain/competency/cm-my-capability-screen').then((m) => ({ default: m.CmMyCapabilityScreen })))
 const CapabilityProgressRecord = createLazyComponent(() => import('@/domain/talent/development/capability-progress-record').then((m) => ({ default: m.CapabilityProgressRecord })))
 const CmAssessmentWorkspace = createLazyComponent(() => import('@/domain/competency/cm-assessment-workspace').then((m) => ({ default: m.CmAssessmentWorkspace })))
-const CmMyAssessment = createLazyComponent(() => import('@/domain/competency/cm-my-assessment').then((m) => ({ default: m.CmMyAssessment })))
+const CmMyAssessmentScreen = createLazyComponent(() => import('@/domain/competency/cm-my-assessment').then((m) => ({ default: m.CmMyAssessmentScreen })))
 const CapabilityGapInbox = createLazyComponent(() => import('@/domain/lms/gap-inbox').then((m) => ({ default: m.CapabilityGapInbox })))
 
 // accessLink is the stable tblmenumaster_g2g column (Competency Library menu,
@@ -102,6 +102,6 @@ export const M2_CONTENT: ContentRoute[] = [
   { accessLink: '/module/talent-management/capability-progress', submenuId: '303', component: CapabilityProgressRecord }, // Capability Progress
   { accessLink: '/module/talent-management/certifications', submenuId: '158', component: CmCertifications }, // Certifications
   { accessLink: '/module/talent-management/my-capability', submenuId: '404', component: CmMyCapabilityScreen }, // My Capability
-  { accessLink: '/module/lms/learning/my-assessment', submenuId: '301', component: CmMyAssessment }, // My Competency Assessment
+  { accessLink: '/module/lms/learning/my-assessment', submenuId: '301', component: CmMyAssessmentScreen }, // My Competency Assessment
   { accessLink: '/module/talent-management/my-certifications', submenuId: '401', component: MyCertifications }, // My Certifications
 ]

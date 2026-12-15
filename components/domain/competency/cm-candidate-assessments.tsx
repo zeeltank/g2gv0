@@ -3,12 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
-  CheckCircle2,
-  ClipboardList,
-  Clock,
   FileSpreadsheet,
   Layers,
-  Mail,
   Pencil,
   Plus,
   RefreshCw,
@@ -16,9 +12,7 @@ import {
   Send,
   SlidersHorizontal,
   Trash2,
-  TrendingUp,
   UserRound,
-  XCircle,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -43,6 +37,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { KpiCard } from '@/components/shared/dashboard/kpi-card'
+import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
 import { cn } from '@/lib/utils'
 import { recruitmentService } from '@/services/talent/recruitment'
 import { CandidateAssessmentBlock } from '@/components/domain/talent/recruitment/candidate-assessment-block'
@@ -55,8 +51,14 @@ import type {
   InvitableApplicationApi,
 } from '@/types/recruitment'
 
+/** The header cells of the results table in sentence case, not the capitals the shared table head carries. */
+const TH = 'normal-case tracking-normal font-medium'
+
 /**
  * HR — CANDIDATE ASSESSMENTS, the whole round on one tab.
+ *
+ * It lives on the Recruitment screen (the "Candidate assessments" tab), next to the candidates it is sent to. It used to be a tab of Competency Assessments, which is
+ * about employees; the server answers it to the administrator, HR and the recruiter only (profile:admin,hr,recruiter).
  *
  * Everything behind this screen already existed and had no way in: the paper
  * generator, the magic-link mint, the AI marking, the pass/fail decision. What
@@ -156,6 +158,7 @@ function shortDate(value: string | null) {
 
 export function CmCandidateAssessments() {
   const [view, setView] = useState<'results' | 'templates'>('results')
+  const { confirm, confirmDialog } = useConfirm()
 
   /* -- Report -- */
   const [rows, setRows] = useState<CandidateAssessmentRowApi[]>([])
@@ -256,11 +259,18 @@ export function CmCandidateAssessments() {
   }, [draft, bump])
 
   const removeBlueprint = useCallback(
-    async (id: number) => {
-      await recruitmentService.deleteAssessmentBlueprint(id)
+    async (blueprint: AssessmentBlueprintApi) => {
+      const name = blueprint.title || blueprint.jobrole || 'this template'
+      const yes = await confirm({
+        title: `Remove ${name}?`,
+        description: 'Candidates for this role cannot be sent this exam until you create another template for it.',
+        confirmLabel: 'Remove template',
+      })
+      if (!yes) return
+      await recruitmentService.deleteAssessmentBlueprint(blueprint.id)
       bump()
     },
-    [bump],
+    [bump, confirm],
   )
 
   const rolesWithoutTemplate = useMemo(
@@ -273,10 +283,7 @@ export function CmCandidateAssessments() {
       {/* ── Heading ────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h3 className="flex items-center gap-2 text-lg font-bold text-foreground">
-            <ClipboardList className="size-5 text-primary" aria-hidden="true" />
-            Candidate Assessments
-          </h3>
+          <h2 className="text-lg font-semibold text-foreground">Candidate assessments</h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
             Set the exam for a job role once, then send it to any candidate applying for that role.
             They sit it from a personal link with no account, and it is marked automatically against
@@ -323,30 +330,25 @@ export function CmCandidateAssessments() {
       )}
 
       {/* ── Inner views ────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-1 rounded-lg bg-muted/40 p-1 self-start">
+      <div role="group" aria-label="Candidate assessment views" className="flex items-center gap-1 rounded-lg bg-muted/40 p-1 self-start">
         {([
           ['results', 'Results', rows.length],
           ['templates', 'Exam templates', blueprints.length],
         ] as const).map(([id, label, count]) => (
           <button
             key={id}
+            type="button"
+            aria-pressed={view === id}
             onClick={() => setView(id)}
             className={cn(
-              'flex items-center gap-2 rounded-md px-3.5 py-1.5 text-sm font-semibold transition-colors',
+              'flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               view === id
                 ? 'bg-background text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >
             {label}
-            <span
-              className={cn(
-                'rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums',
-                view === id ? 'bg-primary/10 text-primary' : 'bg-muted-foreground/10',
-              )}
-            >
-              {count}
-            </span>
+            <span className="text-xs font-normal tabular-nums text-muted-foreground">{count}</span>
           </button>
         ))}
       </div>
@@ -355,32 +357,28 @@ export function CmCandidateAssessments() {
         <>
           {/* ── Tiles. Counted server-side over the SAME filtered set as the
                  table, so narrowing the filters narrows these too. ─────── */}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
             {([
-              ['Sent', summary?.total ?? 0, Mail, 'text-muted-foreground'],
-              ['In progress', (summary?.invited ?? 0) + (summary?.started ?? 0), Clock, 'text-primary'],
-              ['Awaiting result', summary?.submitted ?? 0, RefreshCw, 'text-warning-foreground'],
-              ['Qualified', summary?.passed ?? 0, CheckCircle2, 'text-success'],
-              ['Not qualified', summary?.failed ?? 0, XCircle, 'text-destructive'],
+              ['Sent', String(summary?.total ?? 0), 'assessments sent'],
+              ['In progress', String((summary?.invited ?? 0) + (summary?.started ?? 0)), `of ${summary?.total ?? 0} sent`],
+              ['Awaiting result', String(summary?.submitted ?? 0), `of ${summary?.total ?? 0} sent`],
+              ['Qualified', String(summary?.passed ?? 0), `of ${summary?.total ?? 0} sent`],
+              ['Not qualified', String(summary?.failed ?? 0), `of ${summary?.total ?? 0} sent`],
               [
                 'Average score',
                 summary?.avg_percent === null || summary?.avg_percent === undefined
                   ? '—'
                   : `${summary.avg_percent}%`,
-                TrendingUp,
-                'text-primary',
+                'across marked assessments',
               ],
-            ] as const).map(([label, value, Icon, tone]) => (
-              <div
+            ] as const).map(([label, value, caption]) => (
+              <KpiCard
                 key={label}
-                className="flex flex-col gap-1 rounded-lg border border-border/60 bg-card p-3 shadow-sm"
-              >
-                <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  <Icon className={cn('size-3.5', tone)} aria-hidden="true" />
-                  {label}
-                </span>
-                <span className="text-2xl font-bold tabular-nums text-foreground">{value}</span>
-              </div>
+                label={label}
+                value={value}
+                caption={caption}
+                state={loading && summary === null ? 'loading' : 'ready'}
+              />
             ))}
           </div>
 
@@ -393,6 +391,7 @@ export function CmCandidateAssessments() {
               />
               <Input
                 className="h-9 pl-8 text-sm"
+                aria-label="Search candidate, email or position"
                 placeholder="Search candidate, email or position…"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -454,15 +453,15 @@ export function CmCandidateAssessments() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Candidate</TableHead>
-                  <TableHead>Position</TableHead>
-                  <TableHead>Exam</TableHead>
-                  <TableHead>Stage</TableHead>
-                  <TableHead className="w-[190px]">Score</TableHead>
-                  <TableHead>Outcome</TableHead>
-                  <TableHead>Sent by</TableHead>
-                  <TableHead>Sent</TableHead>
-                  <TableHead>Marked</TableHead>
+                  <TableHead className={TH}>Candidate</TableHead>
+                  <TableHead className={TH}>Position</TableHead>
+                  <TableHead className={TH}>Exam</TableHead>
+                  <TableHead className={TH}>Stage</TableHead>
+                  <TableHead className={cn(TH, 'w-[190px]')}>Score</TableHead>
+                  <TableHead className={TH}>Outcome</TableHead>
+                  <TableHead className={TH}>Sent by</TableHead>
+                  <TableHead className={TH}>Sent</TableHead>
+                  <TableHead className={TH}>Marked</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -509,10 +508,11 @@ export function CmCandidateAssessments() {
                       onClick={() => setOpenApplicationId(row.application_id)}
                     >
                       <TableCell>
-                        <div className="flex flex-col">
-                          <span className="text-sm font-semibold text-foreground">{row.candidate}</span>
-                          <span className="text-[11px] text-muted-foreground">{row.email ?? '—'}</span>
-                        </div>
+                        {/* The click is the row's; this button is what a keyboard reaches, and pressing it clicks the row. */}
+                        <button type="button" className="flex flex-col rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          <span className="text-sm font-medium text-foreground">{row.candidate}</span>
+                          <span className="text-xs text-muted-foreground">{row.email ?? '—'}</span>
+                        </button>
                       </TableCell>
                       <TableCell className="text-sm">{row.job_title ?? '—'}</TableCell>
                       <TableCell>
@@ -523,7 +523,7 @@ export function CmCandidateAssessments() {
                               {row.test_types.map((type) => (
                                 <span
                                   key={type}
-                                  className="rounded bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                  className="rounded-md bg-muted/60 px-1.5 py-0.5 text-xs text-muted-foreground"
                                 >
                                   {testTypes[type] ?? type}
                                 </span>
@@ -542,7 +542,7 @@ export function CmCandidateAssessments() {
                           <span className="text-xs text-muted-foreground">Not marked</span>
                         ) : (
                           <div className="flex flex-col gap-1">
-                            <span className="text-sm font-bold tabular-nums text-foreground">
+                            <span className="text-sm font-medium tabular-nums text-foreground">
                               {row.score}
                               <span className="text-xs font-normal text-muted-foreground">
                                 {' '}
@@ -638,10 +638,10 @@ export function CmCandidateAssessments() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 flex-col">
-                    <span className="truncate text-sm font-bold text-foreground">
+                    <span className="truncate text-sm font-medium text-foreground">
                       {blueprint.title || blueprint.jobrole || 'Untitled template'}
                     </span>
-                    <span className="truncate text-[11px] text-muted-foreground">
+                    <span className="truncate text-xs text-muted-foreground">
                       {blueprint.jobrole ?? 'Unknown role'}
                       {blueprint.department_name ? ` · ${blueprint.department_name}` : ''}
                     </span>
@@ -655,7 +655,7 @@ export function CmCandidateAssessments() {
                   {blueprint.test_types.map((type) => (
                     <span
                       key={type}
-                      className="rounded bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"
+                      className="rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs text-foreground"
                     >
                       {testTypes[type] ?? type}
                     </span>
@@ -707,7 +707,7 @@ export function CmCandidateAssessments() {
                     variant="ghost"
                     size="sm"
                     className="text-destructive hover:text-destructive"
-                    onClick={() => void removeBlueprint(blueprint.id)}
+                    onClick={() => void removeBlueprint(blueprint)}
                   >
                     <Trash2 className="mr-1.5 size-3" aria-hidden="true" />
                     Remove
@@ -750,6 +750,8 @@ export function CmCandidateAssessments() {
           if (!open) bump()
         }}
       />
+
+      {confirmDialog}
 
       <TemplateDialog
         draft={draft}
@@ -877,7 +879,7 @@ function SendAssessmentDialog({
           >
             <span className="font-semibold">{result.message}</span>
             {result.url && (
-              <code className="break-all rounded bg-muted/60 px-2 py-1 text-[10px]">{result.url}</code>
+              <code className="break-all rounded bg-muted/60 px-2 py-1 text-xs">{result.url}</code>
             )}
           </div>
         )}
@@ -905,7 +907,7 @@ function SendAssessmentDialog({
             >
               <div className="flex min-w-0 flex-col">
                 <span className="truncate text-sm font-semibold text-foreground">{application.name}</span>
-                <span className="truncate text-[11px] text-muted-foreground">
+                <span className="truncate text-xs text-muted-foreground">
                   {application.job_title ?? 'No posting'}
                   {application.email ? ` · ${application.email}` : ''}
                 </span>
@@ -913,14 +915,14 @@ function SendAssessmentDialog({
 
               {blocker?.fatal ? (
                 /* Said BEFORE the button is pressed, not as a 422 afterwards. */
-                <span className="flex items-center gap-1.5 text-[11px] text-warning-foreground">
+                <span className="flex items-center gap-1.5 text-xs text-warning-foreground">
                   <AlertTriangle className="size-3" aria-hidden="true" />
                   {blocker.message}
                 </span>
               ) : (
                 <div className="flex items-center gap-2">
                   {application.has_assessment && (
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       Already sent · {statusLabel(application.assessment_status ?? '')}
                     </span>
                   )}
@@ -974,7 +976,7 @@ function SendAssessmentDialog({
               )}
 
               {needsPick && (
-                <p className="w-full text-[11px] text-warning-foreground">
+                <p className="w-full text-xs text-warning-foreground">
                   <AlertTriangle className="mr-1 inline size-3" aria-hidden="true" />
                   {blocker?.message}
                 </p>
@@ -1077,7 +1079,7 @@ function TemplateDialog({
                 label: role.sector ? `${role.jobrole} · ${role.sector}` : role.jobrole,
               }))}
             />
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {draft.id
                 ? 'The role cannot be changed on an existing template — create a new one instead.'
                 : 'One template per role. If the role already has one, edit that rather than adding a second.'}
@@ -1116,7 +1118,7 @@ function TemplateDialog({
               ))}
             </div>
             {noTypes && (
-              <span className="text-[11px] text-destructive">Pick at least one kind of question.</span>
+              <span className="text-xs text-destructive">Pick at least one kind of question.</span>
             )}
           </div>
 

@@ -2,7 +2,6 @@
 
 import React, { useCallback, useMemo, useState } from 'react'
 import {
-  ShieldCheck,
   Search,
   Filter,
   ChevronDown,
@@ -1031,11 +1030,9 @@ function CertificationsScreen() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-foreground" /> Certification and compliance center
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Certifications</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Manage certification requirements, track employee compliance, expiration dates, and verification.
+            Which certifications are required, who holds them, when they expire and whether they are verified.
           </p>
         </div>
         <div className="flex items-center gap-3">

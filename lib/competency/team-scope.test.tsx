@@ -46,7 +46,6 @@ async function mount(over: {
     notice: null,
     onDismissNotice: () => undefined,
     onOpen: () => undefined,
-    today: new Date(2026, 11, 8),
     ...(over.view === undefined ? {} : { view: over.view }),
     ...(over.withHandler === false ? {} : { onViewChange: (v: DashboardView) => { views.push(v) } }),
   }))
@@ -145,7 +144,7 @@ describe('team scope - the Dashboard', () => {
     assert.equal(option(k, 'Whole organisation').getAttribute('aria-pressed'), 'true')
     assert.equal(option(k, 'My direct reports').getAttribute('aria-pressed'), 'false')
     assert.equal(note(k), null)
-    assert.match(card(k, 'dash-requirements'), /0 of 5 people who can be assessed meet every requirement/, 'the whole-organisation figure is the organisation\'s')
+    assert.match(card(k, 'kpi-ready'), /0of 5 people who can be assessed · 11 in view/, 'the whole-organisation figure is the organisation\'s')
   })
 
   it('picking the team asks for it once; picking the one already shown asks for nothing; neither touches the filters', async () => {
@@ -166,13 +165,10 @@ describe('team scope - the Dashboard', () => {
     assert.equal(option(k, 'My direct reports').getAttribute('aria-pressed'), 'true')
     assert.equal(option(k, 'Whole organisation').getAttribute('aria-pressed'), 'false')
     assert.match(note(k) ?? '', /^Showing your 3 direct reports\. This narrows the view; it does not change what you may open\./)
-    assert.equal(card(k, 'kpi-met'), 'Requirements met40%2 of 5 role requirements')
-    assert.match(card(k, 'dash-requirements'), /40%met/)
-    assert.match(card(k, 'dash-requirements'), /0 of 2 people who can be assessed meet every requirement\./)
-    assert.match(card(k, 'dash-requirements'), /3 people in view/)
-    // 34 ratings behind the team's figures: 14 given by an assessor or a test, 20 the people's own
-    assert.equal(card(k, 'kpi-checked'), 'Checked by someone else41%14 of 34 ratings')
-    assert.equal(k.one('[data-testid="kpi-checked"] [role="img"]')?.getAttribute('aria-label'), '14 of 34 ratings were given by an assessor or a test, 20 are self-ratings')
+    assert.equal(card(k, 'kpi-met'), 'Role requirements met40%2 of 5 role requirements1 below the level needed · 2 not rated yet')
+    assert.equal(card(k, 'kpi-ready'), 'People meeting every requirement0of 2 people who can be assessed · 3 in view')
+    // 34 ratings behind the team's figures: 14 given by an assessor or a test (41%), 20 the people's own - said in the sentence under the title
+    assert.match(k.one('h1')?.nextElementSibling?.textContent ?? '', /^40% of 5 role requirements are met, 41% of the ratings behind this were given by an assessor or a test, and \d+ things? needs? you\.$/)
   })
 
   it('while the team is shown, the page says which counts still cover the whole institute; for the whole organisation it says nothing', async () => {
@@ -181,7 +177,7 @@ describe('team scope - the Dashboard', () => {
     await disposeAll()
 
     const team = await mount({ data: forScope(TEAM_SCOPE, RAJESH_TEAM), view: 'my_reports' })
-    assert.match(note(team.k) ?? '', /The counts at the foot of the page and the gap inbox always cover the whole institute\.$/)
+    assert.match(note(team.k) ?? '', /The Gap Inbox and the approvals waiting for you always cover the whole institute, so they can show more than the figures here\.$/)
   })
 
   it('a Center and the team COMPOSE: choosing a Center changes the filter and not the view, and Clear filters clears the filters and not the view', async () => {

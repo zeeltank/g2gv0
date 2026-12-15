@@ -2,7 +2,6 @@
 
 import React, { useMemo, useState } from 'react'
 import {
-  BadgeCheck,
   AlertCircle,
   CheckCircle2,
   Clock,
@@ -360,10 +359,7 @@ export function MyCertifications() {
     <div className="p-6 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground flex items-center gap-2">
-            <BadgeCheck className="w-6 h-6 text-primary" />
-            My certifications
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">My Certifications</h1>
           <p className="text-sm text-muted-foreground mt-1">
             Your professional credentials, added by you or recorded by HR, and the certificates you earned by completing courses.
           </p>

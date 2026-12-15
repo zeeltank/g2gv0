@@ -56,10 +56,10 @@ describe('reconciliation - the real tenant 6 shape (0 / 17 / 0 / 11)', () => {
   it('shows the four counts and only the two lists that have rows', async () => {
     const { k } = await mount(data({ no_framework: noFramework(17), orphan_targets: orphans(11) }))
     const t = k.bodyText()
-    assert.match(t, /0Not applied/)
+    assert.match(t, /0Missing from the role/)
     assert.match(t, /17No framework/)
-    assert.match(t, /0Contradicts/)
-    assert.match(t, /11Orphan targets/)
+    assert.match(t, /0Different level/)
+    assert.match(t, /11Unclaimed targets/)
     assert.equal(k.one('[data-testid="recon-no_framework"]') !== null, true)
     assert.equal(k.one('[data-testid="recon-orphan_targets"]') !== null, true)
     assert.equal(k.one('[data-testid="recon-not_applied"]'), null)
@@ -109,7 +109,7 @@ describe('reconciliation - the 50-row cap is said out loud (tenant 7 has 2,251)'
     const { k } = await mount(data({ not_applied: notApplied(2251) }))
     assert.equal(rowsIn(k, 'recon-not_applied'), 50)
     assert.equal(text(k, 'recon-not_applied-count'), 'Showing 50 of 2,251')
-    assert.match(k.bodyText(), /2,251Not applied/, 'the tile carries the full count too')
+    assert.match(k.bodyText(), /2,251Missing from the role/, 'the tile carries the full count too')
     assert.ok(k.withText('Show 50 more'))
   })
 
@@ -154,7 +154,8 @@ describe('reconciliation - the other states', () => {
 
   it('error: the message and a Retry that calls back', async () => {
     const { k, flags } = await mount(null, { error: 'Network down' })
-    assert.match(k.bodyText(), /Couldn't load reconciliation/)
+    assert.match(k.bodyText(), /Couldn't load the mismatches/)
+    assert.doesNotMatch(k.bodyText(), /reconciliation/i, 'no database word on a screen a person reads')
     assert.match(k.bodyText(), /Network down/)
     await k.click(k.withText('Retry')!)
     assert.equal(flags.retried, 1)
@@ -162,6 +163,6 @@ describe('reconciliation - the other states', () => {
 
   it('loading shows placeholders and no counts', async () => {
     const { k } = await mount(null, { loading: true })
-    assert.doesNotMatch(k.bodyText(), /Not applied|Orphan targets/)
+    assert.doesNotMatch(k.bodyText(), /Missing from the role|Unclaimed targets/)
   })
 })

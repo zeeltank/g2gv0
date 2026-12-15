@@ -2,6 +2,7 @@ import { apiClient } from '@/services/core'
 import { buildApiUrl } from '@/services/core/api-client'
 import { getLaravelContext, withLaravelParams } from '@/lib/laravel-context'
 import { collectAllPages, type EmployeeOptionsPage } from '@/services/competency/employee-options'
+import type { Role } from '@/types/role'
 import type {
   CandidateKanbanResponse, CandidateProfileApi, CandidateScreeningResponse, FeedbackApi, FeedbackPayload, FunnelResponse, InterviewApi, InterviewerApi, InterviewPanelApi,
   JobApplicationApi, JobPostingApi, LaravelId, RequisitionPage,
@@ -43,6 +44,17 @@ export function isOpenJobPosting(job: JobPostingApi) {
   return /^\d{4}-\d{2}-\d{2}$/.test(closingDateKey)
     ? localDateKey(new Date()) <= closingDateKey
     : new Date() <= new Date(closingDate)
+}
+
+/**
+ * Who the server answers on the Candidate assessments routes (`/talent/assessment/*` and `/talent/applications/{id}/assessment*` carry `profile:admin,hr,recruiter`
+ * in hp_erp routes/api.php): the administrator, both HR roles and the recruiter. Anyone else would only meet a refusal on every request, so the Recruitment screen
+ * does not draw the tab for them. A role that is not known yet is let through: the server stays the authority and says no in its own words.
+ */
+export const CANDIDATE_ASSESSMENT_ROLES: readonly Role[] = ['administrator', 'hr_manager', 'hr_executive', 'recruiter']
+
+export function canUseCandidateAssessments(role: Role | null | undefined): boolean {
+  return !role || CANDIDATE_ASSESSMENT_ROLES.includes(role)
 }
 
 export const recruitmentService = {

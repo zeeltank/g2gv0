@@ -353,7 +353,7 @@ export const DOMAINS: readonly DomainDef[] = [
     modules: [
       L('Certifications', '/module/talent-management/certifications'),
       L('Assignments', '/module/lms/training-and-records/assignments'),
-      L('Capability Command Center', '/module/capability-intelligence/dashboard'),
+      L('Capability Dashboard', '/module/capability-intelligence/dashboard'),
     ],
     notConnected: false,
     covers: [],

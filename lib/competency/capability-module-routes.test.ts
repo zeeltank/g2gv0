@@ -36,10 +36,12 @@ describe('the capability screens in the Capability Intelligence module', () => {
     }
   })
 
-  it('still opens every moved screen from the module it came from, so the front end can be deployed before or after the database move', async () => {
+  // The copies in module 3 and module 4 were kept while the database move was being made so the front end could be deployed before or after it. The move is made on both
+  // databases (local and DB3, 14 Dec 2026), so each screen has ONE door again: a second copy would be a screen the next change has to remember to edit twice.
+  it('no longer lists the moved screens in the module they came from: each has one door, in module 2', async () => {
     for (const [link, from] of MOVED) {
       const route = await loadContentRoute(active(from), link)
-      assert.ok(route?.component, `${link} no longer opens from module ${from}`)
+      assert.ok(!route?.component, `${link} is still listed in module ${from}'s map; it belongs only in content-map-m2.ts`)
     }
   })
 

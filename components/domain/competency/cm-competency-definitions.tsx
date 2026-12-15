@@ -115,7 +115,7 @@ export function CmCompetencyDefinitions() {
       <div>
         <h2 className="text-lg font-semibold text-foreground">Competency Definitions</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          A competency is a named bundle of knowledge, skills, abilities, behaviours and attitudes.
+          A competency is a named set of knowledge, skills, abilities, behaviours and attitudes.
           Role requirements are chosen from this list, so a role cannot require anything that is not
           defined here first.
         </p>

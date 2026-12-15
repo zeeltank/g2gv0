@@ -702,10 +702,10 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
   return (
     <div className="flex flex-col gap-4">
       {/* Toolbar */}
-      <div className="relative z-20 flex flex-col gap-4 rounded-2xl border border-primary/10 bg-card/50 p-4 shadow-sm backdrop-blur-xl">
+      <div className="relative z-20 flex flex-col gap-4 rounded-xl border border-border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative min-w-[240px] flex-1 max-w-lg">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder={`Search ${config.plural.toLowerCase()}…`}
               value={searchInput}
@@ -728,7 +728,7 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
                 aria-label="Table view"
                 aria-pressed={view === 'table'}
               >
-                <TableIcon className="h-4 w-4" />
+                <TableIcon aria-hidden="true" className="h-4 w-4" />
               </button>
               <button
                 type="button"
@@ -741,7 +741,7 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
                 aria-label={`${config.shape} view`}
                 aria-pressed={view === 'shape'}
               >
-                <Hexagon className="h-4 w-4" />
+                <Hexagon aria-hidden="true" className="h-4 w-4" />
               </button>
               <button
                 type="button"
@@ -754,7 +754,7 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
                 aria-label="Card view"
                 aria-pressed={view === 'grid'}
               >
-                <LayoutGrid className="h-4 w-4" />
+                <LayoutGrid aria-hidden="true" className="h-4 w-4" />
               </button>
             </div>
 
@@ -762,10 +762,10 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
               variant="outline"
               onClick={handleExport}
               disabled={items.length === 0 || exporting}
-              className="h-10 gap-2 rounded-xl font-semibold"
+              className="h-10 gap-2 rounded-xl"
               title="Download every row matching the current filters"
             >
-              <Download className="h-4 w-4" /> {exporting ? 'Exporting…' : 'Export'}
+              <Download aria-hidden="true" className="h-4 w-4" /> {exporting ? 'Exporting…' : 'Export'}
             </Button>
 
             {config.hasTaxonomy && (
@@ -775,9 +775,9 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
                   taxonomyFocus.remember(event.currentTarget)
                   setTaxonomyOpen(true)
                 }}
-                className="h-10 gap-2 rounded-xl font-semibold"
+                className="h-10 gap-2 rounded-xl"
               >
-                <FolderTree className="h-4 w-4" /> Taxonomy
+                <FolderTree aria-hidden="true" className="h-4 w-4" /> Categories
               </Button>
             )}
 
@@ -785,17 +785,17 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
               <Button
                 variant="outline"
                 onClick={() => setAdoptOpen(true)}
-                className="h-10 gap-2 rounded-xl font-semibold"
+                className="h-10 gap-2 rounded-xl"
               >
-                <Download className="h-4 w-4" /> From catalogue
+                <Download aria-hidden="true" className="h-4 w-4" /> From catalogue
               </Button>
             )}
 
             <Button
               onClick={openCreate}
-              className="h-10 gap-2 rounded-xl bg-primary px-4 font-bold text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary/90"
+              className="h-10 gap-2 rounded-xl bg-primary px-4 text-primary-foreground hover:bg-primary/90"
             >
-              <Plus className="h-4 w-4 stroke-[3]" /> Add {config.singular}
+              <Plus aria-hidden="true" className="h-4 w-4" /> Add {config.singular}
             </Button>
           </div>
         </div>
@@ -907,13 +907,13 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
             className="flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background/50 px-3 text-sm font-medium hover:bg-accent"
             title={direction === 'asc' ? 'Ascending' : 'Descending'}
           >
-            {direction === 'asc' ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />}
+            {direction === 'asc' ? <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" /> : <ArrowDown aria-hidden="true" className="h-3.5 w-3.5" />}
             {direction === 'asc' ? 'A–Z' : 'Z–A'}
           </button>
 
           {hasFilters && (
-            <button onClick={clearAll} className="ml-1 text-sm font-medium text-primary hover:underline">
-              Clear All
+            <button type="button" onClick={clearAll} className="ml-1 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              Clear all
             </button>
           )}
         </div>
@@ -944,7 +944,7 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
       )}
 
       {/* Content */}
-      <div className="relative z-10 flex flex-col rounded-2xl border border-primary/10 bg-card/90 shadow-sm backdrop-blur-2xl">
+      <div className="relative z-10 flex flex-col rounded-xl border border-border bg-card shadow-sm">
         {error ? (
           <ErrorState title={`Couldn't load ${config.plural.toLowerCase()}`} description={error} retry={retry} className="m-6" />
         ) : loading ? (
@@ -979,16 +979,16 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
                  */
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   {adoptKind && (
-                    <Button onClick={() => setAdoptOpen(true)} className="gap-2 font-bold">
-                      <Download className="h-4 w-4" /> Browse the catalogue
+                    <Button onClick={() => setAdoptOpen(true)} className="gap-2">
+                      <Download aria-hidden="true" className="h-4 w-4" /> Browse the catalogue
                     </Button>
                   )}
                   <Button
                     onClick={openCreate}
                     variant={adoptKind ? 'outline' : 'default'}
-                    className="gap-2 font-bold"
+                    className="gap-2"
                   >
-                    <Plus className="h-4 w-4" /> Add {config.singular}
+                    <Plus aria-hidden="true" className="h-4 w-4" /> Add {config.singular}
                   </Button>
                 </div>
               )
@@ -1004,15 +1004,15 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
                       <button
                         type="button"
                         onClick={() => toggleSort(field.key)}
-                        className="inline-flex items-center gap-1 uppercase tracking-wider transition-colors hover:text-foreground"
+                        className="inline-flex items-center gap-1 rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {field.label}
                         {sort === field.key &&
-                          (direction === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
+                          (direction === 'asc' ? <ArrowUp aria-hidden="true" className="h-3 w-3" /> : <ArrowDown aria-hidden="true" className="h-3 w-3" />)}
                       </button>
                     </TableHead>
                   ))}
-                  <TableHead className="w-28 px-4 py-3 text-right text-xs uppercase tracking-wider">Actions</TableHead>
+                  <TableHead className="w-28 px-4 py-3 text-right text-xs">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1031,13 +1031,20 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
                         <TableCell key={field.key} className={cn('px-4 py-3 align-top text-sm', field.width)}>
                           {isStatus && value ? (
                             <StatusBadge status={String(value)} label={String(value)} />
-                          ) : (
-                            <span
-                              className={cn(
-                                isTitle ? 'font-semibold text-foreground' : 'text-muted-foreground',
-                                'line-clamp-2 break-words',
-                              )}
+                          ) : isTitle ? (
+                            // The name is a real button, so a keyboard reaches the record (the row's own click stays for the mouse; this one stops it from firing twice).
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                openRow(row)
+                              }}
+                              className="line-clamp-2 break-words rounded-sm text-left font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
+                              {dash(value)}
+                            </button>
+                          ) : (
+                            <span className="line-clamp-2 break-words text-muted-foreground">
                               {dash(value)}
                             </span>
                           )}
@@ -1147,13 +1154,13 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
                   key={row.id}
                   type="button"
                   onClick={() => openRow(row)}
-                  className="flex h-full flex-col gap-2 rounded-2xl border border-border bg-background/60 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+                  className="flex h-full flex-col gap-2 rounded-xl border border-border bg-background p-4 text-left transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div className="flex items-start gap-2">
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <config.icon className="h-4 w-4" />
+                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                      <config.icon aria-hidden="true" className="h-4 w-4" />
                     </span>
-                    <p className="line-clamp-2 flex-1 text-sm font-bold text-foreground">
+                    <p className="line-clamp-2 flex-1 text-sm font-medium text-foreground">
                       {dash(row[config.titleKey])}
                     </p>
                   </div>
@@ -1164,7 +1171,7 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
 
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     {config.categoryKey && row[config.categoryKey] ? (
-                      <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium text-muted-foreground">
                         {String(row[config.categoryKey])}
                       </span>
                     ) : null}
@@ -1352,13 +1359,13 @@ export function LibraryTab({ config, meta, active }: LibraryTabProps) {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={saving} className="font-bold">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={saving}>
               Cancel
             </Button>
             <Button
               onClick={confirmDelete}
               disabled={saving || isDeleteBlocked(impactState, impact)}
-              className="bg-destructive font-bold text-destructive-foreground hover:bg-destructive/90"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {saving ? 'Deleting…' : 'Delete'}
             </Button>

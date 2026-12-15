@@ -10,7 +10,7 @@ import { disposeAll, kit } from '../scaffolds/dom-test-kit'
  *  - a person who may only read sees them disabled and is told who can change them - no button that would come back 403;
  *  - "Approve existing" shows how many competencies it would approve, asks before it does, names a few of them, and says what it leaves alone;
  *  - nothing waiting = no button, an honest sentence;
- *  - a rejection cannot be sent without a reason: the Reject button stays disabled for empty and whitespace-only text.
+ *  - a rejection cannot be sent without a reason: the Send back button stays disabled for empty and whitespace-only text.
  */
 
 afterEach(async () => {
@@ -91,7 +91,7 @@ describe('the approval switches panel', () => {
     assert.match(dialog, /Approve 22 competencies\?/)
     assert.match(dialog, /Stakeholder Management/)
     assert.match(dialog, /Secure Software Engineering/)
-    assert.match(dialog, /1 rejected and 2 archived are left alone/)
+    assert.match(dialog, /1 sent back and 2 archived are left alone/)
     assert.equal(approvedCount(), 0, 'opening the question approved nothing')
 
     const cancel = k.all('button').find((b) => (b.textContent ?? '').trim() === 'Cancel')
@@ -146,14 +146,14 @@ describe('the reject dialog', () => {
       onConfirm: () => { confirmed += 1 },
     }))
     await k.tick(10)
-    const reject = k.all('button').find((b) => (b.textContent ?? '').trim() === 'Reject') as HTMLButtonElement
+    const reject = k.all('button').find((b) => (b.textContent ?? '').trim() === 'Send back') as HTMLButtonElement
     return { k, reject, confirmed: () => confirmed }
   }
 
-  it('cannot be sent without a reason: empty and whitespace-only text keep Reject disabled, and it says a reason is required', async () => {
+  it('cannot be sent without a reason: empty and whitespace-only text keep Send back disabled, and it says a reason is required', async () => {
     for (const note of ['', '   ']) {
       const { k, reject, confirmed } = await mountDialog(note)
-      assert.ok(reject, 'the Reject button is there')
+      assert.ok(reject, 'the Send back button is there')
       assert.equal(reject.disabled, true, `disabled for ${JSON.stringify(note)}`)
       assert.match(k.bodyText(), /Secure Software Engineering/)
       assert.match(k.bodyText(), /reason is required/i)

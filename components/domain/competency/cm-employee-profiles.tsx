@@ -20,6 +20,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { SearchableSelect } from '@/components/ui/searchable-select'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/error-state'
@@ -65,30 +66,45 @@ import { profileActionRights } from '@/lib/competency/profile-actions'
 import { NEVER_EXPIRES_HELP } from '@/lib/competency/expiry-window'
 import { useAuth } from '@/hooks/use-auth'
 import { EmployeeNotesCard } from './employee-notes-card'
+import { CmCapabilityProgress } from './cm-capability-progress'
 import { AskFirstButton } from './ask-first'
 import { ReadinessBar } from './profile-readiness-bar'
 import { removeEvidenceQuestion } from '@/lib/competency/library-ask-first-copy'
 import type { EmployeeCompetencyItem } from '@/services/competency'
 
-// UI-2: the seven sections are real tabs (the shared PageTabs: role=tab, arrow keys, one tab stop, a focus ring), in sentence case, without an icon each (the icons made them wrap onto two lines at 1280 px).
+// UI-2: the sections are real tabs (the shared PageTabs: role=tab, arrow keys, one tab stop, a focus ring), in sentence case, without an icon each. "Progress" is the real record
+// (competency_rating_history, the same report My Capability shows) and replaced "Competency history", which was the old skill matrix sorted by date; "Profile info" is gone because
+// every field it listed is already in the summary card above the tabs.
 const PROFILE_TABS: PageTab[] = [
   { id: 'ratings', label: 'Competency ratings' },
-  { id: 'history', label: 'Competency history' },
+  { id: 'progress', label: 'Progress' },
   { id: 'certs', label: 'Certifications' },
   { id: 'evidence', label: 'Evidence repository' },
   { id: 'plans', label: 'Development plans' },
   { id: 'career', label: 'Career path' },
-  { id: 'profile', label: 'Profile info' },
 ]
 
 export function CmEmployeeProfiles({ userId }: { userId?: string }) {
   const { user } = useAuth()
-  const [activeTab, setActiveTab] = useState('ratings')
+  // A link may name the person and the tab (Capability Progress opens "Progress" for the person you chose there). Only HR/admin may open other people; for everybody else
+  // the address is ignored and the server would refuse the request anyway.
+  const [activeTab, setActiveTabState] = useState(() => {
+    const wanted = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('tab')
+
+    return PROFILE_TABS.some((tab) => tab.id === wanted) ? (wanted as string) : 'ratings'
+  })
+  // The tab is written back to `?tab=` so a refresh or a pasted link lands on the same tab. `replaceState`, not a push: switching tabs adds no history entry, and nothing is written on open.
+  const setActiveTab = (id: string) => {
+    setActiveTabState(id)
+    if (typeof window === 'undefined') return
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', id)
+    window.history.replaceState(null, '', url.toString())
+  }
   const [categoryFilter, setCategoryFilter] = useState('all')
 
   // Dialog states
   const [detailItem, setDetailItem] = useState<(EmployeeCompetencyItem & { category: string }) | null>(null)
-  const [historyItem, setHistoryItem] = useState<(EmployeeCompetencyItem & { category: string }) | null>(null)
 
   // ── THE EMPLOYEE PICKER ────────────────────────────────────────────────
   // This screen took a `userId` prop and NOTHING COULD SUPPLY ONE — the backend
@@ -123,7 +139,9 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
     return () => { cancelled = true }
   }, [user])
 
-  const effectiveUserId = pickedId || userId || user?.id?.toString()
+  const addressUser = typeof window !== 'undefined' && isHrAdmin(user?.role) ? new URLSearchParams(window.location.search).get('user') ?? '' : ''
+  const effectiveUserId = pickedId || addressUser || userId || user?.id?.toString()
+  const viewingSomeoneElse = Boolean(effectiveUserId) && String(effectiveUserId) !== String(user?.id ?? '')
   // QF7: which rating panel this record gets (own record -> self-rating, someone else's -> HR panel for HR/admin only). See lib/competency/rating-panel.ts.
   const ratingPanel = ratingPanelFor({ viewerId: user?.id, subjectId: effectiveUserId, canRateOthers: isHrAdmin(user?.role) })
   // QF10: a write button is drawn only for the roles the server lets use it. See lib/competency/profile-actions.ts.
@@ -131,7 +149,6 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
   const {
     data, loading, error, retry,
     saving,
-    skillHistory, skillHistoryLoading, loadSkillHistory, clearSkillHistory,
     notes, notesLoading, saveNotes, assignDevelopmentPlan, addCertification,
     certifications, developmentPlans, evidence, careerPath, addEvidence, removeEvidence,
   } = useCompetencyEmployeeProfile(effectiveUserId || null)
@@ -183,11 +200,6 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
     setDetailItem({ ...item, category })
   }
 
-  // History
-  const handleViewHistory = (item: EmployeeCompetencyItem, category: string) => {
-    setHistoryItem({ ...item, category })
-    loadSkillHistory(item.skill_id)
-  }
 
   // QF8: the "Update rating" write on the OLD skill matrix is gone - it changed numbers no gap, dashboard or My Capability reads. Ratings are given in the panels above.
 
@@ -270,17 +282,6 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
 
   const totalCompetencies = proficiencySummary.reduce((acc, stat) => acc + stat.count, 0)
 
-  // Flat, date-sorted list of the employee's competency assessments for the History tab.
-  const competencyTimeline = useMemo(() => {
-    if (!data) return []
-    const items = data.competencies.flatMap(cat => cat.items.map(item => ({ ...item, category: cat.category })))
-    return items.sort((a, b) => {
-      const tb = new Date(b.date).getTime()
-      const ta = new Date(a.date).getTime()
-      return (isNaN(tb) ? 0 : tb) - (isNaN(ta) ? 0 : ta)
-    })
-  }, [data])
-
   const certStatusVariant = (status: string) => {
     if (status === 'valid') return 'success'
     if (status === 'expiring') return 'warning'
@@ -332,12 +333,33 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Employee competency profile</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Employee Profiles</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            View competency ratings, history, certifications, evidence and development plans for the employee.
+            One person’s capability file: ratings, progress, certifications, evidence and plans.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {people.length > 1 && (
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-muted-foreground">Person</span>
+              <SearchableSelect
+                aria-label="Person"
+                value={pickedId || 'me'}
+                onChange={(v) => setPickedId(v === 'me' ? '' : v)}
+                options={[
+                  { value: 'me', label: 'Myself' },
+                  ...people.map((p) => ({
+                    value: String(p.id),
+                    label: [p.first_name, p.last_name].filter(Boolean).join(' ') || p.email || `#${p.id}`,
+                    hint: p.jobrole ?? p.email ?? undefined,
+                  })),
+                ]}
+                placeholder="Find a person…"
+                className="h-10 w-72 bg-background"
+              />
+              {peopleNote && <span className="text-xs text-muted-foreground">{peopleNote}</span>}
+            </div>
+          )}
           {/* WAS A DEAD EXPORT BUTTON. It writes the profile that is already
               on screen to CSV - no endpoint needed, because the data is loaded.
               A server-side export would be a different feature; this is the one
@@ -376,7 +398,7 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
               URL.revokeObjectURL(url)
             }}
           >
-            <Download className="w-4 h-4" /> Export profile
+            <Download className="w-4 h-4" aria-hidden="true" /> Export profile
           </Button>
           {/* QF10: the header "Actions" menu is gone - its four items were copies of the sidebar card and of the tab buttons, and every one failed for an Employee. */}
         </div>
@@ -391,9 +413,9 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
         <div className="flex items-center gap-6">
           <div className="w-20 h-20 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-3xl">{employee.initials}</div>
           <div>
+            {/* No status badge: the profile payload carries no employment status, and a hard-coded "Active" would say so about someone who may not be. */}
             <div className="flex flex-wrap items-center gap-3 mb-1">
               <h2 className="text-2xl font-semibold text-foreground">{employee.name}</h2>
-              <StatusBadge status="success" label="Active" />
             </div>
             <p className="text-sm font-medium text-foreground mb-2">{employee.role}</p>
             <div className="flex items-center gap-3 text-xs text-muted-foreground font-medium">
@@ -436,28 +458,6 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
       )}
 
       <PageTabs tabs={PROFILE_TABS} active={activeTab} onChange={setActiveTab} label="Employee profile sections" idPrefix="profile" />
-
-      {people.length > 1 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <label htmlFor={`${ids}-viewing`} className="text-sm font-medium">Viewing</label>
-          <Select
-            id={`${ids}-viewing`}
-            aria-label="Viewing"
-            options={[
-              { label: 'Myself', value: '' },
-              ...people.map((p) => ({
-                label: [p.first_name, p.last_name].filter(Boolean).join(' ') || p.email || `#${p.id}`,
-                value: String(p.id),
-              })),
-            ]}
-            value={pickedId}
-            onChange={setPickedId}
-            placeholder="Select an employee"
-            className="h-9 w-72 bg-background"
-          />
-          {peopleNote && <span className="text-xs text-muted-foreground">{peopleNote}</span>}
-        </div>
-      )}
 
       <TabPanel id="ratings" active={activeTab} idPrefix="profile">
       {/* QF7 (owner point 20): this tab used to mount the HR rating panel for EVERYONE, so an employee on their own profile met a red "You do not have permission to
@@ -609,7 +609,6 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
                             <DropdownMenuTrigger className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground outline-none transition-colors mx-auto"><MoreVertical className="w-4 h-4" /></DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem onClick={() => handleViewDetails(item, group.category)}>View details</DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => handleViewHistory(item, group.category)}>History</DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>
@@ -693,31 +692,10 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
       </TabPanel>
 
       {/* ===== COMPETENCY HISTORY ===== */}
-      <TabPanel id="history" active={activeTab} idPrefix="profile">
-      <div className="bg-card border border-border rounded-xl shadow-sm p-6 min-h-[400px]">
-        <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2"><History className="w-4 h-4 text-muted-foreground" /> Competency assessment history</h3>
-        {competencyTimeline.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-12">No competency history for this employee yet.</p>
-        ) : (
-          <div className="relative flex flex-col gap-0 pl-2">
-            <div className="absolute left-[9px] top-2 bottom-2 w-0.5 bg-border" />
-            {competencyTimeline.map((item, i) => (
-              <div key={`${item.skill_id}-${i}`} className="flex items-start gap-4 relative pl-8 pb-5">
-                <div className={`absolute left-0 top-1 w-4 h-4 rounded-full border-2 border-background ${getLevelColor(item.current)}`} />
-                <div className="flex-1 flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">{item.name}</p>
-                    <p className="text-xs text-muted-foreground">{item.category} · Assessed by {item.assessor || 'System'}</p>
-                  </div>
-                  <div className="flex items-center gap-4 shrink-0">
-                    <StatusBadge status="processing" label={`Level ${item.current} · ${getLevelLabel(item.current)}`} size="sm" />
-                    <span className="text-xs text-muted-foreground w-24 text-right">{item.date || '—'}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+      <TabPanel id="progress" active={activeTab} idPrefix="profile">
+      {/* The real record: every change of a level with the value it replaced and what caused it. Someone else's record is asked for by id (HR/admin); one's own needs no id. */}
+      <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+        <CmCapabilityProgress userId={viewingSomeoneElse ? Number(effectiveUserId) : undefined} title="Progress and evidence" />
       </div>
       </TabPanel>
 
@@ -788,29 +766,6 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
       </TabPanel>
 
       {/* ===== PROFILE INFO ===== */}
-      <TabPanel id="profile" active={activeTab} idPrefix="profile">
-      <div className="bg-card border border-border rounded-xl shadow-sm p-6 min-h-[400px]">
-        <h3 className="font-semibold text-foreground mb-4 flex items-center gap-2"><FileText className="w-4 h-4 text-muted-foreground" /> Profile information</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-5">
-          {[
-            { label: 'Full name', value: employee.name },
-            { label: 'Employee ID', value: card.employeeId },
-            { label: 'Job role', value: employee.role },
-            { label: 'Department', value: employee.department },
-            { label: 'Location', value: card.location },
-            { label: 'Reports to', value: card.reportsTo },
-            { label: 'Experience', value: card.experience },
-            { label: 'Joined', value: card.joined },
-          ].map(f => (
-            <div key={f.label}>
-              <p className="text-xs font-medium text-muted-foreground mb-1">{f.label}</p>
-              <p className="text-sm font-semibold text-foreground">{f.value || <span className="font-normal text-muted-foreground">{NOT_RECORDED}</span>}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-      </TabPanel>
-
       {/* ===== EVIDENCE REPOSITORY ===== */}
       <TabPanel id="evidence" active={activeTab} idPrefix="profile">
       <div className="bg-card border border-border rounded-xl shadow-sm p-6 min-h-[400px]">
@@ -935,58 +890,8 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
                 <div className="flex justify-between"><span className="text-muted-foreground">Assessed by</span><span className="font-semibold text-foreground">{detailItem.assessor}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Interest level</span><span className="font-semibold text-foreground">{detailItem.interest_level}/5</span></div>
               </div>
-              <div className="flex gap-2 mt-2">
-                <Button variant="outline" className="flex-1 gap-2" onClick={() => { setDetailItem(null); handleViewHistory(detailItem, detailItem.category) }}><History className="w-4 h-4" /> View history</Button>
-              </div>
             </div>
           )}
-        </DialogContent>
-      </Dialog>
-
-      {/* ===== HISTORY DIALOG ===== */}
-      <Dialog open={!!historyItem} onOpenChange={() => { setHistoryItem(null); clearSkillHistory() }}>
-        <DialogContent className="rounded-xl max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Clock className="w-5 h-5" /> {historyItem?.name} — History</DialogTitle>
-            <DialogDescription>{historyItem?.category}</DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            {skillHistoryLoading ? (
-              <p className="text-sm text-muted-foreground text-center py-8">Loading history...</p>
-            ) : skillHistory ? (
-              <div className="flex flex-col gap-4">
-                <div className="bg-muted/30 rounded-xl p-4">
-                  <p className="text-xs font-semibold text-muted-foreground mb-2">Current state</p>
-                  <div className="flex items-center gap-4">
-                    <div className="flex items-center gap-1">
-                      {[1, 2, 3, 4, 5].map(s => (
-                        <Star key={s} className={`w-5 h-5 ${s <= skillHistory.skill.current_level ? 'text-primary fill-primary' : 'text-muted'}`} />
-                      ))}
-                    </div>
-                    <span className="text-sm font-semibold">{getLevelLabel(skillHistory.skill.current_level)}</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-2">Last assessed by: {skillHistory.skill.assessor || 'System'}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-muted-foreground mb-3">Timeline</p>
-                  <div className="flex flex-col gap-0 relative">
-                    <div className="absolute left-[7px] top-2 bottom-2 w-0.5 bg-border" />
-                    {skillHistory.timeline.map((entry, i) => (
-                      <div key={i} className="flex items-start gap-4 relative pl-6 pb-4">
-                        <div className={`absolute left-0 top-1.5 w-4 h-4 rounded-full border-2 ${i === 0 ? 'bg-primary border-primary' : 'bg-background border-border'}`} />
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">{entry.action}</p>
-                          <p className="text-xs text-muted-foreground">Level {entry.level} — {entry.date} — by {entry.by}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground text-center py-8">No history available.</p>
-            )}
-          </div>
         </DialogContent>
       </Dialog>
 

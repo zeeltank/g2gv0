@@ -1178,7 +1178,7 @@ export function MeDashboard() {
         <Go to={link('my_learning')}>My Learning</Go>
         <Go to={link('my_assessment')}>My Assessment</Go>
         <Go to={link('my_capability')}>My Capability</Go>
-        <Go to={link('capability_explorer')}>Capability Explorer</Go>
+        <Go to={link('capability_explorer')}>Role Explorer</Go>
         <Go to={link('my_learning_report')}>My Learning Report</Go>
         <Go to={link('leave_requests')}>Leave</Go>
       </nav>

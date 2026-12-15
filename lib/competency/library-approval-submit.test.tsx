@@ -345,13 +345,13 @@ describe('what "Not submitted" means, on the screen', () => {
     const text = line.textContent ?? ''
     assert.match(text, /nobody has sent the competency for approval yet/)
     assert.match(text, /Submit for approval on its row/)
-    assert.match(text, /Audit & Activity Center, on the Approvals tab/)
+    assert.match(text, /Reviewers decide in Approvals & Audit Trail, on the Approvals tab/)
     assert.ok(!/!/.test(text), 'no exclamation mark')
   })
 })
 
 describe('"Open approvals"', () => {
-  it('opens the Audit & Activity Center for a profile that can see it', async () => {
+  it('opens Approvals & Audit Trail for a profile that can see it', async () => {
     const { k, router } = await mount('administrator', { menu: MENU_WITH_AUDIT })
     const open = k.all('button').find((b) => nameOf(b) === 'Open approvals')
     assert.ok(open, 'drawn for an administrator')
@@ -366,7 +366,7 @@ describe('"Open approvals"', () => {
     await k.click(k.all('button').find((b) => nameOf(b) === 'Open approvals')!)
     await k.tick(40)
     assert.deepEqual(router.written, [], 'nobody was sent anywhere')
-    assert.match(k.one('[role="alert"]')?.textContent ?? '', /You do not have access to the Audit & Activity Center\. Ask an administrator to grant it under Role & Permissions\./)
+    assert.match(k.one('[role="alert"]')?.textContent ?? '', /You do not have access to Approvals & Audit Trail\. Ask an administrator to grant it under Role & Permissions\./)
   })
 
   it('waits for the sidebar menu: disabled and silent while it loads, then it opens the screen', async () => {
@@ -397,7 +397,7 @@ describe('"Open approvals"', () => {
     await k.click(k.all('button').find((b) => nameOf(b) === 'Open approvals')!)
     await k.tick(30)
     assert.deepEqual(router.written, [])
-    assert.match(k.one('[role="alert"]')?.textContent ?? '', /You do not have access to the Audit & Activity Center/)
+    assert.match(k.one('[role="alert"]')?.textContent ?? '', /You do not have access to Approvals & Audit Trail/)
   })
 
   it('builds the address with ?tab=approvals, or &tab=approvals when the address already has a query', async () => {

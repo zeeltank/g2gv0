@@ -74,7 +74,7 @@ function Section<T>({
   return (
     <div data-testid={`recon-${listKey}`}>
       <div className="flex items-start justify-between gap-3 mb-2">
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        <h3 className="text-sm font-medium text-foreground">{title}</h3>
         {action}
       </div>
       <p className="text-xs text-muted-foreground mb-2">{intro}</p>
@@ -106,12 +106,12 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
 
   if (loading) {
     return (
-      <div className="space-y-3 p-2">
+      <div role="status" aria-label="Checking frameworks and roles…" className="space-y-3 p-2">
         {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full rounded-xl" />)}
       </div>
     )
   }
-  if (error) return <ErrorState title="Couldn't load reconciliation" description={error} retry={onRetry} className="m-6" />
+  if (error) return <ErrorState title="Couldn't load the mismatches" description={error} retry={onRetry} className="m-6" />
   if (meta?.clean) {
     return (
       <EmptyState
@@ -137,16 +137,17 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Plain names (15 Dec 2026): "Not applied", "Contradicts" and "Orphan targets" read as database words. The four lists keep their keys and their testids. */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {([
-          ['Not applied', count('not_applied'), 'The framework expects it; the role does not require it'],
+          ['Missing from the role', count('not_applied'), 'The framework expects it; the role does not require it'],
           ['No framework', count('no_framework'), canonical ? 'A role requirement whose competency is filed under no framework' : 'A role target no framework target backs'],
-          ['Contradicts', count('contradicts'), 'Role target differs from the framework default'],
-          ['Orphan targets', count('orphan_targets'), 'Target rows the competency does not claim'],
+          ['Different level', count('contradicts'), 'Role target differs from the framework default'],
+          ['Unclaimed targets', count('orphan_targets'), 'Target rows the competency does not claim'],
         ] as [string, number, string][]).map(([label, n, hint]) => (
           <div key={label} className="rounded-xl border border-border bg-background p-3" title={hint}>
             <p className="text-2xl font-semibold text-foreground tabular-nums">{fmt(n)}</p>
-            <p className="text-xs font-semibold text-muted-foreground mt-0.5">{label}</p>
+            <p className="text-xs font-medium text-muted-foreground mt-0.5">{label}</p>
           </div>
         ))}
       </div>
@@ -191,7 +192,7 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
 
       <Section
         listKey="contradicts"
-        title="Role target contradicts its framework"
+        title="Role level differs from its framework"
         intro="Legitimate as a deliberate override, but it should be a choice somebody made, not a divergence nobody noticed."
         clear="To clear a row: set the role's level to the framework's level. A deliberate override stays listed, because there is nowhere to mark it as accepted yet."
         rows={data?.contradicts ?? []}
@@ -246,7 +247,7 @@ export function CmReconciliationView({ loading, error, onRetry, data, meta, onOp
 
       <Section
         listKey="orphan_targets"
-        title="Target rows the competency does not claim"
+        title="Targets the competency does not claim"
         intro={
           <>
             A competency belongs to exactly one framework, the one on the competency itself. These target rows name a different framework, so they are read but never applied.

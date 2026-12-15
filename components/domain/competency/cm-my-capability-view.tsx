@@ -123,7 +123,7 @@ export function CmMyCapabilityView({ gap, roleName, nextStep, comingUp, levelNam
   return (
     <div className="flex flex-col gap-6" data-testid="my-capability-view">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">My capability</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">My Capability</h1>
         {roleName && (
           <span className="rounded-full bg-muted px-3 py-1.5 text-sm text-foreground" data-testid="mc-role">
             Your role: <span className="font-semibold">{roleName}</span>

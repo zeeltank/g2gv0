@@ -167,9 +167,8 @@ export function CmCapabilityProgress({ userId, competencyId, title = 'Capability
     <section className="flex flex-col gap-5" data-testid="capability-report">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Evidence-led view</p>
-          <h3 className="mt-1 text-lg font-medium text-foreground">{title}</h3>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">See where you stand now, what changed, and the evidence that supports each movement.</p>
+          <h3 className="text-lg font-medium text-foreground">{title}</h3>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{data?.is_self ? 'See where you stand now, what changed, and the evidence that supports each movement.' : 'See where this person stands now, what changed, and the evidence that supports each movement.'}</p>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4 text-success" aria-hidden="true" /> Verified evidence is shown by source</div>
       </header>
@@ -187,7 +186,7 @@ export function CmCapabilityProgress({ userId, competencyId, title = 'Capability
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
         <Card className="p-4" data-testid="capability-report-map">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-2"><div><h4 className="text-sm font-medium text-foreground">Capability map</h4><p className="mt-1 text-xs text-muted-foreground">The dark marker is the level your role requires. The filled bar is your current measured level.</p></div><span className="text-xs text-muted-foreground">1–5 scale</span></div>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2"><div><h4 className="text-sm font-medium text-foreground">Capability map</h4><p className="mt-1 text-xs text-muted-foreground">{data?.is_self ? 'The dark marker is the level your role requires. The filled bar is your current measured level.' : 'The dark marker is the level this person’s role requires. The filled bar is their current measured level.'}</p></div><span className="text-xs text-muted-foreground">1–5 scale</span></div>
           <ul>{competencies.map((row) => <CapabilityProgressRowView key={row.competency_id} row={row} />)}</ul>
         </Card>
 

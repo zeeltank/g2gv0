@@ -117,7 +117,7 @@ export function CmCompetencyComposer({
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold">KASBA items</p>
+          <p className="text-sm font-medium">Items by kind</p>
           <Button variant="outline" size="sm" onClick={() => setItems((p) => [...p, blankItem()])} className="gap-1.5">
             <Plus className="h-3.5 w-3.5" /> Add item
           </Button>
@@ -209,7 +209,7 @@ export function CmCompetencyComposer({
           <p className="text-xs leading-relaxed text-amber-900 dark:text-amber-200">
             <span className="font-semibold">{heldCount} of {items.length} items will be held as labels.</span>{' '}
             They are saved and usable, but they are <span className="font-semibold">not linked by key</span>, so they
-            count as unresolved in capability coverage until a central list exists for their dimension.
+            count as unresolved in capability coverage until a central list exists for their kind.
           </p>
         </div>
       )}

@@ -335,6 +335,41 @@ function filterParams(filters?: CompetencyFilters) {
   }
 }
 
+/* ------------------------------------------------------------------ *
+ * What is waiting for THIS person to decide (the Dashboard's "Waiting for your decision")
+ * ------------------------------------------------------------------ */
+
+/**
+ * GET /competency/approvals cuts each of its two lists (approval requests, role-mapping reviews) at this many rows (ApprovalController::index, `limit(200)`, read in source 15 Dec 2026).
+ * A count that reaches it is "at least this many", and the Dashboard says so with a plus sign instead of claiming an exact figure.
+ */
+export const APPROVAL_LIST_LIMIT = 200
+
+/** The part of an approval row this count reads. */
+export interface ApprovalRowForCount {
+  source: string
+  status: string
+}
+
+export interface DecisionCount {
+  count: number
+  /** True when the server's list was cut: there may be more than `count`. */
+  capped: boolean
+}
+
+/**
+ * How many pending requests THIS person can decide on the Approvals tab. Read in source (ApprovalController, routes/api.php, 15 Dec 2026):
+ *   - the queue is READ by the record readers but DECIDED (approve, reject, approve all) only by the record owners (`subject:record_owners`: administrator, HR manager, HR executive).
+ *     The caller asks this only for an owner; a reader who is not an owner has nothing to decide, so none is counted and none is asked for.
+ *   - only `source: 'approval'` rows (a competency or a framework) are decided there. A role-mapping review (`source: 'mapping-review'`) is listed for completeness but is decided on the
+ *     Frameworks & Requirements screen, so it is not counted here (it would be a figure the person cannot act on from the screen the figure opens).
+ *   - only a PENDING row waits for a decision.
+ */
+export function competencyRequestsToDecide(rows: readonly ApprovalRowForCount[]): DecisionCount {
+  const count = rows.filter((row) => row.source === 'approval' && row.status === 'pending').length
+  return { count, capped: count >= APPROVAL_LIST_LIMIT }
+}
+
 export const competencyCommandCenterService = {
   /** `view` 'my_reports' asks for the figures of the caller's direct reports only (DA4); anything else is the whole organisation and sends nothing extra, exactly as before. */
   getCommandCenter: (context: LaravelContext, filters?: CompetencyFilters, view?: DashboardView) =>

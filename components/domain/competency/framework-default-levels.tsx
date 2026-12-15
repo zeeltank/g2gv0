@@ -41,7 +41,7 @@ export function FrameworkDefaultLevels({ frameworkId, members, onSaved }: Framew
   return (
     <section aria-label="Default level of each competency" className="mt-6 flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-background p-4" data-testid="default-levels">
       <div>
-        <h4 className="text-sm font-bold text-foreground">Default level of each competency</h4>
+        <h4 className="text-sm font-medium text-foreground">Default level of each competency</h4>
         <p className="mt-1 text-xs text-muted-foreground">
           When a role uses this framework, each competency is added at the level set here. A competency with no default level is not added.
         </p>
@@ -51,7 +51,7 @@ export function FrameworkDefaultLevels({ frameworkId, members, onSaved }: Framew
         {members.map((member) => (
           <div key={member.competency_id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border/60 p-2.5 sm:flex-row sm:items-center" data-testid={`default-level-row-${member.competency_id}`}>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-foreground">{member.name}</p>
+              <p className="truncate text-sm font-medium text-foreground">{member.name}</p>
               {member.code && <p className="text-xs text-muted-foreground">{member.code}</p>}
             </div>
             <div className="w-full sm:w-64">
@@ -70,10 +70,10 @@ export function FrameworkDefaultLevels({ frameworkId, members, onSaved }: Framew
 
       {canEdit ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={disabled || changes.length === 0} onClick={() => void save()} className="h-9 font-semibold" data-testid="default-levels-save">
-            {saving ? 'Saving...' : 'Save default levels'}
+          <Button disabled={disabled || changes.length === 0} onClick={() => void save()} className="h-9" data-testid="default-levels-save">
+            {saving ? 'Saving…' : 'Save default levels'}
           </Button>
-          <Button variant="outline" disabled={disabled || changes.length === 0} onClick={undo} className="h-9 font-semibold" data-testid="default-levels-undo">
+          <Button variant="outline" disabled={disabled || changes.length === 0} onClick={undo} className="h-9" data-testid="default-levels-undo">
             Undo changes
           </Button>
           <span className="text-xs text-muted-foreground" data-testid="default-levels-summary">{summaryLine(changes.length)}</span>

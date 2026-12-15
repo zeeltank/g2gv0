@@ -5,6 +5,7 @@ import { routerHarness } from '../signals/router-harness'
 import { approvalsTabLabel } from './approval-queue-copy'
 import { ALL_ROLES } from '../../types/role'
 import { MENU, RECORD_READERS, approvalWorld } from './approval-queue-fixtures'
+import { installRoleChangeWorld } from './cmA-mapping-world'
 
 /**
  * THE NUMBER ON THE APPROVALS TAB (10 Dec 2026): nobody was told that something waited for them.
@@ -14,7 +15,7 @@ import { MENU, RECORD_READERS, approvalWorld } from './approval-queue-fixtures'
  *  - the number comes from ONE small read, made only for the people who may read the queue (the server answers anybody else with a 403, so they are not asked), and it is not polled;
  *  - when that read fails the tab simply has no number: no banner, no error;
  *  - deciding a request in the open queue moves the number on the tab;
- *  - the screen opens on the tab its address names (`?tab=approvals`, the link the Competency Library's "Open approvals" sends), on the Activity Timeline with no tab or an unknown one, and writes nothing to the address.
+ *  - the screen opens on the tab its address names (`?tab=approvals`, the link the Competency Library's "Open approvals" sends), on the Activity timeline with no tab or an unknown one, and writes nothing to the address.
  */
 
 afterEach(async () => {
@@ -43,6 +44,7 @@ async function mountAudit(role: string, options: { prepare?: (world: ReturnType<
   mock.method(competencyApprovalService, 'bulkApprove', world.bulkApprove as never)
   mock.method(competencyApprovalService, 'settings', world.settings as never)
   mock.method(sidebarService, 'getMenu', (async () => ({ status_code: 1, message: 'ok', data: MENU })) as never)
+  await installRoleChangeWorld(world)
   mock.method(competencyAuditService, 'list', (async () => ({ status: 1, message: 'ok', data: [], pagination: { page: 1, per_page: 25, total: 0, last_page: 1 } })) as never)
   mock.method(competencyAuditService, 'metrics', (async () => ({ status: 1, message: 'ok', data: { total: 0, approvals: 0, updates: 0, comments: 0, imports_exports: 0, range_label: 'All time' } })) as never)
   mock.method(competencyAuditService, 'filterOptions', (async () => ({ status: 1, message: 'ok', data: { date_ranges: [], record_types: [], modules: [], users: [], action_classes: [] } })) as never)
@@ -57,13 +59,13 @@ async function mountAudit(role: string, options: { prepare?: (world: ReturnType<
   return { k, world, router }
 }
 
-const TAB_NAMES = ['Activity Timeline', 'Approvals', 'Comments', 'Version History', 'Imports / Exports', 'User Actions Log']
-/** The six tab buttons of the Audit & Activity Center, by their visible text. */
-const tabs = (k: Kit) => k.all('button').filter((b) => TAB_NAMES.some((name) => (b.textContent ?? '').trim().startsWith(name)) && b.classList.contains('relative'))
+const TAB_NAMES = ['Activity timeline', 'Approvals', 'Comments', 'Version history', 'Imports and exports', 'Activity by person']
+/** The six tabs of Approvals & Audit Trail (a real tab list since 15 Dec 2026), by their visible text. */
+const tabs = (k: Kit) => k.all('[role="tab"]').filter((b) => TAB_NAMES.some((name) => (b.textContent ?? '').trim().startsWith(name)))
 const approvalsTab = (k: Kit) => tabs(k).find((b) => (b.textContent ?? '').trim().startsWith('Approvals'))!
 
-/** The tab that is drawn as the chosen one (the others are muted). */
-const chosenTabs = (k: Kit) => tabs(k).filter((b) => b.className.split(' ').includes('text-primary')).map((b) => (b.textContent ?? '').replace(/\s*\(\d+\)$/, '').trim())
+/** The tab that is the selected one. */
+const chosenTabs = (k: Kit) => tabs(k).filter((b) => b.getAttribute('aria-selected') === 'true').map((b) => (b.textContent ?? '').replace(/\s*\(\d+\)$/, '').trim())
 
 describe('the words on the tab', () => {
   it('a number when something waits, none at zero or when it is not known', () => {
@@ -123,7 +125,7 @@ describe('the Approvals tab of the Audit & Activity Center', () => {
     const { k, world } = await mountAudit('hr_manager')
     await k.click(approvalsTab(k))
     await k.tick(200)
-    assert.match(k.bodyText(), /Approve all \(2\)/, 'the queue is open')
+    assert.match(k.bodyText(), /Approve all \(3\)/, 'the queue is open')
 
     await k.click(k.withText('Approve')!)
     await k.tick(200)
@@ -137,25 +139,25 @@ describe('the tab the address names', () => {
   it('opens the Approvals tab (and its queue) for ?tab=approvals, and writes nothing to the address', async () => {
     const { k, router } = await mountAudit('hr_manager', { search: 'tab=approvals' })
     assert.deepEqual(chosenTabs(k), ['Approvals'])
-    assert.match(k.bodyText(), /Approve all \(2\)/, 'the queue is what is on the page')
+    assert.match(k.bodyText(), /Approve all \(3\)/, 'the queue is what is on the page')
     assert.deepEqual(router.written, [], 'nothing is written on open')
   })
 
-  it('opens the Activity Timeline on the bare address', async () => {
+  it('opens the Activity timeline on the bare address', async () => {
     const { k, router } = await mountAudit('hr_manager')
-    assert.deepEqual(chosenTabs(k), ['Activity Timeline'])
+    assert.deepEqual(chosenTabs(k), ['Activity timeline'])
     assert.ok(!/Approve all/.test(k.bodyText()), 'the queue is not open')
     assert.deepEqual(router.written, [])
   })
 
-  it('falls back to the Activity Timeline for a tab it does not know', async () => {
+  it('falls back to the Activity timeline for a tab it does not know', async () => {
     const { k } = await mountAudit('hr_manager', { search: 'tab=zzz' })
-    assert.deepEqual(chosenTabs(k), ['Activity Timeline'])
+    assert.deepEqual(chosenTabs(k), ['Activity timeline'])
   })
 
   it('opens each of the six tabs by its id', async () => {
     const ids: Array<[string, string]> = [
-      ['timeline', 'Activity Timeline'], ['approvals', 'Approvals'], ['comments', 'Comments'], ['history', 'Version History'], ['io', 'Imports / Exports'], ['actions', 'User Actions Log'],
+      ['timeline', 'Activity timeline'], ['approvals', 'Approvals'], ['comments', 'Comments'], ['history', 'Version history'], ['io', 'Imports and exports'], ['actions', 'Activity by person'],
     ]
     for (const [id, label] of ids) {
       const { k } = await mountAudit('hr_manager', { search: `tab=${id}` })
