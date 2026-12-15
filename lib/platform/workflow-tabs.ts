@@ -4,35 +4,42 @@
  * Pure and dependency-free (type-only imports) so the rules can be tested without a browser, and so a Next page file does not have to export them: a
  * `page.tsx` may export only its default component.
  *
- * THE RULES (contract WORKFLOWS-MERGE.md, "The shape of the page"):
- *   - Sales & Marketing (`crm`) and the central view (no module) show three tabs: Automations, Approvals, Runs. The first tab named in `ids` is the one a plain
- *     address opens: Automations for `crm`, Approvals for the central view.
- *   - Every OTHER module shows Approvals only, with no tab bar, exactly as the page did before the merge.
- * Automations and Runs read the tenant's GTM engine, which has no split by module, so only the two views above carry them.
+ * THE RULES (decision D15 of the Workflows and Schedules work; this page used to be the three-tab page of contract WORKFLOWS-MERGE.md):
+ *   - Every view starts with Workflows (the new one engine: personal, team, department, role and organisation workflows, started by hand, by an event or by a schedule),
+ *     then Approvals, then Run history. Workflows is the tab a plain address opens.
+ *   - Sales & Marketing (`crm`) and the central view (no module) also carry the two old tabs of the Sales engine, renamed Sales automations and Sales runs; they read the
+ *     tenant's GTM engine, which has no split by module, so no other module shows them. Their ids are the old ones, so no existing link changes.
+ *   - The central view alone carries System jobs, the old Schedules page: what the server runs by itself. A module's own jobs are still reached through
+ *     `/platform-services/scheduler?module=`.
  */
 
 import type { DecentralizedModuleKey } from './access-links'
 
-export type WorkflowTabId = 'automations' | 'approvals' | 'runs'
+export type WorkflowTabId = 'workflows' | 'approvals' | 'history' | 'automations' | 'runs' | 'system'
 
 export interface WorkflowTab {
   id: WorkflowTabId
   label: string
 }
 
-/** The tabs in the order they are drawn: the same for every view that has more than one. */
+/** Every tab there is, in the order they are drawn. A view draws the ones it carries. */
 export const WORKFLOW_TABS: readonly WorkflowTab[] = [
-  { id: 'automations', label: 'Automations' },
+  { id: 'workflows', label: 'Workflows' },
   { id: 'approvals', label: 'Approvals' },
-  { id: 'runs', label: 'Runs' },
+  { id: 'history', label: 'Run history' },
+  { id: 'automations', label: 'Sales automations' },
+  { id: 'runs', label: 'Sales runs' },
+  { id: 'system', label: 'System jobs' },
 ]
 
 /**
- * Module-level constants, because `useUrlTab` takes its list as a dependency: the FIRST id is the tab a plain address opens, the order is not the drawing order.
+ * Module-level constants, because `useUrlTab` takes its list as a dependency: the FIRST id is the tab a plain address opens, and here the order is also the drawing order.
  */
-export const CRM_TAB_IDS: readonly WorkflowTabId[] = ['automations', 'approvals', 'runs']
-export const CENTRAL_TAB_IDS: readonly WorkflowTabId[] = ['approvals', 'automations', 'runs']
-export const APPROVALS_ONLY_TAB_IDS: readonly WorkflowTabId[] = ['approvals']
+export const CENTRAL_TAB_IDS: readonly WorkflowTabId[] = ['workflows', 'approvals', 'history', 'automations', 'runs', 'system']
+export const CRM_TAB_IDS: readonly WorkflowTabId[] = ['workflows', 'approvals', 'history', 'automations', 'runs']
+export const MODULE_TAB_IDS: readonly WorkflowTabId[] = ['workflows', 'approvals', 'history']
+/** The central view for a person who holds no Platform Services right: the same tabs without System jobs (the server would refuse them its answer). */
+export const CENTRAL_WITHOUT_SYSTEM_TAB_IDS: readonly WorkflowTabId[] = ['workflows', 'approvals', 'history', 'automations', 'runs']
 
 export interface WorkflowTabRules {
   /** What `useUrlTab` accepts; the first one is the default. */
@@ -40,22 +47,20 @@ export interface WorkflowTabRules {
   /** The tabs to draw, in drawing order. */
   tabs: readonly WorkflowTab[]
   defaultTab: WorkflowTabId
-  /** False when only Approvals exists: then there is nothing to switch between and no bar is drawn. */
+  /** Always true now: every view has at least Workflows, Approvals and Run history. Kept so the shell need not change if a view ever has one tab again. */
   showTabBar: boolean
 }
 
-export function workflowTabRules(moduleKey: DecentralizedModuleKey | null): WorkflowTabRules {
-  if (moduleKey === null || moduleKey === 'crm') {
-    const ids = moduleKey === 'crm' ? CRM_TAB_IDS : CENTRAL_TAB_IDS
-    return { ids, tabs: WORKFLOW_TABS, defaultTab: ids[0], showTabBar: true }
-  }
+export interface WorkflowTabOptions {
+  /** Whether the person may use System jobs (any Platform Services right). Only the central view has the tab at all. Defaults to true. */
+  showSystem?: boolean
+}
 
-  return {
-    ids: APPROVALS_ONLY_TAB_IDS,
-    tabs: WORKFLOW_TABS.filter((tab) => tab.id === 'approvals'),
-    defaultTab: 'approvals',
-    showTabBar: false,
-  }
+export function workflowTabRules(moduleKey: DecentralizedModuleKey | null, options: WorkflowTabOptions = {}): WorkflowTabRules {
+  const showSystem = options.showSystem ?? true
+  const ids = moduleKey === null ? (showSystem ? CENTRAL_TAB_IDS : CENTRAL_WITHOUT_SYSTEM_TAB_IDS) : moduleKey === 'crm' ? CRM_TAB_IDS : MODULE_TAB_IDS
+
+  return { ids, tabs: WORKFLOW_TABS.filter((tab) => ids.includes(tab.id)), defaultTab: ids[0], showTabBar: ids.length > 1 }
 }
 
 export const WORKFLOW_PAGE_PATH = '/platform-services/workflow'

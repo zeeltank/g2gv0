@@ -1,11 +1,12 @@
 'use client'
 
 /**
- * The tabs of the Workflows page: Automations, Approvals and Runs, with the tab kept in the address (`?tab=`) so a link opens the same tab and Back works.
+ * The tabs of the Workflows page: Workflows, Approvals, Run history, the two Sales tabs and System jobs, with the tab kept in the address (`?tab=`) so a link opens the same
+ * tab and Back works.
  *
- * WHICH TABS EXIST depends on the module (lib/platform/workflow-tabs.ts): Sales & Marketing and the central view carry all three, every other module only Approvals,
- * with no tab bar, as the page was before the merge. The panels come in from the page as elements, so this file knows nothing about what is inside them, and a panel's
- * data is read only when its tab is open (`TabPanel` builds its content only while it is the active one).
+ * WHICH TABS EXIST depends on the module (lib/platform/workflow-tabs.ts): the central view carries all six, Sales & Marketing five, every other module three. The panels come
+ * in from the page as elements, so this file knows nothing about what is inside them, and a panel's data is read only when its tab is open (`TabPanel` builds its content
+ * only while it is the active one).
  *
  * Needs a Suspense boundary above it, like anything that reads the address.
  */
@@ -18,11 +19,11 @@ import { workflowTabRules, type WorkflowTabId } from '@/lib/platform/workflow-ta
 
 const ID_PREFIX = 'workflow'
 
-export function WorkflowTabs({ moduleKey, panels }: { moduleKey: DecentralizedModuleKey | null; panels: Record<WorkflowTabId, ReactNode> }) {
-  const rules = workflowTabRules(moduleKey)
+export function WorkflowTabs({ moduleKey, panels, showSystem = true }: { moduleKey: DecentralizedModuleKey | null; panels: Record<WorkflowTabId, ReactNode>; showSystem?: boolean }) {
+  const rules = workflowTabRules(moduleKey, { showSystem })
   const [active, setActive] = useUrlTab(rules.ids)
 
-  if (!rules.showTabBar) return <>{panels.approvals}</>
+  if (!rules.showTabBar) return <>{panels[rules.defaultTab]}</>
 
   return (
     <div className="space-y-5">
