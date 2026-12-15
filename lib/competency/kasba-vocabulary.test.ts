@@ -104,15 +104,18 @@ describe('one KASBA vocabulary: the old four-kind wording stays out of what peop
     assert.ok(OLD_SPELLINGS.test('a KASA tab') && OLD_SPELLINGS.test('KSAAB model') && !OLD_SPELLINGS.test('KASA_TYPES') && !OLD_SPELLINGS.test('KasaTabId') && !OLD_SPELLINGS.test('KASBA'))
   })
 
-  it('what replaced it says KASBA: the job role card, the chat action, the AI prompt and the screen subtitle name the five kinds', () => {
+  it('what replaced it names the five kinds: the job role card and the screen subtitle say them in plain words (15 Dec 2026: no "KASBA" on screen), the chat action and the AI prompt keep the name', () => {
     const modal = lf(readFileSync(join(FRONT, 'components/domain/competency/libraries/library-detail-modal.tsx'), 'utf8'))
     const chat = lf(readFileSync(join(FRONT, 'lib/chat-actions/g2g/actions-capability-library.ts'), 'utf8'))
     const prompt = lf(readFileSync(join(FRONT, 'lib/ai/prompts/job-role-competency.ts'), 'utf8'))
     const screen = lf(readFileSync(join(FRONT, 'components/domain/competency/cm-libraries-taxonomy.tsx'), 'utf8'))
 
-    assert.match(modal, /label: 'KASBA Attributes'/)
+    // The tab that holds the role's knowledge, ability, behaviour and attitude items is no longer called "KASBA Attributes": a person reads "Other requirements" and its hint names the kinds.
+    assert.match(modal, /label: 'Other requirements'.*hint: 'Knowledge, ability, behaviour and attitude\./)
+    assert.doesNotMatch(modal, /label: 'KASBA Attributes'/)
     assert.match(chat, /label: 'Add a KASBA entry'/)
     assert.match(prompt, /five KASBA kinds/)
-    assert.match(screen.replace(/\s+/g, ' '), /the five KASBA kinds \(knowledge, ability, skill, behaviour and attitude\)/)
+    assert.match(screen.replace(/\s+/g, ' '), /the knowledge, abilities, skills, behaviours and attitudes that competencies are built from/)
+    assert.doesNotMatch(frontendText('cm-libraries-taxonomy.tsx', screen).join(' '), /KASBA/, 'no "KASBA" in what the screen says')
   })
 })

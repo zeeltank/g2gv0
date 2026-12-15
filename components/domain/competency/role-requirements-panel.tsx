@@ -252,7 +252,7 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
     <div className="space-y-4">
       <div className="rounded-lg border border-border bg-card p-4">
         <div className="flex items-start gap-3">
-          <ShieldCheck className="w-5 h-5 text-primary mt-0.5 shrink-0" aria-hidden="true" />
+          <ShieldCheck className="w-5 h-5 text-muted-foreground mt-0.5 shrink-0" aria-hidden="true" />
           <div className="text-sm text-muted-foreground">
             <p className="font-medium text-foreground">What a role requires</p>
             <p className="mt-1">
@@ -292,10 +292,10 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
               />
             </div>
             <Button variant="outline" onClick={addRow} disabled={!addId} className="gap-2">
-              <Plus className="w-4 h-4" /> Add
+              <Plus className="w-4 h-4" aria-hidden="true" /> Add
             </Button>
             <Button onClick={save} disabled={saving || loading} className="gap-2 ml-auto">
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Save className="w-4 h-4" aria-hidden="true" />}
               Save requirements
             </Button>
           </>
@@ -340,7 +340,7 @@ export function RoleRequirementsPanel({ initialRoleId = null }: { initialRoleId?
       {roleId === null ? (
         <EmptyState title="Select a job role" description={write ? 'Pick a role to see and edit what it requires.' : 'Pick a role to see what it requires.'} />
       ) : loading ? (
-        <div className="py-10 text-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></div>
+        <div role="status" aria-label="Loading requirements…" className="py-10 text-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin mx-auto" aria-hidden="true" /></div>
       ) : rows.length === 0 ? (
         <EmptyState
           title="No requirements yet"

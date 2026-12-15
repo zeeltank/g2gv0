@@ -442,7 +442,7 @@ export function LibraryForm({
         {/* Without this the dropdown is an empty box with no way forward. */}
         {field.taxonomy === 'category' && categories.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            No {field.label.toLowerCase()} defined yet — add one from the Taxonomy panel first.
+            No {field.label.toLowerCase()} defined yet — add one under Categories first.
           </p>
         ) : field.source ? (
           // Say how many this organisation actually has. A picker that hides
@@ -645,7 +645,7 @@ export function LibraryForm({
                   <span className="text-xs text-destructive">{roleLibraryError}</span>
                 ) : !roleLibrary.length ? (
                   <span className="text-xs text-muted-foreground">
-                    This organisation has no competencies yet — create them in Competency Library
+                    This organisation has no competencies yet — create them under Competencies
                     first, then they can be required here.
                   </span>
                 ) : (

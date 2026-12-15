@@ -45,9 +45,14 @@ interface ScopeItem {
   kasbaType: string
 }
 
-export function CmAssessmentAuthor() {
+export function CmAssessmentAuthor({ embedded = false, onChanged }: {
+  /** Inside the "New assessment" panel of the workspace, which supplies the title, the card and the way to close it: the form is open from the start. */
+  embedded?: boolean
+  /** Called after a draft was saved or published, so a list beside it can read again. */
+  onChanged?: () => void
+} = {}) {
   const { user } = useAuth()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(embedded)
   const [roles, setRoles] = useState<{ id: number; name: string; department?: string | null; competency_count: number }[]>([])
   const [roleId, setRoleId] = useState('')
   const [scopeKind, setScopeKind] = useState<ScopeKind>('competency')
@@ -164,6 +169,7 @@ export function CmAssessmentAuthor() {
         is_open: isOpen,
       }, getLaravelContext(user))
       setResult(res)
+      onChanged?.()
     } catch (e) {
       // The server names the question that is wrong and saved nothing; that sentence is shown as it was said.
       setError(e instanceof ApiError ? e.fullMessage : e instanceof Error ? e.message : 'The assessment could not be saved.')
@@ -182,30 +188,33 @@ export function CmAssessmentAuthor() {
       const res = await aiAssessmentService.publish({ test_id: result.test_id }, getLaravelContext(user))
       // Publishing retires the previous test for this job role, so what it said is shown.
       setPublished(res.message)
+      onChanged?.()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The assessment could not be published.')
     } finally { setBusy(false) }
   }
 
   return (
-    <section className="rounded-2xl border border-primary/10 bg-card/90 p-5 shadow-sm backdrop-blur-2xl" data-testid="assessment-author">
+    <section className={embedded ? undefined : 'rounded-xl border border-border bg-card p-4'} data-testid="assessment-author">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">Write an assessment by hand</h2>
+          {!embedded && <h2 className="text-base font-medium text-foreground">Write an assessment by hand</h2>}
           <p className="text-xs text-muted-foreground">
             You write the questions, so there is no AI call and no cost. Multiple choice only: it is marked automatically.
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="h-9 gap-2 rounded-xl">
-          <PenLine className="size-4" aria-hidden="true" />
-          {open ? 'Close' : 'Write by hand'}
-        </Button>
+        {!embedded && (
+          <Button type="button" variant="outline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            <PenLine className="size-4" aria-hidden="true" />
+            {open ? 'Close' : 'Write by hand'}
+          </Button>
+        )}
       </div>
 
       {open && (
         <div className="mt-5 flex flex-col gap-5">
           {/* ─────────────────── 1 · WHO IT IS FOR AND WHAT IT COVERS ─────────────────── */}
-          <div className="rounded-xl border border-border p-4">
+          <div className="rounded-lg border border-border p-4">
             <p className="mb-3 text-sm font-semibold text-foreground">1 · Who it is for</p>
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <div className="space-y-2">
@@ -233,8 +242,8 @@ export function CmAssessmentAuthor() {
                 <div className="flex flex-wrap gap-2">
                   {([['competency', 'One competency'], ['jobrole', 'The whole job role']] as const).map(([kind, label]) => (
                     <button key={kind} type="button" aria-pressed={scopeKind === kind} onClick={() => pickScope(kind)}
-                      className={cn('rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors',
-                        scopeKind === kind ? 'border-primary bg-primary/5 text-primary' : 'border-border bg-background text-foreground hover:bg-accent')}>
+                      className={cn('rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        scopeKind === kind ? 'border-primary bg-muted/40 text-foreground' : 'border-border bg-background text-foreground hover:bg-accent')}>
                       {label}
                     </button>
                   ))}
@@ -257,9 +266,9 @@ export function CmAssessmentAuthor() {
                       return (
                         <li key={c.id}>
                           <button type="button" aria-pressed={active} onClick={() => { if (active) return; setCompetencyId(String(c.id)); setQuestions([]) }}
-                            className={cn('flex w-full flex-col rounded-lg border px-3 py-2 text-left transition-colors',
-                              active ? 'border-primary bg-primary/5' : 'border-border hover:bg-accent')}>
-                            <span className={cn('text-sm font-medium', active ? 'text-primary' : 'text-foreground')}>{c.name}</span>
+                            className={cn('flex w-full flex-col rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              active ? 'border-primary bg-muted/40' : 'border-border hover:bg-accent')}>
+                            <span className="text-sm font-medium text-foreground">{c.name}</span>
                             <span className="text-xs tabular-nums text-muted-foreground">
                               {c.items.length} item{c.items.length === 1 ? '' : 's'}
                               {c.required_proficiency ? ` · needs level ${c.required_proficiency}` : ''}
@@ -275,7 +284,7 @@ export function CmAssessmentAuthor() {
           </div>
 
           {/* ─────────────────── 2 · THE QUESTIONS, ITEM BY ITEM ─────────────────── */}
-          <div className="rounded-xl border border-border p-4">
+          <div className="rounded-lg border border-border p-4">
             <p className="mb-1 text-sm font-semibold text-foreground">2 · The questions</p>
             <p className="mb-3 text-xs text-muted-foreground">
               Write at least {MIN_QUESTIONS_PER_ITEM} for every item you want to test. An item with fewer cannot change anyone&apos;s level, and an item you leave empty is simply not tested.
@@ -293,7 +302,7 @@ export function CmAssessmentAuthor() {
                 {items.map((item) => {
                   const count = status.perItem.find((p) => p.itemId === item.id)?.count ?? 0
                   return (
-                    <li key={item.id} className="rounded-xl border border-border bg-background p-3" data-testid="author-item">
+                    <li key={item.id} className="rounded-lg border border-border bg-background p-3" data-testid="author-item">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="flex min-w-0 items-start gap-2">
                           <StatusBadge variant="default" label={item.kasbaType} size="sm" className="mt-0.5 shrink-0 capitalize" />
@@ -371,7 +380,7 @@ export function CmAssessmentAuthor() {
           </div>
 
           {/* ─────────────────── 3 · HOW IT IS SAT ─────────────────── */}
-          <div className="rounded-xl border border-border p-4">
+          <div className="rounded-lg border border-border p-4">
             <p className="mb-3 text-sm font-semibold text-foreground">3 · Name and how it is sat</p>
             <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
               <div className="space-y-2 md:col-span-3">
@@ -408,9 +417,9 @@ export function CmAssessmentAuthor() {
           {/* ─────────────────── WHAT IS STILL WRONG, THEN THE BUTTON ─────────────────── */}
           <div className="flex flex-col gap-3 border-t border-border pt-4">
             {scopeChosen && status.messages.length > 0 && questions.length > 0 && (
-              <ul className="flex flex-col gap-1 rounded-xl border border-warning/30 bg-warning/10 px-4 py-2.5 text-sm text-warning" aria-live="polite" data-testid="author-problems">
+              <ul className="flex flex-col gap-1 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-foreground" aria-live="polite" data-testid="author-problems">
                 {status.messages.map((m) => (
-                  <li key={m} className="flex items-start gap-2"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{m}</li>
+                  <li key={m} className="flex items-start gap-2"><AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />{m}</li>
                 ))}
               </ul>
             )}
@@ -420,7 +429,7 @@ export function CmAssessmentAuthor() {
                   ? <><strong className="tabular-nums text-foreground">{questions.length}</strong> question{questions.length === 1 ? '' : 's'} written</>
                   : 'Nothing written yet.'}
               </p>
-              <Button onClick={() => void save()} disabled={!canSave} className="h-10 gap-2 rounded-xl px-5 font-bold">
+              <Button onClick={() => void save()} disabled={!canSave}>
                 <PenLine className="size-4" aria-hidden="true" />
                 {busy ? 'Saving…' : 'Save as draft'}
               </Button>
@@ -428,13 +437,13 @@ export function CmAssessmentAuthor() {
           </div>
 
           {error && (
-            <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm font-medium text-destructive">{error}</p>
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>
           )}
 
           {result && (
-            <div className="rounded-xl border border-primary/10 bg-card/60 p-4" data-testid="author-saved">
+            <div className="rounded-lg border border-border bg-background p-4" data-testid="author-saved">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-sm font-bold text-foreground">Draft saved</p>
+                <p className="text-sm font-medium text-foreground">Draft saved</p>
                 <span className="font-mono text-xs text-muted-foreground">test #{result.test_id} · {result.questions_saved} question{result.questions_saved === 1 ? '' : 's'}</span>
               </div>
               {result.items_without_questions.length > 0 && (
@@ -442,17 +451,17 @@ export function CmAssessmentAuthor() {
                   Not tested by this paper (their ratings stay as they are): {result.items_without_questions.join('; ')}.
                 </p>
               )}
-              <Button type="button" variant="outline" onClick={writeAnother} className="mt-3 h-9 rounded-xl">Write another</Button>
+              <Button type="button" variant="outline" onClick={writeAnother} className="mt-3">Write another</Button>
               {published ? (
-                <p className="mt-3 rounded-xl border border-success/30 bg-success/10 px-4 py-2.5 text-sm font-medium text-success">{published}</p>
+                <p role="status" className="mt-3 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-foreground">{published}</p>
               ) : (
                 <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <Button onClick={() => void publish()} disabled={busy} className="h-10 gap-2 rounded-xl px-5 font-bold">
+                  <Button onClick={() => void publish()} disabled={busy}>
                     <Send className="size-4" aria-hidden="true" />
                     {busy ? 'Publishing…' : 'Publish to employees'}
                   </Button>
                   <p className="text-xs text-muted-foreground">
-                    Read it in the Assessments tab below first if you want to. Publishing retires any previous assessment for this job role.
+                    Open it in the list below first if you want to read it. Publishing retires any previous assessment for this job role.
                   </p>
                 </div>
               )}

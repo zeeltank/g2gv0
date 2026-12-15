@@ -26,7 +26,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search, TrendingUp, Users } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { ArrowUpRight, Search, TrendingUp, Users } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -38,6 +40,10 @@ import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { apiClient } from '@/services/core'
 import { withLaravelParams } from '@/lib/laravel-context'
 import { CmCapabilityProgress } from '@/domain/competency/cm-capability-progress'
+import { isHrAdmin } from '@/types/role'
+
+/** How many people the roster draws at a time. */
+const ROSTER_PAGE = 50
 
 interface RosterRow {
   user_id: number
@@ -53,7 +59,10 @@ interface RosterRow {
 
 export function CapabilityProgressRecord() {
   const { user } = useAuth()
+  const router = useRouter()
   const [rows, setRows] = useState<RosterRow[]>([])
+  // The roster can hold up to 500 people; draw a page at a time (a search resets it) rather than 500 buttons at once.
+  const [shown, setShown] = useState(ROSTER_PAGE)
   const [withMovement, setWithMovement] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -128,7 +137,7 @@ export function CapabilityProgressRecord() {
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-4 p-6">
+      <div className="flex flex-col gap-4 p-6" role="status" aria-label="Loading the progress record…">
         <Skeleton className="h-20 rounded-xl" />
         <Skeleton className="h-64 rounded-xl" />
       </div>
@@ -147,7 +156,7 @@ export function CapabilityProgressRecord() {
     return (
       <div className="flex flex-col gap-6 p-6">
         <div>
-          <h1 className="text-xl font-bold text-foreground">Capability Progress</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Capability Progress</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Your own record of how your capability has changed, and what caused each change.
           </p>
@@ -163,7 +172,7 @@ export function CapabilityProgressRecord() {
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
-        <h1 className="text-xl font-bold text-foreground">Capability Progress</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Capability Progress</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Who has improved, by how much, and what caused it. Every movement is recorded with the
           rating it replaced and the course or assessment behind it.
@@ -212,8 +221,10 @@ export function CapabilityProgressRecord() {
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search by name, department or role"
+              onChange={(event) => { setSearch(event.target.value); setShown(ROSTER_PAGE) }}
+              placeholder="Search by name, department or role…"
+              aria-label="Search people"
+              autoComplete="off"
               className="pl-9"
             />
           </div>
@@ -224,11 +235,12 @@ export function CapabilityProgressRecord() {
             </p>
           ) : (
             <ul className="flex max-h-[32rem] flex-col gap-1 overflow-y-auto">
-              {filtered.map((row) => (
+              {filtered.slice(0, shown).map((row) => (
                 <li key={row.user_id}>
                   <button
                     type="button"
                     onClick={() => setSelected(row)}
+                    aria-pressed={selected?.user_id === row.user_id}
                     className={cn(
                       'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition-colors',
                       selected?.user_id === row.user_id
@@ -254,16 +266,40 @@ export function CapabilityProgressRecord() {
                   </button>
                 </li>
               ))}
+              {filtered.length > shown && (
+                <li>
+                  <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => setShown((n) => n + ROSTER_PAGE)}>
+                    Show {Math.min(ROSTER_PAGE, filtered.length - shown)} more ({filtered.length - shown} not shown)
+                  </Button>
+                </li>
+              )}
             </ul>
           )}
         </Card>
 
         <Card className="p-5">
           {selected ? (
-            <CmCapabilityProgress
-              userId={selected.user_id}
-              title={`${selected.name} — how their capability has changed`}
-            />
+            <div className="flex flex-col gap-3">
+              {/* The full file of the person (ratings, certifications, evidence, plans) is Employee Profiles. Only HR and administrators may open other people's files; an executive or
+                  auditor may read this roster and report, and is not offered a door the server would shut. */}
+              {isHrAdmin(user?.role) && (
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5"
+                    onClick={() => router.push(`/module/talent-management/employee-profiles?user=${selected.user_id}&tab=progress`)}
+                  >
+                    Open full profile <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+              )}
+              <CmCapabilityProgress
+                userId={selected.user_id}
+                title={`${selected.name} — how their capability has changed`}
+              />
+            </div>
           ) : (
             <EmptyState
               icon={<TrendingUp className="size-8" />}

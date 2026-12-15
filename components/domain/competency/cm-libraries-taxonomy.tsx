@@ -10,12 +10,13 @@ import { LIBRARY_TABS, tabConfig } from './libraries/library-config'
 import { LibraryTab } from './libraries/library-tab'
 
 /**
- * Libraries & Taxonomy (the Capability Library screen).
+ * Roles, Tasks & Skills (menu 223; it was "Capability", and before that "Libraries & Taxonomy").
  *
  * The source libraries the competency model is built from - Skill, Job Role,
- * Job Role Task, Knowledge, Ability, Attitude, Behaviour and Invisible - behind
- * one tab strip, each with its own taxonomy editor. Skill, Knowledge, Ability,
- * Behaviour and Attitude are the five KASBA kinds.
+ * Job Role Task, Knowledge, Ability, Attitude, Behaviour and Invisible (shown to
+ * people as "Thinking tools": mental models, frameworks and matrices) - behind
+ * one tab strip, each with its own category editor. Skill, Knowledge, Ability,
+ * Behaviour and Attitude are the five kinds of requirement (KASBA in the code).
  *
  * The Skill tab's form is a name, a category and a description (FO5, DEC1). The
  * competency-type columns it used to offer are hidden, never deleted, and the
@@ -34,9 +35,9 @@ export function CmLibrariesTaxonomy() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Capability</h1>
+          <h1 className="text-xl font-medium text-foreground">Roles, Tasks &amp; Skills</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            The building blocks every competency is assembled from: job roles, tasks, and the five KASBA kinds (knowledge, ability, skill, behaviour and attitude).
+            Keep the job roles and their tasks, and the knowledge, abilities, skills, behaviours and attitudes that competencies are built from.
           </p>
         </div>
       </div>
@@ -46,7 +47,7 @@ export function CmLibrariesTaxonomy() {
       <div
         className="g2g-scrollbar -mx-1 flex gap-1 overflow-x-auto border-b border-border px-1"
         role="tablist"
-        aria-label="Library"
+        aria-label="Kinds of items"
       >
         {LIBRARY_TABS.map((tab) => {
           const isActive = tab.id === activeTab
@@ -60,25 +61,18 @@ export function CmLibrariesTaxonomy() {
               aria-selected={isActive}
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                '-mb-px flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold transition-colors',
+                '-mb-px flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors',
                 isActive
                   ? 'border-primary text-primary'
                   : 'border-transparent text-muted-foreground hover:text-foreground',
               )}
             >
-              <tab.icon className="h-4 w-4" />
+              <tab.icon aria-hidden="true" className="h-4 w-4" />
               {tab.label}
               {metaLoading ? (
                 <Skeleton className="h-4 w-8 rounded-full" />
               ) : count !== undefined ? (
-                <span
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums',
-                    isActive ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
-                  )}
-                >
-                  {count.toLocaleString()}
-                </span>
+                <span className="text-xs tabular-nums text-muted-foreground">{count.toLocaleString()}</span>
               ) : null}
             </button>
           )

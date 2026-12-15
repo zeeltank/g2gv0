@@ -191,7 +191,7 @@ function OverviewTab({ cycleId }: { cycleId: string }) {
           ))}
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">
-          {p.reviewed} reviewed ({p.review_pct}%) · {p.pending_calibration} waiting on calibration
+          {p.reviewed} reviewed ({p.review_pct}%) · {p.pending_calibration} waiting for rating review
         </p>
       </div>
 
@@ -371,15 +371,15 @@ function CalibrationTab({ cycleId }: { cycleId: string }) {
   )
 
   if (loading) return <TabSkeleton />
-  if (error) return <ErrorState title="Unable to load the calibration queue" description={error} retry={reload} />
+  if (error) return <ErrorState title="Unable to load the rating review queue" description={error} retry={reload} />
 
   const rows = data ?? []
   if (rows.length === 0) {
     return (
       <EmptyState
         icon={<ClipboardCheck className="w-10 h-10" />}
-        title="Nothing waiting on calibration"
-        description="Completed assessments appear here once they are submitted for review. An empty queue means none are outstanding — not that calibration is unavailable."
+        title="Nothing waiting for rating review"
+        description="Completed assessments appear here once they are submitted for review. An empty queue means none are outstanding — not that rating review is unavailable."
       />
     )
   }
@@ -423,8 +423,8 @@ function CalibrationTab({ cycleId }: { cycleId: string }) {
         </Table>
       </div>
       <p className="text-[11px] text-muted-foreground">
-        {rows.length} waiting. Calibration decisions are taken on the organisation-wide
-        Calibration tab, which acts across campaigns.
+        {rows.length} waiting. Rating review decisions are taken on the organisation-wide
+        Rating review tab, which acts across review cycles.
       </p>
     </div>
   )
@@ -464,7 +464,7 @@ function AuditTab({ cycleId }: { cycleId: string }) {
         <EmptyState
           icon={<History className="w-10 h-10" />}
           title="No recorded activity"
-          description="Nothing has been logged against this campaign's assessments yet. Entries appear as ratings are submitted, reviewed and calibrated."
+          description="Nothing has been logged against this campaign's assessments yet. Entries appear as ratings are submitted and reviewed."
         />
       ) : (
         <ol className="relative space-y-3 border-l border-border pl-4">

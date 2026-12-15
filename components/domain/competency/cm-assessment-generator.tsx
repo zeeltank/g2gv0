@@ -1,9 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import {
-  AlertTriangle, Check, ChevronRight, Layers, Send, Sparkles, Target,
-} from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, Send } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { cn } from '@/lib/utils'
@@ -31,7 +29,7 @@ import { aiAssessmentService, type GenerateResult, type ScopeOptions } from '@/s
  *
  * ── WHY THE SCOPE IS A LIST AND NOT A DROPDOWN ──────────────────────────────
  *
- * KASBA items are sentences — "Building scalable server-side systems and
+ * Items (the knowledge, ability, skill, behaviour or attitude a role needs) are sentences — "Building scalable server-side systems and
  * services" — and a <Select> renders one truncated line. The whole point of the
  * item scope is choosing the RIGHT item, which cannot be done from
  * "Building scalable server-side sys…". Rows wrap, so the choice stays readable,
@@ -43,7 +41,12 @@ import { aiAssessmentService, type GenerateResult, type ScopeOptions } from '@/s
  * docs forbid it. SearchableSelect, Select, Input, StatusBadge, Skeleton and
  * Button are composed exactly as they ship.
  */
-export function CmAssessmentGenerator() {
+export function CmAssessmentGenerator({ embedded = false, onChanged }: {
+  /** Inside the "New assessment" panel of the workspace, which supplies the title and the card around it; on its own it draws both. */
+  embedded?: boolean
+  /** Called after a draft was generated or published, so a list beside it can read again. */
+  onChanged?: () => void
+} = {}) {
   const { user } = useAuth()
   const [roles, setRoles] = useState<{ id: number; name: string; department?: string | null; competency_count: number }[]>([])
   const [rolesNote, setRolesNote] = useState<string | null>(null)
@@ -133,6 +136,7 @@ export function CmAssessmentGenerator() {
         is_open: isOpen,
       }, getLaravelContext(user))
       setResult(res)
+      onChanged?.()
     } catch (e) {
       // The server refuses BEFORE calling the model when a job role has no
       // competencies mapped, and says so in words. That message is shown as-is
@@ -159,6 +163,7 @@ export function CmAssessmentGenerator() {
       // this job role, and a screen that does that silently lies about what the
       // button did.
       setPublished(res.message)
+      onChanged?.()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The assessment could not be published.')
     } finally { setBusy(false) }
@@ -166,25 +171,26 @@ export function CmAssessmentGenerator() {
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="rounded-2xl border border-primary/10 bg-card/90 p-5 shadow-sm backdrop-blur-2xl">
-        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
+      <section className={embedded ? undefined : 'rounded-xl border border-border bg-card p-4'}>
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-              Generate a capability assessment
-            </h2>
+            {!embedded && (
+              <h2 className="text-base font-medium text-foreground">Generate a capability assessment</h2>
+            )}
             <p className="text-xs text-muted-foreground">
               Questions are written only for capability items the job role actually requires.
             </p>
           </div>
-          <span className="hidden shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-            <Sparkles className="size-3.5" aria-hidden="true" />
-            Draft first — nothing reaches anyone until you publish
-          </span>
+          {!embedded && (
+            <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
+              Draft first — nothing reaches anyone until you publish
+            </span>
+          )}
         </div>
 
         <div className="flex flex-col gap-5">
           {/* ─────────────────── 1 · WHO IT IS FOR ─────────────────── */}
-          <Step number={1} title="Who it is for" icon={Target}>
+          <Step number={1} title="Who it is for">
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-foreground" htmlFor="gen-role">
@@ -223,11 +229,11 @@ export function CmAssessmentGenerator() {
                   <Skeleton className="h-9 w-56 rounded-lg" />
                 ) : scope ? (
                   <p className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-medium tabular-nums text-primary">
+                    <span className="rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs tabular-nums text-foreground">
                       {scope.competencies.length} competenc{scope.competencies.length === 1 ? 'y' : 'ies'}
                     </span>
-                    <span className="rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-medium tabular-nums text-primary">
-                      {scope.total_items} KASBA item{scope.total_items === 1 ? '' : 's'}
+                    <span className="rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs tabular-nums text-foreground">
+                      {scope.total_items} item{scope.total_items === 1 ? '' : 's'}
                     </span>
                   </p>
                 ) : (
@@ -242,7 +248,7 @@ export function CmAssessmentGenerator() {
           </Step>
 
           {/* ─────────────────── 2 · WHAT IT COVERS ─────────────────── */}
-          <Step number={2} title="What it covers" icon={Layers}>
+          <Step number={2} title="What it covers">
             {!roleId ? (
               /* NOT THREE GREYED BUTTONS. A disabled control with no reason
                  beside it reads as a broken screen rather than a next step. */
@@ -253,17 +259,17 @@ export function CmAssessmentGenerator() {
                   {([
                     ['jobrole', 'The whole job role', 'Every item of every competency it requires'],
                     ['competency', 'One competency', 'Every item of a single competency'],
-                    ['kasba_item', 'One KASBA item', 'A single knowledge, skill or behaviour'],
+                    ['kasba_item', 'One item', 'A single knowledge, ability, skill, behaviour or attitude'],
                   ] as const).map(([value, label, detail]) => {
                     const active = scopeType === value
                     return (
                       <button key={value} type="button" aria-pressed={active}
                         onClick={() => { setScopeType(value); setCompetencyId(''); setKasbaItemId('') }}
-                        className={cn('flex items-start gap-3 rounded-xl border p-3 text-left transition-colors',
-                          active ? 'border-primary bg-primary/5' : 'border-border bg-background hover:bg-accent')}>
-                        <span className={cn('mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg',
-                          active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
-                          {active && <Check className="size-3.5" aria-hidden="true" />}
+                        className={cn('flex items-start gap-3 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          active ? 'border-primary bg-muted/40' : 'border-border bg-background hover:bg-accent')}>
+                        <span className={cn('mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border',
+                          active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background')}>
+                          {active && <Check className="size-3" aria-hidden="true" />}
                         </span>
                         <span className="min-w-0">
                           <span className="block text-sm font-semibold text-foreground">{label}</span>
@@ -275,7 +281,7 @@ export function CmAssessmentGenerator() {
                 </div>
 
                 {scopeType !== 'jobrole' && (
-                  <div className="rounded-xl border border-border bg-background p-3">
+                  <div className="rounded-lg border border-border bg-background p-3">
                     {scopeLoading ? (
                       <div className="flex flex-col gap-2">
                         {[0, 1, 2].map((i) => <Skeleton key={i} className="h-11 w-full rounded-lg" />)}
@@ -291,7 +297,7 @@ export function CmAssessmentGenerator() {
                       </p>
                     ) : (
                       <div className="flex flex-col gap-3">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        <p className="text-xs font-medium text-muted-foreground">
                           Competency
                         </p>
                         <ul className="flex flex-col gap-1.5">
@@ -321,8 +327,8 @@ export function CmAssessmentGenerator() {
 
                         {scopeType === 'kasba_item' && (
                           <>
-                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                              KASBA item
+                            <p className="text-xs font-medium text-muted-foreground">
+                              Item
                             </p>
                             {!chosenCompetency ? (
                               /* The two kinds of empty say which they are. */
@@ -364,7 +370,7 @@ export function CmAssessmentGenerator() {
           </Step>
 
           {/* ─────────────────── 3 · HOW IT IS SAT ─────────────────── */}
-          <Step number={3} title="How it is sat" icon={Send}>
+          <Step number={3} title="How it is sat">
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-foreground" htmlFor="gen-format">Question types</label>
@@ -441,9 +447,7 @@ export function CmAssessmentGenerator() {
               ) : scopeType === 'jobrole' ? 'This role has nothing mapped to assess.'
               : 'Choose the part of the role to assess.'}
           </p>
-          <Button onClick={() => void generate()} disabled={busy || !ready}
-            className="h-10 gap-2 rounded-xl px-5 font-bold shadow-md shadow-primary/20">
-            <Sparkles className="size-4 stroke-[3]" aria-hidden="true" />
+          <Button onClick={() => void generate()} disabled={busy || !ready}>
             {busy ? 'Working…'
               : questionCount > 0 ? `Generate ${questionCount} question${questionCount === 1 ? '' : 's'}`
               : 'Generate'}
@@ -452,25 +456,25 @@ export function CmAssessmentGenerator() {
       </section>
 
       {rolesNote && (
-        <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-4 py-2.5 text-sm text-warning">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-foreground">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
           {rolesNote}
         </p>
       )}
 
       {error && (
-        <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm font-medium text-destructive">
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           {error}
         </p>
       )}
 
       {result && (
-        <section className="rounded-2xl border border-primary/10 bg-card/90 p-5 shadow-sm backdrop-blur-2xl">
+        <section className="rounded-xl border border-border bg-card p-4" aria-label="Draft ready">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">Draft ready</h2>
+              <h3 className="text-base font-medium text-foreground">Draft ready</h3>
               <p className="text-xs text-muted-foreground">
-                Read the questions in the Assessments tab below before publishing.
+                Open the draft in the list below to read its questions before publishing.
               </p>
             </div>
             <span className="font-mono text-xs text-muted-foreground">
@@ -485,25 +489,24 @@ export function CmAssessmentGenerator() {
             {/* NEVER SILENT. A dropped question named an item that does not
                 exist, or was multiple-choice with a correct answer that was not
                 among its own options. */}
-            <Stat label="Rejected by the server" value={result.questions_dropped} tone="warning" />
+            <Stat label="Not saved" value={result.questions_dropped} tone="warning" />
           </div>
 
           {result.questions_dropped > 0 && (
-            <p className="mt-3 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <p className="mt-3 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
               {result.questions_dropped} question(s) named an unknown capability item, or could not be
               scored, and were not saved.
             </p>
           )}
 
           {published ? (
-            <p className="mt-4 rounded-xl border border-success/30 bg-success/10 px-4 py-2.5 text-sm font-medium text-success">
+            <p role="status" className="mt-4 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-foreground">
               {published}
             </p>
           ) : (
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Button onClick={() => void publish()} disabled={busy || result.questions_saved === 0}
-                className="h-10 gap-2 rounded-xl px-5 font-bold">
+              <Button onClick={() => void publish()} disabled={busy || result.questions_saved === 0}>
                 <Send className="size-4" aria-hidden="true" />
                 {busy ? 'Publishing…' : 'Publish to employees'}
               </Button>
@@ -520,23 +523,17 @@ export function CmAssessmentGenerator() {
 }
 
 /** A numbered section of the form. */
-function Step({ number, title, icon: Icon, children }: {
+function Step({ number, title, children }: {
   number: number
   title: string
-  icon: typeof Target
   children: React.ReactNode
 }) {
   return (
-    <div className="rounded-xl border border-border p-4">
-      <div className="mb-3 flex items-center gap-2.5">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold tabular-nums text-primary">
-          {number}
-        </span>
-        <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-          {title}
-        </p>
-      </div>
+    <div className="rounded-lg border border-border p-4">
+      <p className="mb-3 text-sm font-medium text-foreground">
+        <span className="mr-2 tabular-nums text-muted-foreground">{number}.</span>
+        {title}
+      </p>
       {children}
     </div>
   )
@@ -544,9 +541,9 @@ function Step({ number, title, icon: Icon, children }: {
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: 'warning' }) {
   return (
-    <div className="rounded-xl border border-primary/10 bg-card/60 p-3 shadow-sm backdrop-blur-xl">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className={cn('mt-1 text-2xl font-bold tabular-nums',
+    <div className="rounded-lg border border-border bg-background p-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={cn('mt-1 text-xl font-medium tabular-nums',
         tone === 'warning' && value > 0 ? 'text-warning' : 'text-foreground')}>
         {value}
       </p>

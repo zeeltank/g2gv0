@@ -44,7 +44,7 @@ export function ApprovalGatePanel({ settings, canEdit, saving, preview, message,
 
   return (
     <section aria-label="Approval rules" className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4">
-      <h2 className="text-sm font-bold text-foreground">Approval rules</h2>
+      <h2 className="text-sm font-medium text-foreground">Approval rules</h2>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <label className="flex items-start gap-3">
@@ -87,8 +87,8 @@ export function ApprovalGatePanel({ settings, canEdit, saving, preview, message,
                 {waiting} {plural(waiting)} {waiting === 1 ? 'is' : 'are'} not approved yet ({preview.never_submitted} never submitted, {preview.waiting} waiting for approval).
                 Approve what you already use before you switch the gate on, or the pickers will have nothing to offer.
               </p>
-              <Button variant="outline" disabled={saving} onClick={() => setConfirming(true)} className="h-9 gap-2 font-semibold">
-                <ListChecks className="h-4 w-4" /> Approve existing ({waiting})
+              <Button variant="outline" disabled={saving} onClick={() => setConfirming(true)} className="h-9 gap-2">
+                <ListChecks className="h-4 w-4" aria-hidden="true" /> Approve existing ({waiting})
               </Button>
             </>
           ) : (
@@ -104,7 +104,7 @@ export function ApprovalGatePanel({ settings, canEdit, saving, preview, message,
         <p
           className={cn(
             'rounded-lg border px-3 py-2 text-xs font-medium',
-            error ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-emerald-500/30 bg-emerald-500/5 text-emerald-600',
+            error ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-border bg-muted/40 text-foreground',
           )}
         >
           {error || message}
@@ -131,7 +131,7 @@ export function ApprovalGatePanel({ settings, canEdit, saving, preview, message,
                 </p>
               )}
               <p className="text-xs text-muted-foreground">
-                {preview.left_alone.rejected} rejected and {preview.left_alone.archived} archived are left alone.
+                {preview.left_alone.rejected} sent back and {preview.left_alone.archived} archived are left alone.
                 {preview.held_back_own > 0
                   ? ` ${preview.held_back_own} you submitted yourself ${preview.held_back_own === 1 ? 'is' : 'are'} left for someone else to approve.`
                   : ''}
@@ -140,7 +140,7 @@ export function ApprovalGatePanel({ settings, canEdit, saving, preview, message,
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirming(false)} className="font-bold">
+            <Button variant="outline" onClick={() => setConfirming(false)}>
               Cancel
             </Button>
             <Button
@@ -149,7 +149,6 @@ export function ApprovalGatePanel({ settings, canEdit, saving, preview, message,
                 setConfirming(false)
                 onApproveExisting()
               }}
-              className="font-bold"
             >
               Approve {waiting}
             </Button>

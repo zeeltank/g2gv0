@@ -82,7 +82,7 @@ describe('the tree', () => {
     assert.equal(k.all('[data-testid="taxonomy-group"]').length, 3)
     assert.match(text, /22 competencies/, 'Technical holds 22')
     assert.match(text, /2 of 30 competencies need a category\./)
-    assert.match(text, /Competency taxonomy/)
+    assert.match(text, /Competency categories/)
   })
 
   it('opens a group to show its categories, and says plainly that a group with none cannot hold competencies yet', async () => {
@@ -232,9 +232,9 @@ describe('changing and removing', () => {
 })
 
 describe('when there is nothing to manage yet', () => {
-  it('says the taxonomy is not set up, instead of showing an empty tree', async () => {
+  it('says the categories are not set up, instead of showing an empty tree', async () => {
     const { k } = await mount({ available: false, groups: [], needsCategory: null, competenciesTotal: null })
-    assert.match(k.bodyText(), /The competency taxonomy is not set up on this server yet\./)
+    assert.match(k.bodyText(), /Competency categories are not set up on this server yet\./)
     assert.equal(k.withText('Add group'), null)
   })
 

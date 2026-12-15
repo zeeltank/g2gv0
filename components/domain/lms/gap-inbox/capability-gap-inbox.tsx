@@ -279,7 +279,7 @@ export function CapabilityGapInbox() {
       {/* Header */}
       <div className="mb-6 flex items-center justify-between border-b border-border/60 pb-4">
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Capability Gap Inbox</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Gap Inbox</h1>
           <p className="mt-0.5 text-sm font-medium text-muted-foreground">
             Competencies nobody can close yet because no course exists for them — resolve by
             mapping or creating a course, or dismiss with a reason.

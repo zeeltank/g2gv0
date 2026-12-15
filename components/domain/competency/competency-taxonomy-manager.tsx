@@ -112,7 +112,7 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
     <div className="flex h-full flex-col">
       <div className="flex items-start justify-between gap-4 border-b border-border p-6 pr-14">
         <div className="min-w-0 space-y-1">
-          <SheetTitle className="text-xl font-semibold text-foreground">Competency taxonomy</SheetTitle>
+          <SheetTitle className="text-xl font-medium text-foreground">Competency categories</SheetTitle>
           <p className="text-sm text-muted-foreground">
             Organise competencies into groups and categories. A competency is filed under a category and written Group › Category.
           </p>
@@ -194,9 +194,9 @@ export function CompetencyTaxonomyManager({ taxonomy, onShowQueue, onClose }: Co
             ))}
           </div>
         ) : error ? (
-          <ErrorState title="Couldn't load the competency taxonomy" description={error} retry={taxonomy.retry} />
+          <ErrorState title="Couldn’t load the competency categories" description={error} retry={taxonomy.retry} />
         ) : !canManage ? (
-          <EmptyState title="Not set up yet" description="The competency taxonomy is not set up on this server yet." />
+          <EmptyState title="Not set up yet" description="Competency categories are not set up on this server yet." />
         ) : groups.length === 0 ? (
           <EmptyState
             title="No groups yet"

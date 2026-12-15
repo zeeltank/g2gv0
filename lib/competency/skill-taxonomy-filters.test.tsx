@@ -104,31 +104,31 @@ describe('the Skill tab filters', () => {
     } finally { restore() }
   })
 
-  it('counts the remaining filters: Clear All appears for one that is set, resets it, and is gone again', async () => {
+  it('counts the remaining filters: Clear all appears for one that is set, resets it, and is gone again', async () => {
     const { k, restore, requests, pick } = await mount()
     try {
-      const clearAll = () => k.all('button').find((b) => b.textContent?.trim() === 'Clear All')
+      const clearAll = () => k.all('button').find((b) => b.textContent?.trim() === 'Clear all')
       assert.ok(!clearAll(), 'nothing is filtered yet')
 
       await pick('Status', 'Approved')
-      assert.ok(clearAll(), 'Clear All appears once Status is set')
+      assert.ok(clearAll(), 'Clear all appears once Status is set')
       assert.equal(requests[requests.length - 1].params.approve_status, 'Approved')
 
       await k.click(clearAll()!)
       await k.tick(60)
-      assert.ok(!clearAll(), 'Clear All is gone again')
+      assert.ok(!clearAll(), 'Clear all is gone again')
       assert.ok(!('approve_status' in requests[requests.length - 1].params), 'the reset request carries no filter')
       assert.ok(!('proficiency_level' in requests[requests.length - 1].params))
     } finally { restore() }
   })
 })
 
-describe('the Skill tab Taxonomy button', () => {
+describe('the Skill tab Categories button', () => {
   it('opens the Skill categories drawer with the three level tree and gives focus back to the button when it closes', async () => {
     const { k, restore } = await mount()
     try {
-      const button = k.all('button').find((b) => b.textContent?.trim() === 'Taxonomy')
-      assert.ok(button, 'a Taxonomy button on the Skill tab')
+      const button = k.all('button').find((b) => b.textContent?.trim() === 'Categories')
+      assert.ok(button, 'a Categories button on the Skill tab')
       button.focus()
       await k.click(button)
       await k.tick(60)
@@ -149,7 +149,7 @@ describe('the Skill tab Taxonomy button', () => {
       assert.ok(!k.bodyText().includes('Skill categories'), 'the drawer closed')
       // Compared as a boolean with a plain-words message: a failing assert.equal on two DOM nodes tries to print both and runs the process out of memory.
       const active = k.w.document.activeElement
-      assert.ok(active === button, `focus went back to the Taxonomy button, not to ${active?.tagName} "${(active?.textContent ?? '').trim().slice(0, 30)}"`)
+      assert.ok(active === button, `focus went back to the Categories button, not to ${active?.tagName} "${(active?.textContent ?? '').trim().slice(0, 30)}"`)
     } finally { restore() }
   })
 })

@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   Info, Copy, Download, Upload, Plus, ChevronDown, ChevronRight,
   LayoutGrid, Users, Search, Edit2, Trash2, ListChecks, Send,
-  Check, X, Folder, FileText, Map as MapIcon,
+  Check, Folder, FileText, Map as MapIcon, ExternalLink,
   DownloadCloud, Loader2, MoreVertical, Settings, Filter,
 } from 'lucide-react'
 import { Select } from '@/components/ui/select'
@@ -27,8 +27,10 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog'
 import { useCompetencyStudio } from '@/hooks/use-competency-studio'
-import { competencyLibraryService, competencyLibrariesService } from '@/services/competency'
+import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { competencyLibrariesService } from '@/services/competency'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { CAPABILITY_AUDIT_ACCESS_LINK, COMPETENCY_LIBRARY_ACCESS_LINK } from '@/lib/gtg-navigation'
 import { engineScale, hiddenLevelsNote } from '@/lib/competency/proficiency-scale'
 import { RoleRequirementsPanel } from './role-requirements-panel'
 import { CmReconciliationView } from './cm-reconciliation-view'
@@ -42,56 +44,85 @@ import { useAuth } from '@/hooks/use-auth'
 import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import { frameworkRights } from '@/lib/competency/framework-rights'
-import { deleteFrameworkQuestion, rejectMappingChangeQuestion } from '@/lib/competency/framework-ask-first-copy'
+import { deleteFrameworkQuestion } from '@/lib/competency/framework-ask-first-copy'
 import { adoptionOfferFor } from '@/lib/competency/framework-active-only'
 import { FrameworkDefaultLevels } from './framework-default-levels'
 import type {
-  Framework, FrameworkPayload, MatrixCompetency, ProficiencyLevel,
+  Framework, FrameworkPayload, ProficiencyLevel,
 } from '@/services/competency'
 
 /* ------------------------------------------------------------------ *
  * Presentation helpers
  * ------------------------------------------------------------------ */
 
+/**
+ * THE TABS (15 Dec 2026: eight became five).
+ *
+ * Three of the old tabs were the same question - "what does a role or a task need?" - asked of three different views, so they are ONE tab, "Requirements", with a switch inside it
+ * (REQUIREMENT_VIEWS): one editor per job role, one editor per task, and one read-only grid of every role. Each view keeps its own data calls. The old tab ids still open the right view
+ * (TAB_ALIASES), because dashboards, the career readiness shortcut and bookmarks carry them.
+ *
+ * "Workflow & review" is not a tab here any more: the role requirement changes it listed are the same records the Approvals tab of Approvals & Audit Trail already unions in
+ * (GET /competency/approvals reads s_competency_mapping_reviews too), and that is now where they are decided. `?tab=workflow` still works: it sends the person there (WORKFLOW_TAB).
+ *
+ * Plain names: Reconciliation is the check that frameworks and role requirements agree, so it reads "Mismatches"; the proficiency scale is the five level names, so it reads "Levels".
+ */
 const TABS: { id: string; label: string }[] = [
-  { id: 'framework', label: 'Framework structure' },
-  // Read-only since 2026-08-24 — see MATRIX_IS_READ_ONLY below.
-  { id: 'matrix', label: 'Role mapping matrix (view)' },
-  // Writes `jobrole_competency_map` through the existing guarded endpoint.
-  // Sits beside the matrix because that is where a person looks for "what does
-  // this role need" - and until now the matrix was the only thing there, and it
-  // writes a different table (`s_user_skill_jobrole`, keyed by text).
-  { id: 'requirements', label: 'Role requirements' },
-  /*
-   * WHICH COMPETENCY EACH TASK EXERCISES.
-   *
-   * `TaskCompetenciesPanel` and its `CmTaskCompetencies` host have existed for
-   * some time and were **never routed** — no entry in content-map-m2.ts, so no
-   * menu reached them. The only way to map a task was to be creating one at the
-   * time, through the inline panel in create-task-modal. That is why
-   * `jobrole_task_competency_map` holds 0 rows on live.
-   *
-   * Mounted here rather than given its own menu: a new menu row is a schema
-   * change on both databases plus a rights grant per tenant, and this belongs
-   * beside role requirements anyway — same question, one level down.
-   */
-  { id: 'task-competencies', label: 'Task competencies' },
+  { id: 'framework', label: 'Frameworks' },
+  // One tab, three views. Writes `jobrole_competency_map` (by job role) and `jobrole_task_competency_map` (by task); the grid only reads.
+  { id: 'requirements', label: 'Requirements' },
   // The broken links between frameworks and roles, as rows you can act on.
-  { id: 'reconciliation', label: 'Reconciliation' },
-  { id: 'weighting', label: 'Weighting & configuration' },
-  { id: 'proficiency', label: 'Proficiency scale' },
-  { id: 'workflow', label: 'Workflow & review' },
+  { id: 'reconciliation', label: 'Mismatches' },
+  { id: 'weighting', label: 'Weights & settings' },
+  { id: 'proficiency', label: 'Levels' },
 ]
 
 /**
- * The tab the screen opens on, every time it is opened: the framework structure (owner, 10 Dec 2026; it used to open on the role mapping matrix).
- * A link can still name another tab with `?tab=`: the Command Center's shortcuts and the approval queue do. See `tabNamed` and the reset below.
+ * The three ways to look at what is required (15 Dec 2026).
+ *
+ *   role - one job role's list, with its editor (RoleRequirementsPanel; writes `jobrole_competency_map`).
+ *   task - one job role's tasks and the competencies each exercises (TaskCompetenciesPanel; writes `jobrole_task_competency_map`).
+ *          It was never routed until it was mounted on this screen, which is why that table held 0 rows; it belongs here because it is the same question one level down.
+ *   all  - the whole competency x job role grid, read only (it used to be the "Role mapping matrix (view)" tab).
+ */
+export type RequirementsView = 'role' | 'task' | 'all'
+
+const REQUIREMENT_VIEWS: { id: RequirementsView; label: string }[] = [
+  { id: 'role', label: 'By job role' },
+  { id: 'task', label: 'By task' },
+  { id: 'all', label: 'All roles grid' },
+]
+
+const DEFAULT_VIEW: RequirementsView = 'role'
+
+/** Old tab ids that now open a view of the Requirements tab (links and bookmarks written before 15 Dec 2026). */
+const TAB_ALIASES: Record<string, { tab: string; view: RequirementsView }> = {
+  matrix: { tab: 'requirements', view: 'all' },
+  'task-competencies': { tab: 'requirements', view: 'task' },
+}
+
+/** `?tab=workflow` is no tab of this screen: the reviews moved to Approvals & Audit Trail, and the address sends the person there. */
+const WORKFLOW_TAB = 'workflow'
+
+/** Where the role requirement changes are decided now: the Approvals tab of Approvals & Audit Trail, on its "Role requirement changes" filter. */
+const ROLE_CHANGES_QUERY = '?tab=approvals&subject=role-mapping'
+
+/**
+ * The tab the screen opens on, every time it is opened: the frameworks (owner, 10 Dec 2026; it used to open on the role mapping matrix).
+ * A link can still name another tab with `?tab=`: the Command Center's shortcuts and the approval queue do. See `locationFor` and the reset below.
  */
 const DEFAULT_TAB = 'framework'
 
-/** The tab a `?tab=` value names, or the default when there is none or it is not one of ours (never a blank pane). */
-function tabNamed(value: string | null): string {
-  return TABS.some((t) => t.id === value) ? (value as string) : DEFAULT_TAB
+/**
+ * Where a `?tab=` (and `?view=`) pair opens: one of the five tabs, and for Requirements one of its three views. An old id is aliased to its new home; an id that is none of ours (or none at all)
+ * opens the default tab, never a blank pane. `workflow` opens the default tab too: the screen then sends the person to the approvals (see `requestedTab` below).
+ */
+export function locationFor(tab: string | null, view: string | null = null): { tab: string; view: RequirementsView } {
+  const alias = tab ? TAB_ALIASES[tab] : undefined
+  if (alias) return alias
+  const known = TABS.some((t) => t.id === tab)
+  const named = REQUIREMENT_VIEWS.find((v) => v.id === view)?.id ?? DEFAULT_VIEW
+  return known ? { tab: tab as string, view: tab === 'requirements' ? named : DEFAULT_VIEW } : { tab: DEFAULT_TAB, view: DEFAULT_VIEW }
 }
 
 /**
@@ -145,6 +176,14 @@ function frameworkStatusVariant(status: string) {
   return 'pending'
 }
 
+/** The word for a framework's status code, as a person says it (the codes are `draft`, `active`, `archived`). */
+function frameworkStatusLabel(status: string): string {
+  if (status === 'active') return 'Published'
+  if (status === 'draft') return 'Draft'
+  if (status === 'archived') return 'Archived'
+  return status
+}
+
 /** Quote-aware CSV field parsing / serialisation for import & export. */
 function csvEscape(value: string): string {
   if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`
@@ -184,52 +223,88 @@ export function CmFrameworkMapping() {
   const { confirm, confirmDialog } = useConfirm()
   // TE4 (d): a dialog opened from a button has no Radix trigger, so Escape or Cancel dropped the focus to the page. Each remembers the button that opened it and gives focus back.
   const frameworkFocus = useReturnFocus()
-  const competencyFocus = useReturnFocus()
   const levelFocus = useReturnFocus()
   const adoptFocus = useReturnFocus()
   const headerMenuTrigger = useRef<HTMLButtonElement>(null)
   const cardMenuTrigger = useRef<HTMLButtonElement>(null)
 
-  // `?tab=requirements` opens that tab, so a shortcut (the capability dashboard's "Set role requirements") lands where the work is. With no `?tab=`, or one that is not a tab of ours,
-  // the screen opens on Framework structure (DEFAULT_TAB), never on a blank pane.
+  // `?tab=requirements` opens that tab, so a shortcut (the capability dashboard's "Set role requirements") lands where the work is; `?view=` picks one of its three views. With no `?tab=`,
+  // or one that is not a tab of ours, the screen opens on Frameworks (DEFAULT_TAB), never on a blank pane. The old ids (matrix, task-competencies) are aliased: see `locationFor`.
   const searchParams = useSearchParams()
   const requestedTab = searchParams?.get('tab') ?? null
+  const requestedView = searchParams?.get('view') ?? null
   const router = useRouter()
   const pathname = usePathname()
-  // QF16: the role a Reconciliation row sends you to; Role Requirements opens on it.
-  const [requirementsRoleId, setRequirementsRoleId] = useState<number | null>(null)
-  const [activeTab, setActiveTabState] = useState(() => tabNamed(requestedTab))
-  // "Framework structure every time": a click on this screen's own sidebar entry goes to the bare path while the screen stays mounted, so the address LOSES its `?tab=`. Only that move
+  // The role a Mismatches row sends you to, or a link that carries `role_id` (the career readiness shortcut: `?tab=requirements&role_id=10&role=Analyst`): By job role opens on it.
+  const [requirementsRoleId, setRequirementsRoleId] = useState<number | null>(() => {
+    const id = Number(searchParams?.get('role_id'))
+    return Number.isInteger(id) && id > 0 ? id : null
+  })
+  const [opening] = useState(() => locationFor(requestedTab, requestedView))
+  const [activeTab, setActiveTabState] = useState(opening.tab)
+  const [requirementsView, setRequirementsViewState] = useState<RequirementsView>(opening.view)
+  // "Frameworks every time": a click on this screen's own sidebar entry goes to the bare path while the screen stays mounted, so the address LOSES its `?tab=`. Only that move
   // (a tab was named, now none is) puts the screen back on the default; opening on a bare path needs nothing, and a click on a tab (state first, address a moment later) is not that move.
   // Done while rendering, from the previous value, as React advises for state that follows a prop (no effect, so no flash of the old tab).
   const [seenRequestedTab, setSeenRequestedTab] = useState(requestedTab)
   if (seenRequestedTab !== requestedTab) {
     setSeenRequestedTab(requestedTab)
-    if (requestedTab === null) setActiveTabState(DEFAULT_TAB)
+    if (requestedTab === null) {
+      setActiveTabState(DEFAULT_TAB)
+      setRequirementsViewState(DEFAULT_VIEW)
+    }
   }
   // UI-3 (UX3): the tab is written back to ?tab=, so refresh and a pasted link land on the same tab. `replace`, not `push`: switching tabs adds no history entry. Nothing is written on open.
-  const setActiveTab = (id: string) => {
-    setActiveTabState(id)
+  // The Requirements view is written beside it as ?view= (only when it is not the first one), so a refresh keeps it too.
+  const writeLocation = (tab: string, view: RequirementsView) => {
     const next = new URLSearchParams(searchParams?.toString() ?? '')
-    next.set('tab', id)
+    next.set('tab', tab)
+    if (tab === 'requirements' && view !== DEFAULT_VIEW) next.set('view', view)
+    else next.delete('view')
     router.replace(`${pathname ?? ''}?${next.toString()}`, { scroll: false })
   }
-  // Framework ids now, not skill-category names. The Structure tab lists the
-  // competency taxonomy (frameworks); it used to list s_users_skills categories.
+  const setActiveTab = (id: string) => {
+    setActiveTabState(id)
+    writeLocation(id, requirementsView)
+  }
+  const setRequirementsView = (view: RequirementsView) => {
+    setRequirementsViewState(view)
+    writeLocation('requirements', view)
+  }
+  /** Open the Requirements tab on one of its views (the "Set role requirements" and "Edit in role requirements" buttons). */
+  const openRequirements = (view: RequirementsView) => {
+    setActiveTabState('requirements')
+    setRequirementsViewState(view)
+    writeLocation('requirements', view)
+  }
+
+  // Where other screens are, as THIS person's menu has them (a screen their profile cannot see answers '/dashboard', and a link to it is not drawn).
+  const { resolveAccessLink, loaded: menuLoaded, loading: menuLoading } = useSidebarNavigation()
+  const screenPath = (accessLink: string): string | null => {
+    const path = resolveAccessLink(accessLink)
+    return path && path !== '/dashboard' ? path : null
+  }
+  const competencyLibraryPath = screenPath(COMPETENCY_LIBRARY_ACCESS_LINK)
+  const approvalsPath = screenPath(CAPABILITY_AUDIT_ACCESS_LINK)
+  // `?tab=workflow` (an old bookmark, or the queue's old "Review in Role Mapping" button): the role requirement changes are decided in Approvals & Audit Trail now. Once the menu has said whether this
+  // person can open that screen, send them there (`replace`, so Back does not return to a page that only redirects); until then, and if they cannot, say so instead of showing a blank tab.
+  const sentToApprovals = requestedTab === WORKFLOW_TAB
+  useEffect(() => {
+    if (sentToApprovals && approvalsPath) router.replace(`${approvalsPath}${ROLE_CHANGES_QUERY}`)
+  }, [sentToApprovals, approvalsPath, router])
+  // The all-roles grid is on screen: the one place the requirements grid and the header Export's data are read for.
+  const showingGrid = activeTab === 'requirements' && requirementsView === 'all'
+
+  // Framework ids now, not skill-category names. The Frameworks tab lists the
+  // competency frameworks; it used to list s_users_skills categories.
   const [selectedFrameworkId, setSelectedFrameworkId] = useState<number | null>(null)
   const [structureSearch, setStructureSearch] = useState('')
   const [expandedFrameworkId, setExpandedFrameworkId] = useState<number | null>(null)
   const [openBundleId, setOpenBundleId] = useState<number | null>(null)
   const [requirementsDepartment, setRequirementsDepartment] = useState('')
-  const [selectedCompetency, setSelectedCompetency] = useState<MatrixCompetency | null>(null)
-  const [showRequired, setShowRequired] = useState(true)
-
-  const [reviewStatus, setReviewStatus] = useState<'pending' | 'approved' | 'rejected'>('pending')
-  const [showLegend, setShowLegend] = useState(true)
 
   // Dialog state
   const [frameworkDialog, setFrameworkDialog] = useState<{ open: boolean; editing: Framework | null }>({ open: false, editing: null })
-  const [categoryDialog, setCategoryDialog] = useState(false)
   const [bulkDialog, setBulkDialog] = useState(false)
   const [bulkForm, setBulkForm] = useState<{ role: string; level: string }>({ role: '', level: '' })
   const [levelDialog, setLevelDialog] = useState<{ open: boolean; editing: ProficiencyLevel | null }>({ open: false, editing: null })
@@ -242,13 +317,13 @@ export function CmFrameworkMapping() {
     reconciliation, reconciliationMeta, reconciliationLoading, reconciliationError, loadReconciliation,
     requirements, requirementsMeta, requirementsLoading, requirementsError, loadRequirements,
     matrix, matrixLoading, loadMatrix,
-    reviews, reviewCounts, reviewsLoading, loadReviews,
     saving, actionMessage, actionError, clearMessages,
     // `clearCell` and `submitReview` are deliberately NOT destructured: their
-    // callers went when the Matrix tab became a view. They remain on the hook
-    // for the skill matrix and the review workflow that still use them.
+    // callers went when the Matrix tab became a view. They remain on the hook.
+    // The review calls (`loadReviews`, `approveReview`, `rejectReview`, `bulkApproveReviews`) are not used here any more either: the role requirement changes are decided in
+    // Approvals & Audit Trail (audit/approval-queue.tsx), which calls the same service functions.
     saveCell, createFramework, updateFramework,
-    cloneFramework, deleteFramework, approveReview, rejectReview, bulkApproveReviews,
+    cloneFramework, deleteFramework,
     updateLevel,
   } = studio
 
@@ -302,25 +377,17 @@ export function CmFrameworkMapping() {
      */
     // The header's Export reads this data (`exportMatrix` is disabled until it is here). It used to be loaded on open because the matrix was the opening tab; the opening tab is now the
     // framework structure, so it is loaded there too: Export stays usable on open, as before. Nothing else on that tab reads it.
-    if ((activeTab === 'matrix' || activeTab === DEFAULT_TAB) && rolesList.length > 0) {
+    if ((showingGrid || activeTab === DEFAULT_TAB) && rolesList.length > 0) {
       loadMatrix(null, rolesList)
     }
-  }, [activeTab, rolesKey, loadMatrix])
+  }, [activeTab, showingGrid, rolesKey, loadMatrix])
 
   /* -- The competency requirements grid, on demand -------------------- */
   useEffect(() => {
-    if (activeTab === 'matrix') {
+    if (showingGrid) {
       loadRequirements(requirementsDepartment ? { department: requirementsDepartment } : {})
     }
-  }, [activeTab, requirementsDepartment, loadRequirements])
-
-
-  /* -- Load reviews when the workflow tab / status changes ------------ */
-  useEffect(() => {
-    if (activeTab === 'workflow') {
-      loadReviews(reviewStatus)
-    }
-  }, [activeTab, reviewStatus, loadReviews])
+  }, [showingGrid, requirementsDepartment, loadRequirements])
 
   /* -- Reconciliation, on demand -------------------------------------- */
   useEffect(() => {
@@ -485,39 +552,12 @@ export function CmFrameworkMapping() {
     if (res.ok) setFrameworkDialog({ open: false, editing: null })
   }
 
-  /* -- Add competency (QF4, 5 Dec 2026) --------------------------------
-   * This dialog was titled "Add Category" and asked for a "Category Name" plus a "First Competency". The create endpoint saves the NAME only: `category` and
-   * `status` were thrown away, so the category the user typed was lost and the competency was filed under no framework. It now asks for exactly what the server
-   * saves - a name, the framework it is filed under (the active one is preselected) and an optional category (the competency's `competency_type`).
-   * The name `catForm` / `categoryDialog` is kept to keep this change small. */
-  const [catForm, setCatForm] = useState({ name: '', frameworkId: '', category: '' })
-  const [catSaving, setCatSaving] = useState(false)
-  const [catError, setCatError] = useState<string | null>(null)
-  const openAddCompetency = (opener?: Element | null) => {
-    competencyFocus.remember(opener)
-    setCatError(null)
-    setCatForm({ name: '', frameworkId: summary?.active_framework?.id ? String(summary.active_framework.id) : '', category: '' })
-    setCategoryDialog(true)
-  }
-  const submitCategory = async () => {
-    if (!catForm.name.trim()) return
-    setCatSaving(true)
-    setCatError(null)
-    try {
-      await competencyLibraryService.create(getLaravelContext(user), {
-        name: catForm.name.trim(),
-        ...(catForm.frameworkId ? { framework_id: Number(catForm.frameworkId) } : {}),
-        ...(catForm.category.trim() ? { competency_type: catForm.category.trim() } : {}),
-      })
-      setCategoryDialog(false)
-      setCatForm({ name: '', frameworkId: '', category: '' })
-      retry()
-    } catch (e) {
-      setCatError(e instanceof Error ? e.message : 'Failed to add the competency.')
-    } finally {
-      setCatSaving(false)
-    }
-  }
+  /* -- "Add competency" is gone from this screen (15 Dec 2026) ------------
+   * It was a quick action that called the same create endpoint as the Competencies screen's "Create competency" with LESS: a name, a framework and a free-text category.
+   * The Competencies form asks for all of that and more - its Framework field is the same `framework_id`, and its Category field files the competency under the organisation's
+   * group and category (FO2, which replaced the free-text `competency_type` this dialog still wrote: a competency made here landed in "Needs a category"). Two doors to one
+   * room, the weaker one drawn on a tab about weights - so the door is now a quiet link to the Competencies screen (`competencyLibraryPath`). Nothing the dialog could do is lost:
+   * see lib/competency/cmA-framework-tabs.test.tsx, which pins the form's two fields and the link. */
 
   /* -- Proficiency scale level dialog --------------------------------- */
   // QF18: a level can be reworded, not added or removed - there are exactly five, because every rating and every requirement runs from 1 to 5. The old "Create New Scale"
@@ -605,7 +645,7 @@ export function CmFrameworkMapping() {
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-6 p-6">
+      <div role="status" aria-label="Loading frameworks…" className="flex flex-col gap-6 p-6">
         <Skeleton className="h-16 w-full rounded-xl" />
         <div className="grid grid-cols-5 gap-4">
           {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}
@@ -633,33 +673,48 @@ export function CmFrameworkMapping() {
         <div
           role={actionError ? 'alert' : 'status'}
           data-testid="framework-toast"
-          className={`fixed top-4 right-4 z-[60] flex max-w-sm items-start gap-2 rounded-xl px-4 py-3 text-sm font-semibold shadow-lg ${actionError ? 'bg-destructive text-destructive-foreground' : 'border border-border bg-card text-foreground'}`}
+          className={`fixed top-4 right-4 z-[60] flex max-w-sm items-start gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg ${actionError ? 'bg-destructive text-destructive-foreground' : 'border border-border bg-card text-foreground'}`}
         >
           {!actionError && <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
           <span>{actionError || actionMessage}</span>
         </div>
       )}
 
+      {/* `?tab=workflow`: the role requirement changes are decided in Approvals & Audit Trail now. The address sends the person there as soon as their menu says they can open it; this says so meanwhile, and when they cannot. */}
+      {sentToApprovals && (
+        <div role="status" data-testid="workflow-moved" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
+          <p className="text-foreground">
+            {approvalsPath
+              ? 'Role requirement changes are decided in Approvals & Audit Trail. Opening it now…'
+              : menuLoading || !menuLoaded
+                ? 'Role requirement changes are decided in Approvals & Audit Trail. Checking that you can open it…'
+                : 'Role requirement changes are decided in Approvals & Audit Trail, which your profile cannot open. Ask an administrator if you need it.'}
+          </p>
+          {approvalsPath && (
+            <QuietLink href={`${approvalsPath}${ROLE_CHANGES_QUERY}`} onNavigate={(href) => router.push(href)}>Open Approvals &amp; Audit Trail</QuietLink>
+          )}
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
-            Competency framework studio <Info className="w-5 h-5 text-muted-foreground" aria-hidden="true" />
-          </h1>
+          {/* The page title is the menu's name (15 Dec 2026): Frameworks & Requirements. */}
+          <h1 className="text-2xl font-semibold text-foreground">Frameworks &amp; Requirements</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Design competency frameworks, set proficiency requirements and map them to job roles.
+            Group competencies into frameworks and set the level each job role and task needs.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {write && (
             <Button
               variant="outline"
               disabled={!cloneSource || saving}
               onClick={() => cloneSource && cloneFramework(cloneSource.id)}
-              title={cloneSource ? `Copy "${cloneSource.name}" and its competency targets as a new draft` : undefined}
-              className="h-10 px-4 rounded-xl font-semibold border-border bg-background gap-2"
+              title={cloneSource ? `Copy “${cloneSource.name}” and its competency targets as a new draft` : undefined}
+              className="h-10 px-4 gap-2"
             >
-              <Copy className="w-4 h-4" /> Clone framework
+              <Copy className="w-4 h-4" aria-hidden="true" /> Clone framework
             </Button>
           )}
           <input
@@ -675,22 +730,22 @@ export function CmFrameworkMapping() {
               variant="outline"
               disabled={importing}
               onClick={() => fileInputRef.current?.click()}
-              className="h-10 px-4 rounded-xl font-semibold border-border bg-background gap-2"
+              className="h-10 px-4 gap-2"
             >
-              {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Import
+              {importing ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Upload className="w-4 h-4" aria-hidden="true" />} Import
             </Button>
           )}
           <Button
             variant="outline"
             disabled={!matrix}
             onClick={exportMatrix}
-            className="h-10 px-4 rounded-xl font-semibold border-border bg-background gap-2"
+            className="h-10 px-4 gap-2"
           >
-            <Download className="w-4 h-4" /> Export
+            <Download className="w-4 h-4" aria-hidden="true" /> Export
           </Button>
           {write && (
-            <Button onClick={(e) => openFrameworkDialog(null, e.currentTarget)} className="bg-primary text-primary-foreground hover:bg-primary/90 font-semibold rounded-xl h-10 px-4 flex items-center gap-2">
-              <Plus className="w-4 h-4" /> Create framework
+            <Button onClick={(e) => openFrameworkDialog(null, e.currentTarget)} className="h-10 px-4 gap-2">
+              <Plus className="w-4 h-4" aria-hidden="true" /> Create framework
             </Button>
           )}
           {write && (
@@ -698,9 +753,9 @@ export function CmFrameworkMapping() {
               <DropdownMenuTrigger
                 ref={headerMenuTrigger}
                 aria-label="More ways to create a framework"
-                className="w-10 h-10 p-0 rounded-xl bg-background border border-border flex items-center justify-center hover:bg-accent hover:text-accent-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
+                className="w-10 h-10 p-0 rounded-lg bg-background border border-border flex items-center justify-center hover:bg-accent hover:text-accent-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
               >
-                <ChevronDown className="w-4 h-4" />
+                <ChevronDown className="w-4 h-4" aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
                 <DropdownMenuItem onClick={() => openFrameworkDialog(null, headerMenuTrigger.current)}>New empty framework</DropdownMenuItem>
@@ -719,7 +774,7 @@ export function CmFrameworkMapping() {
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
         {/* Active Framework */}
-        <div className="bg-card border border-border rounded-xl p-4 flex flex-col gap-2 shadow-sm">
+        <div className="bg-card border border-border rounded-xl p-4 flex flex-col gap-2">
           <p className="text-xs text-muted-foreground">Latest published framework</p>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 min-w-0">
@@ -727,7 +782,7 @@ export function CmFrameworkMapping() {
                 <p className="text-sm font-semibold text-foreground line-clamp-2 break-words">{summary?.active_framework?.name ?? 'No published framework'}</p>
                 <div className="flex items-center gap-2 mt-1">
                   {summary?.active_framework && (
-                    <StatusBadge variant={frameworkStatusVariant(summary.active_framework.status)} label={summary.active_framework.status === 'active' ? 'Published' : summary.active_framework.status} size="sm" />
+                    <StatusBadge variant={frameworkStatusVariant(summary.active_framework.status)} label={frameworkStatusLabel(summary.active_framework.status)} size="sm" />
                   )}
                   <DropdownMenu>
                     <DropdownMenuTrigger
@@ -735,14 +790,14 @@ export function CmFrameworkMapping() {
                       aria-label="All frameworks"
                       className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <ChevronDown className="w-3.5 h-3.5 text-muted-foreground cursor-pointer hover:text-foreground" />
+                      <ChevronDown className="w-4 h-4 text-muted-foreground cursor-pointer hover:text-foreground" aria-hidden="true" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-72 max-h-80 overflow-auto">
                       {frameworks.length === 0 && <DropdownMenuItem disabled>No frameworks</DropdownMenuItem>}
                       {frameworks.map(fw => (
                         <div key={fw.id} className="flex items-center justify-between gap-2 px-2 py-1.5 hover:bg-muted rounded-md">
                           <span className="text-sm truncate flex-1">{fw.name}</span>
-                          <StatusBadge status={fw.status} label={fw.status} size="sm" />
+                          <StatusBadge status={fw.status} label={frameworkStatusLabel(fw.status)} size="sm" />
                           {/* Only a draft has anywhere to go: publishing is what
                               the approval queue decides. */}
                           {write && fw.status === 'draft' && (
@@ -770,13 +825,13 @@ export function CmFrameworkMapping() {
         </div>
 
         <StatCard label="Total competencies" value={summary?.total_competencies ?? 0} />
-        <div className="bg-card border border-border rounded-xl p-4 flex flex-col justify-between shadow-sm">
+        <div className="bg-card border border-border rounded-xl p-4 flex flex-col justify-between">
           <p className="text-xs text-muted-foreground">Job roles mapped</p>
           <div className="flex items-center justify-between mt-2">
             <p className="text-2xl font-semibold tabular-nums text-foreground">{summary?.roles_mapped ?? 0} <span className="text-sm font-medium text-muted-foreground">/ {summary?.total_roles ?? 0}</span></p>
           </div>
         </div>
-        <div className="bg-card border border-border rounded-xl p-4 flex flex-col justify-between shadow-sm">
+        <div className="bg-card border border-border rounded-xl p-4 flex flex-col justify-between">
           <p className="text-xs text-muted-foreground">Mapping coverage</p>
           <div className="mt-2">
             <p className="text-2xl font-semibold tabular-nums text-foreground">{summary?.coverage_percent ?? 0}%</p>
@@ -785,7 +840,7 @@ export function CmFrameworkMapping() {
             </div>
           </div>
         </div>
-        <div className="bg-card border border-border rounded-xl p-4 flex flex-col justify-between shadow-sm">
+        <div className="bg-card border border-border rounded-xl p-4 flex flex-col justify-between">
           <p className="text-xs text-muted-foreground">Last updated</p>
           <div className="flex items-center justify-between mt-2">
             <p className="text-lg font-semibold text-foreground">{summary?.last_published ?? '—'}</p>
@@ -794,8 +849,8 @@ export function CmFrameworkMapping() {
       </div>
 
       {/* Tabs */}
-      {/* UI-3 (UX3 change 7): a real tab list (role, selected state, arrow keys), wrapping to a second row instead of hiding the eighth tab behind a sideways scroll. */}
-      <div role="tablist" aria-label="Competency framework sections" className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border px-2">
+      {/* UI-3 (UX3 change 7): a real tab list (role, selected state, arrow keys), wrapping to a second row instead of hiding a tab behind a sideways scroll. Five tabs since 15 Dec 2026 (there were eight). */}
+      <div role="tablist" aria-label="Frameworks and requirements sections" className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border px-2">
         {TABS.map((tab, index) => {
           const isActive = tab.id === activeTab
           return (
@@ -815,7 +870,7 @@ export function CmFrameworkMapping() {
                 setActiveTab(target.id)
                 document.getElementById(`framework-tab-${target.id}`)?.focus()
               }}
-              className={`pb-3 text-sm font-semibold transition-colors relative whitespace-nowrap rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              className={`pb-3 text-sm font-medium transition-colors relative whitespace-nowrap rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
               {tab.label}
               {isActive && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-t-full" />}
@@ -824,14 +879,14 @@ export function CmFrameworkMapping() {
         })}
       </div>
 
-      {/* ---- Framework Structure ---- */}
+      {/* ---- Frameworks (the structure: each framework and the competencies filed under it) ---- */}
       {activeTab === 'framework' && (
         <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-0">
-          <div className="lg:w-96 shrink-0 flex flex-col gap-4 bg-card border border-border rounded-xl p-4 shadow-sm">
-            <h2 className="text-base font-semibold text-foreground">Framework structure</h2>
+          <div className="lg:w-96 shrink-0 flex flex-col gap-4 bg-card border border-border rounded-xl p-4">
+            <h2 className="text-base font-semibold text-foreground">Frameworks</h2>
             <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input placeholder="Search frameworks or competencies…" value={structureSearch} onChange={e => setStructureSearch(e.target.value)} className="h-9 pl-8 bg-background border-border" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
+              <Input placeholder="Search frameworks or competencies…" aria-label="Search frameworks or competencies" value={structureSearch} onChange={e => setStructureSearch(e.target.value)} className="h-9 pl-8 bg-background border-border" />
             </div>
             <div className="flex-1 overflow-y-auto g2g-scrollbar pr-2 flex flex-col gap-1 max-h-[420px]">
               {filteredStructure.length === 0 && <p className="text-sm text-muted-foreground p-2">No frameworks found.</p>}
@@ -855,20 +910,20 @@ export function CmFrameworkMapping() {
                       className={`flex items-center justify-between p-2 rounded-lg cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring ${isSelected ? 'bg-primary/10 text-foreground' : 'hover:bg-muted text-muted-foreground hover:text-foreground'}`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        {isOpen ? <ChevronDown className="w-4 h-4 shrink-0" /> : <ChevronRight className="w-4 h-4 shrink-0" />}
-                        <span className="text-sm font-semibold truncate">{node.index}. {node.name}</span>
+                        {isOpen ? <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />}
+                        <span className="text-sm font-medium truncate">{node.index}. {node.name}</span>
                       </div>
-                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-md ${isSelected ? 'bg-background text-foreground' : 'bg-muted-foreground/10'}`}>{node.count}</span>
+                      <span className={`text-xs font-medium tabular-nums px-2 py-0.5 rounded-md ${isSelected ? 'bg-background text-foreground' : 'bg-muted-foreground/10'}`}>{node.count}</span>
                     </div>
                     {isOpen && node.competencies.length > 0 && (
                       <div className="flex flex-col pl-6 border-l border-border ml-3 gap-1 py-1">
                         {node.competencies.map(c => (
                           <div key={c.competency_id} className="flex items-center justify-between p-2 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground">
                             <div className="flex items-center gap-2 min-w-0">
-                              <Folder className="w-3.5 h-3.5 shrink-0" />
-                              <span className="text-sm font-medium truncate">{c.name}</span>
+                              <Folder className="w-4 h-4 shrink-0" aria-hidden="true" />
+                              <span className="text-sm truncate">{c.name}</span>
                             </div>
-                            <span className="text-xs font-medium">{c.items.length}</span>
+                            <span className="text-xs tabular-nums" title="Items in this competency">{c.items.length}</span>
                           </div>
                         ))}
                       </div>
@@ -877,12 +932,12 @@ export function CmFrameworkMapping() {
                 )
               })}
             </div>
-            {/* Frameworks ARE the competency taxonomy, so this creates one. It
+            {/* Frameworks ARE the competency grouping, so this creates one. It
                 used to create a skill category, which is a large part of why
                 this screen felt like a different product from the library. */}
             {write && (
-              <Button onClick={(e) => openFrameworkDialog(null, e.currentTarget)} variant="outline" className="w-full border-dashed border-2 border-primary/20 text-primary bg-primary/5 hover:bg-primary/10 gap-2 h-10 rounded-xl">
-                <Plus className="w-4 h-4" /> Add framework
+              <Button onClick={(e) => openFrameworkDialog(null, e.currentTarget)} variant="outline" className="w-full gap-2 h-10">
+                <Plus className="w-4 h-4" aria-hidden="true" /> Add framework
               </Button>
             )}
           </div>
@@ -894,8 +949,8 @@ export function CmFrameworkMapping() {
               <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-border bg-muted/40 px-3 py-2.5">
                 <Info className="w-4 h-4 mt-0.5 shrink-0 text-foreground" aria-hidden="true" />
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  <span className="font-semibold text-foreground">{structureMeta?.unfiled_count} competencies are filed under no framework</span>{' '}
-                  and so appear nowhere in this tree. Open each in the Competency Library and pick its framework.
+                  <span className="font-medium text-foreground">{structureMeta?.unfiled_count} competencies are filed under no framework</span>{' '}
+                  and so appear nowhere in this list. Open each in the Competency Library and pick its framework.
                 </p>
               </div>
             )}
@@ -903,7 +958,7 @@ export function CmFrameworkMapping() {
               <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-2.5">
                 <Info className="w-4 h-4 mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  <span className="font-semibold text-foreground">{structureMeta?.orphan_targets} target levels point at a framework their competency does not claim.</span>{' '}
+                  <span className="font-medium text-foreground">{structureMeta?.orphan_targets} target levels point at a framework their competency does not claim.</span>{' '}
                   They are reported rather than applied &mdash; the competency&rsquo;s own framework is what counts.
                 </p>
               </div>
@@ -913,11 +968,11 @@ export function CmFrameworkMapping() {
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-lg font-semibold text-foreground">{effectiveFramework.name}</h3>
-                  <StatusBadge variant={effectiveFramework.status === 'active' ? 'success' : 'processing'} label={effectiveFramework.status} size="sm" />
+                  <StatusBadge variant={effectiveFramework.status === 'active' ? 'success' : 'processing'} label={frameworkStatusLabel(effectiveFramework.status)} size="sm" />
                   {effectiveFramework.version && <span className="text-xs font-medium text-muted-foreground">{effectiveFramework.version}</span>}
                 </div>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {effectiveFramework.count} {effectiveFramework.count === 1 ? 'competency' : 'competencies'}, each bundling KASBA atoms.
+                  {effectiveFramework.count} {effectiveFramework.count === 1 ? 'competency' : 'competencies'}, each made of items: knowledge, ability, skill, behaviour and attitude.
                 </p>
 
                 <div className="flex flex-col gap-3 mt-6">
@@ -941,36 +996,36 @@ export function CmFrameworkMapping() {
                           className="flex items-center justify-between gap-3 p-3 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            {open ? <ChevronDown className="w-4 h-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />}
-                            <span className="text-sm font-semibold text-foreground truncate">{c.name}</span>
+                            {open ? <ChevronDown className="w-4 h-4 shrink-0 text-muted-foreground" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                            <span className="text-sm font-medium text-foreground truncate">{c.name}</span>
                             {c.code && <span className="text-xs text-muted-foreground shrink-0">{c.code}</span>}
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            {/* The framework DEFAULT. A role may override it. */}
+                            {/* The framework DEFAULT. A role may override it. A level is read with its word. */}
                             <StatusBadge
                               variant={c.framework_target ? 'processing' : 'default'}
-                              label={c.framework_target ? `Target L${c.framework_target}` : 'No target set'}
+                              label={c.framework_target ? `Target: Level ${c.framework_target} · ${levelWords[c.framework_target] ?? `Level ${c.framework_target}`}` : 'No target set'}
                               size="sm"
                             />
-                            <span className="text-xs font-medium text-muted-foreground">{c.items.length} KASBA</span>
+                            <span className="text-xs text-muted-foreground tabular-nums">{c.items.length} {c.items.length === 1 ? 'item' : 'items'}</span>
                           </div>
                         </div>
                         {open && (
-                          <div className="border-t border-border px-3 py-2 flex flex-col gap-1.5">
+                          <div className="border-t border-border px-3 py-2 flex flex-col gap-1">
                             {c.items.length === 0 && (
-                              <p className="text-xs text-muted-foreground py-1">Nothing bundled yet &mdash; this competency cannot be measured until it has KASBA items.</p>
+                              <p className="text-xs text-muted-foreground py-1">No items yet &mdash; this competency cannot be rated until it has items (knowledge, ability, skill, behaviour or attitude).</p>
                             )}
                             {c.items.map((it, i) => (
                               <div key={`${c.competency_id}-${i}`} className="flex items-center justify-between gap-3 py-1">
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <span className="text-xs font-semibold capitalize text-muted-foreground w-20 shrink-0">{it.kasba_type}</span>
+                                  <span className="text-xs capitalize text-muted-foreground w-20 shrink-0">{it.kasba_type}</span>
                                   {/* An id that resolves to nothing is a real
                                       condition, not an empty cell to hide. */}
-                                  <span className={`text-sm truncate ${it.title_missing ? 'italic text-destructive' : 'text-foreground'}`}>
+                                  <span className={`text-sm truncate ${it.title_missing ? 'text-destructive' : 'text-foreground'}`}>
                                     {it.title_missing ? 'Library item missing' : it.title}
                                   </span>
                                 </div>
-                                <span className="text-xs font-medium text-muted-foreground shrink-0" title="Weight in the proficiency roll-up">w{it.weight}</span>
+                                <span className="text-xs text-muted-foreground tabular-nums shrink-0" title="Weight in the level calculation">w{it.weight}</span>
                               </div>
                             ))}
                           </div>
@@ -984,7 +1039,7 @@ export function CmFrameworkMapping() {
                 <FrameworkDefaultLevels frameworkId={effectiveFramework.framework_id} members={effectiveFramework.competencies} onSaved={() => { void refreshStructure() }} />
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">
-                  <Button onClick={() => setActiveTab('requirements')} className="gap-2"><MapIcon className="w-4 h-4" /> Set role requirements</Button>
+                  <Button onClick={() => openRequirements('role')} className="gap-2"><MapIcon className="w-4 h-4" aria-hidden="true" /> Set role requirements</Button>
                   {/* FO9 + P1: a role adopts this framework - its members are added to the role's requirements at the framework's default levels. HR and administrators only, and only an ACTIVE framework: beside any other the reason is said instead. */}
                   {adoptionOffered && adoptionOfferFor(effectiveFramework.status).offered && (
                     <Button
@@ -993,36 +1048,59 @@ export function CmFrameworkMapping() {
                       data-testid="use-for-a-role"
                       onClick={(e) => openAdoption({ id: effectiveFramework.framework_id, name: effectiveFramework.name, jobrole_id: effectiveFramework.jobrole_id }, null, e.currentTarget)}
                     >
-                      <Users className="w-4 h-4" /> Use for a role
+                      <Users className="w-4 h-4" aria-hidden="true" /> Use for a role
                     </Button>
                   )}
                   {adoptionOffered && !adoptionOfferFor(effectiveFramework.status).offered && (
                     <p className="text-xs text-muted-foreground" data-testid="use-for-a-role-why">{adoptionOfferFor(effectiveFramework.status).reason}</p>
                   )}
+                  {/* Where a competency is added (its framework and category are picked there): the Competencies screen. A link, so it can open in a new tab; not drawn for a profile that cannot see that screen. */}
+                  {competencyLibraryPath && (
+                    <QuietLink href={competencyLibraryPath} onNavigate={(href) => router.push(href)} data-testid="create-or-edit-competencies">
+                      Create or edit competencies
+                    </QuietLink>
+                  )}
                 </div>
               </div>
             ) : (
-              <EmptyState icon={<FileText className="w-10 h-10" />} title="Select a framework" description="Choose a framework on the left to see its competencies and their KASBA bundles." />
+              <EmptyState icon={<FileText className="w-10 h-10" />} title="Select a framework" description="Choose a framework on the left to see its competencies and their items." />
             )}
           </div>
         </div>
       )}
 
-      {/* ---- Role Requirements — writes jobrole_competency_map ---- */}
+      {/* ---- Requirements: what a job role or a task needs, in three views of one tab (15 Dec 2026) ----
+           The switch is a group of toggle buttons, not a second tab bar: the tab bar above is the screen's, this only chooses how the requirements are looked at. */}
       {activeTab === 'requirements' && (
-        <div className="w-full flex-1 bg-card border border-border rounded-xl shadow-sm p-4">
+        <div className="flex flex-col gap-4">
+          <div role="group" aria-label="View requirements" className="inline-flex w-fit gap-1 rounded-lg border border-border bg-muted p-1" data-testid="requirements-views">
+            {REQUIREMENT_VIEWS.map((view) => (
+              <button
+                key={view.id}
+                type="button"
+                aria-pressed={requirementsView === view.id}
+                onClick={() => setRequirementsView(view.id)}
+                className={`rounded-md px-3 py-1 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${requirementsView === view.id ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                {view.label}
+              </button>
+            ))}
+          </div>
+
+      {/* ---- By job role — writes jobrole_competency_map ---- */}
+      {requirementsView === 'role' && (
+        <div className="w-full flex-1 bg-card border border-border rounded-xl p-4">
           <RoleRequirementsPanel key={requirementsRoleId ?? 'none'} initialRoleId={requirementsRoleId} />
         </div>
       )}
 
-      {/* ---- Role Mapping Matrix ---- */}
-      {/* ---- Role Mapping Matrix — COMPETENCIES x JOB ROLES ----
+      {/* ---- All roles grid — COMPETENCIES x JOB ROLES, read only ----
            Rows are the `competency` table, columns are job roles BY ID and
            scoped to a department. It used to be s_users_skills x role NAMES,
-           which is why this tab never showed a competency and why its columns
+           which is why this view never showed a competency and why its columns
            neither filtered by department nor survived a rename. */}
-      {activeTab === 'matrix' && (
-        <div className="w-full flex-1 flex flex-col bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+      {requirementsView === 'all' && (
+        <div className="w-full flex-1 flex flex-col bg-card border border-border rounded-xl overflow-hidden">
           <div className="p-4 border-b border-border flex items-center justify-between gap-3 flex-wrap bg-card">
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground font-medium">Department:</span>
@@ -1108,17 +1186,17 @@ export function CmFrameworkMapping() {
                                    framework must not look like one somebody
                                    chose for this role - outlined vs solid. */
                                 <span
-                                  title={cell.source === 'framework'
-                                    ? 'Inherited from this role\u2019s framework — not set for the role itself'
-                                    : `Set for this role${cell.is_mandatory ? ' · mandatory' : ''}`}
-                                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-sm font-semibold ${
+                                  title={(cell.level === null ? 'No level set' : `Level ${cell.level} · ${levelWords[cell.level] ?? `Level ${cell.level}`}`) + ' — ' + (cell.source === 'framework'
+                                    ? 'inherited from this role\u2019s framework, not set for the role itself'
+                                    : `set for this role${cell.is_mandatory ? ', mandatory' : ''}`)}
+                                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium tabular-nums ${
                                     cell.source === 'role'
                                       ? 'bg-primary/10 text-foreground border border-primary/20'
                                       : 'border border-dashed border-border text-muted-foreground'
                                   }`}
                                 >
-                                  L{cell.level}
-                                  {cell.is_mandatory && <span className="text-xs font-semibold" title="Mandatory">*</span>}
+                                  {cell.level === null ? '—' : `L${cell.level}`}
+                                  {cell.is_mandatory && <span className="text-xs font-medium" title="Mandatory">*</span>}
                                 </span>
                               )}
                             </div>
@@ -1133,49 +1211,57 @@ export function CmFrameworkMapping() {
           </div>
 
           <div className="p-4 border-t border-border bg-card flex items-center justify-between gap-4 flex-wrap">
-            <div className="flex items-center gap-4 flex-wrap text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block w-6 h-4 rounded bg-primary/10 border border-primary/20" /> set for the role
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block w-6 h-4 rounded border border-dashed border-border" /> inherited from its framework
-              </span>
-              <span>* mandatory</span>
+            <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+              <div className="flex items-center gap-4 flex-wrap">
+                <span className="flex items-center gap-2">
+                  <span className="inline-block w-6 h-4 rounded bg-primary/10 border border-primary/20" aria-hidden="true" /> set for the role
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="inline-block w-6 h-4 rounded border border-dashed border-border" aria-hidden="true" /> inherited from its framework
+                </span>
+                <span>* mandatory</span>
+              </div>
+              {/* The signature: a level is always read with its word. The cells are short (L3), so the words are said once, here, and in each cell's tooltip. */}
+              <p data-testid="requirements-grid-levels">
+                {[1, 2, 3, 4, 5].map((level) => `L${level} Level ${level} · ${levelWords[level] ?? `Level ${level}`}`).join('   ')}
+              </p>
             </div>
-            {/* ONE WRITER. Requirements are authored in Role Requirements, which
+            {/* ONE WRITER. Requirements are authored in the By job role view, which
                 writes jobrole_competency_map through the guarded endpoint. This
                 grid reads the same table - it is the wide view, not a second
                 way to change it. */}
-            <Button variant="outline" onClick={() => setActiveTab('requirements')} className="gap-2">
+            <Button variant="outline" onClick={() => setRequirementsView('role')} className="gap-2">
               <ListChecks className="w-4 h-4" /> {write ? 'Edit in role requirements' : 'Open role requirements'}
             </Button>
           </div>
         </div>
       )}
 
-      {/* ---- Task Competencies — which competency each task exercises ----
+      {/* ---- By task — which competency each task exercises ----
            Prop-less and self-contained, so it mounts here unchanged. The map
            carries NO level by design: the task says which competencies it
            exercises, the ROLE says at what level. A level here would be a third
            place a target could disagree. */}
-      {activeTab === 'task-competencies' && (
-        <div className="w-full flex-1 bg-card border border-border rounded-xl shadow-sm p-4 overflow-y-auto g2g-scrollbar">
+      {requirementsView === 'task' && (
+        <div className="w-full flex-1 bg-card border border-border rounded-xl p-4 overflow-y-auto g2g-scrollbar">
           <TaskCompetenciesPanel />
         </div>
       )}
+        </div>
+      )}
 
-      {/* ---- Reconciliation — the framework/role broken links, as ROWS ----
+      {/* ---- Mismatches (the check that frameworks and role requirements agree; "Reconciliation" until 15 Dec 2026) - the framework/role broken links, as ROWS ----
            A count tells you something is wrong; a list tells you what to fix. The view is its own component (cm-reconciliation-view.tsx, QF16) so it can be tested
            with data the real tenants do not have. */}
       {activeTab === 'reconciliation' && (
-        <div className="w-full flex-1 bg-card border border-border rounded-xl shadow-sm p-4 overflow-y-auto g2g-scrollbar">
+        <div className="w-full flex-1 bg-card border border-border rounded-xl p-4 overflow-y-auto g2g-scrollbar">
           <CmReconciliationView
             loading={reconciliationLoading}
             error={reconciliationError}
             onRetry={loadReconciliation}
             data={reconciliation}
             meta={reconciliationMeta}
-            onOpenRoleRequirements={(roleId) => { setRequirementsRoleId(roleId); setActiveTab('requirements') }}
+            onOpenRoleRequirements={(roleId) => { setRequirementsRoleId(roleId); openRequirements('role') }}
             onOpenCompetencyLibrary={() => router.push('/module/capability-intelligence/competency-library')}
             onAdoptFramework={adoptionOffered ? (frameworkId, frameworkName, roleId) => openAdoption({ id: frameworkId, name: frameworkName, jobrole_id: roleId }, roleId) : undefined}
           />
@@ -1186,7 +1272,7 @@ export function CmFrameworkMapping() {
         <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-0">
           <div className="lg:w-96 shrink-0 flex flex-col gap-4">
             {/* Mapping summary donut */}
-            <div className="bg-card border border-border rounded-xl p-5 shadow-sm">
+            <div className="bg-card border border-border rounded-xl p-5">
               <h3 className="text-sm font-semibold text-foreground mb-4">Mapping summary</h3>
               <div className="flex items-center gap-4">
                 <DonutRing
@@ -1205,18 +1291,23 @@ export function CmFrameworkMapping() {
               </div>
             </div>
             {/* Quick actions */}
-            <div className="bg-card border border-border rounded-xl p-5 shadow-sm">
+            <div className="bg-card border border-border rounded-xl p-5">
               <h3 className="text-sm font-semibold text-foreground mb-4">Quick actions</h3>
               <div className="flex flex-col gap-2">
-                {write && <Button variant="ghost" onClick={(e) => openAddCompetency(e.currentTarget)} className="justify-start gap-3 p-2 text-sm font-medium text-foreground"><Plus className="w-4 h-4 text-primary" /> Add competency</Button>}
+                {/* "Add competency" lived here; the Competencies screen's "Create competency" does the same and more (see the note by `competencyLibraryPath`). A link, so it can open in a new tab. */}
+                {competencyLibraryPath && (
+                  <QuietLink href={competencyLibraryPath} onNavigate={(href) => router.push(href)} icon={<ExternalLink className="w-4 h-4" aria-hidden="true" />}>
+                    Create or edit competencies
+                  </QuietLink>
+                )}
                 {/* Points at Role Requirements, not the Matrix: that is the tab
                     that writes `jobrole_competency_map`, which is what a gap or a
                     9-box position is actually calculated from. */}
-                <Button variant="ghost" onClick={() => setActiveTab(MATRIX_IS_READ_ONLY ? 'requirements' : 'matrix')} className="justify-start gap-3 p-2 text-sm font-medium text-foreground"><MapIcon className="w-4 h-4 text-primary" /> Map to role</Button>
+                <Button variant="ghost" onClick={() => openRequirements(MATRIX_IS_READ_ONLY ? 'role' : 'all')} className="justify-start gap-3 p-2 text-sm font-medium text-foreground"><MapIcon className="w-4 h-4 text-muted-foreground" aria-hidden="true" /> Set role requirements</Button>
                 {!MATRIX_IS_READ_ONLY && (
-                  <Button variant="ghost" onClick={() => { setActiveTab('matrix'); setBulkForm({ role: effectiveRoles[0] ?? '', level: '' }); setBulkDialog(true) }} className="justify-start gap-3 p-2 text-sm font-medium text-foreground"><Copy className="w-4 h-4 text-primary" /> Bulk Update Levels</Button>
+                  <Button variant="ghost" onClick={() => { openRequirements('all'); setBulkForm({ role: effectiveRoles[0] ?? '', level: '' }); setBulkDialog(true) }} className="justify-start gap-3 p-2 text-sm font-medium text-foreground"><Copy className="w-4 h-4 text-muted-foreground" aria-hidden="true" /> Bulk update levels</Button>
                 )}
-                <Button variant="ghost" disabled={!matrix} onClick={exportMatrix} className="justify-start gap-3 p-2 text-sm font-medium text-foreground"><DownloadCloud className="w-4 h-4 text-primary" /> Download mapping template</Button>
+                <Button variant="ghost" disabled={!matrix} onClick={exportMatrix} className="justify-start gap-3 p-2 text-sm font-medium text-foreground"><DownloadCloud className="w-4 h-4 text-muted-foreground" aria-hidden="true" /> Download mapping template</Button>
               </div>
             </div>
           </div>
@@ -1226,7 +1317,7 @@ export function CmFrameworkMapping() {
             fallback={
               <>
                 {/* Weighting: not active yet (QF17) */}
-                <div className="bg-card border border-border rounded-xl shadow-sm p-6" data-testid="weighting-not-active">
+                <div className="bg-card border border-border rounded-xl p-6" data-testid="weighting-not-active">
                   <div className="flex items-center gap-3 mb-3">
                     <h2 className="text-lg font-semibold text-foreground">Weighting</h2>
                     <StatusBadge status="inactive" label="Not active yet" />
@@ -1234,7 +1325,7 @@ export function CmFrameworkMapping() {
                   <p className="text-sm text-foreground">Nothing in the system reads a weight today, so there is nothing to set here.</p>
                   <p className="text-sm text-muted-foreground mt-2">
                     A gap compares each requirement with the level measured for it, on its own. A weight per group of competencies, feeding an overall role-fit score, is planned
-                    together with the competency taxonomy. The list that used to stand here showed skill categories, not competency categories, and saving it changed nothing.
+                    together with the competency groups and categories. The list that used to stand here showed skill categories, not competency categories, and saving it changed nothing.
                   </p>
                 </div>
               </>
@@ -1246,120 +1337,40 @@ export function CmFrameworkMapping() {
         </div>
       )}
 
-      {/* ---- Proficiency Scale ---- */}
+      {/* ---- Levels (the proficiency scale: the five level names) ----
+           The left card that said "Your organisation / 5 levels, used by every rating and requirement" is gone: it repeated the heading and the sentence of the card beside it, and there is only
+           one scale per organisation, so there was nothing to choose between. */}
       {activeTab === 'proficiency' && (
-        <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-0">
-          <div className="lg:w-80 shrink-0 bg-card border border-border rounded-xl p-4 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-semibold text-foreground">Proficiency scale</h2>
-            </div>
-            <div className="p-3 border border-primary text-foreground bg-primary/10 rounded-xl">
-              <div className="flex justify-between items-start mb-1">
-                <span className="font-semibold text-sm">Your organisation</span>
-              </div>
-              <p className="text-xs text-muted-foreground">{levels.length} levels, used by every rating and requirement</p>
-            </div>
+        <div className="bg-card border border-border rounded-xl overflow-hidden">
+          <div className="p-6 border-b border-border">
+            <h2 className="text-lg font-semibold text-foreground">Levels</h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              The {levels.length === 5 ? 'five' : levels.length} levels every rating and every requirement uses. Use the pencil to reword a level.
+            </p>
+            {hiddenLevelsText && <p className="text-xs text-muted-foreground mt-1" data-testid="hidden-levels-note">{hiddenLevelsText}</p>}
           </div>
-          <div className="flex-1 bg-card border border-border rounded-xl shadow-sm overflow-hidden">
-            <div className="p-6 border-b border-border flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-semibold text-foreground">Proficiency scale</h2>
-                <p className="text-sm text-muted-foreground mt-1">The five levels every rating and every requirement uses. Use the pencil to reword a level.</p>
-                {hiddenLevelsText && <p className="text-xs text-muted-foreground mt-1" data-testid="hidden-levels-note">{hiddenLevelsText}</p>}
-              </div>
-            </div>
-            <div className="p-6 flex flex-col gap-4">
-              {levels.map(lvl => (
-                <div key={lvl.level} className="flex gap-6 p-4 rounded-xl border border-border bg-background group">
-                  <div className="flex flex-col items-center gap-2 shrink-0 w-24">
-                    <div className="size-12 rounded-full border border-border bg-background text-foreground flex items-center justify-center font-semibold text-xl">{lvl.level}</div>
-                    <span className="font-semibold text-sm text-foreground text-center">{lvl.name ?? lvl.label}</span>
-                  </div>
-                  <div className="flex-1 border-l border-border pl-6 flex flex-col justify-center">
-                    <p className="text-sm text-muted-foreground leading-relaxed">{lvl.description || 'No description.'}</p>
-                  </div>
-                  {lvl.id && write && (
-                    <div className="flex flex-col gap-2 shrink-0">
-                      <button onClick={(e) => openLevelDialog(lvl, e.currentTarget)} className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-primary" title="Reword this level" aria-label={`Reword level ${lvl.level}`}><Edit2 className="w-4 h-4" /></button>
-                    </div>
-                  )}
+          <ul className="flex flex-col divide-y divide-border">
+            {levels.map(lvl => (
+              <li key={lvl.level} className="flex items-start gap-4 px-6 py-4" data-testid={`level-row-${lvl.level}`}>
+                <div className="min-w-0 flex-1">
+                  {/* The signature of this module: a level is always read with its word. */}
+                  <p className="text-sm font-medium text-foreground">Level {lvl.level} · {lvl.name ?? lvl.label}</p>
+                  <p className="text-sm text-muted-foreground mt-1 break-words">{lvl.description || 'No description.'}</p>
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ---- Workflow & Review ---- */}
-      {activeTab === 'workflow' && (
-        <div className="flex-1 flex flex-col bg-card border border-border rounded-xl shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-border flex items-center justify-between gap-3 flex-wrap bg-card">
-            <div className="flex items-center gap-4 flex-wrap">
-              <h2 className="text-lg font-semibold text-foreground">Review &amp; approvals</h2>
-              <div className="flex bg-muted p-1 rounded-lg">
-                {(['pending', 'approved', 'rejected'] as const).map(s => (
+                {lvl.id && write && (
                   <button
-                    key={s}
-                    onClick={() => setReviewStatus(s)}
-                    className={`px-4 py-1.5 text-sm font-semibold rounded-md capitalize ${reviewStatus === s ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground'}`}
+                    type="button"
+                    onClick={(e) => openLevelDialog(lvl, e.currentTarget)}
+                    className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    title="Reword this level"
+                    aria-label={`Reword level ${lvl.level}`}
                   >
-                    {s} ({reviewCounts[s]})
+                    <Edit2 className="w-4 h-4" aria-hidden="true" />
                   </button>
-                ))}
-              </div>
-            </div>
-            {write && (
-              <Button variant="outline" disabled={saving || reviewCounts.pending === 0} onClick={async () => { const r = await bulkApproveReviews(); if (r.ok) loadReviews(reviewStatus) }} className="gap-2">
-                <ListChecks className="w-4 h-4" /> Bulk approve
-              </Button>
-            )}
-          </div>
-          <div className="flex-1 overflow-auto g2g-scrollbar p-6 min-h-[300px]">
-            {reviewsLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-48 rounded-xl" />)}</div>
-            ) : reviews.length === 0 ? (
-              <EmptyState icon={<ListChecks className="w-10 h-10" />} title={`No ${reviewStatus} reviews`} description="Mapping changes submitted for review will appear here." />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {reviews.map(item => (
-                  <div key={item.id} className="bg-background border border-border rounded-xl p-5 shadow-sm flex flex-col">
-                    <div className="flex justify-between items-start mb-4 gap-2">
-                      <div className="min-w-0">
-                        <h3 className="font-semibold text-foreground text-base truncate">{item.jobrole}</h3>
-                        <p className="text-xs text-muted-foreground truncate">{item.department || '—'}</p>
-                      </div>
-                      <StatusBadge status={item.status} size="sm" />
-                    </div>
-                    {item.approval?.pending && (
-                      <p className="mb-2 text-xs text-muted-foreground">
-                        Awaiting {item.approval.step_name || item.approval.approver_role || 'approval'}
-                        {item.approval.of ? ` (step ${item.approval.step} of ${item.approval.of})` : ''}
-                      </p>
-                    )}
-                    <div className="bg-muted/50 rounded-lg p-3 mb-4 flex-1 space-y-2">
-                      <RowKV k="Mapped by" v={item.submitted_by_name || 'System'} />
-                      <RowKV k="Submitted" v={item.submitted_at || '—'} />
-                      <div className="flex justify-between items-center text-sm">
-                        <span className="text-muted-foreground">Modifications</span>
-                        <span className="font-semibold text-foreground">{item.changes_count} competencies</span>
-                      </div>
-                      {item.note && <p className="text-xs text-muted-foreground italic pt-1">“{item.note}”</p>}
-                    </div>
-                    {write && item.status === 'pending' && (
-                      <div className="flex gap-2">
-                        <Button variant="outline" disabled={saving} onClick={async () => { const r = await approveReview(item.id); if (r.ok) loadReviews(reviewStatus) }} className="flex-1">
-                          <Check className="w-4 h-4 mr-2" /> Approve
-                        </Button>
-                        <Button variant="outline" disabled={saving} onClick={async () => { if (!(await confirm(rejectMappingChangeQuestion(item.jobrole)))) return; const r = await rejectReview(item.id); if (r.ok) loadReviews(reviewStatus) }} className="flex-1 border-destructive/40">
-                          <X className="w-4 h-4 mr-2" /> Reject
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -1379,7 +1390,7 @@ export function CmFrameworkMapping() {
         result={adoption.result}
         levelName={(level) => levelWords[level] ?? `Level ${level}`}
         onApply={ids => { void applyAdoption(ids) }}
-        onOpenRoleRequirements={roleId => { setAdoptDialog(prev => ({ ...prev, open: false })); adoption.reset(); setRequirementsRoleId(roleId); setActiveTab('requirements') }}
+        onOpenRoleRequirements={roleId => { setAdoptDialog(prev => ({ ...prev, open: false })); adoption.reset(); setRequirementsRoleId(roleId); openRequirements('role') }}
         onStartOver={() => { adoption.reset(); setAdoptDialog(prev => ({ ...prev, roleId: null })) }}
         onCloseAutoFocus={adoptFocus.onCloseAutoFocus}
       />
@@ -1393,7 +1404,7 @@ export function CmFrameworkMapping() {
           <div className="p-6 flex flex-col gap-4">
             <div className="space-y-2">
               <label htmlFor="fw-name" className="text-sm font-semibold text-foreground">Framework name</label>
-              <Input id="fw-name" placeholder="Enter framework name" value={fwForm.name} onChange={e => setFwForm(p => ({ ...p, name: e.target.value }))} className="bg-background border-border" />
+              <Input id="fw-name" placeholder="e.g. Sales capability model…" autoComplete="off" value={fwForm.name} onChange={e => setFwForm(p => ({ ...p, name: e.target.value }))} className="bg-background border-border" />
             </div>
          
             <div className="grid grid-cols-2 gap-4">
@@ -1459,53 +1470,13 @@ export function CmFrameworkMapping() {
 
             <div className="space-y-2">
               <label htmlFor="fw-description" className="text-sm font-semibold text-foreground">Description</label>
-              <textarea id="fw-description" value={fwForm.description ?? ''} onChange={e => setFwForm(p => ({ ...p, description: e.target.value }))} className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm min-h-[90px] resize-none" placeholder="Describe the framework" />
+              <textarea id="fw-description" value={fwForm.description ?? ''} onChange={e => setFwForm(p => ({ ...p, description: e.target.value }))} className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm min-h-[90px] resize-none" placeholder="What this framework covers…" />
             </div>
           </div>
           <DialogFooter className="p-6 pt-4 border-t border-border bg-muted/10 m-0">
             <Button variant="outline" onClick={() => setFrameworkDialog({ open: false, editing: null })} className="h-9 px-6 rounded-lg font-semibold border-border bg-background">Cancel</Button>
             <Button onClick={submitFramework} disabled={saving || !fwForm.name.trim()} className="h-9 px-6 rounded-lg font-semibold bg-primary text-primary-foreground hover:bg-primary/90">
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : (frameworkDialog.editing ? 'Save' : 'Create')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Add Competency Dialog (QF4: was titled "Add Category" and lost the category typed into it) */}
-      <Dialog open={categoryDialog} onOpenChange={setCategoryDialog}>
-        <DialogContent className="sm:max-w-[460px] p-0 overflow-hidden" onCloseAutoFocus={competencyFocus.onCloseAutoFocus}>
-          <DialogHeader className="p-6 pb-4 border-b border-border m-0">
-            <DialogTitle className="text-xl font-semibold text-foreground">Add competency</DialogTitle>
-          </DialogHeader>
-          <div className="p-6 flex flex-col gap-4">
-            <p className="text-xs text-muted-foreground">
-              Adds the competency to the library, not yet submitted for approval. Add its knowledge, skill and other items afterwards in the Competency Library.
-            </p>
-            <div className="space-y-2">
-              <label htmlFor="cat-name" className="text-sm font-semibold text-foreground">Competency name<span className="text-destructive"> *</span></label>
-              <Input id="cat-name" placeholder="e.g. Data Governance" value={catForm.name} onChange={e => setCatForm(p => ({ ...p, name: e.target.value }))} className="bg-background border-border" />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-semibold text-foreground">Framework</label>
-              <Select
-                value={catForm.frameworkId}
-                onChange={(v) => setCatForm(p => ({ ...p, frameworkId: v }))}
-                options={[{ label: 'No framework', value: '' }, ...frameworks.map(fw => ({ label: fw.name, value: String(fw.id) }))]}
-                placeholder="Select framework"
-                className="bg-background border-border h-9"
-                aria-label="Framework"
-              />
-            </div>
-            <div className="space-y-2">
-              <label htmlFor="cat-category" className="text-sm font-semibold text-foreground">Category (optional)</label>
-              <Input id="cat-category" placeholder="e.g. technical" value={catForm.category} onChange={e => setCatForm(p => ({ ...p, category: e.target.value }))} className="bg-background border-border" />
-            </div>
-            {catError && <p className="text-xs text-destructive">{catError}</p>}
-          </div>
-          <DialogFooter className="p-6 pt-4 border-t border-border bg-muted/10 m-0">
-            <Button variant="outline" onClick={() => setCategoryDialog(false)} className="h-9 px-6 rounded-lg font-semibold border-border bg-background">Cancel</Button>
-            <Button onClick={submitCategory} disabled={catSaving || !catForm.name.trim()} className="h-9 px-6 rounded-lg font-semibold bg-primary text-primary-foreground hover:bg-primary/90">
-              {catSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Add competency'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1560,11 +1531,11 @@ export function CmFrameworkMapping() {
           <div className="p-6 flex flex-col gap-4">
             <div className="space-y-2">
               <label htmlFor="level-name" className="text-sm font-semibold text-foreground">Level name</label>
-              <Input id="level-name" placeholder="e.g. Advanced Practice" value={levelForm.name} onChange={e => setLevelForm(p => ({ ...p, name: e.target.value }))} className="bg-background border-border" />
+              <Input id="level-name" placeholder="e.g. Advanced Practice…" autoComplete="off" value={levelForm.name} onChange={e => setLevelForm(p => ({ ...p, name: e.target.value }))} className="bg-background border-border" />
             </div>
             <div className="space-y-2">
               <label htmlFor="level-description" className="text-sm font-semibold text-foreground">Description</label>
-              <textarea id="level-description" value={levelForm.description} onChange={e => setLevelForm(p => ({ ...p, description: e.target.value }))} className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm min-h-[90px] resize-none" placeholder="What this level means" />
+              <textarea id="level-description" value={levelForm.description} onChange={e => setLevelForm(p => ({ ...p, description: e.target.value }))} className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm min-h-[90px] resize-none" placeholder="What this level means…" />
             </div>
           </div>
           <DialogFooter className="p-6 pt-4 border-t border-border bg-muted/10 m-0">
@@ -1587,7 +1558,7 @@ export function CmFrameworkMapping() {
 
 function StatCard({ label, value }: { label: string; value: number }) {
   return (
-    <div className="bg-card border border-border rounded-xl p-4 flex flex-col justify-between shadow-sm">
+    <div className="bg-card border border-border rounded-xl p-4 flex flex-col justify-between">
       <p className="text-xs text-muted-foreground">{label}</p>
       <div className="flex items-center justify-between mt-2">
         <p className="text-2xl font-semibold tabular-nums text-foreground">{value.toLocaleString()}</p>
@@ -1642,11 +1613,24 @@ function LegendRow({ color, label, count, pct }: { color: string; label: string;
   )
 }
 
-function RowKV({ k, v }: { k: string; v: string }) {
+/**
+ * A link to another screen: a real anchor (so it can open in a new tab), which a plain click turns into a router navigation. It is drawn only when this person's menu holds the screen
+ * (see `screenPath`), so it never leads to a page they cannot open.
+ */
+function QuietLink({ href, onNavigate, icon, children, ...rest }: { href: string; onNavigate: (href: string) => void; icon?: ReactNode; children: ReactNode } & { 'data-testid'?: string }) {
   return (
-    <div className="flex justify-between items-center text-sm">
-      <span className="text-muted-foreground">{k}</span>
-      <span className="font-semibold text-foreground truncate max-w-[60%]">{v}</span>
-    </div>
+    <a
+      href={href}
+      onClick={(event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        onNavigate(href)
+      }}
+      className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      {...rest}
+    >
+      {icon}
+      {children}
+    </a>
   )
 }

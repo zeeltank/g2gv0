@@ -1,257 +1,230 @@
 'use client'
 
 /**
- * Capability Explorer — the competency graph.
+ * Role Explorer — what a job role needs.
  *
- * Was an embedded third-party demo (skill-ontology-neo4j.vercel.app),
- * flagged on-screen as "not built from your organisation's own role and
- * competency mapping." Replaced with a real reader of
- * `JobRoleGraphController::show()` — this organisation's own Neo4j graph:
- * REQUIRES_SKILL/KNOWLEDGE/ABILITY/ATTITUDE edges (plus REQUIRES_BEHAVIOUR,
- * one hop further, off each skill). That endpoint existed with zero
- * frontend callers — orphaned because its original query crashed on any
- * well-populated role (a cartesian product across every relationship
- * family at once); fixed server-side as decorrelated per-relationship
- * queries, so this is the first real caller.
+ * Pick a job role and see the competencies it requires, the level each is needed at, and the Knowledge, Ability, Skill, Behaviour and Attitude items behind them.
  *
- * Job-role search reuses `competencyLibrariesService.list(..., 'jobrole')`
- * — the same endpoint the Competency Library's own Job Role tab already
- * calls — rather than building a second job-role search.
+ * It reads `GET /competency/role-needs` (RoleNeeds on the server): the same requirements the gap engine measures people against and that Frameworks & Requirements
+ * edits. The earlier version of this screen read a separate competency graph (JobRoleGraphController); that graph is filled by its own import, not by the saved
+ * requirements, so it could show a role needing something the gap engine never asked for, and the reverse. The component name and the address are unchanged on purpose
+ * (the content map and the menu row point at them).
+ *
+ * Read only. Changes to what a role needs are made in Frameworks & Requirements, and this screen follows them.
  */
 
-import { useEffect, useMemo, useState } from 'react'
-import { Network, Search } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { Network } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { SearchInput } from '@/components/ui/search-input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getLaravelContext } from '@/lib/laravel-context'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { useAuth } from '@/hooks/use-auth'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { useRoleNeeds } from '@/hooks/use-role-needs'
+import { getLaravelContext } from '@/lib/laravel-context'
 import { competencyLibrariesService, type JobroleRow } from '@/services/competency/libraries'
-import { graphService, type GraphNode } from '@/services/competency/graph'
+import type { NeedsRequirement } from '@/services/competency/role-needs'
+import { CmRoleNeedsView } from './cm-role-needs-view'
 
-/** A node, grouped under the relationship type that reached it. */
-type GroupedEdges = Record<string, GraphNode[]>
+const SEARCH_DELAY_MS = 250
 
-const RELATIONSHIP_GROUPS: Array<{ type: string; heading: string }> = [
-  { type: 'REQUIRES_SKILL', heading: 'Skills required' },
-  { type: 'REQUIRES_KNOWLEDGE', heading: 'Knowledge required' },
-  { type: 'REQUIRES_ABILITY', heading: 'Abilities required' },
-  // Not a typo: the graph itself stores this relationship type without the
-  // final D (confirmed against live data — 984 real edges, all spelled
-  // this way). See JobRoleGraphController::show() on the backend.
-  { type: 'REQUIRES_ATTITUTE', heading: 'Attitudes required' },
-  { type: 'REQUIRES_BEHAVIOUR', heading: 'Behaviours' },
-]
+function levelLabel(level: number | null, words: Record<number, string>) {
+  if (level === null) return 'No level set'
+  const word = words[level]
+  return word ? `Level ${level} · ${word}` : `Level ${level}`
+}
 
-function labelOf(node: GraphNode): string {
-  const p = node.properties || {}
-  const name = p.jobrole ?? p.title ?? p.name ?? p.displayLabel ?? p.label
-  return name !== undefined && name !== null && name !== ''
-    ? String(name)
-    : `${node.labels[0] ?? 'Node'} ${node.id}`
+function roleIdFrom(value: string | null): number | null {
+  if (!value || !/^\d+$/.test(value)) return null
+  const id = Number(value)
+  return id > 0 ? id : null
+}
+
+function RequirementRow({ requirement, words }: { requirement: NeedsRequirement; words: Record<number, string> }) {
+  return (
+    <li
+      data-testid="explorer-requirement"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5"
+    >
+      <span className="min-w-0 text-sm text-foreground">{requirement.competency_name}</span>
+      <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span className="tabular-nums">{requirement.item_count} {requirement.item_count === 1 ? 'item' : 'items'}</span>
+        {requirement.is_mandatory ? <StatusBadge variant="default" size="sm" label="Mandatory" /> : null}
+        <StatusBadge variant="processing" size="sm" label={levelLabel(requirement.required_level, words)} />
+      </span>
+    </li>
+  )
 }
 
 export function CmTaxonomyOntology() {
   const { user } = useAuth()
   const context = getLaravelContext(user)
   const subInstituteId = context.subInstituteId
+  const levelWords = useProficiencyNames()
 
-  const [searchTerm, setSearchTerm] = useState('')
-  const [roles, setRoles] = useState<JobroleRow[]>([])
-  const [rolesLoading, setRolesLoading] = useState(false)
-  const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null)
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const requestedRole = roleIdFrom(searchParams?.get('role') ?? null)
 
-  const [rootLabel, setRootLabel] = useState<string | null>(null)
-  const [grouped, setGrouped] = useState<GroupedEdges>({})
-  const [graphLoading, setGraphLoading] = useState(false)
-  const [graphError, setGraphError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [term, setTerm] = useState('')
+  // The answer is kept with the search it was read for, so "loading" is simply "the last answer is for another search" (no state is set in the effect body itself).
+  const [found, setFound] = useState<{ term: string; rows: JobroleRow[] } | null>(null)
+  const [selectedRoleId, setSelectedRoleId] = useState<number | null>(requestedRole)
+
+  // The address follows the pick (`?role=`), so a refresh or a pasted link lands on the same role. A new address while the screen is open (a link from elsewhere) moves the pick.
+  const [seenRequestedRole, setSeenRequestedRole] = useState(requestedRole)
+  if (seenRequestedRole !== requestedRole) {
+    setSeenRequestedRole(requestedRole)
+    setSelectedRoleId(requestedRole)
+  }
+
+  const pick = (id: number) => {
+    setSelectedRoleId(id)
+    const next = new URLSearchParams(searchParams?.toString() ?? '')
+    next.set('role', String(id))
+    router.replace(`${pathname ?? ''}?${next.toString()}`, { scroll: false })
+  }
+
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), SEARCH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [search])
 
   useEffect(() => {
     if (!subInstituteId) return
     let cancelled = false
-    setRolesLoading(true)
 
     competencyLibrariesService
-      .list<JobroleRow>(context, 'jobrole', searchTerm ? { search: searchTerm } : undefined)
+      .list<JobroleRow>(context, 'jobrole', term ? { search: term } : undefined)
       .then((res) => {
-        if (!cancelled) setRoles(res.data ?? [])
+        if (!cancelled) setFound({ term, rows: res.data ?? [] })
       })
       .catch(() => {
-        if (!cancelled) setRoles([])
-      })
-      .finally(() => {
-        if (!cancelled) setRolesLoading(false)
+        if (!cancelled) setFound({ term, rows: [] })
       })
 
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subInstituteId, searchTerm])
+  }, [subInstituteId, term])
 
-  const loadGraph = async (roleId: number) => {
-    setSelectedRoleId(roleId)
-    setGraphLoading(true)
-    setGraphError(null)
-
-    try {
-      const result = await graphService.jobRole(context, roleId)
-
-      if (!result.rootNode) {
-        setRootLabel(null)
-        setGrouped({})
-        setGraphError("This role has no taxonomy edges in the graph yet.")
-        return
-      }
-
-      setRootLabel(labelOf(result.rootNode))
-
-      const nodesById = new Map<number, GraphNode>()
-      result.nodes.forEach((n) => nodesById.set(n.id, n))
-      nodesById.set(result.rootNode.id, result.rootNode)
-
-      const next: GroupedEdges = {}
-      result.relationships.forEach((rel) => {
-        const target = nodesById.get(rel.endNode)
-        if (!target) return
-        next[rel.type] = next[rel.type] ?? []
-        if (!next[rel.type].some((n) => n.id === target.id)) next[rel.type].push(target)
-      })
-      setGrouped(next)
-    } catch (e: unknown) {
-      setGraphError(e instanceof Error ? e.message : "Couldn't load that role's graph.")
-      setGrouped({})
-    } finally {
-      setGraphLoading(false)
-    }
-  }
-
-  const hasAnyEdges = useMemo(() => Object.keys(grouped).length > 0, [grouped])
+  const rolesLoading = found === null || found.term !== term
+  const roles = found?.rows ?? []
+  const needs = useRoleNeeds(selectedRoleId)
+  const subject = needs.data?.subject
 
   if (!subInstituteId) {
     return (
       <EmptyState
-        icon={<Network className="h-8 w-8" />}
+        icon={<Network className="h-8 w-8" aria-hidden="true" />}
         title="No organisation selected"
-        description="The competency graph is scoped to one organisation, so it needs an active session to load."
+        description="Roles belong to one organisation, so this screen needs an active session to load."
       />
     )
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-primary/10 bg-card/50 p-5 shadow-sm backdrop-blur-xl">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Network className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight text-foreground">Capability Explorer</h2>
-            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              This organisation&apos;s own competency graph — search a job role to see what it
-              actually requires, read live from Neo4j.
-            </p>
-          </div>
-        </div>
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Role Explorer</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Pick a job role to see what it needs: the competencies, the level of each, and the knowledge, abilities, skills, behaviours and attitudes behind them.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <div className="overflow-hidden rounded-2xl border border-border bg-card/40">
-          <div className="border-b border-border/60 p-3">
-            <div className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-1.5">
-              <Search className="h-3.5 w-3.5 text-muted-foreground" />
-              <input
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search job roles"
-                className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
-              />
-            </div>
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <div className="border-b border-border p-3">
+            <SearchInput
+              aria-label="Search job roles"
+              name="role-search"
+              autoComplete="off"
+              spellCheck={false}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search job roles…"
+              size="sm"
+            />
           </div>
 
-          <div className="max-h-[34rem] divide-y divide-border/60 overflow-auto">
+          <div className="max-h-[34rem] divide-y divide-border overflow-auto">
             {rolesLoading ? (
-              <div className="space-y-3 p-4">
+              <div className="space-y-3 p-4" role="status" aria-label="Loading job roles">
                 {[0, 1, 2, 3, 4].map((i) => (
                   <Skeleton key={i} className="h-10 w-full rounded-lg" />
                 ))}
               </div>
             ) : roles.length === 0 ? (
-              <p className="px-4 py-8 text-xs text-muted-foreground">Nothing matches that search.</p>
+              <p className="px-4 py-8 text-xs text-muted-foreground">
+                {term ? 'No job role matches that search.' : 'No job roles yet. Add them in Roles, Tasks & Skills.'}
+              </p>
             ) : (
               roles.map((role) => (
                 <button
                   key={role.id}
                   type="button"
-                  onClick={() => void loadGraph(role.id)}
-                  className={`flex w-full flex-col gap-1 px-4 py-2.5 text-left transition-colors hover:bg-muted/60 ${
-                    selectedRoleId === role.id ? 'bg-primary/5' : ''
+                  aria-pressed={selectedRoleId === role.id}
+                  onClick={() => pick(role.id)}
+                  className={`flex w-full flex-col gap-1 px-4 py-2.5 text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+                    selectedRoleId === role.id ? 'bg-muted' : ''
                   }`}
                 >
                   <span className="truncate text-sm font-medium text-foreground">{role.jobrole}</span>
-                  {role.department && (
-                    <span className="truncate text-[11px] text-muted-foreground">{role.department}</span>
-                  )}
+                  {role.department && <span className="truncate text-xs text-muted-foreground">{role.department}</span>}
                 </button>
               ))
             )}
           </div>
         </div>
 
-        <div className="space-y-4">
-          {graphLoading ? (
-            <div className="rounded-2xl border border-border bg-card/40 p-5">
-              <Skeleton className="h-24 w-full rounded-xl" />
-            </div>
-          ) : !selectedRoleId ? (
-            <div className="flex min-h-[16rem] flex-col items-center justify-center rounded-2xl border border-border bg-card/40 p-8 text-center">
-              <Network className="mb-3 h-7 w-7 text-muted-foreground/60" />
-              <p className="text-sm text-muted-foreground">Pick a job role on the left to explore it.</p>
-            </div>
-          ) : graphError ? (
-            <div className="flex min-h-[16rem] flex-col items-center justify-center rounded-2xl border border-border bg-card/40 p-8 text-center">
-              <Network className="mb-3 h-7 w-7 text-muted-foreground/60" />
-              <p className="text-sm text-muted-foreground">{graphError}</p>
-            </div>
+        <div className="min-w-0 space-y-4">
+          {selectedRoleId === null ? (
+            <EmptyState
+              icon={<Network className="h-8 w-8" aria-hidden="true" />}
+              title="Pick a job role"
+              description="Choose a role on the left to see what it needs."
+            />
           ) : (
             <>
-              <div className="rounded-2xl border border-border bg-card/40 p-5">
-                <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
-                  Job role
-                </p>
-                <h2 className="mt-1 text-lg font-semibold text-foreground">{rootLabel}</h2>
+              <div className="rounded-lg border border-border bg-card p-4">
+                <p className="text-xs text-muted-foreground">Job role</p>
+                {subject ? (
+                  <h2 className="mt-0.5 text-lg font-semibold text-foreground" data-testid="explorer-role-name">
+                    {subject.name ?? 'Unnamed role'}
+                    {subject.context ? <span className="ml-2 text-sm font-normal text-muted-foreground">{subject.context}</span> : null}
+                  </h2>
+                ) : (
+                  <Skeleton className="mt-1.5 h-6 w-56" />
+                )}
               </div>
 
-              {!hasAnyEdges ? (
-                <div className="rounded-2xl border border-border bg-card/40 p-8 text-center">
-                  <p className="text-sm text-muted-foreground">
-                    This job role has no taxonomy edges in the graph yet.
-                  </p>
-                </div>
-              ) : (
-                RELATIONSHIP_GROUPS.map(({ type, heading }) => {
-                  const items = grouped[type]
-                  if (!items?.length) return null
-                  return (
-                    <div key={type} className="overflow-hidden rounded-2xl border border-border bg-card/40">
-                      <div className="border-b border-border/60 px-5 py-3">
-                        <p className="text-sm font-semibold text-foreground">{heading}</p>
-                      </div>
-                      <div className="flex flex-wrap gap-2 p-5">
-                        {items.map((node) => (
-                          <span
-                            key={node.id}
-                            className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary"
-                          >
-                            {labelOf(node)}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )
-                })
+              {needs.data && needs.data.state === 'ready' && needs.data.requirements.length > 0 && (
+                <section aria-label="Competencies this role requires" className="overflow-hidden rounded-lg border border-border bg-card">
+                  <h3 className="border-b border-border px-4 py-3 text-sm font-semibold text-foreground">Competencies required</h3>
+                  <ul className="divide-y divide-border">
+                    {needs.data.requirements.map((r) => (
+                      <RequirementRow key={r.competency_id} requirement={r} words={levelWords} />
+                    ))}
+                  </ul>
+                </section>
               )}
+
+              <CmRoleNeedsView
+                scope="role"
+                loading={needs.loading}
+                error={needs.error}
+                onRetry={needs.retry}
+                data={needs.data}
+                levelWords={levelWords}
+                canEdit={false}
+                description="Worked out from the requirements saved for this role: the same ones people are measured against. To change them, use Frameworks & Requirements."
+              />
             </>
           )}
         </div>

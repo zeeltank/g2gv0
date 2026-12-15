@@ -1,0 +1,658 @@
+{
+    "success": true,
+    "message": "OK",
+    "data": {
+        "modules": [
+            "platform",
+            "hrms",
+            "competency",
+            "lms"
+        ],
+        "triggers": [
+            {
+                "type": "employee.hired",
+                "label": "A new person joins",
+                "module": "hrms",
+                "description": "Someone was added to the organisation as a new employee. The workflow is about that person.",
+                "has_subject": true,
+                "fields": [
+                    {
+                        "key": "email",
+                        "label": "Their e-mail address",
+                        "type": "string",
+                        "options": []
+                    }
+                ]
+            },
+            {
+                "type": "capability.course_gap_flagged",
+                "label": "A skill gap has no course to close it",
+                "module": "competency",
+                "description": "People are missing a skill and no course is linked to it yet. This is about a group of people, not one person.",
+                "has_subject": false,
+                "fields": [
+                    {
+                        "key": "competency_name",
+                        "label": "The skill",
+                        "type": "string",
+                        "options": []
+                    },
+                    {
+                        "key": "required_proficiency",
+                        "label": "The level that is needed",
+                        "type": "number",
+                        "options": []
+                    },
+                    {
+                        "key": "affected_count",
+                        "label": "How many people need it",
+                        "type": "number",
+                        "options": []
+                    }
+                ]
+            },
+            {
+                "type": "certification.expiring",
+                "label": "A certification is about to expire",
+                "module": "competency",
+                "description": "A person's certification reaches one of its renewal reminders. The workflow is about that person.",
+                "has_subject": true,
+                "fields": [
+                    {
+                        "key": "certification_name",
+                        "label": "The certification",
+                        "type": "string",
+                        "options": []
+                    },
+                    {
+                        "key": "expiry_date",
+                        "label": "Expires on",
+                        "type": "string",
+                        "options": []
+                    },
+                    {
+                        "key": "days_remaining",
+                        "label": "Days left",
+                        "type": "number",
+                        "options": []
+                    }
+                ]
+            },
+            {
+                "type": "learning.assignment_due_soon",
+                "label": "A course is due soon",
+                "module": "lms",
+                "description": "A person's course reaches one of its due-date reminders. The workflow is about that person.",
+                "has_subject": true,
+                "fields": [
+                    {
+                        "key": "course_name",
+                        "label": "The course",
+                        "type": "string",
+                        "options": []
+                    },
+                    {
+                        "key": "due_date",
+                        "label": "Due on",
+                        "type": "string",
+                        "options": []
+                    },
+                    {
+                        "key": "days_remaining",
+                        "label": "Days left",
+                        "type": "number",
+                        "options": []
+                    }
+                ]
+            },
+            {
+                "type": "assessment.completed",
+                "label": "A person finishes an assessment",
+                "module": "lms",
+                "description": "A person's assessment attempt is finished and scored. The workflow is about that person.",
+                "has_subject": true,
+                "fields": [
+                    {
+                        "key": "competency_name",
+                        "label": "The skill assessed",
+                        "type": "string",
+                        "options": []
+                    },
+                    {
+                        "key": "percent",
+                        "label": "Their score (percent)",
+                        "type": "number",
+                        "options": []
+                    }
+                ]
+            }
+        ],
+        "actions": [
+            {
+                "key": "notify",
+                "label": "Tell someone",
+                "module": "platform",
+                "affects": "targets",
+                "description": "Sends an in-app notice. It never sends e-mail or SMS.",
+                "params": [
+                    {
+                        "key": "to",
+                        "label": "Who to tell",
+                        "type": "target",
+                        "required": true,
+                        "options": [],
+                        "min": null,
+                        "max": null,
+                        "default": null,
+                        "help": "",
+                        "pick": ""
+                    },
+                    {
+                        "key": "title",
+                        "label": "Title",
+                        "type": "string",
+                        "required": true,
+                        "options": [],
+                        "min": null,
+                        "max": 160,
+                        "default": null,
+                        "help": "",
+                        "pick": ""
+                    },
+                    {
+                        "key": "body",
+                        "label": "Message",
+                        "type": "text",
+                        "required": false,
+                        "options": [],
+                        "min": null,
+                        "max": 1000,
+                        "default": null,
+                        "help": "",
+                        "pick": ""
+                    },
+                    {
+                        "key": "link",
+                        "label": "Open this screen (optional)",
+                        "type": "path",
+                        "required": false,
+                        "options": [],
+                        "min": null,
+                        "max": 255,
+                        "default": null,
+                        "help": "An address inside the product, such as /module/lms. Leave empty for none.",
+                        "pick": ""
+                    }
+                ]
+            },
+            {
+                "key": "create_task",
+                "label": "Give someone a task",
+                "module": "platform",
+                "affects": "targets",
+                "description": "Creates a task in Task Management for each person.",
+                "params": [
+                    {
+                        "key": "to",
+                        "label": "Who gets the task",
+                        "type": "target",
+                        "required": true,
+                        "options": [],
+                        "min": null,
+                        "max": null,
+                        "default": null,
+                        "help": "",
+                        "pick": ""
+                    },
+                    {
+                        "key": "title",
+                        "label": "Task",
+                        "type": "string",
+                        "required": true,
+                        "options": [],
+                        "min": null,
+                        "max": 191,
+                        "default": null,
+                        "help": "",
+                        "pick": ""
+                    },
+                    {
+                        "key": "description",
+                        "label": "Details",
+                        "type": "text",
+                        "required": false,
+                        "options": [],
+                        "min": null,
+                        "max": 2000,
+                        "default": null,
+                        "help": "",
+                        "pick": ""
+                    },
+                    {
+                        "key": "due_in_days",
+                        "label": "Due in (days)",
+                        "type": "number",
+                        "required": false,
+                        "options": [],
+                        "min": 0,
+                        "max": 365,
+                        "default": 7,
+                        "help": "",
+                        "pick": ""
+                    },
+                    {
+                        "key": "priority",
+                        "label": "Priority",
+                        "type": "enum",
+                        "required": false,
+                        "options": [
+                            "Low",
+                            "Medium",
+                            "High"
+                        ],
+                        "min": null,
+                        "max": null,
+                        "default": "Medium",
+                        "help": "",
+                        "pick": ""
+                    }
+                ]
+            },
+            {
+                "key": "wait",
+                "label": "Wait",
+                "module": "platform",
+                "affects": "targets",
+                "description": "Pauses the workflow, then carries on. It can wait up to 30 days.",
+                "params": [
+                    {
+                        "key": "amount",
+                        "label": "For how long",
+                        "type": "number",
+                        "required": true,
+                        "options": [],
+                        "min": 1,
+                        "max": 43200,
+                        "default": null,
+                        "help": "",
+                        "pick": ""
+                    },
+                    {
+                        "key": "unit",
+                        "label": "Unit",
+                        "type": "enum",
+                        "required": false,
+                        "options": [
+                            "minutes",
+                            "hours",
+                            "days"
+                        ],
+                        "min": null,
+                        "max": null,
+                        "default": "hours",
+                        "help": "",
+                        "pick": ""
+                    }
+                ]
+            },
+            {
+                "key": "lms.enrol",
+                "label": "Put people on a course",
+                "module": "lms",
+                "affects": "targets",
+                "description": "Puts each person on the course. Someone who is already on it stays as they are, and nobody who has finished it is moved back.",
+                "params": [
+                    {
+                        "key": "to",
+                        "label": "Who goes on the course",
+                        "type": "target",
+                        "required": true,
+                        "options": [],
+                        "min": null,
+                        "max": null,
+                        "default": null,
+                        "help": "",
+                        "pick": ""
+                    },
+                    {
+                        "key": "course_id",
+                        "label": "The course",
+                        "type": "id",
+                        "required": true,
+                        "options": [],
+                        "min": null,
+                        "max": null,
+                        "default": null,
+                        "help": "Pick the course from the list.",
+                        "pick": "lms.course"
+                    },
+                    {
+                        "key": "due_in_days",
+                        "label": "Finish within (days)",
+                        "type": "number",
+                        "required": false,
+                        "options": [],
+                        "min": 1,
+                        "max": 365,
+                        "default": null,
+                        "help": "Leave empty for no deadline.",
+                        "pick": ""
+                    }
+                ]
+            }
+        ],
+        "scopes": [
+            {
+                "key": "personal",
+                "targets": [
+                    "owner",
+                    "subject"
+                ]
+            },
+            {
+                "key": "team",
+                "targets": [
+                    "owner",
+                    "subject",
+                    "team",
+                    "user"
+                ]
+            },
+            {
+                "key": "department",
+                "targets": [
+                    "owner",
+                    "subject",
+                    "subject_manager",
+                    "subject_department_head",
+                    "department",
+                    "user"
+                ]
+            },
+            {
+                "key": "role",
+                "targets": [
+                    "owner",
+                    "subject",
+                    "subject_manager",
+                    "subject_department_head",
+                    "user",
+                    "role"
+                ]
+            },
+            {
+                "key": "tenant",
+                "targets": [
+                    "owner",
+                    "subject",
+                    "subject_manager",
+                    "subject_department_head",
+                    "user",
+                    "role"
+                ]
+            }
+        ],
+        "timezone": "Asia/Kolkata",
+        "zones": [
+            "Asia/Kolkata",
+            "Asia/Dubai",
+            "Asia/Singapore",
+            "Asia/Kathmandu",
+            "Asia/Karachi",
+            "Asia/Dhaka",
+            "Asia/Colombo",
+            "Europe/London",
+            "Europe/Berlin",
+            "America/New_York",
+            "America/Chicago",
+            "America/Los_Angeles",
+            "Australia/Sydney",
+            "Pacific/Auckland",
+            "UTC"
+        ],
+        "templates": [
+            {
+                "key": "personal.reminder",
+                "title": "A reminder for me",
+                "for": "Anyone",
+                "about": "Gives you a notice on the days and time you choose, such as \"send the weekly report\" every Friday.",
+                "scope_type": "personal",
+                "module": "platform",
+                "name": "My weekly reminder",
+                "definition": {
+                    "trigger": {
+                        "kind": "schedule",
+                        "rule": {
+                            "freq": "weekly",
+                            "interval": 1,
+                            "byweekday": [
+                                "FR"
+                            ],
+                            "time": "16:00",
+                            "tz": "Asia/Kolkata",
+                            "start": "2026-12-15"
+                        }
+                    },
+                    "conditions": [],
+                    "steps": [
+                        {
+                            "key": "remind",
+                            "type": "notify",
+                            "when": [],
+                            "params": {
+                                "to": "owner",
+                                "title": "Send the weekly report",
+                                "body": "It is Friday afternoon: time to send this week's report."
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "key": "personal.recurring_task",
+                "title": "A task I repeat",
+                "for": "Anyone",
+                "about": "Puts the same task on your list every time, such as a monthly check.",
+                "scope_type": "personal",
+                "module": "platform",
+                "name": "My monthly task",
+                "definition": {
+                    "trigger": {
+                        "kind": "schedule",
+                        "rule": {
+                            "freq": "monthly",
+                            "interval": 1,
+                            "bymonthday": [
+                                1
+                            ],
+                            "time": "09:00",
+                            "tz": "Asia/Kolkata",
+                            "start": "2026-12-15"
+                        }
+                    },
+                    "conditions": [],
+                    "steps": [
+                        {
+                            "key": "task",
+                            "type": "create_task",
+                            "when": [],
+                            "params": {
+                                "to": "owner",
+                                "title": "Monthly check",
+                                "description": "The monthly check for {{today}}.",
+                                "due_in_days": 5,
+                                "priority": "Medium"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "key": "department.weekly_review",
+                "title": "A weekly review for my department",
+                "for": "Department heads and HR",
+                "about": "Every week, gives each person in the department a task to update their status, and tells you it was done.",
+                "scope_type": "department",
+                "module": "platform",
+                "name": "Weekly department review",
+                "definition": {
+                    "trigger": {
+                        "kind": "schedule",
+                        "rule": {
+                            "freq": "weekly",
+                            "interval": 1,
+                            "byweekday": [
+                                "MO"
+                            ],
+                            "time": "10:00",
+                            "tz": "Asia/Kolkata",
+                            "start": "2026-12-15"
+                        }
+                    },
+                    "conditions": [],
+                    "steps": [
+                        {
+                            "key": "tasks",
+                            "type": "create_task",
+                            "when": [],
+                            "params": {
+                                "to": "department",
+                                "title": "Update your weekly status",
+                                "description": "Weekly department review for {{today}}.",
+                                "due_in_days": 2,
+                                "priority": "Medium"
+                            }
+                        },
+                        {
+                            "key": "told",
+                            "type": "notify",
+                            "when": [],
+                            "params": {
+                                "to": "owner",
+                                "title": "Weekly review tasks created",
+                                "body": "Everyone in the department has this week's status task."
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "key": "hr.new_hire_welcome",
+                "title": "Welcome a new joiner",
+                "for": "HR",
+                "about": "When someone joins, gives HR a task to prepare their first week and tells their manager.",
+                "scope_type": "tenant",
+                "module": "hrms",
+                "name": "Welcome a new joiner",
+                "definition": {
+                    "trigger": {
+                        "kind": "event",
+                        "event": "employee.hired",
+                        "subject": "any"
+                    },
+                    "conditions": [],
+                    "steps": [
+                        {
+                            "key": "hr_task",
+                            "type": "create_task",
+                            "when": [],
+                            "params": {
+                                "to": "role:hr_manager",
+                                "title": "Prepare the first week for {{subject_name}}",
+                                "description": "A new person has joined. Check their account, equipment and induction.",
+                                "due_in_days": 2,
+                                "priority": "Medium"
+                            }
+                        },
+                        {
+                            "key": "tell_manager",
+                            "type": "notify",
+                            "when": [],
+                            "params": {
+                                "to": "subject_manager",
+                                "title": "{{subject_name}} is joining your team",
+                                "body": "Please plan their first week."
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "key": "capability.gap_review",
+                "title": "Find a course for a skill gap",
+                "for": "HR and learning leads",
+                "about": "When a skill gap has no course to close it, gives HR a task to find or create one.",
+                "scope_type": "tenant",
+                "module": "competency",
+                "name": "Find a course for a skill gap",
+                "definition": {
+                    "trigger": {
+                        "kind": "event",
+                        "event": "capability.course_gap_flagged",
+                        "subject": "any"
+                    },
+                    "conditions": [],
+                    "steps": [
+                        {
+                            "key": "find_course",
+                            "type": "create_task",
+                            "when": [],
+                            "params": {
+                                "to": "role:hr_manager",
+                                "title": "Find a course for {{competency_name}}",
+                                "description": "{{affected_count}} people need this skill and no course covers it yet.",
+                                "due_in_days": 7,
+                                "priority": "Medium"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "key": "lms.manager_course_due",
+                "title": "Tell managers when a course is due",
+                "for": "Anyone who runs learning",
+                "about": "When a person's course is due soon, tells their manager, who is not told by the system today.",
+                "scope_type": "tenant",
+                "module": "lms",
+                "name": "Tell managers when a course is due",
+                "definition": {
+                    "trigger": {
+                        "kind": "event",
+                        "event": "learning.assignment_due_soon",
+                        "subject": "any"
+                    },
+                    "conditions": [],
+                    "steps": [
+                        {
+                            "key": "tell_manager",
+                            "type": "notify",
+                            "when": [],
+                            "params": {
+                                "to": "subject_manager",
+                                "title": "{{subject_name}}: {{course_name}} is due in {{days_remaining}} days",
+                                "body": "It is due on {{due_date}}."
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "limits": {
+            "max_steps": 12,
+            "max_people_per_step": 500
+        },
+        "roles": [
+            "employee",
+            "reporting_manager",
+            "department_head",
+            "hr_executive",
+            "hr_manager",
+            "administrator",
+            "executive",
+            "auditor",
+            "recruiter"
+        ]
+    },
+    "errors": {}
+}

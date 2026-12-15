@@ -1,13 +1,11 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { lazy, Suspense, useState, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { useAuth } from '@/hooks/use-auth'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { TALENT_ONBOARDING_ACCESS_LINK } from '@/lib/gtg-navigation'
 import {
-  Briefcase,
-  Users,
-  FileText,
   Filter,
   Search,
   Plus,
@@ -25,6 +23,7 @@ import {
   Settings,
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
+import { PageTabs, tabButtonId, tabPanelId } from '@/components/shared/scaffolds/page-tabs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -62,8 +61,18 @@ import { RecruitmentActionDrawer, type RecruitmentAction } from './recruitment-a
 import { usePosterDownload } from './poster-menu'
 import { POSTER_FORMATS, POSTER_FORMAT_LABELS } from '@/lib/poster'
 import { recruitmentService } from '@/services/talent'
+import { canUseCandidateAssessments } from '@/services/talent/recruitment'
 import { InterviewToolsDrawer } from './interview-tools-drawer'
 import { RecruitmentSignalsTab } from './recruitment-signals-tab'
+
+/**
+ * The Candidate assessments tab: exam templates and the assessments sent to job candidates. It used to sit on the Competency Assessments screen, which is about
+ * employees; its home is here, next to the candidates it is sent to. A tab of its own screen, like Signals: loaded when opened, and it brings its own heading,
+ * figures, search and filters, so the hiring figures and the search box of the other tabs are not drawn above it.
+ */
+const CandidateAssessmentsTab = lazy(() =>
+  import('@/components/domain/competency/cm-candidate-assessments').then((m) => ({ default: m.CmCandidateAssessments })),
+)
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
@@ -73,29 +82,22 @@ import {
 // KPI Card (reusable within this feature)
 // -------------------------------------------------------------------
 function KpiCard({
-  icon: Icon,
   label,
   value,
   subtitle,
   subtitleColor,
 }: {
-  icon: React.ElementType
   label: string
   value: string | number
   subtitle: string
   subtitleColor?: string
 }) {
   return (
-    <Card className="shadow-sm hover:shadow-md transition-shadow">
-      <CardContent className="p-5 flex items-start gap-4">
-        <div className="size-10 rounded-lg bg-muted flex items-center justify-center shrink-0 border border-border/60">
-          <Icon className="size-5 text-muted-foreground" />
-        </div>
-        <div className="flex flex-col gap-1 min-w-0">
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">{label}</span>
-          <span className="text-2xl font-black text-foreground tracking-tight">{value}</span>
-          <span className={cn('text-xs font-bold', subtitleColor || 'text-muted-foreground')}>{subtitle}</span>
-        </div>
+    <Card>
+      <CardContent className="flex flex-col gap-1 p-4">
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <span className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">{value}</span>
+        <span className={cn('text-xs', subtitleColor || 'text-muted-foreground')}>{subtitle}</span>
       </CardContent>
     </Card>
   )
@@ -120,7 +122,7 @@ function getStageVariant(stage: CandidateStage): 'default' | 'active' | 'inactiv
 // -------------------------------------------------------------------
 // Tab type
 // -------------------------------------------------------------------
-type MainTab = 'requisitions' | 'job-openings' | 'candidates' | 'interviews' | 'offers' | 'signals'
+type MainTab = 'requisitions' | 'job-openings' | 'candidates' | 'candidate-assessments' | 'interviews' | 'offers' | 'signals'
 type CandidateView = 'kanban' | 'table' | 'calendar'
 
 /**
@@ -132,7 +134,7 @@ type CandidateView = 'kanban' | 'table' | 'calendar'
  * the user is here their own clicks own the state, and re-applying the param on
  * every render would reopen a drawer they had just closed.
  */
-const DEEP_LINK_TABS: MainTab[] = ['requisitions', 'job-openings', 'candidates', 'interviews', 'offers', 'signals']
+const DEEP_LINK_TABS: MainTab[] = ['requisitions', 'job-openings', 'candidates', 'candidate-assessments', 'interviews', 'offers', 'signals']
 const DEEP_LINK_ACTIONS: RecruitmentAction[] = ['job', 'candidate', 'interview', 'offer']
 
 function readDeepLinkTab(value: string | null): MainTab | null {
@@ -167,10 +169,14 @@ export function RecruitmentCenter() {
     stageCounts: backendStageCounts,
   } = useRecruitment()
   const searchParams = useSearchParams()
+  const { user } = useAuth()
+  // The server answers the Candidate assessments routes to four roles only (services/talent/recruitment.ts); the tab is not drawn for the others, and a link to it opens Candidates instead.
+  const showCandidateAssessments = canUseCandidateAssessments(user?.role)
   // State
-  const [activeTab, setActiveTab] = useState<MainTab>(
-    () => readDeepLinkTab(searchParams.get('tab')) ?? 'candidates',
-  )
+  const [activeTab, setActiveTab] = useState<MainTab>(() => {
+    const linked = readDeepLinkTab(searchParams.get('tab'))
+    return linked === 'candidate-assessments' && !showCandidateAssessments ? 'candidates' : linked ?? 'candidates'
+  })
   const [candidateView, setCandidateView] = useState<CandidateView>('kanban')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedJob, setSelectedJob] = useState('')
@@ -257,6 +263,7 @@ export function RecruitmentCenter() {
     { id: 'requisitions', label: 'Requisitions' },
     { id: 'job-openings', label: 'Job Openings' },
     { id: 'candidates', label: 'Candidates' },
+    ...(showCandidateAssessments ? [{ id: 'candidate-assessments' as const, label: 'Candidate assessments' }] : []),
     { id: 'interviews', label: 'Interviews' },
     { id: 'offers', label: 'Offers' },
     { id: 'signals', label: 'Signals' },
@@ -359,11 +366,9 @@ export function RecruitmentCenter() {
       {/* Page Header */}
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Recruitment & ATS Center
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1 font-medium">
-            Manage requisitions, job openings, candidate pipeline, interviews and offers.
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Recruitment</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Requisitions, job openings, candidates, interviews, offers and the assessments sent to candidates.
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -395,7 +400,7 @@ export function RecruitmentCenter() {
         </div>
       </div>
 
-      {activeTab !== 'candidates' && activeTab !== 'signals' && (
+      {activeTab !== 'candidates' && activeTab !== 'candidate-assessments' && activeTab !== 'signals' && (
         <div className="mb-4 flex items-center gap-2">
           <div className="relative w-full max-w-sm">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -414,35 +419,32 @@ export function RecruitmentCenter() {
         </div>
       )}
 
-      {/* KPI Row (the Signals tab has its own screens, so the hiring KPIs are not repeated above them) */}
-      <div className={cn('grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6', activeTab === 'signals' && 'hidden')}>
-        <KpiCard icon={FileText} label="Open Requisitions" value={requisitions.filter((item) => item.status === 'Open').length} subtitle={`${requisitions.length} total`} />
-        <KpiCard icon={Briefcase} label="Open Positions" value={jobs.filter((item) => item.status === 'Open').length} subtitle={`${jobs.length} job postings`} />
-        <KpiCard icon={Users} label="Applications" value={candidates.length} subtitle={`${stageCounts.Applied} newly applied`} subtitleColor="text-success" />
-        <KpiCard icon={Filter} label="In Pipeline" value={candidates.filter((item) => !['Hired', 'Rejected'].includes(item.stage)).length} subtitle={`${stageCounts.Interview} interviewing`} subtitleColor="text-primary" />
-        <KpiCard icon={FileText} label="Offers" value={offers.length} subtitle={`${offers.filter((item) => item.status === 'Accepted').length} accepted · ${pendingFeedbackCount} feedback pending`} subtitleColor="text-success" />
+      {/* KPI Row (the Signals and Candidate assessments tabs carry their own figures, so the hiring KPIs are not repeated above them) */}
+      <div className={cn('grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6', (activeTab === 'signals' || activeTab === 'candidate-assessments') && 'hidden')}>
+        <KpiCard label="Open Requisitions" value={requisitions.filter((item) => item.status === 'Open').length} subtitle={`${requisitions.length} total`} />
+        <KpiCard label="Open Positions" value={jobs.filter((item) => item.status === 'Open').length} subtitle={`${jobs.length} job postings`} />
+        <KpiCard label="Applications" value={candidates.length} subtitle={`${stageCounts.Applied} newly applied`} subtitleColor="text-success" />
+        <KpiCard label="In Pipeline" value={candidates.filter((item) => !['Hired', 'Rejected'].includes(item.stage)).length} subtitle={`${stageCounts.Interview} interviewing`} subtitleColor="text-primary" />
+        <KpiCard label="Offers" value={offers.length} subtitle={`${offers.filter((item) => item.status === 'Accepted').length} accepted · ${pendingFeedbackCount} feedback pending`} subtitleColor="text-success" />
       </div>
 
       {/* Main Tabs */}
-      <div className="flex items-center gap-0 border-b border-border/60 mb-6">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={cn(
-              'px-5 py-2.5 text-sm font-semibold transition-colors border-b-2 whitespace-nowrap',
-              activeTab === tab.id
-                ? 'text-primary border-primary'
-                : 'text-muted-foreground border-transparent hover:text-foreground hover:border-border'
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="mb-6">
+        <PageTabs tabs={tabs} active={activeTab} onChange={(id) => setActiveTab(id as MainTab)} label="Recruitment sections" idPrefix="rec" />
       </div>
+
+      {/* One panel for whichever tab is open, named by its tab (the tabs below are built only while open). */}
+      <div role="tabpanel" id={tabPanelId('rec', activeTab)} aria-labelledby={tabButtonId('rec', activeTab)} tabIndex={0} className="outline-none">
 
       {/* TAB: Signals - the existing Market Signals, Ingestion Engine and Product Portfolio screens, reused as they are */}
       {activeTab === 'signals' && <RecruitmentSignalsTab />}
+
+      {/* TAB: Candidate assessments - exam templates and the assessments sent to candidates (moved here from the Competency Assessments screen) */}
+      {activeTab === 'candidate-assessments' && (
+        <Suspense fallback={<div role="status" className="flex min-h-[200px] items-center justify-center text-sm text-muted-foreground">Loading candidate assessments…</div>}>
+          <CandidateAssessmentsTab />
+        </Suspense>
+      )}
 
       {/* TAB: Candidates */}
       {activeTab === 'candidates' && (
@@ -1240,6 +1242,7 @@ export function RecruitmentCenter() {
           </Table>
         </div>
       )}
+      </div>
 
       <RecruitmentActionDrawer action={activeAction} jobs={jobs} candidates={candidates} selectedJob={selectedJobRecord} selectedInterview={selectedInterviewRecord} selectedOffer={selectedOfferRecord} preselectedCandidate={interviewCandidate} onClose={() => { setActiveAction(null); setSelectedJobRecord(null); setSelectedInterviewRecord(null); setSelectedOfferRecord(null); setInterviewCandidate(null) }} onSaved={refresh} onEditJob={() => setActiveAction('job-edit')} />
       <InterviewToolsDrawer open={Boolean(interviewTool)} mode={interviewTool ?? 'panels'} interviewId={decisionInterviewId} jobs={jobs} candidates={candidates} onClose={() => { setInterviewTool(null); setDecisionInterviewId(null) }} onSaved={refresh} />

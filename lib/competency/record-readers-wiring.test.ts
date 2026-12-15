@@ -13,8 +13,8 @@ const read = (p: string) => readFileSync(join(__dirname, '..', '..', p), 'utf8')
 
 const SCREENS = [
   { file: 'components/domain/competency/cm-command-center.tsx', exported: 'CmCommandCenter', inner: 'CommandCenterScreen', link: 'MY_CAPABILITY_LINK', redirect: true, map: 'hooks/content-map-m2.ts' },
-  { file: 'components/domain/competency/cm-assessment-workspace.tsx', exported: 'CmAssessmentWorkspace', inner: 'AssessmentWorkspaceScreen', link: 'MY_ASSESSMENT_LINK', redirect: false, map: 'hooks/content-map-m4.ts' },
-  { file: 'components/domain/competency/cm-certifications.tsx', exported: 'CmCertifications', inner: 'CertificationsScreen', link: 'MY_CERTIFICATIONS_LINK', redirect: false, map: 'hooks/content-map-m3.ts' },
+  { file: 'components/domain/competency/cm-assessment-workspace.tsx', exported: 'CmAssessmentWorkspace', inner: 'AssessmentWorkspaceScreen', link: 'MY_ASSESSMENT_LINK', redirect: false, map: 'hooks/content-map-m2.ts' },
+  { file: 'components/domain/competency/cm-certifications.tsx', exported: 'CmCertifications', inner: 'CertificationsScreen', link: 'MY_CERTIFICATIONS_LINK', redirect: false, map: 'hooks/content-map-m2.ts' },
 ]
 
 /**

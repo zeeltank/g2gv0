@@ -27,6 +27,8 @@ export interface RoleNeedsViewProps {
   levelWords?: Record<number, string>
   /** false for a reader who cannot add competencies: the empty-state sentence then does not tell them to add one. Default true. */
   canEdit?: boolean
+  /** Replaces the one-line help under the title, for a screen where "save a change above" would point at nothing (the Role Explorer). */
+  description?: string
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
@@ -70,7 +72,7 @@ function ItemRow({ item, showLevels, words }: { item: NeedsItem; showLevels: boo
   )
 }
 
-export function CmRoleNeedsView({ scope, loading, error, onRetry, data, levelWords, canEdit = true }: RoleNeedsViewProps) {
+export function CmRoleNeedsView({ scope, loading, error, onRetry, data, levelWords, canEdit = true, description }: RoleNeedsViewProps) {
   const noun = scope === 'role' ? 'role' : 'task'
   const title = `What this ${noun} needs`
 
@@ -162,9 +164,10 @@ export function CmRoleNeedsView({ scope, loading, error, onRetry, data, levelWor
       <div>
         <h3 className="text-sm font-bold text-foreground">{title}</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {scope === 'role'
-            ? 'Worked out from the requirements saved for this role. Read only: save a change above and this follows.'
-            : 'Worked out from the competencies saved for this task. Read only. A task has no level of its own: the level comes from the job role.'}
+          {description ??
+            (scope === 'role'
+              ? 'Worked out from the requirements saved for this role. Read only: save a change above and this follows.'
+              : 'Worked out from the competencies saved for this task. Read only. A task has no level of its own: the level comes from the job role.')}
         </p>
       </div>
       {body}

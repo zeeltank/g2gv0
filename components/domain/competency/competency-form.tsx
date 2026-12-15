@@ -389,8 +389,8 @@ export function CompetencyForm({
           />
           <p className="text-xs text-muted-foreground">
             {frameworks.length === 0
-              ? 'No frameworks yet — create one in Competency Studio. A competency filed under none will not appear in framework reporting.'
-              : 'A competency is filed under a framework. This is its taxonomy — not the skill categories.'}
+              ? 'No frameworks yet — create one under Frameworks & Requirements. A competency filed under none will not appear in framework reporting.'
+              : 'A competency is filed under a framework. A framework is not a skill category.'}
           </p>
         </div>
 
@@ -409,8 +409,8 @@ export function CompetencyForm({
             />
             <p className="text-xs text-muted-foreground">
               {taxonomy.options.length === 0
-                ? 'No categories exist yet. Add a group and a category in Competency taxonomy first.'
-                : categoryHint(initial?.competency_type, taxonomy.currentCategoryId) ?? 'The group and category this competency is filed under. They are managed in Competency taxonomy.'}
+                ? 'No categories exist yet. Add a group and a category under Competency categories first.'
+                : categoryHint(initial?.competency_type, taxonomy.currentCategoryId) ?? 'The group and category this competency is filed under. They are managed under Competency categories.'}
             </p>
           </div>
         )}
@@ -431,10 +431,10 @@ export function CompetencyForm({
               * are left untouched; the form simply stops overwriting a category
               * with a dimension.
               */}
-            <label className="text-sm font-medium text-foreground">Dimensions</label>
+            <label className="text-sm font-medium text-foreground">Kinds of requirement</label>
             <div className="flex h-9 items-center rounded-md border border-border bg-muted/30 px-3">
               {bundledDimensions.length === 0 ? (
-                <span className="text-sm text-muted-foreground">Set by the KASBA items below</span>
+                <span className="text-sm text-muted-foreground">Set by the items below</span>
               ) : (
                 <span className="text-sm font-medium text-foreground truncate" title={bundledDimensions.join(' · ')}>
                   {bundledDimensions.join(' · ')}
@@ -571,7 +571,7 @@ export function CompetencyForm({
                         { label: 'Attitude', value: 'attitude' },
                       ]}
                       className="h-9 w-36 bg-background"
-                      aria-label="Dimension"
+                      aria-label="Kind of item"
                     />
                     {/*
                       * Pick the real library row. This was a free-text box, so

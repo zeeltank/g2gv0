@@ -2465,9 +2465,9 @@ export function CmDevelopmentCareer() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Development and career path workspace</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Development &amp; Career Paths</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Manage employee development plans, career paths and learning initiatives.
+            Development plans, career paths and the learning that closes each person’s gaps.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">

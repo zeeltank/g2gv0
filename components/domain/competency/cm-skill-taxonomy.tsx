@@ -125,7 +125,7 @@ export function CmSkillTaxonomy() {
   return (
     <div className="g2g-scrollbar flex h-full flex-col gap-6 overflow-y-auto p-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Skill Taxonomy</h1>
+        <h1 className="text-xl font-medium text-foreground">Skill categories</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           How every skill in the library is classified, from category down to the individual skill.
         </p>
@@ -150,7 +150,7 @@ export function CmSkillTaxonomy() {
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
             className="h-10 w-full rounded-xl border-input bg-background/50 pl-9 text-sm focus-visible:ring-primary/50"
-            aria-label="Search the taxonomy"
+            aria-label="Search skill categories"
           />
         </div>
 
@@ -205,7 +205,7 @@ export function CmSkillTaxonomy() {
       {/* Tree */}
       <div className="rounded-2xl border border-primary/10 bg-card/90 p-4 shadow-sm backdrop-blur-2xl">
         {error ? (
-          <ErrorState title="Couldn't load the taxonomy" description={error} retry={retry} />
+          <ErrorState title="Couldn’t load the skill categories" description={error} retry={retry} />
         ) : loading ? (
           <div className="space-y-2">
             {[0, 1, 2, 3, 4].map((index) => (
@@ -220,7 +220,7 @@ export function CmSkillTaxonomy() {
             description={
               hasFilters
                 ? 'Try a different search term or clear the filters.'
-                : 'Add skills with a category in Libraries & Taxonomy and they will appear here.'
+                : 'Add skills with a category in Roles, Tasks & Skills and they will appear here.'
             }
           />
         ) : (

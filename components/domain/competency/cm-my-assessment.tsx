@@ -320,3 +320,19 @@ export function CmMyAssessment({ hideWhenEmpty = false }: { /** P2: draw nothing
     </div>
   )
 }
+
+/**
+ * The screen the menu opens (My Competency Assessment): the page heading, then the assessment itself. The assessment is also drawn inside My Capability, where it must not carry a
+ * second page heading, so the heading lives in this wrapper and not in `CmMyAssessment`.
+ */
+export function CmMyAssessmentScreen() {
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">My Competency Assessment</h1>
+        <p className="mt-1 text-sm text-muted-foreground">The assessment published for your job role: take it here and see your result.</p>
+      </div>
+      <CmMyAssessment />
+    </div>
+  )
+}

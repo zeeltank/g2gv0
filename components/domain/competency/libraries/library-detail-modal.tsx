@@ -138,7 +138,7 @@ function cardsFor(config: LibraryTabConfig): CardDef[] {
       { id: 'details', label: `${noun} Details`, icon: Info, hint: 'Every recorded field' },
       { id: 'cwf', label: 'Work Functions & Tasks', icon: Gauge, hint: 'Critical work functions and key tasks' },
       { id: 'skills', label: 'Competency', icon: Zap, hint: 'Technical, functional and soft skills' },
-      { id: 'competencies', label: 'KASBA Attributes', icon: Layers, hint: 'Knowledge, ability, behaviour, attitude. Skills are on the Competency card.' },
+      { id: 'competencies', label: 'Other requirements', icon: Layers, hint: 'Knowledge, ability, behaviour and attitude. Skills are on the Competency card.' },
     ]
   }
 
@@ -634,7 +634,7 @@ function JobrolePanels({ active, detail }: { active: string; detail: JobroleDeta
     ]
 
     const hasAny = kasa && sections.some(({ key }) => (kasa[key]?.length ?? 0) > 0)
-    if (!hasAny) return <Empty message="No KASBA items (knowledge, ability, behaviour, attitude) have been mapped to this role yet." />
+    if (!hasAny) return <Empty message="No knowledge, ability, behaviour or attitude items have been mapped to this role yet." />
 
     return (
       <div className="space-y-6">

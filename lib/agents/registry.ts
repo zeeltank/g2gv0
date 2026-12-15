@@ -61,7 +61,7 @@ export const AGENT_MODULES: AgentModule[] = [
   { key: 'lms_my_learning', label: 'My Learning', description: 'LMS › Learning › My Learning' },
   { key: 'lms_learning_catalog', label: 'Learning Catalog', description: 'LMS › Learning › Learning Catalog' },
   { key: 'capability_library', label: 'Capability Library', description: 'Capability Intelligence › Capability Library' },
-  { key: 'capability_explorer', label: 'Capability Explorer', description: 'Capability Intelligence › Capability Explorer' },
+  { key: 'capability_explorer', label: 'Role Explorer', description: 'Capability Intelligence › Capability Model › Role Explorer' },
   { key: 'talent_recruitment', label: 'Recruitment', description: 'Talent Management › Recruitment' },
   { key: 'talent_administration', label: 'Talent Administration', description: 'Talent Management › Administration' },
   { key: 'task_my_tasks', label: 'My Tasks', description: 'Task Management › My Tasks' },

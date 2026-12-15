@@ -165,7 +165,7 @@ export function TaskCompetenciesPanel() {
     <div className="space-y-4">
       <div className="rounded-lg border border-border bg-card p-4">
         <div className="flex items-start gap-3">
-          <ListChecks className="w-5 h-5 text-primary mt-0.5 shrink-0" />
+          <ListChecks className="w-5 h-5 text-muted-foreground mt-0.5 shrink-0" aria-hidden="true" />
           <div className="text-sm text-muted-foreground">
             <p className="font-medium text-foreground">What each task exercises</p>
             <p className="mt-1">
@@ -214,7 +214,7 @@ export function TaskCompetenciesPanel() {
 
       {rolesStatus === 'error' && (
         <p className="text-sm text-destructive flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
           The role list could not be loaded.
           <button type="button" onClick={() => { setRolesStatus('loading'); setRolesReload((n) => n + 1) }} className="font-semibold underline underline-offset-2">Try again</button>
         </p>
@@ -224,12 +224,12 @@ export function TaskCompetenciesPanel() {
           Your organisation&apos;s roles come first ({ownRoleCount}). Type to search all {roles.length.toLocaleString()} roles in the catalogue.
         </p>
       )}
-      {error && <p className="text-sm text-destructive flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />{error}</p>}
-      {notice && <p className="text-sm text-emerald-600 dark:text-emerald-500">{notice}</p>}
+      {error && <p role="alert" className="text-sm text-destructive flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />{error}</p>}
+      {notice && <p role="status" className="text-sm text-foreground">{notice}</p>}
 
       {competencies.length === 0 && jobrole && (
-        <p className="text-sm text-amber-600 dark:text-amber-500 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
+        <p className="text-sm text-foreground flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           No competencies are defined in this organisation, so there is nothing to map onto a task.
         </p>
       )}
@@ -240,7 +240,7 @@ export function TaskCompetenciesPanel() {
           description="Tasks belong to a job role, so pick one to see its tasks and what each exercises."
         />
       ) : loading ? (
-        <div className="py-10 text-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin mx-auto" /></div>
+        <div role="status" aria-label="Loading tasks…" className="py-10 text-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin mx-auto" aria-hidden="true" /></div>
       ) : tasks.length === 0 ? (
         <EmptyState title="This role has no tasks in the catalogue" description="Nothing to map." />
       ) : (
@@ -262,7 +262,7 @@ export function TaskCompetenciesPanel() {
                   className="w-full flex items-start gap-2 px-4 py-3 text-left hover:bg-muted/40"
                   aria-expanded={isOpen}
                 >
-                  {isOpen ? <ChevronDown className="w-4 h-4 mt-0.5 shrink-0" /> : <ChevronRight className="w-4 h-4 mt-0.5 shrink-0" />}
+                  {isOpen ? <ChevronDown className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />}
                   <span className="flex-1 text-sm">{t.task}</span>
                   {/* THE UNMAPPED TASK IS LABELLED, NOT HIDDEN. */}
                   <span className={ids.length === 0
@@ -290,7 +290,7 @@ export function TaskCompetenciesPanel() {
                             onClick={() => setDraft((d) => ({
                               ...d, [t.jobrole_task_id]: (d[t.jobrole_task_id] ?? []).filter((x) => x !== cid),
                             }))}>
-                            <Trash2 className="w-4 h-4 text-destructive" />
+                            <Trash2 className="w-4 h-4 text-destructive" aria-hidden="true" />
                           </Button>
                         )}
                       </div>
@@ -318,14 +318,14 @@ export function TaskCompetenciesPanel() {
                             }))
                             setAddFor((a) => ({ ...a, [t.jobrole_task_id]: '' }))
                           }}>
-                          <Plus className="w-4 h-4" /> Add
+                          <Plus className="w-4 h-4" aria-hidden="true" /> Add
                         </Button>
                         <Button size="sm" className="gap-1 ml-auto"
                           disabled={savingId === t.jobrole_task_id}
                           onClick={() => saveTask(t.jobrole_task_id)}>
                           {savingId === t.jobrole_task_id
-                            ? <Loader2 className="w-4 h-4 animate-spin" />
-                            : <Save className="w-4 h-4" />}
+                            ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                            : <Save className="w-4 h-4" aria-hidden="true" />}
                           Save this task
                         </Button>
                       </div>

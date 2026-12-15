@@ -50,11 +50,14 @@ import { writtenBy } from '@/lib/competency/assessment-author'
 
 type Tab = 'tests' | 'results' | 'proposals'
 
-const TABS: Array<{ id: Tab; label: string; icon: typeof FileQuestion }> = [
-  { id: 'tests', label: 'Assessments', icon: FileQuestion },
-  { id: 'results', label: 'Results', icon: ClipboardList },
-  { id: 'proposals', label: 'Rating proposals', icon: CheckCircle2 },
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: 'tests', label: 'Assessments' },
+  { id: 'results', label: 'Results' },
+  { id: 'proposals', label: 'Rating proposals' },
 ]
+
+/** The header cell of the three tables below: sentence case, not the capitals the shared table head carries. */
+const THEAD = 'bg-muted/50 text-xs font-medium text-muted-foreground'
 
 export function CmAssessmentConsole() {
   const { user } = useAuth()
@@ -63,26 +66,17 @@ export function CmAssessmentConsole() {
   const [error, setError] = useState<string | null>(null)
 
   return (
-    <section className="rounded-2xl border border-primary/10 bg-card/90 p-5 shadow-sm backdrop-blur-2xl">
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-            Assessment console
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Read a draft before publishing it, see who has sat what, and decide what a result means.
-          </p>
-        </div>
-      </div>
+    <section className="rounded-xl border border-border bg-card p-4" aria-labelledby="assessment-console-title">
+      {/* The page names this (the Assessments tab and its one-line help), so the heading is for a screen reader's outline only. */}
+      <h2 id="assessment-console-title" className="sr-only">Assessment console</h2>
 
       {/* The house segmented control. */}
       <div role="tablist" aria-label="Assessment console" className="mb-4 flex gap-1 rounded-lg bg-muted p-1">
-        {TABS.map(({ id, label, icon: Icon }) => (
+        {TABS.map(({ id, label }) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id}
             onClick={() => { setTab(id); setNotice(null); setError(null) }}
-            className={cn('flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+            className={cn('flex flex-1 items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               tab === id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
-            <Icon className="size-4" aria-hidden="true" />
             {label}
           </button>
         ))}
@@ -91,12 +85,12 @@ export function CmAssessmentConsole() {
       {/* An ACTION's error, not a load failure - loads report themselves
           through LoadState, which never renders an empty state over a failure. */}
       {error && (
-        <p className="mb-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm font-medium text-destructive">
+        <p role="alert" className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           {error}
         </p>
       )}
       {notice && (
-        <p className="mb-3 rounded-xl border border-success/30 bg-success/10 px-4 py-2.5 text-sm font-medium text-success">
+        <p role="status" className="mb-3 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-foreground">
           {notice}
         </p>
       )}
@@ -131,10 +125,10 @@ function TestsTab({ user, onNotice, onError }: TabProps) {
     <LoadState error={failure} rows={rows} onRetry={load}
       emptyIcon={<FileQuestion className="size-10" />}
       emptyTitle="No assessments yet"
-      emptyDescription="Use the generator above to create one. Nothing reaches an employee until you publish it.">
-      <div className="overflow-hidden rounded-xl border border-border bg-background">
+      emptyDescription="Use New assessment at the top of the page to create one. Nothing reaches an employee until you publish it.">
+      <div className="overflow-x-auto rounded-lg border border-border bg-background">
         <table className="w-full text-left text-sm">
-          <thead className="bg-muted/50 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <thead className={THEAD}>
             <tr>
               <th className="px-4 py-2.5">Assessment</th>
               <th className="px-4 py-2.5">Scope</th>
@@ -158,16 +152,14 @@ function TestsTab({ user, onNotice, onError }: TabProps) {
                 </td>
                 <td className="px-4 py-2.5 text-xs">
                   {t.scope_type === 'competency' ? (t.competency_name ?? 'one competency')
-                    : t.scope_type === 'kasba_item' ? 'one KASBA item'
+                    : t.scope_type === 'kasba_item' ? 'one item'
                     : 'whole job role'}
                 </td>
                 <td className="px-4 py-2.5 text-right tabular-nums">{t.questions}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums">
                   {t.submitted} / {t.assigned}
                   {t.awaiting_review > 0 && (
-                    <span className="ml-1.5 rounded bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning">
-                      {t.awaiting_review} to mark
-                    </span>
+                    <StatusBadge variant="warning" size="sm" label={`${t.awaiting_review} to mark`} className="ml-1.5" />
                   )}
                 </td>
                 <td className="px-4 py-2.5">
@@ -379,7 +371,7 @@ function AssignDialog({ testId, user, onClose, onDone, onError }: {
         </p>
       </div>
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search people…" className="h-9" />
+        <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search people" placeholder="Search people…" className="h-9" />
         <label className="text-xs font-medium text-muted-foreground">
           Due date (optional)
           <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="mt-1 h-9" />
@@ -427,9 +419,9 @@ function ResultsTab({ user, onNotice, onError }: TabProps) {
       emptyIcon={<ClipboardList className="size-10" />}
       emptyTitle="Nobody has sat an assessment yet"
       emptyDescription="Publish an assessment and assign it to people, and their results appear here.">
-      <div className="overflow-hidden rounded-xl border border-border bg-background">
+      <div className="overflow-x-auto rounded-lg border border-border bg-background">
         <table className="w-full text-left text-sm">
-          <thead className="bg-muted/50 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <thead className={THEAD}>
             <tr>
               <th className="px-4 py-2.5">Person</th>
               <th className="px-4 py-2.5">Assessment</th>
@@ -452,7 +444,7 @@ function ResultsTab({ user, onNotice, onError }: TabProps) {
                 </td>
                 <td className="px-4 py-2.5">
                   {a.awaiting_review > 0
-                    ? <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning">{a.awaiting_review} to mark</span>
+                    ? <StatusBadge variant="warning" size="sm" label={`${a.awaiting_review} to mark`} />
                     : <StatusPill status={a.status} />}
                 </td>
                 <td className="px-4 py-2.5 text-right">
@@ -562,6 +554,7 @@ function AnswersDrawer({ attempt, user, onClose, onChanged, onError }: {
                           <Input type="number" min={0} max={a.max_score} step="0.5"
                             value={marks[a.response_id] ?? (a.score !== null ? String(a.score) : '')}
                             onChange={(e) => setMarks((m) => ({ ...m, [a.response_id as number]: e.target.value }))}
+                            aria-label={`Mark for question ${index + 1}`}
                             className="h-8 w-20" />
                           <Button size="sm" variant="outline"
                             disabled={busy === a.response_id || (marks[a.response_id] ?? '') === ''}
@@ -622,16 +615,16 @@ function ProposalsTab({ user, onNotice, onError }: TabProps) {
       emptyTitle="Nothing waiting on you"
       emptyDescription="When someone completes an assessment, the rating it suggests waits here for your decision.">
     <div className="flex flex-col gap-3">
-      <p className="rounded-xl border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+      <p className="rounded-lg border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
         Nothing here has changed anyone&apos;s record. Approving writes the rating with its source
         recorded as an assessment, so it stays distinguishable from one a person typed. An item scored
         on fewer than <strong>{minQ}</strong> questions proposes no rating at all —
         {' '}too little evidence is reported as such, not as a low score.
       </p>
 
-      <div className="overflow-hidden rounded-xl border border-border bg-background">
+      <div className="overflow-x-auto rounded-lg border border-border bg-background">
         <table className="w-full text-left text-sm">
-          <thead className="bg-muted/50 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <thead className={THEAD}>
             <tr>
               <th className="px-4 py-2.5">Person</th>
               <th className="px-4 py-2.5">Capability item</th>
@@ -653,7 +646,7 @@ function ProposalsTab({ user, onNotice, onError }: TabProps) {
                 </td>
                 <td className="px-4 py-2.5 text-right text-xs tabular-nums">
                   {p.scored_percent !== null ? `${Number(p.scored_percent).toFixed(0)}%` : '—'}
-                  <span className="text-muted-foreground"> on {p.questions}q</span>
+                  <span className="text-muted-foreground"> on {p.questions} question{p.questions === 1 ? '' : 's'}</span>
                 </td>
                 <td className="px-4 py-2.5 text-center">
                   {p.proposed_rating === null ? (
@@ -664,7 +657,7 @@ function ProposalsTab({ user, onNotice, onError }: TabProps) {
                       {' → '}
                       <strong className={cn(p.current_rating !== null && p.proposed_rating < p.current_rating
                         ? 'text-warning' : 'text-success')}>{p.proposed_rating}</strong>
-                      <span className="ml-1.5 text-[11px] text-muted-foreground">
+                      <span className="ml-1.5 text-xs text-muted-foreground">
                         {bands[String(p.proposed_rating)]?.label?.split(' - ')[0]}
                       </span>
                     </span>

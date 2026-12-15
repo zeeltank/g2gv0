@@ -83,12 +83,22 @@ async function openDrawer(k: Kit, name = 'Secure coding') {
   await k.tick(80)
 }
 
+describe('the page names itself by its menu name', () => {
+  it('has one h1, "Competencies", with one plain sentence under it, and no word of jargon about categories', async () => {
+    const { k } = await mount('administrator')
+    assert.equal(k.all('h1').length, 1)
+    assert.equal(k.one('h1')?.textContent, 'Competencies')
+    assert.equal(k.one('h1')?.nextElementSibling?.textContent, 'Create and maintain the competencies your organisation measures people against.')
+    assert.doesNotMatch(k.bodyText(), /taxonomy|KASBA|Audit & Activity Center/i)
+  })
+})
+
 describe('an employee, who may read the library and write nothing', () => {
   it('is drawn no control that changes the library, only Export library', async () => {
     const { k } = await mount('employee')
     assert.match(k.bodyText(), /Secure coding/, 'the list is there')
     const all = names(k)
-    for (const write of ['Create competency', 'Competency taxonomy', 'Import and export']) assert.ok(!all.includes(write), `no "${write}"`)
+    for (const write of ['Create competency', 'Competency categories', 'Import and export']) assert.ok(!all.includes(write), `no "${write}"`)
     assert.ok(!all.includes('Skill categories'), 'no "Skill categories" for an employee')
     assert.ok(all.includes('Export library'))
     assert.ok(!k.one('input[type="file"]'), 'and no hidden import field')
@@ -109,7 +119,7 @@ describe('an administrator', () => {
   it('is drawn every control, and every button on the page has a name', async () => {
     const { k } = await mount('administrator')
     const all = names(k)
-    for (const control of ['Create competency', 'Competency taxonomy', 'Import and export', 'Previous page', 'Next page', 'Page 1']) assert.ok(all.includes(control), `"${control}" is drawn`)
+    for (const control of ['Create competency', 'Competency categories', 'Import and export', 'Previous page', 'Next page', 'Page 1']) assert.ok(all.includes(control), `"${control}" is drawn`)
     const unnamed = k.all('button').filter((b) => nameOf(b) === '')
     assert.deepEqual(unnamed.map((b) => b.outerHTML.slice(0, 120)), [], 'no unnamed button')
   })
@@ -117,7 +127,7 @@ describe('an administrator', () => {
   it('is drawn no "Skill categories" button and no skill taxonomy drawer, and the screen does not ask for the skill taxonomy', async () => {
     const { k, calls } = await mount('administrator')
     assert.ok(!names(k).includes('Skill categories'), 'no "Skill categories" button')
-    assert.ok(names(k).includes('Competency taxonomy'), 'the Competency taxonomy button is untouched')
+    assert.ok(names(k).includes('Competency categories'), 'the Competency taxonomy button is untouched')
     assert.ok(!k.withText('Skill categories'), 'and the words are nowhere on the page')
     assert.deepEqual(calls.filter((c) => /library\/taxonomy\/skill/.test(c)), [], 'the skill taxonomy is not fetched on every visit any more')
   })

@@ -68,7 +68,9 @@ import { useCompetencyLibrary, useCompetencyDetail } from '@/hooks/use-competenc
 import { useLibraryMeta } from '@/hooks/use-competency-libraries'
 import { useApprovalTrail, useSubmitForApproval } from '@/hooks/use-competency-approvals'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
-import { CAPABILITY_AUDIT_ACCESS_LINK } from '@/lib/gtg-navigation'
+import {
+  CAPABILITY_AUDIT_ACCESS_LINK, TALENT_CERTIFICATIONS_ACCESS_LINK, TALENT_DEVELOPMENT_ACCESS_LINK, TALENT_EMPLOYEE_PROFILES_ACCESS_LINK,
+} from '@/lib/gtg-navigation'
 import { competencyLibraryService } from '@/services/competency'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { apiClient } from '@/services/core'
@@ -218,9 +220,22 @@ function formatDate(iso: string | null | undefined): string {
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+/** The screens the drawer's figures open, by the ids the figures carry. The address is the screen's access link, resolved against the sidebar when it is used. */
+const SUBMODULE_SCREENS: Record<string, { link: string; name: string }> = {
+  'cm-employee-profiles': { link: TALENT_EMPLOYEE_PROFILES_ACCESS_LINK, name: 'Employee Profiles' },
+  'cm-development-career': { link: TALENT_DEVELOPMENT_ACCESS_LINK, name: 'Development & Career Paths' },
+  'cm-certifications': { link: TALENT_CERTIFICATIONS_ACCESS_LINK, name: 'Certifications' },
+}
+
 function dash(value: string | null | undefined): string {
   const trimmed = (value ?? '').trim()
   return trimmed === '' ? '—' : trimmed
+}
+
+/** "Level 3 · Applied Expertise": a level is always shown with its word. A value that is not one of the five levels is shown as it is, never guessed at. */
+function levelWithWord(level: string | number | null | undefined, words: Record<number, string>): string {
+  const n = Number(level)
+  return Number.isInteger(n) && words[n] ? `Level ${n} · ${words[n]}` : `Level ${level}`
 }
 
 /** The REVIEW state. See NOT_SUBMITTED — null is its own answer, not 'Pending'. */
@@ -443,6 +458,8 @@ function SortableHead({
  * ------------------------------------------------------------------ */
 
 export function CmCompetencyLibrary() {
+  // The five level words of this organisation (QF18), so a level in the drawer reads "Level 3 · Applied Expertise".
+  const levelWords = useProficiencyNames()
   // Filters / query state
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
@@ -806,15 +823,25 @@ export function CmCompetencyLibrary() {
   }
 
   /**
-   * Open another M2 screen focused on this competency.
+   * Open another screen focused on this competency (the drawer's "Employees rated", "Development plans", "Certifications" and "Learning assigned" figures).
    *
-   * The competency id rides along as a query param so the target can preselect
-   * it; screens that do not read it yet simply open unfiltered rather than
-   * leaving the user on a dead number.
+   * It used to push `/module/m2/<screen>/<screen>`, an address that is not in the menu, so those four figures opened nothing (the same fault the approvals queue had, fixed there on
+   * 5 Dec 2026). The screen's real address is its access link resolved through the sidebar, as `openApprovals` does; a profile that cannot see the screen is told so.
+   *
+   * The competency id rides along as a query param so the target can preselect it; screens that do not read it yet simply open unfiltered rather than leaving the user on a dead number.
    */
   const openInSubmodule = (submenuId: string, item: CompetencyLibraryItem) => {
+    if (menuLoading) return
+    const target = SUBMODULE_SCREENS[submenuId]
+    if (!target) return
+    const path = resolveAccessLink(target.link)
+    if (path === '/dashboard') {
+      setNotice({ tone: 'error', text: `You do not have access to ${target.name}. Ask an administrator to grant it under Role & Permissions.` })
+      return
+    }
+    setNotice(null)
     const params = new URLSearchParams({ competency_id: String(item.id), competency: item.name })
-    router.push(`/module/m2/${submenuId}/${submenuId}?${params.toString()}`)
+    router.push(`${path}?${params.toString()}`)
   }
 
   /** Move a competency into the approval queue. */
@@ -848,7 +875,7 @@ export function CmCompetencyLibrary() {
     if (menuLoading) return
     const path = resolveAccessLink(CAPABILITY_AUDIT_ACCESS_LINK)
     if (path === '/dashboard') {
-      setNotice({ tone: 'error', text: 'You do not have access to the Audit & Activity Center. Ask an administrator to grant it under Role & Permissions.' })
+      setNotice({ tone: 'error', text: 'You do not have access to Approvals & Audit Trail. Ask an administrator to grant it under Role & Permissions.' })
       return
     }
     setNotice(null)
@@ -1024,7 +1051,7 @@ export function CmCompetencyLibrary() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Competency library</h1>
+          <h1 className="text-xl font-medium text-foreground">Competencies</h1>
           <p className="text-sm text-muted-foreground mt-1">Create and maintain the competencies your organisation measures people against.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -1036,12 +1063,12 @@ export function CmCompetencyLibrary() {
               onClick={(event) => { remember(event.currentTarget); competencyTaxonomy.clearMessages(); setCompetencyTaxonomyOpen(true) }}
               className="h-10 gap-2"
             >
-              <ListTree className="w-4 h-4" /> Competency taxonomy
+              <ListTree aria-hidden="true" className="w-4 h-4" /> Competency categories
             </Button>
           )}
           {rights.write && (
             <Button onClick={(event) => { remember(event.currentTarget); openCreate() }} className="h-10 gap-2">
-              <Plus className="w-4 h-4" /> Create competency
+              <Plus aria-hidden="true" className="w-4 h-4" /> Create competency
             </Button>
           )}
           {rights.write ? (
@@ -1050,7 +1077,7 @@ export function CmCompetencyLibrary() {
                 aria-label="Import and export"
                 className="w-10 h-10 p-0 rounded-md bg-background border border-border flex items-center justify-center hover:bg-accent hover:text-accent-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <ChevronDown className="w-4 h-4" />
+                <ChevronDown aria-hidden="true" className="w-4 h-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuItem
@@ -1058,11 +1085,11 @@ export function CmCompetencyLibrary() {
                   disabled={importing}
                   className="flex items-center gap-2"
                 >
-                  <Upload className="w-4 h-4" />
+                  <Upload aria-hidden="true" className="w-4 h-4" />
                   {importing ? 'Importing…' : 'Import competencies'}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleDownloadTemplate} className="flex items-center gap-2">
-                  <FileDown className="w-4 h-4" /> Download import template
+                  <FileDown aria-hidden="true" className="w-4 h-4" /> Download import template
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -1070,14 +1097,14 @@ export function CmCompetencyLibrary() {
                   disabled={exporting}
                   className="flex items-center gap-2"
                 >
-                  <Download className="w-4 h-4" />
+                  <Download aria-hidden="true" className="w-4 h-4" />
                   {exporting ? 'Exporting…' : 'Export library'}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
             <Button variant="outline" onClick={handleExportLibrary} disabled={exporting} className="h-10 gap-2">
-              <Download className="w-4 h-4" /> {exporting ? 'Exporting…' : 'Export library'}
+              <Download aria-hidden="true" className="w-4 h-4" /> {exporting ? 'Exporting…' : 'Export library'}
             </Button>
           )}
 
@@ -1114,9 +1141,9 @@ export function CmCompetencyLibrary() {
           {/* Row 1: search */}
           <div className="flex items-center gap-4">
             <div className="relative flex-1 max-w-lg">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search by competency name, framework, type..."
+                placeholder="Search by name, framework or category…"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 className="h-10 pl-9 pr-4 rounded-md border-input bg-background text-sm w-full"
@@ -1156,7 +1183,7 @@ export function CmCompetencyLibrary() {
           {/* The people who can send a competency for approval are told what "Not submitted" means, where to send it, and where it is decided. One quiet line; everybody gets the same words on the badge itself. */}
           {rights.write && (
             <p className="text-xs text-muted-foreground" data-testid="not-submitted-help">
-              Not submitted means nobody has sent the competency for approval yet. Use Submit for approval on its row to send it. Reviewers decide in the Audit &amp; Activity Center, on the Approvals tab.{' '}
+              Not submitted means nobody has sent the competency for approval yet. Use Submit for approval on its row to send it. Reviewers decide in Approvals &amp; Audit Trail, on the Approvals tab.{' '}
               <button
                 type="button"
                 disabled={menuLoading}
@@ -1173,7 +1200,7 @@ export function CmCompetencyLibrary() {
         <div className="flex items-center gap-3 self-start">
           <DropdownMenu>
             <DropdownMenuTrigger className="flex items-center gap-2 border border-border bg-background rounded-md px-4 h-10 text-sm font-medium cursor-pointer hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              Saved views <ChevronDown className="w-4 h-4 text-muted-foreground ml-1" />
+              Saved views <ChevronDown aria-hidden="true" className="w-4 h-4 text-muted-foreground ml-1" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuItem onClick={clearAll}>Default view</DropdownMenuItem>
@@ -1456,7 +1483,7 @@ export function CmCompetencyLibrary() {
                                 target
                                   ? stat.tab
                                     ? 'Show in Associations'
-                                    : `Open in ${stat.go === 'cm-employee-profiles' ? 'Employee Profiles' : stat.go === 'cm-certifications' ? 'Certifications' : 'Development & Career'}`
+                                    : `Open in ${stat.go ? SUBMODULE_SCREENS[stat.go]?.name ?? 'the screen that holds it' : ''}`
                                   : undefined
                               }
                             >
@@ -1502,16 +1529,16 @@ export function CmCompetencyLibrary() {
                               className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-4 py-3"
                             >
                               <div className="flex items-center gap-3 min-w-0">
-                                <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                                  <Users className="w-4 h-4" />
+                                <div className="w-8 h-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+                                  <Users aria-hidden="true" className="w-4 h-4" />
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-foreground truncate">{role.jobrole}</p>
+                                  <p className="text-sm font-medium text-foreground truncate">{role.jobrole}</p>
                                   <p className="text-xs text-muted-foreground truncate">{dash(role.department)}</p>
                                 </div>
                               </div>
-                              <span className="text-xs font-semibold text-foreground bg-muted rounded-lg px-2.5 py-1 shrink-0">
-                                {role.proficiency_level ? `Level ${role.proficiency_level}` : '—'}
+                              <span className="text-xs font-medium text-foreground bg-muted rounded-lg px-2.5 py-1 shrink-0">
+                                {role.proficiency_level ? levelWithWord(role.proficiency_level, levelWords) : '—'}
                               </span>
                             </div>
                           ))}
@@ -1756,6 +1783,7 @@ function ProficiencyTab({ competencyId }: { competencyId: number }) {
 }
 
 function AssociationsTab({ detail }: { detail: CompetencyDetail | null }) {
+  const levelWords = useProficiencyNames()
   const roles = detail?.associations.roles ?? []
   const frameworks = detail?.associations.frameworks ?? []
   if (roles.length === 0 && frameworks.length === 0) {
@@ -1772,7 +1800,7 @@ function AssociationsTab({ detail }: { detail: CompetencyDetail | null }) {
             {roles.map((r, i) => (
               <div key={i} className="flex items-center justify-between px-4 py-2.5 bg-background">
                 <span className="text-sm text-foreground truncate pr-4">{r.jobrole}</span>
-                {r.proficiency_level && <StatusBadge status="processing" size="sm">Level {r.proficiency_level}</StatusBadge>}
+                {r.proficiency_level && <StatusBadge status="processing" size="sm">{levelWithWord(r.proficiency_level, levelWords)}</StatusBadge>}
               </div>
             ))}
           </div>
@@ -1787,7 +1815,7 @@ function AssociationsTab({ detail }: { detail: CompetencyDetail | null }) {
             {frameworks.map((f) => (
               <div key={f.id} className="flex items-center justify-between px-4 py-3 border border-border rounded-xl bg-background">
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground truncate">{f.name}</p>
+                  <p className="text-sm font-medium text-foreground truncate">{f.name}</p>
                   <p className="text-xs text-muted-foreground capitalize">{f.status}</p>
                 </div>
                 {f.required_proficiency && <StatusBadge status="processing" size="sm">{f.required_proficiency}</StatusBadge>}

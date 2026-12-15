@@ -106,7 +106,7 @@ export interface LibraryTabConfig {
   /** Column the `sub_category` filter maps to, when the tab has a second level. */
   subCategoryKey?: string
   subCategoryLabel?: string
-  /** False for Invisible - its types are platform-curated, not tenant taxonomy. */
+  /** False for Invisible (shown as "Thinking tools") - its types are platform-curated, not tenant taxonomy. */
   hasTaxonomy: boolean
   /**
    * The tile shape this library is recognised by. Each tab had its own in the
@@ -450,12 +450,12 @@ export const LIBRARY_TABS: LibraryTabConfig[] = [
   {
     id: 'invisible',
     shape: 'card',
-    label: 'Invisible',
+    label: 'Thinking tools',
     icon: EyeOff,
     titleKey: 'title',
-    singular: 'Invisible Library Entry',
-    plural: 'Invisible Library',
-    description: 'Frameworks, mental models and matrices — the thinking tools behind the work rather than the work itself.',
+    singular: 'thinking tool',
+    plural: 'thinking tools',
+    description: 'Mental models, frameworks and matrices: the thinking tools behind the work rather than the work itself.',
     categoryKey: 'type',
     categoryLabel: 'Type',
     hasTaxonomy: false,

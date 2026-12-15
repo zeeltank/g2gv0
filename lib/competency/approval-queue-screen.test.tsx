@@ -4,6 +4,7 @@ import { disposeAll, kit } from '../scaffolds/dom-test-kit'
 import { routerHarness } from '../signals/router-harness'
 import { ALL_ROLES } from '../../types/role'
 import { FRAMEWORK_PATH, LIBRARY_PATH, MENU, RECORD_OWNERS, RECORD_READERS, approvalWorld } from './approval-queue-fixtures'
+import { installRoleChangeWorld } from './cmA-mapping-world'
 
 /**
  * THE APPROVALS QUEUE, REAL, FOR EACH ROLE (10 Dec 2026; the owner asked how a competency that is "Not submitted" goes through verification and approval, and whether the screen has everything).
@@ -45,6 +46,8 @@ async function mountQueue(role: string | null, options: { menu?: unknown[] } = {
   mock.method(competencyApprovalService, 'bulkApprove', world.bulkApprove as never)
   mock.method(competencyApprovalService, 'settings', world.settings as never)
   mock.method(sidebarService, 'getMenu', (async () => ({ status_code: 1, message: 'ok', data: options.menu ?? MENU })) as never)
+  // The role requirement changes are decided here too since 15 Dec 2026: their own three calls are faked beside the queue's (see cmA-mapping-world.ts).
+  const roleChanges = await installRoleChangeWorld(world)
 
   const reported: number[] = []
   // gcTime 0: a cached query keeps a five-minute timer alive, and the test process would wait for it.
@@ -54,7 +57,7 @@ async function mountQueue(role: string | null, options: { menu?: unknown[] } = {
     k.h(AuthContext.Provider, { value: { user: role ? { id: '28', email: 'a@b.c', name: 'Person', role } : null } as never }, k.h(ApprovalQueue, { onPendingCount: (n: number) => reported.push(n) })),
   )))
   await k.tick(150)
-  return { k, world, router, reported }
+  return { k, world, router, reported, roleChanges }
 }
 
 const buttons = (k: Kit) => k.all('button').map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').replace(/\s+/g, ' ').trim())
@@ -62,19 +65,22 @@ const count = (k: Kit, name: string) => buttons(k).filter((n) => n === name).len
 const alertDialog = (k: Kit) => k.one('[role="alertdialog"]')
 const statusButton = (k: Kit, starts: string) => k.all('button').find((b) => (b.textContent ?? '').trim().toLowerCase().startsWith(starts))!
 async function showStatus(k: Kit, status: 'approved' | 'rejected') {
-  await k.click(statusButton(k, status))
+  // The tabs say "Approved" and "Sent back" (the server's word for the second is rejected).
+  await k.click(statusButton(k, status === 'approved' ? 'approved' : 'sent back'))
   await k.tick(120)
 }
 
 describe('a reviewer can look at what they are approving', () => {
-  it('draws the link to the Competency Library on a pending competency, to Frameworks on a pending framework, beside Approve and Reject', async () => {
+  it('draws the link to the Competency Library on a pending competency, to Frameworks on a pending framework, beside Approve and Send back', async () => {
     const { k } = await mountQueue('hr_manager')
 
     assert.equal(count(k, 'Open in Competency Library'), 1, 'the pending competency has its link')
     assert.equal(count(k, 'Open in Frameworks'), 1, 'and so does the pending framework')
-    assert.equal(count(k, 'Review in Role Mapping'), 1, 'the role-mapping review keeps its own link')
-    assert.equal(count(k, 'Approve'), 2, 'Approve is still there on the two requests that can be decided here')
-    assert.equal(count(k, 'Reject'), 2)
+    assert.equal(count(k, 'Open role requirements'), 1, 'the role requirement change opens the requirements (its old "Review in Role Mapping" led to a tab that is gone)')
+    assert.equal(count(k, 'Review in Role Mapping'), 0)
+    assert.equal(count(k, 'Approve'), 3, 'Approve is on all three: the role requirement change is decided here now, not read-only')
+    assert.equal(count(k, 'Send back'), 3)
+    assert.equal(count(k, 'Reject'), 0, 'the plain word is Send back')
   })
 
   it('opens the Library on the competency under review (the id and the name ride in the address the Library reads), and the framework on its structure tab', async () => {
@@ -92,7 +98,8 @@ describe('a reviewer can look at what they are approving', () => {
 
     assert.equal(count(k, 'Open in Competency Library'), 0)
     assert.equal(count(k, 'Open in Frameworks'), 0)
-    assert.equal(count(k, 'Approve'), 2)
+    assert.equal(count(k, 'Open role requirements'), 0)
+    assert.equal(count(k, 'Approve'), 3)
   })
 
   it('still draws the link on a decided card', async () => {
@@ -106,14 +113,14 @@ describe('a reviewer can look at what they are approving', () => {
 describe('"Approve all" asks first', () => {
   it('opens a question that says how many, sends nothing by asking, and Cancel sends nothing and gives the focus back to the button', async () => {
     const { k, world } = await mountQueue('hr_manager')
-    const opener = k.withText('Approve all (2)')!
-    assert.ok(opener, 'the button counts the requests that can be approved here (the role-mapping review is not one of them)')
+    const opener = k.withText('Approve all (3)')!
+    assert.ok(opener, 'the button counts every request that can be approved here, the role requirement change included')
     opener.focus()
 
     await k.click(opener)
     await k.tick(60)
     assert.ok(alertDialog(k), 'the question is on the page')
-    assert.match(alertDialog(k)!.textContent ?? '', /Approve 2 requests\?/)
+    assert.match(alertDialog(k)!.textContent ?? '', /Approve 3 requests\?/)
     assert.match(alertDialog(k)!.textContent ?? '', /marked approved, with your name as the reviewer/)
     assert.match(alertDialog(k)!.textContent ?? '', /Where your organisation requires approval, a competency can be used once it is approved/, 'true with the approval switch off as well: it says when approval matters')
     assert.ok(!/published/.test(alertDialog(k)!.textContent ?? ''), 'no claim that approving makes a competency usable for everybody')
@@ -130,7 +137,7 @@ describe('"Approve all" asks first', () => {
 
   it('Escape answers no and sends nothing', async () => {
     const { k, world } = await mountQueue('administrator')
-    const opener = k.withText('Approve all (2)')!
+    const opener = k.withText('Approve all (3)')!
     opener.focus()
     await k.click(opener)
     await k.tick(60)
@@ -141,24 +148,26 @@ describe('"Approve all" asks first', () => {
     assert.ok(k.w.document.activeElement === opener, 'the focus is back on the button that asked')
   })
 
-  it('the confirm button approves exactly the requests on screen, once', async () => {
-    const { k, world } = await mountQueue('hr_executive')
-    await k.click(k.withText('Approve all (2)')!)
+  it('the confirm button approves exactly the requests on screen, once: each kind to its own endpoint', async () => {
+    const { k, world, roleChanges } = await mountQueue('hr_executive')
+    await k.click(k.withText('Approve all (3)')!)
     await k.tick(60)
-    await k.click(k.withText('Approve 2 requests', '[role="alertdialog"] button')!)
+    await k.click(k.withText('Approve 3 requests', '[role="alertdialog"] button')!)
     await k.tick(150)
 
-    assert.deepEqual(world.calls.bulk, [[101, 102]], 'the two approval-table requests, not the role-mapping review')
+    assert.deepEqual(world.calls.bulk, [[101, 102]], 'the two approval-table requests go to /competency/approvals/bulk-approve')
+    assert.deepEqual(roleChanges.calls.bulk, [[9]], 'and the role requirement change goes to /competency/mapping-reviews/bulk-approve, by id (the old tab approved every pending one)')
     assert.ok(!alertDialog(k))
     assert.match(k.bodyText(), /Approved 2\./, 'the answer is shown')
-    assert.equal(world.state.pending.length, 1, 'only the role-mapping review is left pending')
+    assert.match(k.bodyText(), /1 review\(s\) approved/, 'and so is the answer for the role requirement change')
+    assert.equal(world.state.pending.length, 0, 'nothing is left waiting')
   })
 
   it('after a yes the focus goes to the result, which is announced politely and stays on screen (the button is disabled by then)', async () => {
     const { k, world } = await mountQueue('hr_manager')
-    await k.click(k.withText('Approve all (2)')!)
+    await k.click(k.withText('Approve all (3)')!)
     await k.tick(60)
-    await k.click(k.withText('Approve 2 requests', '[role="alertdialog"] button')!)
+    await k.click(k.withText('Approve 3 requests', '[role="alertdialog"] button')!)
     await k.tick(200)
 
     const result = k.one('[data-testid="queue-result"]')
@@ -171,12 +180,12 @@ describe('"Approve all" asks first', () => {
     assert.equal(world.calls.bulk.length, 1)
   })
 
-  it('a refusal after a yes is announced as an alert, with the server\'s own sentence, and takes the focus too', async () => {
-    const { k, world } = await mountQueue('hr_manager')
+  it('a refusal after a yes is announced as an alert, with the server\'s own sentence, and takes the focus too; the role requirement change is not sent behind it', async () => {
+    const { k, world, roleChanges } = await mountQueue('hr_manager')
     world.failure.bulk = 'You may not approve your own requests.'
-    await k.click(k.withText('Approve all (2)')!)
+    await k.click(k.withText('Approve all (3)')!)
     await k.tick(60)
-    await k.click(k.withText('Approve 2 requests', '[role="alertdialog"] button')!)
+    await k.click(k.withText('Approve 3 requests', '[role="alertdialog"] button')!)
     await k.tick(200)
 
     const result = k.one('[data-testid="queue-result"]')
@@ -184,6 +193,7 @@ describe('"Approve all" asks first', () => {
     assert.match(result?.textContent ?? '', /You may not approve your own requests\./)
     assert.ok(k.w.document.activeElement === result, 'the focus is on the alert')
     assert.equal(world.state.pending.length, 3, 'nothing moved')
+    assert.deepEqual(roleChanges.calls.bulk, [], 'nothing half-done behind a refusal the person is reading')
   })
 
   it('says "request" when there is one, and the number follows the subject filter', async () => {
@@ -200,15 +210,15 @@ describe('"Approve all" asks first', () => {
 })
 
 describe('who is drawn the decision buttons, and who is shown the queue at all', () => {
-  it('Approve, Reject and Approve all are drawn for the record owners and for nobody else; the other readers read one sentence and keep the links; the rest are asked nothing', async () => {
+  it('Approve, Send back and Approve all are drawn for the record owners and for nobody else; the other readers read one sentence and keep the links; the rest are asked nothing', async () => {
     for (const role of ALL_ROLES) {
-      const { k, world } = await mountQueue(role)
+      const { k, world, roleChanges } = await mountQueue(role)
       const owner = RECORD_OWNERS.includes(role)
       const reader = RECORD_READERS.includes(role)
 
       if (reader) {
-        assert.equal(count(k, 'Approve'), owner ? 2 : 0, `${role}: Approve`)
-        assert.equal(count(k, 'Reject'), owner ? 2 : 0, `${role}: Reject`)
+        assert.equal(count(k, 'Approve'), owner ? 3 : 0, `${role}: Approve`)
+        assert.equal(count(k, 'Send back'), owner ? 3 : 0, `${role}: Send back`)
         assert.equal(buttons(k).some((n) => n.startsWith('Approve all')), owner, `${role}: Approve all`)
         assert.equal(Boolean(k.one('[data-testid="read-only-queue-note"]')), !owner, `${role}: the sentence for a reader who does not decide`)
         assert.equal(count(k, 'Open in Competency Library'), 1, `${role}: still sees the link`)
@@ -226,7 +236,7 @@ describe('who is drawn the decision buttons, and who is shown the queue at all',
         assert.equal(count(k, 'Approve'), 0, `${role}: no decision buttons`)
         assert.equal(k.all('h3').filter((h) => h.textContent === 'Secure Software Engineering').length, 0, `${role}: no cards`)
       }
-      assert.equal(world.calls.decided.length + world.calls.bulk.length, 0, `${role}: nothing sent by looking`)
+      assert.equal(world.calls.decided.length + world.calls.bulk.length + roleChanges.calls.decided.length + roleChanges.calls.bulk.length, 0, `${role}: nothing sent by looking`)
       await k.unmount()
     }
   })
@@ -254,7 +264,7 @@ describe('who is drawn the decision buttons, and who is shown the queue at all',
 })
 
 describe('the note on a rejected request', () => {
-  it('is on the rejected card in full and called "Note": the row cannot say whether it is the reviewer\'s reason or the submitter\'s; a pending card keeps its quotation', async () => {
+  it('is on the sent-back card in full and called "Note": the row cannot say whether it is the reviewer\'s reason or the submitter\'s; a pending card keeps its quotation', async () => {
     const { k } = await mountQueue('hr_manager')
     assert.ok(!k.one('[data-testid="rejected-note"]'), 'no block on a pending card')
     assert.match(k.bodyText(), /“Needed for the Q1 hiring plan”/, 'the submitter\'s note is still shown as a quotation')

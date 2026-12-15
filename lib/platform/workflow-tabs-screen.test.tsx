@@ -10,7 +10,7 @@ import type { DecentralizedModuleKey } from './access-links'
  * alone; each tab is tested with its own screen.
  */
 
-async function setup(search: string, moduleKey: DecentralizedModuleKey | null) {
+async function setup(search: string, moduleKey: DecentralizedModuleKey | null, showSystem = true) {
   const k = await kit()
   const router = await routerHarness(search, '/platform-services/workflow')
   const { WorkflowTabs } = await import('../../app/platform-services/workflow/_components/WorkflowTabs')
@@ -22,7 +22,8 @@ async function setup(search: string, moduleKey: DecentralizedModuleKey | null) {
 
   await k.render(router.wrap(k.h(WorkflowTabs, {
     moduleKey,
-    panels: { automations: k.h(Panel, { name: 'automations' }), approvals: k.h(Panel, { name: 'approvals' }), runs: k.h(Panel, { name: 'runs' }) },
+    showSystem,
+    panels: Object.fromEntries(['workflows', 'approvals', 'history', 'automations', 'runs', 'system'].map((name) => [name, k.h(Panel, { name })])) as never,
   })))
   await k.tick(10)
 
@@ -36,65 +37,78 @@ async function setup(search: string, moduleKey: DecentralizedModuleKey | null) {
 describe('the Workflows page shell', () => {
   afterEach(disposeAll)
 
-  it('shows Automations, Approvals and Runs, in that order, for Sales & Marketing, and opens Automations', async () => {
-    const s = await setup('module=crm', 'crm')
-    assert.deepEqual(s.tabs().map((tab) => tab.textContent), ['Automations', 'Approvals', 'Runs'])
-    assert.deepEqual(s.selected(), ['Automations'])
-    assert.deepEqual(s.open(), ['automations'])
+  const SIX = ['Workflows', 'Approvals', 'Run history', 'Sales automations', 'Sales runs', 'System jobs']
+
+  it('shows the six tabs in the central view and opens Workflows', async () => {
+    const s = await setup('', null)
+    assert.deepEqual(s.tabs().map((tab) => tab.textContent), SIX)
+    assert.deepEqual(s.selected(), ['Workflows'])
+    assert.deepEqual(s.open(), ['workflows'])
     assert.equal(s.k.one('[role="tablist"]')!.getAttribute('aria-label'), 'Workflow sections')
   })
 
-  it('shows the same three tabs, in the same order, for the central view, and opens Approvals', async () => {
-    const s = await setup('', null)
-    assert.deepEqual(s.tabs().map((tab) => tab.textContent), ['Automations', 'Approvals', 'Runs'])
-    assert.deepEqual(s.selected(), ['Approvals'])
-    assert.deepEqual(s.open(), ['approvals'])
+  it('shows five tabs for Sales & Marketing (no System jobs) and opens Workflows', async () => {
+    const s = await setup('module=crm', 'crm')
+    assert.deepEqual(s.tabs().map((tab) => tab.textContent), SIX.slice(0, 5))
+    assert.deepEqual(s.selected(), ['Workflows'])
+    assert.deepEqual(s.open(), ['workflows'])
   })
 
   for (const key of ['organization', 'hrms', 'talent', 'lms', 'competency', 'task'] as const) {
-    it(`shows Approvals alone, with no tab bar, for ${key}`, async () => {
+    it(`shows Workflows, Approvals and Run history for ${key}, and opens Workflows`, async () => {
       const s = await setup(`module=${key}`, key)
-      assert.equal(s.tabs().length, 0, 'no tab bar')
-      assert.equal(s.k.one('[role="tablist"]'), null)
-      assert.deepEqual(s.open(), ['approvals'])
+      assert.deepEqual(s.tabs().map((tab) => tab.textContent), SIX.slice(0, 3))
+      assert.deepEqual(s.selected(), ['Workflows'])
+      assert.deepEqual(s.open(), ['workflows'])
     })
   }
 
   it('opens the tab the address names, and the default for one it does not know', async () => {
-    assert.deepEqual((await setup('module=crm&tab=runs', 'crm')).selected(), ['Runs'])
+    assert.deepEqual((await setup('module=crm&tab=runs', 'crm')).selected(), ['Sales runs'])
     await disposeAll()
-    assert.deepEqual((await setup('module=crm&tab=nonsense', 'crm')).selected(), ['Automations'])
+    assert.deepEqual((await setup('module=crm&tab=nonsense', 'crm')).selected(), ['Workflows'])
     await disposeAll()
-    assert.deepEqual((await setup('tab=automations', null)).selected(), ['Automations'])
+    assert.deepEqual((await setup('tab=system', null)).selected(), ['System jobs'])
     await disposeAll()
-    // A module with no Runs tab opens Approvals even when the link names Runs.
+    assert.deepEqual((await setup('tab=approvals', null)).selected(), ['Approvals'])
+    await disposeAll()
+    // A module that has no Sales or System tab opens Workflows even when the link names one.
     const other = await setup('module=hrms&tab=runs', 'hrms')
-    assert.deepEqual(other.open(), ['approvals'])
+    assert.deepEqual(other.open(), ['workflows'])
+    await disposeAll()
+    assert.deepEqual((await setup('module=crm&tab=system', 'crm')).open(), ['workflows'])
+  })
+
+  it('draws no System jobs tab for a person with no Platform Services right, and opens Workflows when a link names it', async () => {
+    const s = await setup('tab=system', null, false)
+    assert.deepEqual(s.tabs().map((tab) => tab.textContent), SIX.slice(0, 5))
+    assert.deepEqual(s.selected(), ['Workflows'])
+    assert.deepEqual(s.open(), ['workflows'])
   })
 
   it('writes the tab into the address, keeping the module, when a tab is chosen, and leaves the default tab out', async () => {
     const s = await setup('module=crm', 'crm')
-    await s.k.click(s.tabs().find((tab) => tab.textContent === 'Runs')!)
+    await s.k.click(s.tabs().find((tab) => tab.textContent === 'Sales runs')!)
     assert.equal(s.router.lastSearch(), 'module=crm&tab=runs')
-    assert.deepEqual(s.selected(), ['Runs'])
+    assert.deepEqual(s.selected(), ['Sales runs'])
     assert.deepEqual(s.open(), ['runs'])
-    await s.k.click(s.tabs().find((tab) => tab.textContent === 'Automations')!)
+    await s.k.click(s.tabs().find((tab) => tab.textContent === 'Workflows')!)
     assert.equal(s.router.lastSearch(), 'module=crm', 'the first tab is the default and is left out')
   })
 
-  it('writes the tab for the central view too, with Approvals as the one left out', async () => {
+  it('writes the tab for the central view too, with Workflows as the one left out', async () => {
     const s = await setup('', null)
-    await s.k.click(s.tabs().find((tab) => tab.textContent === 'Automations')!)
+    await s.k.click(s.tabs().find((tab) => tab.textContent === 'Sales automations')!)
     assert.equal(s.router.lastSearch(), 'tab=automations')
-    await s.k.click(s.tabs().find((tab) => tab.textContent === 'Approvals')!)
+    await s.k.click(s.tabs().find((tab) => tab.textContent === 'Workflows')!)
     assert.equal(s.router.lastSearch(), '')
   })
 
   it('builds only the open tab, so the tabs that read data read it when they are opened', async () => {
     const s = await setup('module=crm', 'crm')
-    assert.deepEqual([...new Set(s.built)], ['automations'])
-    await s.k.click(s.tabs().find((tab) => tab.textContent === 'Runs')!)
-    assert.deepEqual([...new Set(s.built)], ['automations', 'runs'])
+    assert.deepEqual([...new Set(s.built)], ['workflows'])
+    await s.k.click(s.tabs().find((tab) => tab.textContent === 'Sales runs')!)
+    assert.deepEqual([...new Set(s.built)], ['workflows', 'runs'])
   })
 
   it('links each tab to its panel and moves between tabs with the arrow keys, as the tabs pattern asks', async () => {
@@ -105,6 +119,6 @@ describe('the Workflows page shell', () => {
     await s.k.press('ArrowRight', first)
     assert.deepEqual(s.selected(), ['Approvals'])
     await s.k.press('End')
-    assert.deepEqual(s.selected(), ['Runs'])
+    assert.deepEqual(s.selected(), ['Sales runs'])
   })
 })
