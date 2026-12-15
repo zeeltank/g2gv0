@@ -42,7 +42,8 @@ export function MessagesTab({ module: moduleKey }: { module?: string }) {
 
   const rows = useMemo(() => types.data?.types ?? [], [types.data])
   const groups = useMemo(() => groupTypesByModule(rows), [rows])
-  const selected: MessageTypeRow | null = rows.find((row) => row.key === chosen) ?? rows[0] ?? null
+  // Nothing chosen yet: the first message as the list SHOWS it (grouped by module), not the first the API sent.
+  const selected: MessageTypeRow | null = rows.find((row) => row.key === chosen) ?? groups[0]?.types[0] ?? null
 
   function choose(row: MessageTypeRow) {
     setChosen(row.key)

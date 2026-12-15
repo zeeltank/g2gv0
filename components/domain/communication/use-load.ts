@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { describePlatformError } from '@/lib/platform/client'
+import { PlatformApiError, describePlatformError } from '@/lib/platform/client'
 
 export interface LoadState<T> {
   data: T | null
   /** A sentence for a person, or null. A refresh that fails keeps `data`, so the screen can say so and keep what it had. */
   error: string | null
   loading: boolean
+  /** The server refused the read because the person lacks the right (403). Reading again cannot change that, so a screen shows no Retry for it. */
+  denied: boolean
   /** Reads again. `keepData` is implicit: the old answer stays on screen until the new one lands. */
   reload: () => void
   /** Replaces the loaded answer with one a write just returned, without another read. */
@@ -25,6 +27,7 @@ export function useLoad<T>(load: () => Promise<T>, failure: string, key = ''): L
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [denied, setDenied] = useState(false)
   const [token, setToken] = useState(0)
   const loader = useRef(load)
 
@@ -40,11 +43,13 @@ export function useLoad<T>(load: () => Promise<T>, failure: string, key = ''): L
         if (cancelled) return
         setData(answer)
         setError(null)
+        setDenied(false)
         setLoading(false)
       })
       .catch((cause: unknown) => {
         if (cancelled) return
         setError(describePlatformError(cause, failure))
+        setDenied(cause instanceof PlatformApiError && cause.status === 403)
         setLoading(false)
       })
 
@@ -63,5 +68,5 @@ export function useLoad<T>(load: () => Promise<T>, failure: string, key = ''): L
     setError(null)
   }, [])
 
-  return { data, error, loading, reload, set }
+  return { data, error, loading, denied, reload, set }
 }

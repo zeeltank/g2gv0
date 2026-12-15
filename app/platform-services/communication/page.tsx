@@ -14,13 +14,16 @@
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 
+import { EmptyState } from '@/components/ui/empty-state'
 import { PageTabs, TabPanel, useUrlTab } from '@/components/shared/scaffolds'
 import { AccountsTab } from '@/components/domain/communication/accounts-tab'
 import { ActivityTab } from '@/components/domain/communication/activity-tab'
 import { CommunicationStrip } from '@/components/domain/communication/communication-strip'
 import { MessagesTab } from '@/components/domain/communication/messages-tab'
+import { useLoad } from '@/components/domain/communication/use-load'
 import { RulesTab } from '@/components/domain/communication/rules-tab'
 import { isDecentralizedModule } from '@/lib/platform/access-links'
+import { fetchOverview } from '@/services/communication'
 
 import { ServiceShell } from '../_components/ServiceShell'
 
@@ -48,11 +51,37 @@ function CommunicationConsole() {
   const rawModule = useSearchParams().get('module')
   const moduleKey = isDecentralizedModule(rawModule) ? rawModule : undefined
   const [active, setActive] = useUrlTab(TAB_IDS)
+  // One read serves the strip and decides whether the person may be here: a refusal for lack of a right (403) shows one plain sentence, not four red boxes and a Retry that cannot help.
+  const overview = useLoad(() => fetchOverview(moduleKey), 'The delivery status could not be loaded.', moduleKey ?? '')
+
+  if (overview.denied) {
+    return (
+      <ServiceShell slug="communication">
+        <div className="mt-6">
+          <EmptyState
+            title="You do not have access to Communication"
+            description="Your role has no Platform Services right for this. Ask an administrator to give it to your role."
+          />
+        </div>
+      </ServiceShell>
+    )
+  }
+
+  // The tabs read on their own: they wait for the first answer, so a person who is refused does not send four more requests that will be refused too.
+  if (overview.loading && overview.data === null) {
+    return (
+      <ServiceShell slug="communication">
+        <div className="mt-6">
+          <CommunicationStrip overview={overview} />
+        </div>
+      </ServiceShell>
+    )
+  }
 
   return (
     <ServiceShell slug="communication">
       <div className="mt-6 space-y-6">
-        <CommunicationStrip module={moduleKey} />
+        <CommunicationStrip overview={overview} />
 
         <PageTabs tabs={TABS} active={active} onChange={setActive} label="Communication sections" idPrefix={ID_PREFIX} />
 

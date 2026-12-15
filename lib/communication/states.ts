@@ -122,6 +122,19 @@ export function channelLabel(channel: string): string {
   return (CHANNEL_LABEL as Record<string, string>)[channel] ?? channel
 }
 
+/** The way of sending as the end of a sentence ("Send this message by e-mail"), where the capitalised label would read wrongly ("on In the app"). */
+const CHANNEL_PHRASE: Record<MessageChannel, string> = {
+  email: 'by e-mail',
+  sms: 'by text message',
+  whatsapp: 'on WhatsApp',
+  push: 'as a push notification',
+  inapp: 'in the app',
+}
+
+export function channelPhrase(channel: string): string {
+  return (CHANNEL_PHRASE as Record<string, string>)[channel] ?? `on ${channel}`
+}
+
 // ── Accounts ─────────────────────────────────────────────────────────────────
 
 const ACCOUNT_LABEL: Record<AccountState, string> = {

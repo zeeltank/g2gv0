@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { groupAccounts, groupIdOf, connectionStatusWord } from './accounts'
-import { presentAccountState, presentMessageState, STATE_FILTER_OPTIONS } from './states'
+import { channelPhrase, presentAccountState, presentMessageState, STATE_FILTER_OPTIONS } from './states'
 import { clockLine, stripNotices } from './strip'
 import type { CommunicationAccount, CommunicationOverview } from './types'
 
@@ -141,5 +141,15 @@ describe('the strip above the tabs', () => {
       ['floor', 'This server only sends to the two test recipients.'],
       ['mode', 'Messages created here are captured, not sent.'],
     ])
+  })
+})
+
+
+describe('the way of sending in a sentence', () => {
+  it('reads as the end of a sentence, never as a capitalised label', () => {
+    assert.equal(channelPhrase('inapp'), 'in the app')
+    assert.equal(channelPhrase('email'), 'by e-mail')
+    assert.equal(channelPhrase('whatsapp'), 'on WhatsApp')
+    assert.equal(channelPhrase('carrier-pigeon'), 'on carrier-pigeon')
   })
 })

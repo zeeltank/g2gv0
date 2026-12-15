@@ -78,6 +78,8 @@ export interface CommunicationAccount {
   sent_7d: number
   used_by: Array<{ module: string; label: string }>
   can: { edit: boolean; test: boolean; disable: boolean; delete: boolean }
+  /** What the account is set up with, for the edit form: the boxes that are not secret (the module, from address, server, port, the SMS parameter names, the WhatsApp number). Never a secret. */
+  fields?: Record<string, string | number | null>
 }
 
 export interface EmailModuleOption {

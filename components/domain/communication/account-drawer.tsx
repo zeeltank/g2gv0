@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,7 +19,8 @@ import {
   buildUpdateBody,
   EMPTY_ACCOUNT_FORM,
   formFieldNames,
-  hasTypedText,
+  hasChanges,
+  initialAccountForm,
   type AccountFormValues,
 } from '@/lib/communication/accounts'
 import { applyPreset, EMAIL_PRESETS, type EmailPreset } from '@/lib/communication/presets'
@@ -111,15 +112,16 @@ interface DrawerProps {
 /**
  * Add an account, or change one.
  *
- * ── AN EDIT STARTS BLANK ────────────────────────────────────────────────────
+ * ── AN EDIT OPENS WITH WHAT IS SAVED, EXCEPT SECRETS ────────────────────────
  *
- * The list never carries a secret and masks the identity, so there is nothing true to pre-fill. Every box says so ("leave empty to keep what is saved") and only a
- * box with text goes to the server (lib/communication/accounts.ts).
+ * The list returns the boxes that are not secret (`fields`), so an edit opens with them and only what the person changes goes to the server. A secret is never returned: its
+ * box says "Saved" and offers Replace (lib/communication/accounts.ts).
  */
 export function AccountDrawer({ account, startChannel, emailModules, channels, moduleKey, onClose, onSaved }: DrawerProps) {
   const editing = account !== null
   const [channel, setChannel] = useState<AccountChannel>(startChannel)
-  const [values, setValues] = useState<AccountFormValues>(EMPTY_ACCOUNT_FORM)
+  const initial = useMemo(() => (account === null ? EMPTY_ACCOUNT_FORM : initialAccountForm(account)), [account])
+  const [values, setValues] = useState<AccountFormValues>(initial)
   const [preset, setPreset] = useState<EmailPreset['id'] | null>(null)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<Record<string, string[]>>({})
@@ -131,7 +133,7 @@ export function AccountDrawer({ account, startChannel, emailModules, channels, m
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => set(key)(event.target.value),
   })
 
-  const dirty = hasTypedText(values)
+  const dirty = hasChanges(values, initial)
   const presetNote = EMAIL_PRESETS.find((option) => option.id === preset)?.note ?? null
   const keep = editing ? ' Leave it empty to keep what is saved.' : ''
 
@@ -147,7 +149,7 @@ export function AccountDrawer({ account, startChannel, emailModules, channels, m
 
     try {
       const answer = editing
-        ? await updateAccount(account.key, buildUpdateBody(channel, values), moduleKey)
+        ? await updateAccount(account.key, buildUpdateBody(channel, values, initial), moduleKey)
         : await createAccount(buildCreateBody(channel, values), moduleKey)
 
       onSaved(answer.account, !editing)
@@ -173,7 +175,7 @@ export function AccountDrawer({ account, startChannel, emailModules, channels, m
       open
       onClose={onClose}
       title={title}
-      description={editing ? 'Fill in only what you want to change.' : 'Choose what it sends, then fill in the details your provider gave you.'}
+      description={editing ? 'Change what you need. The password stays as it is unless you replace it.' : 'Choose what it sends, then fill in the details your provider gave you.'}
       dirty={dirty}
       busy={busy}
       footer={(requestClose) => (
@@ -203,7 +205,7 @@ export function AccountDrawer({ account, startChannel, emailModules, channels, m
         )}
 
         <FormSection title={editing ? `${channelLabel(channel)} details` : `${channelLabel(channel)} account`}>
-          <Field label="Name" required={!editing} error={errors.label} hint={editing ? `A name you will recognise.${keep}` : 'A name you will recognise, for example "HR mailbox".'} wide>
+          <Field label="Name" required={!editing} error={errors.label} hint={editing ? 'A name you will recognise.' : 'A name you will recognise, for example "HR mailbox".'} wide>
             {(control) => <Input {...control} className="h-10" {...text('label')} />}
           </Field>
 
@@ -249,7 +251,7 @@ export function AccountDrawer({ account, startChannel, emailModules, channels, m
                 <p className="text-xs text-muted-foreground">Choosing a provider only fills in the mail server and the port below.</p>
               </div>
 
-              <Field label="From address" required={!editing} error={errors.from_address} hint={`This is also the name used to sign in to the mail server.${keep}`} wide>
+              <Field label="From address" required={!editing} error={errors.from_address} hint="This is also the name used to sign in to the mail server." wide>
                 {(control) => <Input {...control} className="h-10" type="email" autoComplete="off" {...text('from_address')} />}
               </Field>
               <Field label="Display name" error={errors.from_name} hint="The name people see on the message.">
@@ -289,7 +291,7 @@ export function AccountDrawer({ account, startChannel, emailModules, channels, m
 
           {channel === 'whatsapp' && (
             <>
-              <Field label="WhatsApp number" required={!editing} error={errors.user_whatsapp_no} hint={`The business number, with the country code.${keep}`}>
+              <Field label="WhatsApp number" required={!editing} error={errors.user_whatsapp_no} hint="The business number, with the country code.">
                 {(control) => <Input {...control} className="h-10" inputMode="tel" autoComplete="off" {...text('user_whatsapp_no')} />}
               </Field>
               <Field label="Phone-number ID" required={!editing} error={errors.phone_number_id} hint="In your Meta app: WhatsApp, then API Setup, then Phone number ID. It is a number.">

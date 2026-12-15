@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { buildCreateBody, buildUpdateBody, EMPTY_ACCOUNT_FORM, hasTypedText } from './accounts'
+import { buildCreateBody, buildUpdateBody, EMPTY_ACCOUNT_FORM, hasChanges, hasTypedText, initialAccountForm } from './accounts'
 import { applyPreset, EMAIL_PRESETS } from './presets'
 import { createDebouncer, describeSms, insertAtCursor, variableToken, type Timers } from './variables'
 
@@ -140,6 +140,34 @@ describe('the account forms', () => {
 
     assert.deepEqual(Object.keys(sms.fields).sort(), ['mobile_var', 'pram', 'text_var', 'url'])
     assert.deepEqual(Object.keys(wa.fields).sort(), ['access_token', 'phone_number_id', 'user_whatsapp_no'])
+  })
+
+  it('open an edit with what the list returned, never with a secret, and send only what changed', () => {
+    const initial = initialAccountForm({
+      label: 'HR mailbox',
+      fields: { module_key: 'hrit_management', from_address: 'hr@example.test', from_name: 'HR', server: 'mail.example.test', port: 587, password: 'SHOULD-NOT-APPEAR' },
+    })
+
+    assert.equal(initial.label, 'HR mailbox')
+    assert.equal(initial.server, 'mail.example.test')
+    assert.equal(initial.port, '587')
+    assert.equal(initial.password, '', 'a secret box is never filled')
+    assert.equal(hasChanges(initial, initial), false)
+
+    const changed = { ...initial, server: 'smtp.other.test' }
+
+    assert.equal(hasChanges(changed, initial), true)
+    assert.deepEqual(buildUpdateBody('email', changed, initial), { fields: { server: 'smtp.other.test' } })
+    assert.deepEqual(buildUpdateBody('email', initial, initial), { fields: {} })
+  })
+
+  it('send a new name and a replaced secret on an edit, and nothing else', () => {
+    const initial = initialAccountForm({ label: 'HR mailbox', fields: { from_address: 'hr@example.test', server: 'mail.example.test', port: 587 } })
+
+    assert.deepEqual(
+      buildUpdateBody('email', { ...initial, label: 'People mailbox', password: 'FAKE-KEY-123' }, initial),
+      { label: 'People mailbox', fields: { password: 'FAKE-KEY-123' } },
+    )
   })
 
   it('know whether anything was typed', () => {

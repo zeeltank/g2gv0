@@ -137,7 +137,7 @@ export function formFieldNames(channel: AccountChannel): string[] {
   return ['label', ...ACCOUNT_FIELDS[channel].map((field) => field.key)]
 }
 
-function typed(values: AccountFormValues, channel: AccountChannel, creating: boolean): AccountFields {
+function typed(values: AccountFormValues, channel: AccountChannel, creating: boolean, initial: AccountFormValues = EMPTY_ACCOUNT_FORM): AccountFields {
   const out: Record<string, string | number> = {}
 
   for (const field of ACCOUNT_FIELDS[channel]) {
@@ -147,6 +147,8 @@ function typed(values: AccountFormValues, channel: AccountChannel, creating: boo
     const text = values[field.key].trim()
 
     if (text === '') continue
+    // On an edit a box that still holds what the form opened with is not an instruction: the server keeps what it has.
+    if (!creating && text === initial[field.key].trim()) continue
 
     out[field.key] = field.key === 'port' && /^\d+$/.test(text) ? Number(text) : text
   }
@@ -161,11 +163,31 @@ export function buildCreateBody(channel: AccountChannel, values: AccountFormValu
   return { channel, ...(label !== '' ? { label } : {}), fields: typed(values, channel, true) }
 }
 
-/** The body of `PUT /accounts/{key}`: only what was typed, and never the module of a mailbox. */
-export function buildUpdateBody(channel: AccountChannel, values: AccountFormValues): UpdateAccountBody {
+/** The body of `PUT /accounts/{key}`: only what the person changed from `initial`, and never the module of a mailbox. */
+export function buildUpdateBody(channel: AccountChannel, values: AccountFormValues, initial: AccountFormValues = EMPTY_ACCOUNT_FORM): UpdateAccountBody {
   const label = values.label.trim()
 
-  return { ...(label !== '' ? { label } : {}), fields: typed(values, channel, false) }
+  return { ...(label !== '' && label !== initial.label.trim() ? { label } : {}), fields: typed(values, channel, false, initial) }
+}
+
+/**
+ * The form of an account that is being changed: its name and the boxes the list returns for it, the rest blank. A secret box is never filled: the list does not return one,
+ * and one that somehow arrived would still be left out here.
+ */
+export function initialAccountForm(account: Pick<CommunicationAccount, 'label' | 'fields'>): AccountFormValues {
+  const out: AccountFormValues = { ...EMPTY_ACCOUNT_FORM, label: account.label }
+  const secret = new Set<string>(Object.values(ACCOUNT_FIELDS).flatMap((list) => list.filter((field) => field.secret).map((field) => field.key as string)))
+
+  for (const [key, value] of Object.entries(account.fields ?? {})) {
+    if (key in EMPTY_ACCOUNT_FORM && !secret.has(key) && value !== null && value !== undefined) out[key as keyof AccountFormValues] = String(value)
+  }
+
+  return out
+}
+
+/** True when the form differs from what it opened with (an edit with nothing changed has nothing to save). */
+export function hasChanges(values: AccountFormValues, initial: AccountFormValues): boolean {
+  return (Object.keys(values) as Array<keyof AccountFormValues>).some((key) => values[key].trim() !== initial[key].trim())
 }
 
 /** True when the form holds anything the person typed; an edit with nothing typed has nothing to save. */

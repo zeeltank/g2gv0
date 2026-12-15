@@ -94,7 +94,7 @@ export function ActivityTab({ module: pinnedModule }: { module?: string }) {
           <Input
             type="search"
             aria-label="Search by recipient or message"
-            placeholder="Search recipient or message"
+            placeholder="Recipient or message"
             className="h-10 pl-9"
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
@@ -141,7 +141,37 @@ export function ActivityTab({ module: pinnedModule }: { module?: string }) {
       {data && rows.length > 0 && (
         <>
           {messages.error && <p className="text-sm text-muted-foreground">The list could not be refreshed. What is shown may be out of date.</p>}
-          <div className="overflow-x-auto rounded-lg border border-border">
+
+          {/* A phone: one card to a message. The table below needs about 44rem, which made the whole page scroll sideways at 390 px. */}
+          <ul className="space-y-3 md:hidden">
+            {rows.map((row) => (
+              <li key={row.id} className="space-y-2 rounded-lg border border-border p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="font-medium text-foreground">{row.type_label}</p>
+                  <MessageStateBadge state={row.state} channel={row.channel} label={row.state_label} />
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {channelLabel(row.channel)} to <span className="text-foreground [overflow-wrap:anywhere]">{row.recipient_label}</span>
+                </p>
+                <p className="text-xs text-muted-foreground">{row.created_at_label}</p>
+                {row.reason_sentence && <p className="text-sm text-muted-foreground">{row.reason_sentence}</p>}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-10"
+                  aria-label={`Open the ${row.type_label} message to ${row.recipient_label}`}
+                  onClick={(event) => {
+                    opener.current = event.currentTarget
+                    setOpenId(row.id)
+                  }}
+                >
+                  Details
+                </Button>
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden overflow-x-auto rounded-lg border border-border md:block">
             <table className="w-full min-w-[44rem] text-sm">
               <thead>
                 <tr className="border-b border-border text-left">
@@ -157,7 +187,7 @@ export function ActivityTab({ module: pinnedModule }: { module?: string }) {
                     <td className="whitespace-nowrap px-3 py-2 align-top text-muted-foreground">{row.created_at_label}</td>
                     <td className="px-3 py-2 align-top text-foreground">{row.type_label}</td>
                     <td className="whitespace-nowrap px-3 py-2 align-top text-foreground">{channelLabel(row.channel)}</td>
-                    <td className="break-all px-3 py-2 align-top text-foreground">{row.recipient_label}</td>
+                    <td className="px-3 py-2 align-top text-foreground [overflow-wrap:anywhere]">{row.recipient_label}</td>
                     <td className="px-3 py-2 align-top"><MessageStateBadge state={row.state} channel={row.channel} label={row.state_label} /></td>
                     <td className="px-3 py-2 align-top text-muted-foreground">{row.reason_sentence ?? ''}</td>
                     <td className="px-3 py-2 align-top">

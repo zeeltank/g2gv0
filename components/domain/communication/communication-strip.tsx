@@ -5,10 +5,10 @@ import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { clockLine, stripNotices, type StripTone } from '@/lib/communication/strip'
-import { fetchOverview } from '@/services/communication'
+import type { CommunicationOverview } from '@/lib/communication/types'
 import { cn } from '@/lib/utils'
 
-import { useLoad } from './use-load'
+import type { LoadState } from './use-load'
 
 const TONE_ICON: Record<StripTone, typeof CheckCircle2> = { good: CheckCircle2, warn: AlertTriangle, bad: XCircle }
 const TONE_TEXT: Record<StripTone, string> = {
@@ -21,10 +21,10 @@ const TONE_TEXT: Record<StripTone, string> = {
  * The strip above the tabs: whether the delivery clock is running, and a banner when the safety floor is enforcing or the organisation is not live.
  *
  * Every sentence is the API's own. The clock is announced politely (`role="status"`) so a screen reader hears it change without being interrupted.
+ *
+ * The page reads the overview once and hands it over, because the same answer also decides whether the person may be on the page at all.
  */
-export function CommunicationStrip({ module: moduleKey }: { module?: string }) {
-  const overview = useLoad(() => fetchOverview(moduleKey), 'The delivery status could not be loaded.', moduleKey ?? '')
-
+export function CommunicationStrip({ overview }: { overview: LoadState<CommunicationOverview> }) {
   if (overview.loading && !overview.data) return <Skeleton className="h-16 w-full" />
 
   if (!overview.data) {

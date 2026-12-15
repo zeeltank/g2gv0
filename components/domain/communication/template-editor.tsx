@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Field, FormErrorSummary, PageTabs, TabPanel, splitFieldErrors, useConfirm } from '@/components/shared/scaffolds'
-import { channelLabel, presentMessageState } from '@/lib/communication/states'
+import { channelLabel, channelPhrase, presentMessageState } from '@/lib/communication/states'
 import type {
   MessageChannel,
   MessageTypeRow,
@@ -335,12 +335,12 @@ function ChannelEditor({
               aria-describedby={`active-help-${channel}`}
               onChange={(event) => setActive(event.target.checked)}
             />
-            Send this message on {channelLabel(channel)}
+            Send this message {channelPhrase(channel)}
           </label>
           <p id={`active-help-${channel}`} className="flex items-center gap-1.5 text-xs text-muted-foreground">
             {mandatory
               ? <><Lock className="size-3.5" aria-hidden="true" />{MANDATORY_SENTENCE}</>
-              : 'Switched off means this message is not sent on this channel.'}
+              : 'Switched off means this message is not sent this way.'}
           </p>
         </div>
 
