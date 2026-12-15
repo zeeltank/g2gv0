@@ -54,6 +54,9 @@ import type { G2gAiCore } from '@/lib/ai-core/runtime'
 import type { AppContext as AiCoreContext } from 'darshana-ai-core'
 import { accountService } from '@/services/account'
 import { useAuth } from '@/components/auth/gtg-auth'
+import { ContentGate } from '@/components/shell/content-gate'
+import { NoScreensYetScreen } from '@/components/shell/no-access-screen'
+import { firstScreenPath, shouldShowNoScreens } from '@/lib/screen-access'
 
 
 /**
@@ -187,7 +190,7 @@ function ComingSoonFallback({ active }: { active: ActiveNav }) {
   )
 }
 
-function ContentRenderer({ active }: { active: ActiveNav }) {
+function ContentRenderer({ active, homeHref }: { active: ActiveNav; homeHref: string }) {
   const pathname = usePathname()
   const [route, setRoute] = useState<ContentRoute | undefined | null>(undefined)
 
@@ -216,7 +219,10 @@ function ContentRenderer({ active }: { active: ActiveNav }) {
     // permanently broken for the rest of the session.
     <ContentErrorBoundary resetKey={pathname}>
       <Suspense fallback={<ContentSkeleton />}>
-        {ContentComponent ? <ContentComponent /> : <ComingSoonFallback active={active} />}
+        {/* The screen is chosen from the ADDRESS, so ask whether this role may open it first. With no screen found, the address itself is what is judged. */}
+        <ContentGate accessLink={route?.accessLink ?? pathname} homeHref={homeHref}>
+          {ContentComponent ? <ContentComponent /> : <ComingSoonFallback active={active} />}
+        </ContentGate>
       </Suspense>
     </ContentErrorBoundary>
   )
@@ -238,7 +244,7 @@ export function GtgAppShell({
   const router = useRouter()
   const pathname = usePathname()
   const { user } = useAuth()
-  const { modules, sidebarModules, loading, getRoutePath, parseRoutePath } = useSidebarNavigation()
+  const { modules, sidebarModules, loading, loaded, getRoutePath, parseRoutePath } = useSidebarNavigation()
   /*
    * ═══════════════════════════════════════════════════════════════════════
    * THE URL IS THE SOURCE OF TRUTH — NOT A DEFAULT SCREEN
@@ -1201,6 +1207,11 @@ export function GtgAppShell({
     if (pathname) rememberLastVisited(pathname)
   }, [pathname])
 
+  // Where "Back to my screens" goes: the first screen in the sidebar, or the dashboard when the menu has none. And whether an empty menu is a real answer
+  // (read, and empty) rather than one still on its way or one that failed - see lib/screen-access.ts.
+  const homeHref = firstScreenPath(sidebarModules) ?? '/dashboard'
+  const noScreensYet = shouldShowNoScreens({ hasChildren: children != null, hasActive: active !== null, sidebarSucceeded: loaded, moduleCount: modules.length })
+
   return (
     <div role="application" aria-label="GapstoGrowth HRMS" className="flex h-screen w-full bg-background overflow-hidden">
       <GtgSidebar
@@ -1272,8 +1283,11 @@ export function GtgAppShell({
                   {children ?? (
                     /* A SKELETON, NEVER A DIFFERENT SCREEN. Until the URL
                        resolves to a menu row, there is nothing truthful to
-                       render — this is where the dashboard used to flash. */
-                    (active ? <ContentRenderer active={active} /> : <ContentSkeleton />)
+                       render — this is where the dashboard used to flash.
+                       Except when the menu has been read and is EMPTY: the
+                       URL will never resolve, and the skeleton would sit
+                       there for ever, so say what is true instead. */
+                    (active ? <ContentRenderer active={active} homeHref={homeHref} /> : noScreensYet ? <NoScreensYetScreen /> : <ContentSkeleton />)
                   )}
                 </div>
               </main>
