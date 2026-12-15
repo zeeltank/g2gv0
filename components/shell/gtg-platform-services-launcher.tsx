@@ -119,7 +119,9 @@ function useMenuSections(): MenuSection[] {
         return resolveService(service).isRealScreen
       case 'workflow':
       case 'scheduler':
-      case 'integration':
+      // Communication (accounts, wording, the record of every message, the rules) is what "Integrations" was for the four ways a message leaves. The old Integrations tile is no longer
+      // offered here: it falls to the default below, and its page stays reachable by address until the owner decides where its five non-communication tiles go.
+      case 'communication':
       case 'add-process':
       case 'fields-configuration':
       case 'decentralized-knowledge-graph':
