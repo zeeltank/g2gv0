@@ -10,6 +10,7 @@
  * the employee form importing the administrator's create/delete calls.
  */
 
+import { fieldsClient } from '@/lib/fields/client'
 import { platformRequest } from './client'
 
 /** A field as a form needs it: the definition, plus this record's answer. */
@@ -60,13 +61,19 @@ export function fetchCustomFieldForm(
   return platformRequest<CustomFieldForm>(`/fields/values/${recordTable}/${recordId}`)
 }
 
-export function saveCustomFieldValues(
+/**
+ * Saves one record's answers.
+ *
+ * THIS GOES TO THE NEW ROUTE (`POST /api/platform/field-settings/values/{entity}/{id}`, Field settings). The older one only knew an organisation's own fields, so an answer to a
+ * field the platform offers, or one made for a whole group, would have been quietly ignored by every screen that still calls this function; the new one asks the record's own rule who
+ * may change it, checks every answer against its field, and answers 422 (a thrown error here) when EVERY answer was refused, so a screen never says "Saved." over a refusal.
+ */
+export async function saveCustomFieldValues(
   recordTable: string,
   recordId: number,
   values: Record<number, string | null>,
 ): Promise<SaveResult> {
-  return platformRequest<SaveResult>(`/fields/values/${recordTable}/${recordId}`, undefined, {
-    method: 'POST',
-    body: { values },
-  })
+  const result = await fieldsClient.saveValues(recordTable, recordId, values as unknown as Record<string, string | null>)
+
+  return { saved: result.saved, ignored: result.ignored, invalid: result.invalid as unknown as Record<number, string> }
 }

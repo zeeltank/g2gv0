@@ -17,8 +17,6 @@ import {
 import type { ScheduleEntry } from '@/services/organization/employee-directory';
 import { User, MapPin, Building2, Clock, Wallet, AlertCircle, Loader2, SlidersHorizontal } from "lucide-react";
 import { CustomFieldsSection } from '@/domain/organization/edit-employee/custom-fields-section';
-import { saveCustomFieldValues } from '@/lib/platform/custom-field-values';
-import { describePlatformError } from '@/lib/platform/client';
 import { EMPLOYEE_NO_HELP_EDIT, EXPERIENCE_HELP, experienceError, experienceForSave, joinedDateHint } from '@/lib/organization/employee-record-fields';
 
 interface PersonalInfoTabProps {
@@ -132,6 +130,8 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
    */
   const [customValues, setCustomValues] = useState<Record<number, string | null>>({});
   const [hasCustomFields, setHasCustomFields] = useState(false);
+  // What the server said about one of these fields (`custom_fields.<id>`), shown beside the field.
+  const [customErrors, setCustomErrors] = useState<Record<number, string>>({});
   const employeeId = Number(employee?.id ?? 0);
 
   const sections = [
@@ -166,28 +166,12 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
       // Experience is sent only when it was loaded or typed: this form carries the whole record, so a box that is empty merely because nothing was loaded must not erase the stored value.
       const experience = experienceForSave(employee?.total_experience, typedExperience);
       const centerChanged = chosenCenter !== String(employee?.location_id || '');
-      await onSave({ ...rest, ...(experience !== undefined ? { total_experience: experience } : {}), ...(centerChanged ? { location_id: chosenCenter } : {}), schedule });
+      // The organisation's own fields travel WITH the profile: the server checks every answer before the employee is touched (a refused answer means nothing is saved) and stores them
+      // with it, in one request. An answer that is what is already stored is set aside there, so the whole map can be sent.
+      const answers = hasCustomFields && employeeId > 0 && Object.keys(customValues).length > 0 ? { custom_fields: customValues } : {};
+      setCustomErrors({});
+      await onSave({ ...rest, ...(experience !== undefined ? { total_experience: experience } : {}), ...(centerChanged ? { location_id: chosenCenter } : {}), schedule, ...answers });
 
-      /*
-       * The custom fields go to their own endpoint, AFTER the profile.
-       *
-       * Order matters on failure: if the profile save throws, this never runs and
-       * nothing is half-written. If this throws, the profile HAS been saved, and
-       * the message below says so rather than implying the whole save failed —
-       * somebody who is told "nothing saved" and retries would otherwise be
-       * re-entering work that is already stored.
-       */
-      if (hasCustomFields && employeeId > 0) {
-        try {
-          await saveCustomFieldValues('tbluser', employeeId, customValues);
-        } catch (cause) {
-          setSaveError(
-            'The employee details were saved, but this organisation&rsquo;s own fields were not: '
-            + describePlatformError(cause, 'the request failed.')
-          );
-          return;
-        }
-      }
     } catch (cause) {
       /*
        * A failed save has to LOOK failed.
@@ -198,6 +182,19 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
        * unhandled promise, the spinner stopped, and the button went back to
        * "Save Changes" exactly as if it had worked.
        */
+      // A refusal of one of the organisation's own fields comes back as `custom_fields.<id>`: put each sentence beside its field and open the tab they are on.
+      const refused = (cause as { errors?: Record<string, unknown> } | null)?.errors;
+      if (refused && typeof refused === 'object') {
+        const found: Record<number, string> = {};
+        for (const [key, messages] of Object.entries(refused)) {
+          const match = /^custom_fields\.(\d+)$/.exec(key);
+          if (match) found[Number(match[1])] = Array.isArray(messages) ? String(messages[0]) : String(messages);
+        }
+        if (Object.keys(found).length > 0) {
+          setCustomErrors(found);
+          setActiveSection('custom');
+        }
+      }
       setSaveError(cause instanceof Error ? cause.message : 'Could not save the changes.');
     } finally {
       setIsSubmitting(false);
@@ -479,6 +476,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                 recordId={employeeId}
                 values={customValues}
                 onChange={setCustomValues}
+                errors={customErrors}
                 onFieldsLoaded={(fields) => setHasCustomFields(fields.length > 0)}
               />
             </div>
