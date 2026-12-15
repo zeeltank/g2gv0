@@ -19,7 +19,6 @@ import { AttendanceGrid, emptySchedule } from './attendance-grid'
 import { CenterDepartmentFields } from '../center-department-fields'
 import { EMPLOYEE_NO_HELP_NEW, EXPERIENCE_HELP, experienceError, joinedDateHint, normalizeExperience } from '@/lib/organization/employee-record-fields'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
-import { fieldsClient } from '@/lib/fields/client'
 import { formatAnswer, NOT_SET_WORD } from '@/lib/fields/display'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { isAnswerable, validateAnswers } from '@/lib/fields/validate'
@@ -139,23 +138,8 @@ export function AddEmployeeSheet({
   const custom = useCustomFields({ entity: 'tbluser', surface: 'create', enabled: open })
   const [customStepErrors, setCustomStepErrors] = useState<Record<number, string>>({})
   const customErrors = { ...custom.errors, ...customStepErrors }
-  // Whether to offer "Add or change custom fields": only a person who holds the Field settings right can open the catalogue, so a refusal simply means no link.
-  const [canManageFields, setCanManageFields] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    fieldsClient
-      .getCatalogue()
-      .then((catalogue) => {
-        if (!cancelled) setCanManageFields(Boolean(catalogue.can_manage))
-      })
-      .catch(() => {
-        if (!cancelled) setCanManageFields(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [open])
+  // Whether to offer "Add or change custom fields": the answers' own reply says whether this person may change the fields of an employee, so there is no second request.
+  const canManageFields = custom.canManage
 
   // Open on the organisation's real working week and next employee number
   // rather than a hardcoded Mon-Fri 09:00-18:00.

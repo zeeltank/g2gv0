@@ -218,6 +218,8 @@ export interface ResolvedField {
 export interface ResolveResult {
   entity: string
   surface: SurfaceKey
+  /** May this person change the fields of this kind of record in Field settings. A form shows "Add or change custom fields" only when it is true. */
+  can_manage?: boolean
   fields: ResolvedField[]
 }
 

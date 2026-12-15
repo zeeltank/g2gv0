@@ -32,6 +32,12 @@ interface PersonalInfoTabProps {
   onSave: (data: any) => Promise<void> | void;
 }
 
+/** The code the server stores for a status (`1` active, `0` not), from whatever the screen holds: the code itself, or the word the Directory shows. */
+function statusCode(value: unknown): string {
+  const text = String(value ?? '1').trim().toLowerCase();
+  return text === '0' || text === 'inactive' || text === 'disabled' ? '0' : '1';
+}
+
 export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles = [], employeesList = [], shifts = [], locations = [], onSave }: PersonalInfoTabProps) {
   const [activeSection, setActiveSection] = useState('personal');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -97,7 +103,9 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
         department_id: String(employee.department_id || ''),
         allocated_standards: String(employee.allocated_standards || employee.jobrole_id || ''),
         user_profile_id: String(employee.user_profile_id || ''),
-        status: String(employee.status ?? '1'),
+        // The Directory shows the word ("Active" / "Inactive") but the server takes the code, `0` or `1` (`in:0,1`): sending the word back refused EVERY save from this sheet
+        // unless the person happened to touch the Status box (found 15 Dec 2026, while proving custom fields on Edit Employee).
+        status: statusCode(employee.status),
         address: employee.address || '',
         address_2: employee.address_2 || '',
         city: employee.city || '',

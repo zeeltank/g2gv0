@@ -83,6 +83,22 @@ describe('useCustomFields: loading', () => {
     assert.equal(get().dirty, false)
   })
 
+  it('says whether this person may change the fields of this kind of record, from the same reply that carries the fields, and no until it knows', async () => {
+    const plain = createFakeFieldsClient()
+    const yes = { ...plain, resolveFields: async (...args: Parameters<typeof plain.resolveFields>) => ({ ...(await plain.resolveFields(...args)), can_manage: true }) }
+
+    const silent = await mount({ client: plain })
+    assert.equal(silent.get().canManage, false, 'a reply that does not say is a no')
+
+    const asked = await mount({ client: yes as never })
+    assert.equal(asked.get().canManage, true)
+
+    const failing = createFakeFieldsClient()
+    failing.failNext('resolveFields', new PlatformApiError('The server is down.', 500))
+    const down = await mount({ client: failing })
+    assert.equal(down.get().canManage, false, 'and a form that could not load its fields offers nothing to change them')
+  })
+
   it('loads nothing while disabled or with no record kind', async () => {
     const client = createFakeFieldsClient()
     const off = await mount({ client, enabled: false })

@@ -77,6 +77,8 @@ export interface UseCustomFields {
   loading: boolean
   /** Why the fields could not be loaded, or null. */
   error: string | null
+  /** May this person change the fields of this kind of record (Field settings)? False until the fields have loaded. */
+  canManage: boolean
   /** The `custom_fields` object for a host request. */
   payload: CustomFieldsPayload
   /** Has anything been changed since it was loaded or last saved. */
@@ -97,6 +99,7 @@ interface Loaded {
   key: string
   fields: ResolvedField[]
   error: string | null
+  canManage: boolean
 }
 
 interface Keyed<T> {
@@ -164,10 +167,10 @@ export function useCustomFields(options: UseCustomFieldsOptions): UseCustomField
     Promise.resolve()
       .then(() => clientRef.current.resolveFields(entity, surface, recordId))
       .then((result) => {
-        if (!cancelled) setLoaded({ key: requestKey, fields: result.fields ?? [], error: null })
+        if (!cancelled) setLoaded({ key: requestKey, fields: result.fields ?? [], error: null, canManage: result.can_manage === true })
       })
       .catch((cause: unknown) => {
-        if (!cancelled) setLoaded({ key: requestKey, fields: [], error: describePlatformError(cause, 'The custom fields could not be loaded.') })
+        if (!cancelled) setLoaded({ key: requestKey, fields: [], error: describePlatformError(cause, 'The custom fields could not be loaded.'), canManage: false })
       })
 
     return () => {
@@ -179,6 +182,7 @@ export function useCustomFields(options: UseCustomFieldsOptions): UseCustomField
   const fields = current?.fields ?? EMPTY_FIELDS
   const loading = requestKey !== null && current === null
   const error = current?.error ?? null
+  const canManage = current?.canManage ?? false
 
   const seed = useMemo(() => seedOf(fields), [fields])
   const edited = edits !== null && edits.key === requestKey ? edits.value : EMPTY_VALUES
@@ -305,5 +309,5 @@ export function useCustomFields(options: UseCustomFieldsOptions): UseCustomField
     [entity, recordId, requestKey, validate, payload, applyServerErrors],
   )
 
-  return { fields, values, setValue, setValues, errors, loading, error, payload, dirty, validate, applyServerErrors, save }
+  return { fields, values, setValue, setValues, errors, loading, error, canManage, payload, dirty, validate, applyServerErrors, save }
 }
