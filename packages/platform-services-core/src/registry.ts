@@ -140,11 +140,11 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     name: 'Communication',
     section: 'services',
     icon: 'MessageSquareText',
-    purpose: 'Send and monitor multi-channel communication — Email, SMS and WhatsApp — across the organisation.',
+    purpose: 'One place for every message the platform sends (e-mail, SMS, WhatsApp and in-app notices): the accounts they go through, their wording, a record of what happened to each, and the rules that keep them safe.',
     whyCentral:
       'Delivery channels and outbound dispatch logs belong to the platform, so every module communicates through one shared, auditable gateway.',
     todayInG2g:
-      'Multi-channel communication console backed by G2G’s Email (SMTP), SMS Gateway, and WhatsApp Business (Meta Cloud API) integrations. Supports broadcast notices, message composition, recipient validation, and real-time delivery logs with audit metrics.',
+      'Four tabs. Accounts: the mailbox, SMS gateway and WhatsApp number each organisation sends through, tested and shown with an honest state. Messages: the wording of the 24 existing notices and the new message types, edited per organisation with a live preview. Activity: a record of every message and why it was or was not sent. Rules: watch-only, test or live mode, daily limits and quiet hours. A message is shown as handed over when only the provider’s acceptance is known, never as delivered. Organisations start in watch-only mode: new messages are recorded and not sent until an administrator switches them on.',
     toBuild: [],
     status: 'live',
     destination: { kind: 'own-route', href: '/platform-services/communication' },

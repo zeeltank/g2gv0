@@ -1,6 +1,7 @@
 import { apiClient, buildApiUrl } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { getDeviceId } from '@/lib/device-id'
+import type { CommunicationPreferences, PreferenceChannel } from '@/lib/communication/types'
 
 /**
  * Your own account — the first self-service surface in this product.
@@ -1062,4 +1063,25 @@ export const accountService = {
       '/account/sessions',
       params(context) as Record<string, string>,
     ),
+
+  /**
+   * My Profile > Notifications, the channel dimension: categories by channels, each cell `{on, locked, reason}`.
+   *
+   * No id parameter: the server resolves the caller from the token, like everything here. `my_accounts` holds only the caller's own (Google) accounts and is empty until
+   * credentials exist. The master e-mail switch and the ten event switches are NOT in this answer; they keep `updatePreferences`.
+   */
+  communicationPreferences: (context: LaravelContext) =>
+    apiClient.get<{ status: boolean; data: CommunicationPreferences }>('/account/communication', params(context)),
+
+  /**
+   * One cell of that grid. A locked cell is refused with 409 and the reason as a sentence, so the caller shows the answer and puts the switch back; the response is
+   * the whole grid again, which is what the screen draws from.
+   */
+  setCommunicationPreference: (context: LaravelContext, category: string, channel: PreferenceChannel, on: boolean) =>
+    apiClient.put<{ status: boolean; data: CommunicationPreferences }>('/account/communication', {
+      ...params(context),
+      category,
+      channel,
+      on,
+    }),
 }

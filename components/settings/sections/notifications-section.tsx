@@ -7,6 +7,7 @@ import type { useAccount } from '@/hooks/use-account'
 import type { AccountPreferences } from '@/services/account'
 import { SectionBlock, SectionHint, ToggleRow } from './section-primitives'
 import { ErrorState } from '@/components/ui/error-state'
+import { NotificationChannelGrid } from '@/components/domain/communication/notification-channel-grid'
 
 /**
  * NOTIFICATIONS — the first opt-out of any kind in this product.
@@ -171,6 +172,9 @@ export function NotificationsSection({ account }: { account: ReturnType<typeof u
           )}
         </div>
       </SectionBlock>
+
+      {/* The channel dimension (Platform Services > Communication): which channels each kind of message may reach this person on. It has its own calls. */}
+      <NotificationChannelGrid />
     </div>
   )
 }
