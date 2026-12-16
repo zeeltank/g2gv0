@@ -43,6 +43,8 @@ import { ProjectCommandBar } from './project-command-bar'
 import { BacklogBoard } from './backlog-board'
 import { CreateTaskModal } from './create-task-modal'
 import { MemberPicker } from './member-picker'
+import { CustomerImplementations } from '@/components/domain/support-projects/customer-implementations'
+import { MainProjectTimeline } from '@/components/domain/support-projects/main-project-timeline'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { TaskSourceChip } from './task-source-chip'
 import { WorkstreamSchedule } from './workstream-schedule'
@@ -406,6 +408,9 @@ export function ProjectDetailView({
         onBack={onBack}
       />
 
+      {/* The Support Projects under this project (Docs/support-projects, CONTRACT D4): one quiet line, absent when there are none. */}
+      <CustomerImplementations projectId={projectId} />
+
       {/* ── tabs ────────────────────────────────────────────────────
           NOT sticky — the root is now a bounded flex column, so the bar is
           simply always on screen and the PANES scroll beneath it. Sticky
@@ -766,6 +771,8 @@ export function ProjectDetailView({
             onOpenTask={(id) => setOpenTaskId(id)}
           />
         </CardContent></Card>
+        {/* The shared Gantt with this project's Support Projects as groups: drawn only when it has some. */}
+        <MainProjectTimeline projectId={projectId} onOpenTask={(id) => setOpenTaskId(id)} />
         </div>
         </div>
       )}
