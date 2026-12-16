@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import {
   leaveService,
   type HolidayPayload,
@@ -34,6 +35,13 @@ import {
 
 function toMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback
+}
+
+/** What the server said about each box (Laravel's `{ field: [sentences] }`), when the failure carries it: the organisation's own questions show their sentence beside them. */
+function fieldErrorsOf(error: unknown): Record<string, readonly string[] | string> | undefined {
+  const carried = (error as { errors?: unknown } | null)?.errors
+
+  return carried !== null && typeof carried === 'object' && !Array.isArray(carried) ? (carried as Record<string, readonly string[] | string>) : undefined
 }
 
 /** The Laravel context is rebuilt per call - it reads live storage, not React state. */
@@ -343,13 +351,15 @@ export function useLeaveRequests(filters: LeaveRequestFilters) {
 
       try {
         const response = await leaveService.applyLeave(resolveContext(), payload)
-        setActionMessage(response.message)
+        // When the request was made but its answers to the organisation's own questions could not be stored, the server says so in the reply.
+        const message = response.message + answersNotice(response)
+        setActionMessage(message)
         await load()
-        return { ok: true as const, message: response.message }
+        return { ok: true as const, message }
       } catch (submitError) {
         const message = toMessage(submitError, 'Failed to submit the leave request.')
         setError(message)
-        return { ok: false as const, message }
+        return { ok: false as const, message, errors: fieldErrorsOf(submitError) }
       } finally {
         setProcessing(false)
       }
