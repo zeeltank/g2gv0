@@ -20,6 +20,8 @@ const AssetListView = createLazyComponent(() => import('@/domain/crm/asset-list-
 const TicketListView = createLazyComponent(() => import('@/domain/crm/ticket-list-view').then((m) => ({ default: m.TicketListView })))
 const FaqListView = createLazyComponent(() => import('@/domain/crm/faq-list-view').then((m) => ({ default: m.FaqListView })))
 const ServiceContractListView = createLazyComponent(() => import('@/domain/crm/service-contract-list-view').then((m) => ({ default: m.ServiceContractListView })))
+// Support Projects (Docs/support-projects): the list. A project's own page is a route of its own (app/module/crm/support/projects/[id]), because this map only matches exact addresses.
+const SupportProjectsListView = createLazyComponent(() => import('@/domain/support-projects/support-projects-list-view').then((m) => ({ default: m.SupportProjectsListView })))
 
 // Email Templates admin library
 const EmailTemplateListView = createLazyComponent(() => import('@/domain/crm/email-template-list-view').then((m) => ({ default: m.EmailTemplateListView })))
@@ -128,6 +130,7 @@ export const CRM_CONTENT: ContentRoute[] = [
   { accessLink: '/module/crm/support/tickets', component: TicketListView },
   { accessLink: '/module/crm/support/faq', component: FaqListView },
   { accessLink: '/module/crm/support/service-contracts', component: ServiceContractListView },
+  { accessLink: '/module/crm/support/projects', component: SupportProjectsListView },
   { accessLink: '/module/crm/support/email-templates', component: EmailTemplateListView },
   { accessLink: '/module/crm/support/organizations', component: OrganizationListView },
 ]

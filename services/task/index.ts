@@ -7,6 +7,15 @@ import { apiClient, webClient, buildApiUrl } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { linkIds } from '@/lib/task/project-link'
 import type { SupportClaim, SupportQueue } from '@/lib/task/support-queue'
+import { ganttFeedQuery } from '@/lib/gantt/feed-query'
+import type {
+  GanttFeedParams,
+  GanttFeedResponse,
+  ScheduleBatchBody,
+  ScheduleBatchResponse,
+  ScheduleExpected,
+  ScheduleVia,
+} from '@/types/support-projects'
 import type {
   ApprovalOutcome,
   BacklogPayload,
@@ -733,6 +742,10 @@ export const taskService = {
     planned_start_date?: string; due_date?: string
     time_start?: string | null; time_end?: string | null
     estimated_hours?: number; remaining_hours?: number
+    /** The Gantt sends these two (CONTRACT D5); the Calendar sends neither. `expected` is what the sender last saw stored, compared on the date values: a mismatch answers 409. */
+    expected?: ScheduleExpected
+    /** Who asked, for the audit text. When it is present the server insists on strict yyyy-MM-dd dates. */
+    via?: ScheduleVia
   }) => apiClient.put<{
     status: 1; message: string
     data: { schedule: { task_id: string; planned_start_date: string | null; due_date: string | null
@@ -741,6 +754,21 @@ export const taskService = {
   }>(`/task-management/workspace/${id}/schedule`, {
     ...payload, token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
   }),
+  /**
+   * The Gantt feed: one query plan for any scope (CONTRACT D7). Parameters are the contract's, written by `ganttFeedQuery`.
+   * `lib/gantt/model.ts` (`normalizeFeed`) is what turns the answer into rows; it never trusts the shape it is given.
+   */
+  getGanttFeed: (context: LaravelContext, params: GanttFeedParams = {}) =>
+    apiClient.get<GanttFeedResponse>('/task-management/gantt', ganttFeedQuery(context, params)),
+  /**
+   * Several date moves in ONE transaction, all or nothing (CONTRACT D5, DT-16): what "Move dependents" sends.
+   * `apiClient` keeps only the message of a refusal. A screen that needs the per-task reasons or a 409's current dates calls `scheduleBatch` and `scheduleTask` in
+   * `services/support-projects/schedule`, which return the answer as a value.
+   */
+  batchSchedule: (context: LaravelContext, body: ScheduleBatchBody) =>
+    apiClient.post<ScheduleBatchResponse>('/task-management/schedule/batch', {
+      ...body, token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
+    }),
   archiveWorkspaceTask: (context: LaravelContext, id: string) =>
     apiClient.delete<{ status: 1; message: string }>(`/task-management/workspace/${id}`, {
       token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,

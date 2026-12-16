@@ -13,6 +13,7 @@ import { taskService } from '@/services/task'
 import type { ProjectOptions, ProjectRecord, ProjectStatus } from '@/types/task-management'
 import { CreateProjectModal } from './create-project-modal'
 import { ProjectDetailView } from './project-detail-view'
+import { readProjectParam, withoutProjectParam } from './project-link'
 import { projectStatusVariant } from './workstream-health'
 
 const EMPTY_OPTIONS: ProjectOptions = { users: [], departments: [], tasks: [], categories: [], statuses: [], priorities: [] }
@@ -34,6 +35,12 @@ export function ProjectsListView() {
   const [reload, setReload] = useState(0)
 
   useEffect(() => { const timer = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 300); return () => clearTimeout(timer) }, [searchInput])
+
+  // `?project=7` (the "Main project" link on a Support Project) opens that project's page straight away, once, on mount. Next's own hook is not used: there is no Suspense boundary above this screen.
+  useEffect(() => {
+    const wanted = readProjectParam(window.location.search)
+    if (wanted) queueMicrotask(() => setSelectedId(wanted))
+  }, [])
 
   const load = useCallback(async () => {
     const context = getLaravelContext()
@@ -75,7 +82,12 @@ export function ProjectsListView() {
     return (
       <ProjectDetailView
         projectId={selectedId}
-        onBack={() => { setSelectedId(null); setReload((v) => v + 1) }}
+        onBack={() => {
+          const clean = withoutProjectParam(window.location.href)
+          if (clean) window.history.replaceState(window.history.state, '', clean)
+          setSelectedId(null)
+          setReload((v) => v + 1)
+        }}
       />
     )
   }

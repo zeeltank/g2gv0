@@ -54,6 +54,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import dagre from '@dagrejs/dagre'
 import { taskChartColors, categoricalColor, categoricalColors } from '@/lib/chart-colors'
+import { DependenciesTimeline } from '@/components/domain/support-projects/dependencies-timeline'
 import { fromDateOnly } from '@/lib/date-only'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { taskService } from '@/services/task'
@@ -1175,131 +1176,11 @@ useEffect(() => {
               </div>
             </div>
           )}
-          {activeTab === 'timeline' && (() => {
-            // A REAL TIMELINE, COMPUTED FROM THE TASKS' OWN DATES.
-            //
-            // This tab used to hardcode six column headers ("May 01" ... "Jun
-            // 05") and set each bar's width from its STATUS — 100% done, 65%
-            // in-progress, 35% otherwise — always starting at position 0. No
-            // date was involved anywhere, so the chart was decoration that
-            // looked like a schedule.
-            //
-            // Bars span planned_start_date -> due_date. Most tasks have no
-            // planned start: that column is write-only schema, set by no
-            // screen. Rather than invent a span, those render as a POINT MARKER
-            // on their due date — an honest "this is when it is due, we do not
-            // know when it starts".
-            const dated = data.tasks
-              .filter((task) => task.due_date)
-              // Earliest first. It used to render in task-id order, which is
-              // insert order — a Gantt chart whose rows ignore time.
-              .slice()
-              .sort((a, b) => {
-                const aStart = a.planned_start_date ?? a.due_date ?? ''
-                const bStart = b.planned_start_date ?? b.due_date ?? ''
-                return aStart.localeCompare(bStart) || (a.due_date ?? '').localeCompare(b.due_date ?? '')
-              })
-
-            // THE RANGE MUST COVER STARTS AS WELL AS DUES. Taking min/max from
-            // due dates alone, while positioning bars from planned_start_date,
-            // put any task starting before the earliest due date at a NEGATIVE
-            // offset — and the track had no overflow clip, so the bar ran out
-            // of the chart and across the page.
-            const stamps = dated.flatMap((task) => [
-              fromDateOnly(task.due_date!)?.getTime(),
-              task.planned_start_date ? fromDateOnly(task.planned_start_date)?.getTime() : undefined,
-            ]).filter((value): value is number => typeof value === 'number' && !Number.isNaN(value))
-            const min = stamps.length ? Math.min(...stamps) : 0
-            const max = stamps.length ? Math.max(...stamps) : 0
-            // A single-day range would divide by zero; give it a week of air.
-            const span = Math.max(max - min, 6 * 86400000)
-            const pct = (time: number) => Math.min(100, Math.max(0, ((time - min) / span) * 100))
-
-            const TICKS = 6
-            const ticks = Array.from({ length: TICKS }, (_, index) => ({
-              at: (100 / (TICKS - 1)) * index,
-              date: new Date(min + (span / (TICKS - 1)) * index),
-            }))
-            const withoutStart = dated.filter((task) => !task.planned_start_date).length
-
-            return (
-            <div className="flex h-full flex-col bg-background/30 p-6 overflow-y-auto">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="p-2 bg-primary/10 rounded-lg text-primary"><CalendarDays className="h-5 w-5" /></div>
-                <div>
-                  <h2 className="text-xl font-bold text-foreground">Project Timeline (Gantt)</h2>
-                  {dated.length > 0 && withoutStart > 0 && (
-                    <p className="text-xs text-muted-foreground">{withoutStart} of {dated.length} tasks have no planned start date, so they show as a marker on their due date rather than a bar.</p>
-                  )}
-                </div>
-              </div>
-              {!dated.length ? (
-                <div className="flex-1 rounded-xl border border-dashed border-border/50 p-10 text-center text-sm text-muted-foreground">
-                  No task in this view has a due date, so there is nothing to place on a timeline.
-                </div>
-              ) : (
-              <div className="flex-1 rounded-xl border border-border/50 bg-card/50 overflow-hidden flex flex-col">
-                {/* THE NAME COLUMN IS ONE WIDTH IN BOTH ROWS. The header used
-                    w-[300px] while the rows used w-[280px] inside a p-4 track,
-                    so every tick sat ~4px left of the bars it labelled. */}
-                <div className="flex border-b border-border/50 bg-muted/30 pr-4">
-                  <div className="w-[300px] shrink-0 p-3 font-semibold text-sm border-r border-border/50">Task Name</div>
-                  {/* Ticks are ABSOLUTELY POSITIONED at the same percentages
-                      the bars use. As flex-1 cells they were centred inside
-                      equal columns — roughly 8% away from the date they named. */}
-                  <div className="relative flex-1 h-11">
-                    {ticks.map((tick) => (
-                      <div
-                        key={tick.date.toISOString()}
-                        className="absolute top-0 h-full flex items-center text-xs text-muted-foreground whitespace-nowrap"
-                        style={{ left: `${tick.at}%`, transform: tick.at === 0 ? 'none' : tick.at === 100 ? 'translateX(-100%)' : 'translateX(-50%)' }}
-                      >
-                        {tick.date.toLocaleDateString(undefined, { day: '2-digit', month: 'short' })}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex-1 overflow-y-auto py-4 pr-4 flex flex-col gap-3">
-                  {dated.map((task) => {
-                    const status = normalizeStatus(task.status, task.at_risk)
-                    const color = status === 'completed' ? 'bg-success' : status === 'in_progress' ? 'bg-primary' : status === 'blocked' ? 'bg-rose-500' : status === 'at_risk' ? 'bg-warning' : 'bg-muted-foreground'
-                    // A malformed date must not take the whole tab down with
-                    // it; an unparseable due date drops the row instead.
-                    const due = fromDateOnly(task.due_date)?.getTime()
-                    if (due === undefined || Number.isNaN(due)) return null
-                    const start = task.planned_start_date ? fromDateOnly(task.planned_start_date)?.getTime() ?? null : null
-                    const left = pct(start !== null ? Math.min(start, due) : due)
-                    const width = start !== null ? Math.min(Math.max(pct(due) - left, 1.5), 100 - left) : null
-
-                    return (
-                    <div key={task.id} className="flex items-center group">
-                      <div className="w-[300px] shrink-0 text-sm font-medium px-3 truncate" title={task.title}>{task.title}</div>
-                      <div className="flex-1 relative h-8 rounded-md bg-muted/20 border border-border/50 overflow-hidden">
-                        {width === null ? (
-                          // No planned start: a marker at the due date, not a
-                          // fabricated span. Clamped so a marker at 0% or 100%
-                          // stays inside its own track.
-                          <div
-                            className={cn('absolute top-1/2 size-3 -translate-y-1/2 rotate-45 rounded-sm shadow-sm', color)}
-                            style={{ left: `calc(${left}% - 6px)`, marginLeft: left === 0 ? '6px' : left === 100 ? '-6px' : 0 }}
-                            title={`${task.title} — due ${formatDate(task.due_date)} (no planned start)`}
-                          />
-                        ) : (
-                          <div
-                            className={cn('absolute top-1 bottom-1 rounded-md shadow-sm transition-all hover:brightness-110 cursor-pointer', color)}
-                            style={{ left: `${left}%`, width: `${width}%` }}
-                            title={`${task.title} — ${formatDate(task.planned_start_date)} to ${formatDate(task.due_date)}`}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  )})}
-                </div>
-              </div>
-              )}
-            </div>
-            )
-          })()}
+          {/* THE TIMELINE IS THE SHARED GANTT (Docs/support-projects). It replaces the read-only chart that was drawn here (a bar from a task's status, nothing movable). It draws the tasks of the projects
+              this screen holds, or of the one the project filter has chosen, from the one feed endpoint; the Gantt owns its data, saves every move, and opens the task panel the other screens use. */}
+          {activeTab === 'timeline' && (
+            <DependenciesTimeline projectIds={filterProject ? [filterProject] : projectOptions.map((project) => project.id)} />
+          )}
 
           {activeTab === 'workstream' && (() => {
             // A BOARD OF WORKSTREAMS, NOT OF PROJECTS.
