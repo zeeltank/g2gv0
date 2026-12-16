@@ -16,6 +16,8 @@ export interface PlatformServicesAccess {
   platform_administration: boolean
   whats_coming: boolean
   document_library: boolean
+  /** The Process builder's own menu row (its tile must not depend on a module row). */
+  process_builder: boolean
   ai: Record<
     | 'providers'
     | 'models'

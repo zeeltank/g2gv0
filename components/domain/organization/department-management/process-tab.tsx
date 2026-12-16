@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { Department } from '@/lib/gtg-org-data'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { Tabs } from '../components'
-import { ProcessLibrary } from './process-library'
+import { DepartmentProcesses } from './department-processes'
 import { SopsTab } from './sops-tab'
 import { PoliciesTab } from './policies-tab'
 import { RulesTab } from './rules-tab'
@@ -48,9 +48,7 @@ export function ProcessTab({
       </div>
 
       <div className="min-h-0 flex-1">
-        {section === 'processes' && (
-          <ProcessLibrary department={department} context={context} canManage={canManage} />
-        )}
+        {section === 'processes' && <DepartmentProcesses department={department} canManage={canManage} />}
         {section === 'sops' && <SopsTab department={department} context={context} canManage={canManage} />}
         {section === 'policies' && <PoliciesTab department={department} context={context} canManage={canManage} />}
         {section === 'rules' && <RulesTab department={department} context={context} canManage={canManage} />}

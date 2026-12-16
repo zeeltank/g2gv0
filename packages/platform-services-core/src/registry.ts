@@ -243,22 +243,16 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
   {
     id: 'platform.add-process',
     slug: 'add-process',
-    name: 'Add process',
+    name: 'Process builder',
     section: 'setup',
     icon: 'CirclePlus',
-    purpose: 'Turn a written procedure into a process, its workflow and its tasks.',
+    purpose: 'Write down how recurring work gets done, then run it so every step lands as a task for a named person.',
     whyCentral:
-      'A procedure stored as a document is unqueryable and unassignable; the same procedure stored as a structure can be given to somebody.',
+      'A process kept as a document cannot be given to anybody, tracked or reported on; kept as steps it can be run, and everybody can see what is done, what is waiting and what comes next.',
     todayInG2g:
-      'A written procedure is read into steps and derived tasks by a deterministic parser — no AI, and lines it cannot read are reported rather than guessed at. Publishing raises real rows in task management, tenant-scoped, and g2g_process_task records what it created so a second publish raises only what is missing.',
-    toBuild: [
-      'Saving the derived workflow as a chain against a declared approval point, which would connect this screen to Workflow',
-    ],
-    // The conversion and the publish both work. `live` is held back only because
-    // the workflow half of the four steps is rendered and not yet savable as a
-    // chain — the screen does what it says, and does not yet do everything the
-    // four-step shape implies.
-    status: 'in-progress',
+      'One process model for the whole organisation, for a module and its sub-modules, or for one department; the Department tab and every module tab show the same rows. A run pins the published version it started from and gives each step to its person only when the step before it is done. The step is a task in Task Management (My Tasks and Task Calendar included): finishing the task finishes the step, and finishing the step finishes the task.',
+    toBuild: [],
+    status: 'live',
     destination: { kind: 'own-route', href: '/platform-services/add-process' },
     decentralizedModules: DECENTRALIZED_MODULES,
     phase: 3,

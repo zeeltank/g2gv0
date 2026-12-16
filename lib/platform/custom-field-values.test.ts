@@ -130,4 +130,18 @@ describe('saveCustomFieldValues', () => {
     )
     assert.equal(sent.filter((call) => call.method === 'GET').length, 0, 'no labels were asked for')
   })
+
+  it('does not dress up a failure that is not a refusal as one, even when its reply happens to name an answer', async () => {
+    routes['POST /values/crm_leads/60'] = { status: 403, body: { success: false, message: 'You cannot change this record.', errors: { 'values.12': ['Enter text.'] } } }
+    const { saveCustomFieldValues } = await shim()
+
+    await assert.rejects(
+      () => saveCustomFieldValues('crm_leads', 60, { 12: 'Web' }),
+      (cause: unknown) => {
+        assert.ok((cause as { status?: number }).status === 403, 'still the 403 the server gave, not a 422 made here')
+        return true
+      },
+    )
+    assert.equal(sent.filter((call) => call.method === 'GET').length, 0, 'no labels were asked for')
+  })
 })

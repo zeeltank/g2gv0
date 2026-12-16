@@ -204,7 +204,7 @@ export const COVERAGE_REGISTRY: readonly CoverageRow[] = [
   row('platform-services', 'P5', 'Communication', '/platform-services/communication'),
   partial('platform-services', 'P6', 'AI Stack', '/platform-services/ai-stack', 'platform.ai_usage'),
   row('platform-services', 'P7', 'Field settings', '/platform-services/fields-configuration'),
-  row('platform-services', 'P8', 'Add process', '/platform-services/add-process'),
+  row('platform-services', 'P8', 'Process builder', '/platform-services/add-process'),
   partial('platform-services', 'P9', 'Event bus', '/platform-services/event-bus', 'platform.event_delivery'),
   partial('platform-services', 'P10', 'Governance and audit', '/ai/policies', 'platform.governance'),
   partial('platform-services', 'P11', 'AI console (providers, models, prompts, evaluation, usage and cost)', '/ai/usage-cost', 'platform.ai_usage'),
