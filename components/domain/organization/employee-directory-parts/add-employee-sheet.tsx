@@ -358,7 +358,12 @@ ${result.invite_link}`
           </ol>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="flex-1 overflow-y-auto px-6 py-5" aria-busy={custom.loading}>
+          {/* Until the organisation's own questions are here the sheet does not know what it must ask, and "Next" would check a list that is still empty. Spoken, not drawn: they arrive in a moment. */}
+          <p role="status" className="sr-only">
+            {custom.loading ? 'Loading this organisation’s own fields' : ''}
+          </p>
+
           {step === 1 && (
             <div className="grid gap-4 sm:grid-cols-2">
               {field('first_name', 'First Name', { placeholder: 'e.g. Sarah', required: true })}
@@ -590,11 +595,11 @@ ${result.invite_link}`
           </Button>
 
           {step < STEPS.length ? (
-            <Button type="button" onClick={goNext}>
+            <Button type="button" onClick={goNext} disabled={custom.loading}>
               Next Step
             </Button>
           ) : (
-            <Button type="button" onClick={() => void submit()} disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700">
+            <Button type="button" onClick={() => void submit()} disabled={isSaving || custom.loading} className="bg-emerald-600 hover:bg-emerald-700">
               {isSaving ? (
                 <>
                   <Loader2 className="mr-2 size-4 animate-spin" /> Creating...

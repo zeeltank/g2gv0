@@ -140,25 +140,30 @@ describe('DynamicField: each type becomes the right control', () => {
     assert.equal(box.hasAttribute('max'), false)
   })
 
-  it('Phone number is a tel box that offers the phone keyboard and autofill, unless the screen says otherwise', async () => {
+  it('Phone number is a tel box that offers the phone keyboard but not the browser’s autofill, because the number is somebody else’s, unless the screen says otherwise', async () => {
+    // "Emergency contact number" is a third person's number: the browser must not offer the signed-in operator's own number for it.
     const { root } = await mount(field({ type: 'phone', label: 'Mobile' }))
     const box = labelled(root, 'Mobile') as HTMLInputElement
     assert.equal(box.type, 'tel')
     assert.equal(box.inputMode, 'tel')
-    assert.equal(box.getAttribute('autocomplete'), 'tel')
+    assert.equal(box.getAttribute('autocomplete'), 'off')
     await disposeAll()
 
-    const other = await mount(field({ type: 'phone', label: 'Mobile' }), { autoComplete: 'off' })
-    assert.equal((labelled(other.root, 'Mobile') as HTMLInputElement).getAttribute('autocomplete'), 'off')
+    const own = await mount(field({ type: 'phone', label: 'Mobile' }), { autoComplete: 'tel' })
+    assert.equal((labelled(own.root, 'Mobile') as HTMLInputElement).getAttribute('autocomplete'), 'tel', 'a screen that really asks for the person’s own number can still say so')
   })
 
-  it('Email address is an email box that offers the email keyboard and autofill', async () => {
+  it('Email address is an email box that offers the email keyboard but not the browser’s autofill, unless the screen says otherwise', async () => {
     const { root } = await mount(field({ type: 'email', label: 'Personal email' }))
     const box = labelled(root, 'Personal email') as HTMLInputElement
     assert.equal(box.type, 'email')
     assert.equal(box.inputMode, 'email')
-    assert.equal(box.getAttribute('autocomplete'), 'email')
+    assert.equal(box.getAttribute('autocomplete'), 'off')
     assert.equal(box.getAttribute('spellcheck'), 'false')
+    await disposeAll()
+
+    const own = await mount(field({ type: 'email', label: 'Personal email' }), { autoComplete: 'email' })
+    assert.equal((labelled(own.root, 'Personal email') as HTMLInputElement).getAttribute('autocomplete'), 'email')
   })
 
   it('Date is the house date picker, its button tied to the label, with the day written in words once chosen', async () => {

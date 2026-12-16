@@ -135,11 +135,13 @@ function Control({ field, value, onChange, disabled, autoComplete, control }: Dy
         />
       )
 
+    // A phone number or an e-mail address here is about the person the record is for (an emergency contact, a referee), never the person typing it: the browser's own autofill would offer the
+    // operator's number or address for somebody else's. A screen that really asks for the operator's own passes `autoComplete`.
     case 'phone':
-      return <Input {...control} type="tel" inputMode="tel" disabled={disabled} autoComplete={autoComplete ?? 'tel'} value={text} onChange={(event) => set(event.target.value)} />
+      return <Input {...control} type="tel" inputMode="tel" disabled={disabled} autoComplete={autoComplete ?? 'off'} value={text} onChange={(event) => set(event.target.value)} />
 
     case 'email':
-      return <Input {...control} type="email" inputMode="email" spellCheck={false} disabled={disabled} autoComplete={autoComplete ?? 'email'} value={text} onChange={(event) => set(event.target.value)} />
+      return <Input {...control} type="email" inputMode="email" spellCheck={false} disabled={disabled} autoComplete={autoComplete ?? 'off'} value={text} onChange={(event) => set(event.target.value)} />
 
     case 'date':
       // The house date picker takes an id and nothing else, so what a control would carry itself (that it is required, how it is described) goes on a group
