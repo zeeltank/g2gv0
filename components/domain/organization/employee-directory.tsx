@@ -43,6 +43,7 @@ import { EmployeeTransferDialog } from './employee-transfer-dialog'
 import { CustomFieldFilters } from '@/components/domain/fields/custom-field-filters'
 import { customColumnsThatFit } from '@/lib/fields/columns-that-fit'
 import { useListFields, type AnswerReader } from '@/lib/fields/use-list-fields'
+import { employeeDirectoryCsv } from '@/lib/fields/directory-csv'
 
 // The window's width, as the table needs it: it decides how many custom fields fit as columns (the first ones in the order set in Field settings; a download carries all of them, read when it is asked for).
 const subscribeToWidth = (notify: () => void) => {
@@ -342,13 +343,20 @@ export function EmployeeDirectory() {
     ]
   }, [employees, loading])
 
+  // The row menu lives in a memoised column (below), so what it does when it is clicked has to read the LATEST `load`: a search or filter set after the columns were made must still
+  // be in force when somebody is suspended, or the list quietly turns into everybody while the box still shows the search.
+  const loadRef = React.useRef(load)
+  React.useEffect(() => {
+    loadRef.current = load
+  })
+
   async function changeStatus(employee: Employee, next: 0 | 1) {
     const verb = next === 0 ? 'Suspend access for' : 'Restore access for'
     if (!window.confirm(`${verb} ${employee.full_name}?`)) return
 
     try {
       const response = await employeeDirectoryService.setStatus(context, employee.id, next)
-      await load({ clearNotice: false })
+      await loadRef.current({ clearNotice: false })
       setNotice(response?.message || 'Status updated.')
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : 'Failed to update status.')
@@ -372,14 +380,7 @@ export function EmployeeDirectory() {
       }
     }
 
-    const headers = ['Employee No', 'Name', 'Email', 'Mobile', 'Center', 'Department', 'Job Role', 'Status', 'Joined', ...customFields.columns.map((field) => field.label)]
-    const escape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
-    const body = rows.map((e) =>
-      [e.employee_no, e.full_name, e.email, e.mobile, e.location_name || 'No center', e.department_name, e.jobRole, e.status, e.join_Date, ...customFields.columns.map((field) => answerOf?.(e.id, field, 'file') ?? '')]
-        .map(escape)
-        .join(','),
-    )
-    const csv = [headers.map(escape).join(','), ...body].join('\r\n')
+    const csv = employeeDirectoryCsv(rows, customFields.columns, answerOf)
 
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
     const link = document.createElement('a')
@@ -497,7 +498,8 @@ export function EmployeeDirectory() {
       width: '16',
       render: (_, row) => renderRowActions(row),
     },
-    // changeStatus closes over `load` and `context`, both stable for a render; what changes is the custom columns and what they say.
+    // The columns change when the custom columns or what they say change. The row menu reads the latest `load` through `loadRef` when it is used, and `context` is made once, so nothing
+    // else here can go stale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [customFields.shownColumns, customFields.textOf])
 
