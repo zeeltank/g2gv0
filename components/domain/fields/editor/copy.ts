@@ -157,7 +157,7 @@ export const COPY = {
   minLabel: 'Smallest allowed',
   maxLabel: 'Largest allowed',
   minMaxOrder: 'The smallest cannot be bigger than the largest.',
-  numberNeeded: 'Enter a number.',
+  numberNeeded: 'Enter a number such as 5, -5 or 2.5.',
   formatLabel: 'Format',
   sensitiveLabel: 'Hide answers in lists and downloads',
   sensitiveHint: 'People who open the record still see them.',

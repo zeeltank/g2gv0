@@ -111,11 +111,24 @@ describe('what is wrong with a draft', () => {
 
   it('wants numbers for the bounds, and the smallest not above the largest', () => {
     const base = { ...emptyDraft(null), label: 'A', type: 'number' }
-    assert.equal(draftProblems({ ...base, min: 'abc' }, context).number_min, 'Enter a number.')
-    assert.equal(draftProblems({ ...base, max: '1.2.3' }, context).number_max, 'Enter a number.')
+    assert.equal(draftProblems({ ...base, min: 'abc' }, context).number_min, 'Enter a number such as 5, -5 or 2.5.')
+    assert.equal(draftProblems({ ...base, max: '1.2.3' }, context).number_max, 'Enter a number such as 5, -5 or 2.5.')
     assert.equal(draftProblems({ ...base, min: '10', max: '5' }, context).number_min, 'The smallest cannot be bigger than the largest.')
     assert.deepEqual(draftProblems({ ...base, min: '-5', max: '5.5' }, context), {})
     assert.deepEqual(draftProblems({ ...base, min: '', max: '' }, context), {})
+  })
+
+  it('refuses a bound the server would accept as a number and then ignore (.5, 5., 1e2): the same plain form an answer is read in', () => {
+    const base = { ...emptyDraft(null), label: 'A', type: 'number' }
+
+    for (const bad of ['.5', '5.', '1e2', '1E-3', '0x1A', '1,5', '--1', '+-1', '1 2']) {
+      assert.equal(draftProblems({ ...base, max: bad }, context).number_max, 'Enter a number such as 5, -5 or 2.5.', bad)
+      assert.equal(draftProblems({ ...base, min: bad }, context).number_min, 'Enter a number such as 5, -5 or 2.5.', bad)
+    }
+
+    for (const good of ['5', '-5', '+5', '0.5', '12.75', '1000000']) {
+      assert.deepEqual(draftProblems({ ...base, min: good }, context), {}, good)
+    }
   })
 })
 

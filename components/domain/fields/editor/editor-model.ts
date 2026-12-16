@@ -9,7 +9,7 @@ import { COPY, joinWords, LEGACY_TYPE_TITLE, TYPE_COPY } from './copy'
 export const NAME_MAX = 50
 export const HELP_MAX = 255
 
-const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)$/
+const NUMBER = /^[+-]?\d+(\.\d+)?$/
 
 // ───────────────────────────────────────────────────────────────────────────── the draft
 
