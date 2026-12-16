@@ -23,7 +23,7 @@ const AI_SCREENS = [
   'Recommendation Engine', 'Knowledge Graph', 'Context Graph', 'AI Evaluation', 'Usage & Cost', 'AI Audit',
 ]
 const PLATFORM_SCREENS = ['Roles and permissions', 'Workflows', 'Schedules', 'Integrations', 'Audit log', 'Documents', 'Activity feed']
-const SETUP_SCREENS = ['Onboarding', 'Add process', 'Field settings', 'Knowledge Graph', 'Mobile app rights', 'Platform administration', "What's coming"]
+const SETUP_SCREENS = ['Onboarding', 'Process builder', 'Field settings', 'Knowledge Graph', 'Mobile app rights', 'Platform administration', "What's coming"]
 const SIGNAL_SCREENS = ['Market Signals', 'Ingestion Engine', 'Product Portfolio']
 
 const AGENT_GROUP = {

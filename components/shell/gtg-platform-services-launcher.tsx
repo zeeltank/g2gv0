@@ -122,10 +122,12 @@ function useMenuSections(): MenuSection[] {
       // Communication (accounts, wording, the record of every message, the rules) is what "Integrations" was for the four ways a message leaves. The old Integrations tile is no longer
       // offered here: it falls to the default below, and its page stays reachable by address until the owner decides where its five non-communication tiles go.
       case 'communication':
-      case 'add-process':
       case 'fields-configuration':
       case 'decentralized-knowledge-graph':
         return access.anyModule
+      case 'add-process':
+        // The module rows say who may work on a module's processes; the Process builder's own row says who may open the screen, so a holder of that row alone finds the tile too.
+        return access.anyModule || access.processBuilder
       case 'document-library':
         return access.documentLibrary
       case 'event-bus':

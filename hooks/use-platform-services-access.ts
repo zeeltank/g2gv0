@@ -14,6 +14,7 @@ export interface PlatformServicesAccessResult {
   platformAdministration: boolean
   whatsComing: boolean
   documentLibrary: boolean
+  processBuilder: boolean
   ai: PlatformServicesAccess['ai']
   /** At least one of the six module rows — what the unscoped backend calls (e.g. `/api/platform/registry`) also grant on. */
   anyModule: boolean
@@ -77,6 +78,7 @@ export function usePlatformServicesAccess(): PlatformServicesAccessResult {
       platformAdministration: data?.platform_administration ?? false,
       whatsComing: data?.whats_coming ?? false,
       documentLibrary: data?.document_library ?? false,
+      processBuilder: data?.process_builder ?? false,
       ai: data?.ai ?? EMPTY_AI,
       anyModule: Object.values(modules).some(Boolean),
       loading: ready && query.isLoading,
