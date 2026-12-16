@@ -14,6 +14,7 @@ import { PICKER_RULES } from '@/lib/product-picker/consumer-rules'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import { crmService } from '@/services/crm'
 import type { CrmPicklistValue, CrmTicket, CrmTicketPayload } from '@/types/crm'
 import { useAssignableEmployees } from './lead-employees'
@@ -100,7 +101,7 @@ export function CreateTicketModal({ isOpen, onClose, onSaved, ticket, ticketStat
       const response = ticket
         ? await crmService.updateTicket(context, ticket.id, body)
         : await crmService.createTicket(context, body)
-      onSaved(response.message)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
       custom.applyServerErrors(reason instanceof Error ? reason : null)

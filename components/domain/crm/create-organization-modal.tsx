@@ -15,6 +15,7 @@ import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { CrmPicklistValue, Organization, OrganizationPayload } from '@/types/crm'
 import { useAssignableEmployees } from './lead-employees'
@@ -108,7 +109,7 @@ export function CreateOrganizationModal({ isOpen, onClose, onSaved, organization
       const response = organization
         ? await crmService.updateOrganization(context, organization.id, body)
         : await crmService.createOrganization(context, body)
-      onSaved(response.message)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
       custom.applyServerErrors(reason instanceof Error ? reason : null)

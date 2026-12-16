@@ -11,6 +11,7 @@ import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-se
 import { SubProductPicker } from '@/components/domain/portfolio/product-picker'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import { PICKER_RULES } from '@/lib/product-picker/consumer-rules'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
@@ -112,7 +113,7 @@ export function CreateAssetModal({ isOpen, onClose, onSaved, asset }: Props) {
       const response = asset
         ? await crmService.updateAsset(context, asset.id, body)
         : await crmService.createAsset(context, body)
-      onSaved(response.message)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
       custom.applyServerErrors(reason instanceof Error ? reason : null)

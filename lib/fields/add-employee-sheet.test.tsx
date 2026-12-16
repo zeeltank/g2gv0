@@ -211,6 +211,40 @@ describe('Add Employee with the organisation’s own questions', () => {
     assert.equal(again.value, '+91 98200 11111', 'and what was typed is still there')
   })
 
+  it('tells the person, in what the screen says after Create, when the employee was made but their answers could not be stored', async () => {
+    const sentence = 'The save worked, but the custom fields could not be saved. Send them again from the record’s page.'
+    const s = await openSheet({
+      fields: [EMERGENCY],
+      onCreate: () => ({ status: 1, message: 'Employee created.', data: { id: 501, invite: 'link', invite_link: 'https://example.test/set-password/abc', invite_expires_hours: 24 }, custom_fields: { error: sentence } }),
+    })
+    await fillPersonalDetails(s)
+    await typeInto(s.k, question(s.k, 'Emergency contact number') as Element, '+91 98200 11111')
+    await s.press('Next Step')
+    await chooseProfile(s, 'HR Manager')
+    for (let step = 2; step <= 5; step += 1) await s.press('Next Step')
+    await s.press('Create Employee')
+
+    assert.equal(s.created.length, 1)
+    assert.ok(s.created[0].includes('Meera Shah created.'), s.created[0])
+    assert.ok(s.created[0].includes(`Its custom fields were NOT saved: ${sentence}`), s.created[0])
+  })
+
+  it('says nothing extra after Create when the answers were stored', async () => {
+    const s = await openSheet({
+      fields: [EMERGENCY],
+      onCreate: () => ({ status: 1, message: 'Employee created.', data: { id: 501, invite: 'link', invite_link: 'https://example.test/set-password/abc', invite_expires_hours: 24 }, custom_fields: { saved: 1, ignored: [], invalid: {} } }),
+    })
+    await fillPersonalDetails(s)
+    await typeInto(s.k, question(s.k, 'Emergency contact number') as Element, '+91 98200 11111')
+    await s.press('Next Step')
+    await chooseProfile(s, 'HR Manager')
+    for (let step = 2; step <= 5; step += 1) await s.press('Next Step')
+    await s.press('Create Employee')
+
+    assert.equal(s.created.length, 1)
+    assert.equal(s.created[0].includes('NOT saved'), false)
+  })
+
   it('is the sheet it always was when the organisation has no questions of its own: nothing extra drawn, nothing extra sent', async () => {
     const s = await openSheet({ fields: [] })
     assert.equal(s.dialog().querySelector('[aria-busy="true"]'), null)

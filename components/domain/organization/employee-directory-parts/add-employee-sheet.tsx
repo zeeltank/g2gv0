@@ -19,8 +19,10 @@ import { AttendanceGrid, emptySchedule } from './attendance-grid'
 import { CenterDepartmentFields } from '../center-department-fields'
 import { EMPLOYEE_NO_HELP_NEW, EXPERIENCE_HELP, experienceError, joinedDateHint, normalizeExperience } from '@/lib/organization/employee-record-fields'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
 import { formatAnswer, NOT_SET_WORD } from '@/lib/fields/display'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import { isAnswerable, validateAnswers } from '@/lib/fields/validate'
 
 /**
@@ -251,13 +253,16 @@ export function AddEmployeeSheet({
         */
       const name = `${form.first_name} ${form.last_name}`.trim()
 
+      // When the person was made but their answers to the organisation's own questions could not be stored, the server says so in the reply: it is added to what the person is told.
+      const answers = answersNotice(response)
+
       await onCreated(
         result?.invite === 'email'
-          ? `${name} created, and a link to set their password was emailed to ${result.email}.`
+          ? `${name} created, and a link to set their password was emailed to ${result.email}.${answers}`
           : result?.invite === 'link' && result?.invite_link
             ? `${name} created. Email is not set up for your organisation, so copy this link and send it to them — it works once and expires in ${result.invite_expires_hours ?? 24} hours:
-${result.invite_link}`
-            : `${name} created, but no set-password link could be made${result?.invite_error ? `: ${result.invite_error}` : ''}. They cannot sign in until you resend the invite from their profile.`,
+${result.invite_link}${answers}`
+            : `${name} created, but no set-password link could be made${result?.invite_error ? `: ${result.invite_error}` : ''}. They cannot sign in until you resend the invite from their profile.${answers}`,
       )
       onOpenChange(false)
     } catch (cause) {
@@ -322,20 +327,7 @@ ${result.invite_link}`
             Creates a login for this person and a one-time link for them to set their own
             password.
           </SheetDescription>
-          {canManageFields ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Need to ask for something this form does not?{' '}
-              <a
-                href="/platform-services/fields-configuration?entity=tbluser&surface=create"
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary underline underline-offset-2"
-              >
-                Add or change custom fields
-              </a>{' '}
-              (opens in a new tab, so what you have typed here stays).
-            </p>
-          ) : null}
+          {canManageFields ? <ManageFieldsLink entity="tbluser" surface="create" className="mt-2" /> : null}
 
           <ol className="mt-4 flex flex-wrap gap-1">
             {STEPS.map((entry) => (

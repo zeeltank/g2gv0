@@ -9,6 +9,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
 import type { CrmPicklistValue, CrmServiceContract, CrmServiceContractPayload } from '@/types/crm'
@@ -101,7 +102,7 @@ export function CreateServiceContractModal({ isOpen, onClose, onSaved, serviceCo
       const response = serviceContract
         ? await crmService.updateServiceContract(context, serviceContract.id, body)
         : await crmService.createServiceContract(context, body)
-      onSaved(response.message)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
       custom.applyServerErrors(reason instanceof Error ? reason : null)

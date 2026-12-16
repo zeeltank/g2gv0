@@ -19,6 +19,7 @@ import {
 import { crmService } from '@/services/crm'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { CrmOpportunity, CrmOpportunityPayload, CrmPicklistValue } from '@/types/crm'
 import { useAssignableEmployees } from './lead-employees'
@@ -143,7 +144,7 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
       const response = opportunity
         ? await crmService.updateOpportunity(context, opportunity.id, body)
         : await crmService.createOpportunity(context, body)
-      onSaved(response.message)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
       custom.applyServerErrors(reason instanceof Error ? reason : null)

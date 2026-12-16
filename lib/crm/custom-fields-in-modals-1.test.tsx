@@ -233,6 +233,24 @@ describe('custom fields in the Add / Edit Lead dialog', () => {
     assert.equal(sentenceBeside(s.k, question(s.k)), '', 'and the old sentence is gone')
   })
 
+  it('(d2) when the lead was made but its answers could not be stored, what the page is told says so in the server\'s own words, and says nothing extra when they were stored', async () => {
+    const sentence = 'The save worked, but the custom fields could not be saved. Send them again from the record\'s page.'
+    const s = await openLead({ onPost: () => ({ status: 1, message: 'Lead created.', data: lead({ id: '60' }), custom_fields: { error: sentence } }) })
+    await s.type('lead-last-name', 'Menon')
+    await typeInto(s.k, question(s.k), 'Trade fair')
+    await press(s.k, 'Create Lead')
+    assert.deepEqual(s.saved, [`Lead created. Its custom fields were NOT saved: ${sentence}`])
+    await disposeAll()
+    active?.restore()
+
+    const fine = await openLead({ onPost: () => ({ status: 1, message: 'Lead created.', data: lead({ id: '61' }), custom_fields: { saved: 1, ignored: [], invalid: {} } }) })
+    active = fine
+    await fine.type('lead-last-name', 'Menon')
+    await typeInto(fine.k, question(fine.k), 'Trade fair')
+    await press(fine.k, 'Create Lead')
+    assert.deepEqual(fine.saved, ['Lead created.'])
+  })
+
   it('a second "New Lead" starts empty: closing the dialog does not keep what was typed in the question', async () => {
     const s = await openLead()
     await typeInto(s.k, question(s.k), 'Left over')

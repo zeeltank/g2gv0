@@ -14,6 +14,7 @@ import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-se
 import { GeoPlacePicker } from '@/components/domain/geo/geo-place-picker'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import { geoCountryCode } from '@/lib/geo/geo-country'
 import { placeIds, placeOf, type GeoPlace } from '@/lib/geo/geo-model'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
@@ -279,7 +280,7 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
         ? await contactsService.update(context, contact.id, body)
         : await contactsService.create(context, body)
       const saved = response.data
-      let message = response.message
+      let message = response.message + answersNotice(response)
       const companyChanged = Boolean(contact) && (contact?.organizationId ?? null) !== (body.organizationId ?? null)
       try {
         if (saved?.id && body.organizationId) {

@@ -14,6 +14,7 @@ import { crmService } from '@/services/crm'
 import { useProductChoices } from '@/lib/product-picker/use-product-choices'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { Campaign, CampaignPayload, CrmPicklistValue } from '@/types/crm'
 import { CampaignProductSelect } from './campaign-parts'
@@ -98,7 +99,7 @@ export function CreateCampaignModal({ isOpen, onClose, onSaved, campaign, pickli
       const response = campaign
         ? await crmService.updateCampaign(context, campaign.id, body)
         : await crmService.createCampaign(context, body)
-      onSaved(response.message)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
       custom.applyServerErrors(reason instanceof Error ? reason : null)

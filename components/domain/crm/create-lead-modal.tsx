@@ -19,6 +19,7 @@ import { ProductPicker } from '@/components/domain/portfolio/product-picker'
 import { useProductChoices } from '@/lib/product-picker/use-product-choices'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { PmOption } from '@/services/product-master/types'
 import type { CrmPicklistValue, Lead, LeadPayload } from '@/types/crm'
@@ -145,7 +146,7 @@ export function CreateLeadModal({ isOpen, onClose, onSaved, lead, picklists }: P
       const response = lead
         ? await crmService.updateLead(context, lead.id, body)
         : await crmService.createLead(context, body)
-      onSaved(response.message)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
       custom.applyServerErrors(reason instanceof Error ? reason : null)
