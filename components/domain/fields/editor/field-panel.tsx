@@ -39,8 +39,15 @@ import { TypeTiles } from './type-tiles'
 
 const FORM_ID = 'field-settings-panel-form'
 
-/** The names the server uses for the boxes of this form, so its answer can be put next to the right one. */
-const FORM_FIELDS = ['label', 'type', 'required', 'help_text', 'section', 'scope', 'options', 'number_min', 'number_max', 'preset', 'sensitive', 'view_roles', 'edit_roles']
+/**
+ * The names the server uses for the boxes of this form that SHOW a sentence of their own, so its answer can be put next to the right one. Type, Required, Who gets it,
+ * the sensitive tick and the two role lists are not here on purpose: they have no place to show one, and a sentence kept for a box that cannot show it is a refused Save
+ * that says nothing. What the server says about them goes to the summary at the top, in its own words.
+ */
+const BOXES = ['label', 'help_text', 'section', 'options', 'number_min', 'number_max', 'preset']
+
+/** The boxes above that sit behind "More": when the server's sentence is about one of them, More opens so the sentence and the box can be seen. */
+const BEHIND_MORE = ['help_text', 'section', 'options', 'number_min', 'number_max', 'preset']
 
 /** Which server field a part of the draft is answered for. */
 const FIELD_OF: Record<keyof Draft, string> = {
@@ -141,6 +148,7 @@ export function FieldPanel({ row, entity, organisation, startSection, canManage,
   const [sample, setSample] = useState<string | null>(null)
 
   const bodyRef = useRef<HTMLDivElement | null>(null)
+  const summaryRef = useRef<HTMLDivElement | null>(null)
   const statusRef = useRef<HTMLParagraphElement | null>(null)
   const focusProblem = useRef(false)
 
@@ -154,11 +162,12 @@ export function FieldPanel({ row, entity, organisation, startSection, canManage,
   const label = draft.label.trim()
   const clash = problems.byField.label ? existing.find((other) => other.id !== fieldId && other.label.trim().toLowerCase() === label.toLowerCase()) : undefined
 
-  // After a refused Save, focus goes to the first box that is marked invalid.
+  // After a refused Save, focus goes to the first box that is marked invalid; when the only sentence is in the summary at the top, to the summary.
   useEffect(() => {
     if (!focusProblem.current) return
     focusProblem.current = false
-    bodyRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    const box = bodyRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+    ;(box ?? summaryRef.current)?.focus()
   })
 
   // After a good Save, focus goes to the line that says so.
@@ -247,9 +256,10 @@ export function FieldPanel({ row, entity, organisation, startSection, canManage,
       })
       onChanged()
     } catch (cause) {
-      const split = splitFieldErrors(fieldMessages(cause), FORM_FIELDS)
+      const split = splitFieldErrors(fieldMessages(cause), BOXES)
       if (Object.keys(split.byField).length === 0 && split.unplaced.length === 0) split.unplaced.push(describePlatformError(cause, COPY.actionFailed))
       setProblems(split)
+      if (BEHIND_MORE.some((name) => name in split.byField)) setMoreOpen(true)
       focusProblem.current = true
     } finally {
       setBusy(false)
@@ -372,7 +382,11 @@ export function FieldPanel({ row, entity, organisation, startSection, canManage,
           {note && <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">{note}</p>}
 
           <FormLayout id={FORM_ID} onSubmit={() => void submit()}>
-            <FormErrorSummary messages={problems.unplaced} />
+            {problems.unplaced.length > 0 && (
+              <div ref={summaryRef} tabIndex={-1} className="outline-none">
+                <FormErrorSummary messages={problems.unplaced} />
+              </div>
+            )}
 
             <Field
               label={COPY.nameLabel}

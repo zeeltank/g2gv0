@@ -405,6 +405,55 @@ describe('FieldPanel: when what is typed cannot be saved', () => {
     assert.equal(e.nameBox().getAttribute('aria-invalid'), null)
   })
 
+  it('shows a refusal about a part that has no box of its own at the top, in the server’s own sentence, and takes focus there', async () => {
+    // Type, Required, Who gets it, the sensitive tick and the two role lists have no place of their own to show a sentence: it must not be lost.
+    for (const key of ['type', 'required', 'scope', 'sensitive', 'view_roles', 'edit_roles']) {
+      const e = await open()
+      await add(e)
+      await e.type('Shoe size')
+      e.client.failNext('createField', new PlatformApiError('This could not be saved.', 422, { [key]: [`The server refused ${key}.`] }))
+      await save(e)
+
+      const alert = dialogOf(e).querySelector('[role="alert"]')
+      assert.equal(textOf(alert), `This could not be saved The server refused ${key}.`, `${key}: the sentence is on the screen`)
+      assert.ok(alert !== null && e.k.w.document.activeElement === alert.parentElement, `${key}: focus is on the summary, where the sentence is`)
+      assert.equal(e.nameBox().value, 'Shoe size', `${key}: what was typed is kept`)
+      assert.equal(e.saidInPanel()?.textContent, '', `${key}: nothing says it was saved`)
+      await disposeAll()
+    }
+  })
+
+  it('opens More and puts the server’s sentence beside its box, with focus in the box, when the refusal is about something inside More', async () => {
+    for (const [key, label] of [['help_text', 'Help text'], ['preset', 'Format']] as const) {
+      const e = await open()
+      await add(e)
+      await e.type('Shoe size')
+      assert.equal(moreOf(e).getAttribute('aria-expanded'), 'false', `${key}: More starts closed`)
+      e.client.failNext('createField', new PlatformApiError('This could not be saved.', 422, { [key]: [`The server refused ${key}.`] }))
+      await save(e)
+
+      assert.equal(moreOf(e).getAttribute('aria-expanded'), 'true', `${key}: More opened by itself`)
+      const box = e.labelled(label, dialogOf(e))
+      assert.equal(box.getAttribute('aria-invalid'), 'true', `${key}: the box is marked`)
+      assert.match(textOf(dialogOf(e)), new RegExp(`The server refused ${key}\\.`), `${key}: the sentence is beside it`)
+      assert.ok(e.k.w.document.activeElement === box, `${key}: focus is on the box the sentence is about`)
+      await disposeAll()
+    }
+  })
+
+  it('shows both a sentence beside a box and one at the top when the server refuses a part with a box and a part without', async () => {
+    const e = await open()
+    await add(e)
+    await e.type('Shoe size')
+    e.client.failNext('createField', new PlatformApiError('This could not be saved.', 422, { label: ['That name is taken.'], scope: ['Only a platform owner can offer a field.'] }))
+    await save(e)
+
+    assert.equal(e.nameBox().getAttribute('aria-invalid'), 'true')
+    assert.match(textOf(dialogOf(e)), /That name is taken\./)
+    assert.equal(textOf(dialogOf(e).querySelector('[role="alert"]')), 'This could not be saved Only a platform owner can offer a field.')
+    assert.ok(e.k.w.document.activeElement === e.nameBox(), 'focus goes to the first marked box')
+  })
+
   it('says it could not be saved, without a server sentence, when the connection fails', async () => {
     const e = await open()
     await add(e)
