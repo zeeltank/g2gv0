@@ -41,13 +41,12 @@ describe('the Add person dialog', () => {
   it('has the sections of the mock-up, the company fixed when opened from a company, and Other address collapsed', async () => {
     const s = await open()
     assert.ok(s.k.bodyText().includes('Add person'))
-    assert.deepEqual(s.groups(), ['Name', 'Company', 'Reach', 'Role in the company', 'Address', 'Personal', 'Description', 'Custom fields', 'Ownership and preferences'])
+    assert.deepEqual(s.groups(), ['Name', 'Company', 'Reach', 'Role in the company', 'Address', 'Personal', 'Description', 'Ownership and preferences'])   // the organisation's own questions draw nothing when it has none, so no group of their own
     assert.equal(s.k.one('[data-locked-company]')!.textContent, 'Hillcrest Academy')
     assert.equal(s.k.all('[role="combobox"]').some((c) => c.textContent?.includes('Choose a company')), false, 'no company picker')
     const other = s.k.all('details').find((d) => d.textContent?.includes('Other address'))!
     assert.equal(other.hasAttribute('open'), false)
-    const customWrapper = s.k.all('[role="group"]').find((g) => g.querySelector('h3')?.textContent === 'Custom fields')!.parentElement!
-    assert.ok(customWrapper.className.includes('hidden'), 'mounted (it has to ask for the definitions) but not shown when the organisation defines none')
+    assert.equal(s.k.bodyText().includes('Additional details'), false, 'no custom fields defined: nothing is drawn, not even a heading')
     assert.ok(s.k.bodyText().includes('Birthday') && s.k.bodyText().includes('Assistant phone') && s.k.bodyText().includes('LinkedIn') && s.k.bodyText().includes('Second email'))
     s.restore()
   })
@@ -175,34 +174,8 @@ describe('the Edit person dialog', () => {
     s.restore()
   })
 
-  it('shows the custom fields only when the organisation defines some, and saves their values with the person', async () => {
-    const contact = person({ id: '31' })
-    const none = await open({ contact, world: { people: [contact] } })
-    const wrapper = (kit: typeof none) => kit.k.all('[role="group"]').find((g) => g.querySelector('h3')?.textContent === 'Custom fields')!.parentElement!
-    assert.ok(wrapper(none).className.includes('hidden'), 'mounted (it has to ask) but not shown')
-    none.restore()
-    await disposeAll()
-    const s = await open({ contact, world: { people: [contact], customFields: [{ id: 5, field_label: 'School board', field_type: 'text', value: 'CBSE' }] } })
-    assert.equal(wrapper(s).className.includes('hidden'), false, 'shown once the organisation defines fields')
-    assert.ok(s.k.bodyText().includes('School board'))
-    await s.save()
-    const saves = s.callsTo(/\/platform\/fields\/values\/crm_contacts\/31$/, 'POST')
-    assert.equal(saves.length, 1, 'the custom field values are saved with the person')
-    assert.deepEqual((saves[0].body as { values: Record<string, string> }).values, { 5: 'CBSE' })
-    s.restore()
-  })
-
-  it('shows the custom fields on Add too: it asks for the definitions of a person that is not saved yet (record 0) and saves the values with the NEW person', async () => {
-    const s = await open({ world: { people: [meera()], customFields: [{ id: 5, field_label: 'School board', field_type: 'text', value: null }] } })
-    assert.equal(s.callsTo(/\/platform\/fields\/values\/crm_contacts\/0$/, 'GET').length, 1, 'the definitions are read for record 0')
-    assert.ok(s.k.bodyText().includes('School board'))
-    await s.type('person-last-name', 'Desai')
-    await s.chooseAssignee()
-    await s.save()
-    const saves = s.callsTo(/\/platform\/fields\/values\/crm_contacts\/99$/, 'POST')
-    assert.equal(saves.length, 1, 'the custom field values are saved under the id of the person just created')
-    s.restore()
-  })
+  // The organisation's own questions in this dialog (shown only when it has some, required answers enforced, the answers sent in the same request as the person, the server's sentence beside the field,
+  // Add and Edit) are driven in lib/crm/custom-fields-in-modals-3.test.tsx: the two tests that stood here faked the old way, a second request to /platform/fields/values/crm_contacts/<id> after the person was made.
 
   it('offers the other people of the company under Reports to, never the person themselves', async () => {
     const contact = person({ id: '31' })

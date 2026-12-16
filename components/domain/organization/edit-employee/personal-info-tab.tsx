@@ -16,9 +16,10 @@ import {
 } from '@/domain/organization/employee-directory-parts/attendance-grid';
 import type { ScheduleEntry } from '@/services/organization/employee-directory';
 import { User, MapPin, Building2, Clock, Wallet, AlertCircle, Loader2, SlidersHorizontal } from "lucide-react";
-import { CustomFieldsSection } from '@/domain/organization/edit-employee/custom-fields-section';
-import { saveCustomFieldValues } from '@/lib/platform/custom-field-values';
-import { describePlatformError } from '@/lib/platform/client';
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section';
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link';
+import { useCustomFields } from '@/lib/fields/use-custom-fields';
+import { validateAnswers } from '@/lib/fields/validate';
 import { EMPLOYEE_NO_HELP_EDIT, EXPERIENCE_HELP, experienceError, experienceForSave, joinedDateHint } from '@/lib/organization/employee-record-fields';
 
 interface PersonalInfoTabProps {
@@ -32,6 +33,29 @@ interface PersonalInfoTabProps {
   /** Active centers of this institute (Centers screen). Empty hides the Center picker. */
   locations?: CenterOption[];
   onSave: (data: any) => Promise<void> | void;
+}
+
+/**
+ * Which part of this sheet shows the organisation's own questions placed in each of the six places Field settings offers for an employee (`config/fields.php` > tbluser > sections).
+ *
+ * The Add wizard has six steps; this sheet has its own parts, and it keeps job role, employee number and joined date under Personal Details, so Employment maps there. Reporting & bank
+ * maps to Reporting. Anything placed nowhere in particular is Additional Details, a part that exists only when something is placed there.
+ */
+const PART_OF_PLACE: Record<string, string> = {
+  personal: 'personal',
+  employment: 'personal',
+  address: 'address',
+  reporting_bank: 'reporting',
+  attendance: 'attendance',
+  additional: 'custom',
+};
+
+const partOf = (place: string | null | undefined): string => PART_OF_PLACE[place ?? 'additional'] ?? 'custom';
+
+/** The code the server stores for a status (`1` active, `0` not), from whatever the screen holds: the code itself, or the word the Directory shows. */
+function statusCode(value: unknown): string {
+  const text = String(value ?? '1').trim().toLowerCase();
+  return text === '0' || text === 'inactive' || text === 'disabled' ? '0' : '1';
 }
 
 export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles = [], employeesList = [], shifts = [], locations = [], onSave }: PersonalInfoTabProps) {
@@ -99,7 +123,9 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
         department_id: String(employee.department_id || ''),
         allocated_standards: String(employee.allocated_standards || employee.jobrole_id || ''),
         user_profile_id: String(employee.user_profile_id || ''),
-        status: String(employee.status ?? '1'),
+        // The Directory shows the word ("Active" / "Inactive") but the server takes the code, `0` or `1` (`in:0,1`): sending the word back refused EVERY save from this sheet
+        // unless the person happened to touch the Status box (found 15 Dec 2026, while proving custom fields on Edit Employee).
+        status: statusCode(employee.status),
         address: employee.address || '',
         address_2: employee.address_2 || '',
         city: employee.city || '',
@@ -126,22 +152,34 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
   };
 
   /*
-   * The organisation's own fields, kept here rather than inside the section so
-   * one "Save changes" writes the profile and these together. See
-   * `custom-fields-section.tsx` for why two save buttons was the wrong answer.
+   * The organisation's own questions about this employee (Platform Services > Field settings). They are loaded here, with the stored answers, and drawn on the part of this sheet their
+   * place maps to (`partOf`), so one "Save changes" writes the profile and these together, in one request. Only the answers that were CHANGED are sent: an untouched answer is never
+   * rewritten, and one this person may not see is never blanked.
    */
-  const [customValues, setCustomValues] = useState<Record<number, string | null>>({});
-  const [hasCustomFields, setHasCustomFields] = useState(false);
   const employeeId = Number(employee?.id ?? 0);
+  const custom = useCustomFields({ entity: 'tbluser', surface: 'edit', recordId: employeeId > 0 ? employeeId : null, enabled: employeeId > 0 });
+  // The questions of one part of this sheet, drawn where they were placed (nothing at all when there are none).
+  const questionsOf = (part: string) => (
+    <CustomFieldsSection
+      entity="tbluser"
+      surface="edit"
+      recordId={employeeId}
+      fields={custom.fields.filter((field) => partOf(field.section) === part)}
+      values={custom.values}
+      onChange={custom.setValues}
+      errors={custom.errors}
+      title={null}
+    />
+  );
 
   const sections = [
     { id: 'personal', label: 'Personal Details', icon: User },
     { id: 'address', label: 'Address', icon: MapPin },
     { id: 'reporting', label: 'Reporting', icon: Building2 },
-    // Only when this organisation has actually defined some. A permanent tab
+    // Only when this organisation has actually placed something there. A permanent tab
     // over an empty panel would be clutter on every employee record in the
     // product, since most tenants define none.
-    ...(hasCustomFields
+    ...(custom.fields.some((field) => partOf(field.section) === 'custom')
       ? [{ id: 'custom', label: 'Additional Details', icon: SlidersHorizontal }]
       : []),
     { id: 'attendance', label: 'Attendance', icon: Clock },
@@ -158,6 +196,14 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
       setSaveError(experienceProblem);
       return;
     }
+    // The organisation's own questions are checked here first, with the same rules the server applies, and the sheet goes to the part that holds the first one that is wrong.
+    if (!custom.validate()) {
+      const wrong = Object.keys(validateAnswers(custom.fields, custom.payload, 'edit').errors).map(Number);
+      const first = custom.fields.find((field) => wrong.includes(field.id));
+      if (first) setActiveSection(partOf(first.section));
+      setSaveError('Some custom fields need attention.');
+      return;
+    }
     setIsSubmitting(true);
     try {
       // The center is sent ONLY when the person changed it. This form always carries the whole record, and a center this screen could not read (an older
@@ -166,28 +212,11 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
       // Experience is sent only when it was loaded or typed: this form carries the whole record, so a box that is empty merely because nothing was loaded must not erase the stored value.
       const experience = experienceForSave(employee?.total_experience, typedExperience);
       const centerChanged = chosenCenter !== String(employee?.location_id || '');
-      await onSave({ ...rest, ...(experience !== undefined ? { total_experience: experience } : {}), ...(centerChanged ? { location_id: chosenCenter } : {}), schedule });
+      // The organisation's own fields travel WITH the profile: the server checks every answer before the employee is touched (a refused answer means nothing is saved) and stores them
+      // with it, in one request. An answer that is what is already stored is set aside there, so the whole map can be sent.
+      const answers = employeeId > 0 && Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {};
+      await onSave({ ...rest, ...(experience !== undefined ? { total_experience: experience } : {}), ...(centerChanged ? { location_id: chosenCenter } : {}), schedule, ...answers });
 
-      /*
-       * The custom fields go to their own endpoint, AFTER the profile.
-       *
-       * Order matters on failure: if the profile save throws, this never runs and
-       * nothing is half-written. If this throws, the profile HAS been saved, and
-       * the message below says so rather than implying the whole save failed —
-       * somebody who is told "nothing saved" and retries would otherwise be
-       * re-entering work that is already stored.
-       */
-      if (hasCustomFields && employeeId > 0) {
-        try {
-          await saveCustomFieldValues('tbluser', employeeId, customValues);
-        } catch (cause) {
-          setSaveError(
-            'The employee details were saved, but this organisation&rsquo;s own fields were not: '
-            + describePlatformError(cause, 'the request failed.')
-          );
-          return;
-        }
-      }
     } catch (cause) {
       /*
        * A failed save has to LOOK failed.
@@ -198,6 +227,10 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
        * unhandled promise, the spinner stopped, and the button went back to
        * "Save Changes" exactly as if it had worked.
        */
+      // A refusal of one of the organisation's own fields comes back as `custom_fields.<id>`: put each sentence beside its field and open the part of this sheet the first one is on.
+      const applied = custom.applyServerErrors(cause instanceof Error ? cause : null);
+      const first = applied.first !== null ? custom.fields.find((field) => field.id === applied.first) : undefined;
+      if (first) setActiveSection(partOf(first.section));
       setSaveError(cause instanceof Error ? cause.message : 'Could not save the changes.');
     } finally {
       setIsSubmitting(false);
@@ -232,7 +265,8 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
       {/* Main Form Content */}
       <div className="flex-1 overflow-y-auto pr-2 pb-20">
         <form onSubmit={handleSubmit} className="space-y-6">
-          
+          {custom.canManage ? <ManageFieldsLink entity="tbluser" surface="edit" /> : null}
+
           {activeSection === 'personal' && (
             <div className="space-y-4">
               <h3 className="text-lg font-semibold text-foreground border-b pb-2">Personal Information</h3>
@@ -390,6 +424,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                   />
                 </div>
               </div>
+              {questionsOf('personal')}
             </div>
           )}
 
@@ -420,6 +455,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                   </div>
                 </div>
               </div>
+              {questionsOf('address')}
             </div>
           )}
 
@@ -452,35 +488,18 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                   <Input value={formData.reporting_method} onChange={(e) => handleChange('reporting_method', e.target.value)} placeholder="Reporting Method (e.g., Direct, Matrix)" />
                 </div>
               </div>
+              {questionsOf('reporting')}
             </div>
           )}
 
           {/*
-            Rendered whenever the record has an id, and HIDDEN rather than
-            unmounted when another section is open.
-
-            Unmounting would discard anything typed here the moment somebody
-            clicked "Address" and back, and would refetch the definitions each
-            time. It is also what populates `hasCustomFields`, which decides
-            whether the tab appears at all — so it has to run before the tab is
-            first shown.
+            Questions placed under "Additional details" in Field settings. The answers are held by the hook above, not by this part, so what was typed here is kept when another part is opened
+            and opened again; this part exists in the list only when something is placed here.
           */}
-          {employeeId > 0 && (
-            <div className={activeSection === 'custom' ? 'space-y-4' : 'hidden'}>
-              <h3 className="border-b pb-2 text-lg font-semibold text-foreground">
-                Additional Details
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                Fields this organisation added to the employee record, configured under Platform
-                Services &rsaquo; Fields Configuration.
-              </p>
-              <CustomFieldsSection
-                recordTable="tbluser"
-                recordId={employeeId}
-                values={customValues}
-                onChange={setCustomValues}
-                onFieldsLoaded={(fields) => setHasCustomFields(fields.length > 0)}
-              />
+          {activeSection === 'custom' && (
+            <div className="space-y-4">
+              <h3 className="border-b pb-2 text-lg font-semibold text-foreground">Additional Details</h3>
+              {questionsOf('custom')}
             </div>
           )}
 
@@ -499,6 +518,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                 * differ, and anyone whose real start time is 08:00 or 10:30.
                 */}
               <AttendanceGrid value={schedule} onChange={setSchedule} />
+              {questionsOf('attendance')}
             </div>
           )}
 

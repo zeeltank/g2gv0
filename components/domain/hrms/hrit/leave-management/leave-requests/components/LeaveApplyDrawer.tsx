@@ -15,12 +15,16 @@ import { cn } from '@/lib/utils'
 import { useLeaveOptions } from '@/hooks/use-leave'
 import { toDateInput } from '@/domain/hrms/hrit/leave-management/services/leave-mappers'
 import type { LeaveApplyPayload } from '@/services/hrms'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { useCustomFields, type ServerMessages } from '@/lib/fields/use-custom-fields'
 
 interface ApplyLeaveDrawerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   processing?: boolean
-  onSubmit?: (payload: LeaveApplyPayload) => Promise<{ ok: boolean; message: string }>
+  /** `errors` is what the server said about each box (Laravel's `{ field: [sentences] }`): the organisation's own questions show theirs beside them. */
+  onSubmit?: (payload: LeaveApplyPayload) => Promise<{ ok: boolean; message: string; errors?: ServerMessages }>
 }
 
 interface FormErrors {
@@ -82,6 +86,8 @@ export function ApplyLeaveDrawer({ open, onOpenChange, processing = false, onSub
   const [touched, setTouched] = React.useState<Record<string, boolean>>({})
   const [submitError, setSubmitError] = React.useState<string | null>(null)
   const [submitting, setSubmitting] = React.useState(false)
+  // The questions this organisation asks of every leave request (Platform Services > Field settings). The server REFUSES a request whose required question is empty, so the form has to ask it.
+  const custom = useCustomFields({ entity: 'hrms_emp_leaves', surface: 'create', enabled: open })
 
   const employeeOptions = React.useMemo(
     () => (options?.employees ?? []).map((employee) => ({ value: employee.value, label: employee.label })),
@@ -176,7 +182,10 @@ export function ApplyLeaveDrawer({ open, onOpenChange, processing = false, onSub
 
     setErrors(nextErrors)
     setTouched({ leaveType: true, fromDate: true, toDate: true, slot: true, reason: true })
-    return valid
+
+    // The organisation's own questions are checked in the same pass (all of them run, so every sentence shows at once).
+    const customOk = custom.validate()
+    return valid && customOk
   }
 
   const resetForm = () => {
@@ -184,6 +193,7 @@ export function ApplyLeaveDrawer({ open, onOpenChange, processing = false, onSub
     setErrors({})
     setTouched({})
     setSubmitError(null)
+    custom.setValues({})
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -204,10 +214,13 @@ export function ApplyLeaveDrawer({ open, onOpenChange, processing = false, onSub
         comment: formData.reason.trim(),
         employeeId: formData.employee || undefined,
         departmentId: selectedEmployee?.department_id ?? undefined,
+        // The answers go WITH the request: the server checks them before the request is made (a refused answer means no request) and stores them with it.
+        customFields: Object.keys(custom.payload).length > 0 ? custom.payload : undefined,
       })
 
       if (!result.ok) {
         setSubmitError(result.message)
+        custom.applyServerErrors(result.errors)
         return
       }
 
@@ -350,6 +363,9 @@ export function ApplyLeaveDrawer({ open, onOpenChange, processing = false, onSub
               {touched.reason && errors.reason && <p className="text-xs text-destructive">{errors.reason}</p>}
             </div>
 
+            <CustomFieldsSection entity="hrms_emp_leaves" surface="create" fields={custom.fields} values={custom.values} onChange={custom.setValues} errors={custom.errors} />
+            {custom.canManage ? <ManageFieldsLink entity="hrms_emp_leaves" surface="create" /> : null}
+
             {/* "Attachment" and "Emergency Contact" stood here. Both accepted
                 input and threw it away: neither appears in the submit payload,
                 LeaveApplyPayload has no field for either, and hrms_emp_leaves
@@ -361,14 +377,15 @@ export function ApplyLeaveDrawer({ open, onOpenChange, processing = false, onSub
                 Removed rather than left disclosed. When the column and the
                 upload endpoint exist, the controls come back with them; the
                 request detail drawer's Attachments tab carries the same note
-                and should return at the same time. */}
+                and should return at the same time. (A question such as an emergency contact now comes from Field settings: it is drawn above, saved with the
+                request, and exists only for an organisation that asked for it.) */}
           </div>
 
           <SheetFooter className="shrink-0 mt-6 flex flex-col-reverse sm:flex-row gap-2">
             <Button type="button" variant="outline" onClick={handleCancel} className="w-full sm:w-auto">
               Cancel
             </Button>
-            <Button type="submit" className="w-full sm:w-auto" disabled={busy || optionsLoading}>
+            <Button type="submit" className="w-full sm:w-auto" disabled={busy || optionsLoading || custom.loading}>
               {busy ? 'Submitting...' : 'Submit Request'}
             </Button>
           </SheetFooter>

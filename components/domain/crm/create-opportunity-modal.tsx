@@ -17,6 +17,10 @@ import {
   chosenProduct, entersClosedLost, isClosedLost, lossReasonPayload, lossReasonProblem, lossReasonView, productPayload, readRefusal,
 } from '@/lib/opportunities/model'
 import { crmService } from '@/services/crm'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { CrmOpportunity, CrmOpportunityPayload, CrmPicklistValue } from '@/types/crm'
 import { useAssignableEmployees } from './lead-employees'
 import { useOrganizationOptions } from './organization-options'
@@ -58,6 +62,8 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
   const mayPickCampaign = resolveAccessLink(CRM_CAMPAIGNS_ACCESS_LINK) !== '/dashboard'
   const { campaigns, unavailable: campaignsRefused } = useCampaignOptions(context, isOpen && mayPickCampaign)
   const showCampaign = mayPickCampaign && !campaignsRefused
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded while the dialog is open and sent with the save, where the server checks every one.
+  const custom = useCustomFields({ entity: 'crm_opportunities', surface: opportunity ? 'edit' : 'create', recordId: opportunity ? Number(opportunity.id) : null, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<CrmOpportunity | null | 'unset'>('unset')
   const [form, setForm] = useState<CrmOpportunityPayload>(emptyForm(defaultOrganizationId, picklists.salesStage))
@@ -93,6 +99,7 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
         }
       : emptyForm(defaultOrganizationId, picklists.salesStage))
     setError('')
+    custom.setValues({})
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
   }
@@ -116,6 +123,10 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
       setError('Your ERP session is unavailable. Please sign in again.')
       return
     }
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
 
     setSubmitting(true)
     setError('')
@@ -127,12 +138,16 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
         ...lossReasonPayload(form.salesStage, lossCode, opportunity?.lossReason?.code ?? null, opportunity !== null),
         ...(placeTouched ? { stateId: placeNow.stateId, cityId: placeNow.cityId } : {}),
       }
+      // The answers go WITH the request: the server checks them before the opportunity is made (a refused answer means no opportunity) and stores them with it.
+      const body: CrmOpportunityPayload & { custom_fields?: CustomFieldsPayload } = { ...payload }
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
       const response = opportunity
-        ? await crmService.updateOpportunity(context, opportunity.id, payload)
-        : await crmService.createOpportunity(context, payload)
-      onSaved(response.message)
+        ? await crmService.updateOpportunity(context, opportunity.id, body)
+        : await crmService.createOpportunity(context, body)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       const refusal = readRefusal(reason, 'Unable to save that opportunity.')
       if (refusal.onReason && lossReasons.length > 0) setReasonError(refusal.message)
       else setError(refusal.message)
@@ -288,6 +303,16 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
             <Label htmlFor="opp-description">Description</Label>
             <Textarea id="opp-description" rows={3} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} />
           </div>
+
+          <CustomFieldsSection
+            entity="crm_opportunities"
+            surface={opportunity ? 'edit' : 'create'}
+            recordId={opportunity ? Number(opportunity.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
 
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>

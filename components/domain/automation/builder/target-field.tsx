@@ -16,7 +16,7 @@ import { ids, keys } from '@/lib/automation/builder/errors'
 import { peopleCount, roleLabel } from '@/lib/automation/builder/labels'
 import { scopeWords, triggerHasSubject, triggerOf } from '@/lib/automation/builder/offers'
 import {
-  changeTargetWord, composeTarget, parseTarget, personIdOf, roleKeyOf, SUBJECT_WORDS, targetChoicesWith, type TargetWord,
+  changeTargetWord, composeTarget, parseTarget, personIdOf, restrictWords, roleKeyOf, SUBJECT_WORDS, targetChoicesWith, type TargetWord,
 } from '@/lib/automation/builder/targets'
 import type { RegistryParam } from '@/lib/platform/automations'
 import { cn } from '@/lib/utils'
@@ -89,7 +89,7 @@ export function TargetField({ index, stepKey, def, value, onChange }: {
   const trigger = draft.trigger.kind === 'event' ? triggerOf(registry, draft.trigger.event) : null
   const choices = targetChoicesWith(
     {
-      allowed: scopeWords(registry, draft.scopeType),
+      allowed: restrictWords(scopeWords(registry, draft.scopeType), def.options),
       hasSubject: triggerHasSubject(draft.trigger.kind, trigger, draft.scopeType),
       canPickPerson: lookups.status !== 'failed',
       canPickRole: registry.roles.length > 0,

@@ -8,7 +8,11 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import { crmService } from '@/services/crm'
 import type { CrmPicklistValue, CrmSalesOrder, CrmSalesOrderPayload } from '@/types/crm'
 import { useAssignableEmployees } from './lead-employees'
@@ -59,6 +63,10 @@ export function CreateSalesOrderModal({ isOpen, onClose, onSaved, salesOrder, pr
 
   const isFromQuote = !salesOrder && !!prefillFromQuoteId
 
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded when the modal opens and sent with the request, where the server checks every one.
+  // Off in the "from quote" mode: that route takes the subject alone and the server's check does not watch it, so a field offered there would be dropped.
+  const custom = useCustomFields({ entity: 'crm_sales_orders', surface: salesOrder ? 'edit' : 'create', recordId: salesOrder ? Number(salesOrder.id) : null, enabled: isOpen && !isFromQuote })
+
   const [seededFrom, setSeededFrom] = useState<CrmSalesOrder | null | 'unset'>('unset')
   const [form, setForm] = useState<CrmSalesOrderPayload>(emptyForm(prefill, soStages))
   const [submitting, setSubmitting] = useState(false)
@@ -79,6 +87,7 @@ export function CreateSalesOrderModal({ isOpen, onClose, onSaved, salesOrder, pr
         }
       : emptyForm(prefill, soStages))
     setError('')
+    custom.setValues({}) // the answers of the last time this modal was open must not come back
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
   }
@@ -101,17 +110,28 @@ export function CreateSalesOrderModal({ isOpen, onClose, onSaved, salesOrder, pr
       return
     }
 
+    // The organisation's own fields: the same rules the server applies, checked here first so a problem is shown beside its field and nothing is sent.
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
+
     setSubmitting(true)
     setError('')
     try {
+      // The answers go WITH the request: the server checks them before the sales order is made (a refused answer means no sales order) and stores them with it.
+      const body: CrmSalesOrderPayload & { custom_fields?: CustomFieldsPayload } = { ...form }
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
+
       const response = isFromQuote && prefillFromQuoteId
         ? await crmService.createSalesOrderFromQuote(context, prefillFromQuoteId, form.subject?.trim() ? form.subject : undefined)
         : salesOrder
-          ? await crmService.updateSalesOrder(context, salesOrder.id, form)
-          : await crmService.createSalesOrder(context, form)
-      onSaved(response.message)
+          ? await crmService.updateSalesOrder(context, salesOrder.id, body)
+          : await crmService.createSalesOrder(context, body)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that sales order.')
     } finally {
       setSubmitting(false)
@@ -253,6 +273,16 @@ export function CreateSalesOrderModal({ isOpen, onClose, onSaved, salesOrder, pr
                 <Label htmlFor="so-description">Description</Label>
                 <Textarea id="so-description" rows={2} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} />
               </div>
+
+              <CustomFieldsSection
+                entity="crm_sales_orders"
+                surface={salesOrder ? 'edit' : 'create'}
+                recordId={salesOrder ? Number(salesOrder.id) : null}
+                fields={custom.fields}
+                values={custom.values}
+                onChange={custom.setValues}
+                errors={custom.errors}
+              />
             </>
           )}
 

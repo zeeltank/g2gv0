@@ -10,6 +10,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 /** Every /api/leave endpoint replies with this envelope. */
 export interface LeaveApiResponse<T> {
@@ -296,6 +297,8 @@ export interface LeaveApplyPayload {
   comment: string
   employeeId?: string
   departmentId?: string
+  /** The answers to the organisation's own questions (Field settings): field id to answer. They travel as `custom_fields` in this same request, and the server checks them before the request is made. */
+  customFields?: CustomFieldsPayload
 }
 
 export interface LeaveTypeAllocation {
@@ -576,6 +579,7 @@ export const leaveService = {
       comment: payload.comment,
       ...optionalParam('employee_id', payload.employeeId),
       ...optionalParam('department_id', payload.departmentId),
+      ...(payload.customFields && Object.keys(payload.customFields).length > 0 ? { custom_fields: payload.customFields } : {}),
     }),
   decideRequest: (
     context: LaravelContext,

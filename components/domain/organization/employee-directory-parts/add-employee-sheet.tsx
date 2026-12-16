@@ -18,6 +18,12 @@ import {
 import { AttendanceGrid, emptySchedule } from './attendance-grid'
 import { CenterDepartmentFields } from '../center-department-fields'
 import { EMPLOYEE_NO_HELP_NEW, EXPERIENCE_HELP, experienceError, joinedDateHint, normalizeExperience } from '@/lib/organization/employee-record-fields'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { formatAnswer, NOT_SET_WORD } from '@/lib/fields/display'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
+import { isAnswerable, validateAnswers } from '@/lib/fields/validate'
 
 /**
  * Create an employee.
@@ -93,6 +99,24 @@ const FIELD_STEP: Record<string, number> = {
   schedule: 5,
 }
 
+/**
+ * Which sections of the form (`config/fields.php` > tbluser > sections) each step shows the organisation's own fields for. A field that has no section of its own lands in
+ * 'additional', which is shown at the end of the last step before Review, under its own heading. The server's registry and this map name the same six keys.
+ */
+const STEP_SECTIONS: Record<number, string[]> = {
+  1: ['personal'],
+  2: ['employment'],
+  3: ['address'],
+  4: ['reporting_bank'],
+  5: ['attendance', 'additional'],
+}
+
+/** The step a custom field's section is shown on (an unknown section reads as 'additional'). */
+function stepOfSection(section: string | null | undefined): number {
+  for (const [step, keys] of Object.entries(STEP_SECTIONS)) if (keys.includes(section ?? 'additional')) return Number(step)
+  return 5
+}
+
 export function AddEmployeeSheet({
   open,
   onOpenChange,
@@ -112,6 +136,12 @@ export function AddEmployeeSheet({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitError, setSubmitError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  // The organisation's own fields for this form (Platform Services > Field settings), loaded when the sheet opens and sent with the create request, where the server checks every one.
+  const custom = useCustomFields({ entity: 'tbluser', surface: 'create', enabled: open })
+  const [customStepErrors, setCustomStepErrors] = useState<Record<number, string>>({})
+  const customErrors = { ...custom.errors, ...customStepErrors }
+  // Whether to offer "Add or change custom fields": the answers' own reply says whether this person may change the fields of an employee, so there is no second request.
+  const canManageFields = custom.canManage
 
   // Open on the organisation's real working week and next employee number
   // rather than a hardcoded Mon-Fri 09:00-18:00.
@@ -121,9 +151,13 @@ export function AddEmployeeSheet({
     setErrors({})
     setSubmitError('')
     setForm({ ...EMPTY_FORM, employee_no: referenceData?.next_employee_no ?? '' })
+    custom.setValues({})
+    setCustomStepErrors({})
     setSchedule(
       referenceData?.default_schedule?.length ? referenceData.default_schedule : emptySchedule(),
     )
+    // `custom` is rebuilt every render; the form resets when the sheet opens or its reference data changes, nothing else.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, referenceData])
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -164,8 +198,21 @@ export function AddEmployeeSheet({
       if (!schedule.some((entry) => entry.working)) next.schedule = 'Select at least one working day.'
     }
 
+    // The organisation's own fields that sit on this step: the same rules the server applies (type, choices, limits, formats, and "required" on an Add).
+    let customOk = true
+    if (target >= 1 && target <= 5) {
+      const onThisStep = custom.fields.filter((field) => stepOfSection(field.section) === target)
+      const check = validateAnswers(onThisStep, custom.values as Record<string, unknown>, 'create')
+      customOk = Object.keys(check.errors).length === 0
+      setCustomStepErrors((prev) => {
+        const kept = { ...prev }
+        for (const field of onThisStep) delete kept[field.id]
+        return { ...kept, ...check.errors }
+      })
+    }
+
     setErrors((prev) => ({ ...prev, ...next }))
-    return Object.keys(next).length === 0
+    return Object.keys(next).length === 0 && customOk
   }
 
   function goNext() {
@@ -176,7 +223,7 @@ export function AddEmployeeSheet({
   async function submit() {
     // Re-check every gated step, not just the one on screen: a field can be
     // cleared after its step was passed.
-    for (const target of [1, 2, 5]) {
+    for (const target of [1, 2, 3, 4, 5]) {
       if (!validateStep(target)) {
         setStep(target)
         return
@@ -192,6 +239,9 @@ export function AddEmployeeSheet({
         if (String(value).trim() !== '') payload[key] = key === 'total_experience' ? normalizeExperience(String(value)) : value
       }
 
+      // The answers go WITH the request: the server checks them before the employee is made (a refused answer means no employee) and stores them with it.
+      if (Object.keys(custom.payload).length > 0) payload.custom_fields = custom.payload
+
       const response = await employeeDirectoryService.create(context, payload)
       const result = response?.data
 
@@ -203,13 +253,16 @@ export function AddEmployeeSheet({
         */
       const name = `${form.first_name} ${form.last_name}`.trim()
 
+      // When the person was made but their answers to the organisation's own questions could not be stored, the server says so in the reply: it is added to what the person is told.
+      const answers = answersNotice(response)
+
       await onCreated(
         result?.invite === 'email'
-          ? `${name} created, and a link to set their password was emailed to ${result.email}.`
+          ? `${name} created, and a link to set their password was emailed to ${result.email}.${answers}`
           : result?.invite === 'link' && result?.invite_link
             ? `${name} created. Email is not set up for your organisation, so copy this link and send it to them — it works once and expires in ${result.invite_expires_hours ?? 24} hours:
-${result.invite_link}`
-            : `${name} created, but no set-password link could be made${result?.invite_error ? `: ${result.invite_error}` : ''}. They cannot sign in until you resend the invite from their profile.`,
+${result.invite_link}${answers}`
+            : `${name} created, but no set-password link could be made${result?.invite_error ? `: ${result.invite_error}` : ''}. They cannot sign in until you resend the invite from their profile.${answers}`,
       )
       onOpenChange(false)
     } catch (cause) {
@@ -223,10 +276,15 @@ ${result.invite_link}`
       if (fieldErrors && typeof fieldErrors === 'object') {
         const mapped: Record<string, string> = {}
         for (const [field, messages] of Object.entries(fieldErrors)) {
+          if (field.startsWith('custom_fields.')) continue // the organisation's own fields: shown beside each field below
           mapped[field] = Array.isArray(messages) ? String(messages[0]) : String(messages)
         }
         setErrors(mapped)
-        const earliest = Math.min(...Object.keys(mapped).map((f) => FIELD_STEP[f] ?? 6))
+        const applied = custom.applyServerErrors(fieldErrors as Record<string, readonly string[] | string>)
+        const earliest = Math.min(
+          ...Object.keys(mapped).map((f) => FIELD_STEP[f] ?? 6),
+          ...applied.sections.map((section) => stepOfSection(section)),
+        )
         if (Number.isFinite(earliest)) setStep(earliest)
       }
     } finally {
@@ -255,6 +313,11 @@ ${result.invite_link}`
 
   const reference = referenceData
 
+  /** What the organisation's own fields hold, as the Review step reads it (a sensitive answer the person cannot see is not listed). */
+  const customReview: [string, string][] = custom.fields
+    .filter((field) => isAnswerable(field))
+    .map((field) => [field.label, formatAnswer(field, custom.values[field.id]) ?? NOT_SET_WORD])
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl">
@@ -264,6 +327,7 @@ ${result.invite_link}`
             Creates a login for this person and a one-time link for them to set their own
             password.
           </SheetDescription>
+          {canManageFields ? <ManageFieldsLink entity="tbluser" surface="create" className="mt-2" /> : null}
 
           <ol className="mt-4 flex flex-wrap gap-1">
             {STEPS.map((entry) => (
@@ -286,7 +350,12 @@ ${result.invite_link}`
           </ol>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="flex-1 overflow-y-auto px-6 py-5" aria-busy={custom.loading}>
+          {/* Until the organisation's own questions are here the sheet does not know what it must ask, and "Next" would check a list that is still empty. Spoken, not drawn: they arrive in a moment. */}
+          <p role="status" className="sr-only">
+            {custom.loading ? 'Loading this organisation’s own fields' : ''}
+          </p>
+
           {step === 1 && (
             <div className="grid gap-4 sm:grid-cols-2">
               {field('first_name', 'First Name', { placeholder: 'e.g. Sarah', required: true })}
@@ -416,6 +485,32 @@ ${result.invite_link}`
             </div>
           )}
 
+          {step >= 1 && step <= 5 && (
+            <div className="mt-6 space-y-6">
+              {step === 1 && custom.error ? (
+                <p className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
+                  This organisation&rsquo;s own fields could not be loaded, so they are left out. You can still add the employee and fill them in from their profile.
+                </p>
+              ) : null}
+              {STEP_SECTIONS[step].map((sectionKey) => (
+                <CustomFieldsSection
+                  key={sectionKey}
+                  entity="tbluser"
+                  surface="create"
+                  sectionKey={sectionKey}
+                  fields={custom.fields}
+                  values={custom.values}
+                  onChange={(next) => {
+                    custom.setValues(next)
+                    setCustomStepErrors({})
+                  }}
+                  errors={customErrors}
+                  title={sectionKey === 'additional' ? 'Additional details' : null}
+                />
+              ))}
+            </div>
+          )}
+
           {step === 6 && (
             <div className="space-y-4">
               <ReviewBlock
@@ -453,6 +548,7 @@ ${result.invite_link}`
                   entry.working ? `${entry.in_time ?? '—'} to ${entry.out_time ?? '—'}` : 'Not worked',
                 ])}
               />
+              {customReview.length > 0 ? <ReviewBlock title="Additional details" rows={customReview} /> : null}
               {/*
                 * This used to promise "an email is sent". Nothing was sent -
                 * issueInvite() wrote a token row and returned success with no
@@ -491,11 +587,11 @@ ${result.invite_link}`
           </Button>
 
           {step < STEPS.length ? (
-            <Button type="button" onClick={goNext}>
+            <Button type="button" onClick={goNext} disabled={custom.loading}>
               Next Step
             </Button>
           ) : (
-            <Button type="button" onClick={() => void submit()} disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700">
+            <Button type="button" onClick={() => void submit()} disabled={isSaving || custom.loading} className="bg-emerald-600 hover:bg-emerald-700">
               {isSaving ? (
                 <>
                   <Loader2 className="mr-2 size-4 animate-spin" /> Creating...

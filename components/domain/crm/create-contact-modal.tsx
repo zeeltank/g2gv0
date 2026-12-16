@@ -10,13 +10,15 @@ import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SearchableSelect } from '@/components/ui/searchable-select'
-import { CustomFieldsSection } from '@/domain/organization/edit-employee/custom-fields-section'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { GeoPlacePicker } from '@/components/domain/geo/geo-place-picker'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import { geoCountryCode } from '@/lib/geo/geo-country'
 import { placeIds, placeOf, type GeoPlace } from '@/lib/geo/geo-model'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { describePlatformError } from '@/lib/platform/client'
-import { saveCustomFieldValues } from '@/lib/platform/custom-field-values'
 import { crmService } from '@/services/crm'
 import { contactsService } from '@/services/crm/contacts'
 import type { Contact, ContactPayload, CrmPicklistValue } from '@/types/crm'
@@ -28,8 +30,9 @@ import { personName, ROLE_FALLBACK } from './people/person-model'
  * The one Add person / Edit person dialog (S18: contacts are the people of a company). Opened from a company's People tab the company is fixed
  * (`lockedOrganization`); opened from All people it asks for the company, which is required.
  *
- * The sections are the ones of the approved mock-up: Name, Company, Reach, Role in the company, Address, Personal, Description, Other address (collapsed),
- * Custom fields (an edit of a saved person, and only when the organisation defines any: the form needs the person's id) and Ownership and preferences.
+ * The sections are the ones of the approved mock-up: Name, Company, Reach, Role in the company, Address, Personal, Description, Other address (collapsed) and
+ * Ownership and preferences, then the organisation's own questions ("Additional details", Platform Services > Field settings): drawn only when the organisation defines any,
+ * on an Add and on an Edit, and sent in the SAME request as the person, so the server checks them before the person is saved.
  * "Primary contact of this company" is not a field of the person: it is set and cleared through its own call after the person is saved.
  */
 export interface PersonFormPicklists {
@@ -164,6 +167,8 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
   const employees = useAssignableEmployees(context, isOpen)
   const organizations = useOrganizationOptions(context, isOpen && !lockedOrganization)
   const lockedId = lockedOrganization?.id ?? null
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded when the dialog opens, sent with the save, where the server checks every one.
+  const custom = useCustomFields({ entity: 'crm_contacts', surface: contact ? 'edit' : 'create', recordId: contact ? Number(contact.id) : null, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<Contact | null | 'unset'>('unset')
   const [form, setForm] = useState<Form>(EMPTY)
@@ -171,8 +176,6 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
   const [placeIdsNow, setPlaceIdsNow] = useState<{ stateId: number | null; cityId: number | null }>({ stateId: null, cityId: null })
   const [placeTouched, setPlaceTouched] = useState(false)
   const [primary, setPrimary] = useState(false)
-  const [customValues, setCustomValues] = useState<Record<number, string | null>>({})
-  const [hasCustomFields, setHasCustomFields] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [ownPicklists, setOwnPicklists] = useState<PersonFormPicklists | null>(null)
@@ -184,8 +187,7 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
     setPlaceIdsNow({ stateId: contact?.mailingStateId ?? null, cityId: contact?.mailingCityId ?? null })
     setForm(formFrom(contact, lockedId))
     setPrimary(Boolean(contact?.isPrimary))
-    setCustomValues({})
-    setHasCustomFields(false)
+    custom.setValues({})
     setError('')
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
@@ -258,21 +260,27 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
       setError('Your ERP session is unavailable. Please sign in again.')
       return
     }
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
 
     setSubmitting(true)
     setError('')
     try {
-      const body = personPayload(form)
+      const body: ContactPayload & { custom_fields?: CustomFieldsPayload } = personPayload(form)
       // The ids of the mailing place go only for a place chosen from the lists (contract 2.3); otherwise the words alone go, and the server reads them.
       if (placeTouched) {
         const ids = placeIds(place)
         if (ids.stateId !== undefined) { body.mailingStateId = ids.stateId; body.mailingCityId = ids.cityId ?? null }
       }
+      // The answers go WITH the request, so the server checks them before the person is saved and stores them with it.
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
       const response = contact
         ? await contactsService.update(context, contact.id, body)
         : await contactsService.create(context, body)
       const saved = response.data
-      let message = response.message
+      let message = response.message + answersNotice(response)
       const companyChanged = Boolean(contact) && (contact?.organizationId ?? null) !== (body.organizationId ?? null)
       try {
         if (saved?.id && body.organizationId) {
@@ -280,13 +288,13 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
           if (primary && !wasPrimary) await contactsService.setPrimary(context, saved.id)
           else if (!primary && wasPrimary) await contactsService.clearPrimary(context, saved.id)
         }
-        if (saved?.id && hasCustomFields) await saveCustomFieldValues('crm_contacts', Number(saved.id), customValues)
       } catch (reason) {
         message = `${message} But one more step failed: ${reason instanceof Error ? reason.message : describePlatformError(reason, 'it could not be saved')}`
       }
       onSaved(message, saved)
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that person.')
     } finally {
       setSubmitting(false)
@@ -413,22 +421,6 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
             <div className="mt-3"><AddressFields prefix="other" form={form} set={set} /></div>
           </details>
 
-          {/* Always mounted (hidden until the organisation turns out to define fields). Record 0 means a person that is not saved yet: the definitions load, and the values are saved with the new person's id after the create. */}
-          {(
-            <div className={hasCustomFields ? '' : 'hidden'}>
-              <Group title="Custom fields">
-                <CustomFieldsSection
-                  recordTable="crm_contacts"
-                  recordId={contact ? Number(contact.id) : 0}
-                  allowNew={!contact}
-                  values={customValues}
-                  onChange={setCustomValues}
-                  onFieldsLoaded={(fields) => setHasCustomFields(fields.length > 0)}
-                />
-              </Group>
-            </div>
-          )}
-
           <Group title="Ownership and preferences">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -460,6 +452,16 @@ export function CreateContactModal({ isOpen, onClose, onSaved, contact, picklist
               </div>
             </div>
           </Group>
+
+          <CustomFieldsSection
+            entity="crm_contacts"
+            surface={contact ? 'edit' : 'create'}
+            recordId={contact ? Number(contact.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
 
           {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>

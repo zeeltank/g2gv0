@@ -40,6 +40,18 @@ import { ImportEmployeesDialog } from './employee-directory-parts/import-employe
 import { BulkActionsBar } from './employee-directory-parts/bulk-actions-bar'
 import { EmployeeNetworkView } from './employee-directory-parts/network-view'
 import { EmployeeTransferDialog } from './employee-transfer-dialog'
+import { CustomFieldFilters } from '@/components/domain/fields/custom-field-filters'
+import { customColumnsThatFit } from '@/lib/fields/columns-that-fit'
+import { useListFields, type AnswerReader } from '@/lib/fields/use-list-fields'
+import { employeeDirectoryCsv } from '@/lib/fields/directory-csv'
+
+// The window's width, as the table needs it: it decides how many custom fields fit as columns (the first ones in the order set in Field settings; a download carries all of them, read when it is asked for).
+const subscribeToWidth = (notify: () => void) => {
+  window.addEventListener('resize', notify)
+  return () => window.removeEventListener('resize', notify)
+}
+const widthNow = () => window.innerWidth
+const widthOnTheServer = () => 1440
 
 const LazyEmployeeDirectorySheets = lazy(() =>
   import('@/domain/organization/employee-directory-sheets').then((module) => ({
@@ -116,6 +128,12 @@ export function EmployeeDirectory() {
   const [activeEmployee, setActiveEmployee] = React.useState<Employee | null>(null)
   const [transferEmployee, setTransferEmployee] = React.useState<Employee | null>(null)
   const [viewMode, setViewMode] = React.useState<'list' | 'grid' | 'hierarchy'>('list')
+  // Custom-field filters: field id to what is asked for, and a counter that empties the typed boxes after a reset.
+  const [customFilter, setCustomFilter] = React.useState<Record<string, string>>({})
+  const [customReset, setCustomReset] = React.useState(0)
+  const windowWidth = React.useSyncExternalStore(subscribeToWidth, widthNow, widthOnTheServer)
+  // Counts the times the list was read, so the custom answers are asked for again when the same people are listed again.
+  const [listVersion, setListVersion] = React.useState(0)
 
   React.useEffect(() => {
     try {
@@ -138,6 +156,19 @@ export function EmployeeDirectory() {
   const [error, setError] = React.useState('')
   const [notice, setNotice] = React.useState('')
 
+  // The organisation's own questions, as columns, filters and download columns. They are an addition: when they cannot be loaded the list is exactly what it was.
+  const customFields = useListFields({
+    entity: 'tbluser',
+    recordIds: employees.map((employee) => Number(employee.id)),
+    version: listVersion,
+    shown: customColumnsThatFit(windowWidth),
+  })
+
+  function clearCustomFilters() {
+    setCustomFilter({})
+    setCustomReset((count) => count + 1)
+  }
+
   /**
    * Filtering happens on the server, by id.
    *
@@ -157,6 +188,7 @@ export function EmployeeDirectory() {
           departmentId: departmentFilter || undefined,
           jobroleId: jobRoleFilter || undefined,
           status: statusFilter || undefined,
+          custom: customFilter,
         })
         // Active people first, then inactive. Array.sort is stable, so each group
         // keeps the order the server returned (by name).
@@ -168,6 +200,7 @@ export function EmployeeDirectory() {
           prev ? (mapped.find((e) => String(e.id) === String(prev.id)) ?? prev) : null,
         )
         setMeta(response?.meta ?? null)
+        setListVersion((version) => version + 1)
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Failed to load employees.')
         setEmployees([])
@@ -176,7 +209,7 @@ export function EmployeeDirectory() {
         setLoading(false)
       }
     },
-    [context, searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter],
+    [context, searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter, customFilter],
   )
 
   React.useEffect(() => {
@@ -310,29 +343,44 @@ export function EmployeeDirectory() {
     ]
   }, [employees, loading])
 
+  // The row menu lives in a memoised column (below), so what it does when it is clicked has to read the LATEST `load`: a search or filter set after the columns were made must still
+  // be in force when somebody is suspended, or the list quietly turns into everybody while the box still shows the search.
+  const loadRef = React.useRef(load)
+  React.useEffect(() => {
+    loadRef.current = load
+  })
+
   async function changeStatus(employee: Employee, next: 0 | 1) {
     const verb = next === 0 ? 'Suspend access for' : 'Restore access for'
     if (!window.confirm(`${verb} ${employee.full_name}?`)) return
 
     try {
       const response = await employeeDirectoryService.setStatus(context, employee.id, next)
-      await load({ clearNotice: false })
+      await loadRef.current({ clearNotice: false })
       setNotice(response?.message || 'Status updated.')
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : 'Failed to update status.')
     }
   }
 
-  /** A CSV of exactly what is on screen, built from the rows already loaded. */
-  function exportCsv(rows: Employee[]) {
-    const headers = ['Employee No', 'Name', 'Email', 'Mobile', 'Center', 'Department', 'Job Role', 'Status', 'Joined']
-    const escape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
-    const body = rows.map((e) =>
-      [e.employee_no, e.full_name, e.email, e.mobile, e.location_name || 'No center', e.department_name, e.jobRole, e.status, e.join_Date]
-        .map(escape)
-        .join(','),
-    )
-    const csv = [headers.map(escape).join(','), ...body].join('\r\n')
+  /**
+   * A CSV of exactly what is on screen, built from the rows already loaded. The answers of EVERY custom field (the table shows only the first few) are read for these people when
+   * the file is asked for; if they cannot be read the file is not made, rather than made with columns that are silently empty.
+   */
+  async function exportCsv(rows: Employee[]) {
+    let answerOf: AnswerReader | null = null
+
+    if (customFields.columns.length > 0) {
+      setNotice('Preparing the file...')
+      try {
+        answerOf = await customFields.answersFor(rows.map((employee) => Number(employee.id)))
+      } catch (cause) {
+        setNotice(`The file was not made, because the custom fields could not be read: ${cause instanceof Error ? cause.message : 'the server did not answer'}`)
+        return
+      }
+    }
+
+    const csv = employeeDirectoryCsv(rows, customFields.columns, answerOf)
 
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
     const link = document.createElement('a')
@@ -422,6 +470,19 @@ export function EmployeeDirectory() {
         </span>
       ),
     },
+    ...customFields.shownColumns.map((field): Column<Employee> => ({
+      // A custom field has no key on the row; its text comes from the hook, so the id only has to be unique.
+      id: `custom_${field.id}` as keyof Employee,
+      header: field.label,
+      render: (_, row) => {
+        const text = customFields.textOf(row.id, field)
+        return (
+          <span title={text ?? undefined} className={cn('block max-w-56 truncate text-sm', text ? 'font-medium' : 'text-muted-foreground')}>
+            {text ?? '—'}
+          </span>
+        )
+      },
+    })),
     {
       id: 'status',
       header: 'Status',
@@ -437,11 +498,12 @@ export function EmployeeDirectory() {
       width: '16',
       render: (_, row) => renderRowActions(row),
     },
-    // changeStatus closes over `load` and `context`, both stable for a render.
+    // The columns change when the custom columns or what they say change. The row menu reads the latest `load` through `loadRef` when it is used, and `context` is made once, so nothing
+    // else here can go stale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [])
+  ], [customFields.shownColumns, customFields.textOf])
 
-  const hasFilters = Boolean(searchQuery || locationFilter || departmentFilter || jobRoleFilter || statusFilter)
+  const hasFilters = Boolean(searchQuery || locationFilter || departmentFilter || jobRoleFilter || statusFilter || Object.values(customFilter).some(Boolean))
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 space-y-6 duration-500 ease-out">
@@ -570,7 +632,16 @@ export function EmployeeDirectory() {
             setDepartmentFilter('')
             setJobRoleFilter('')
             setStatusFilter('')
+            clearCustomFilters()
           }} />
+          <CustomFieldFilters
+            fields={customFields.filters}
+            values={customFilter}
+            resetKey={customReset}
+            onChange={(fieldId, value) => setCustomFilter((before) => ({ ...before, [String(fieldId)]: value }))}
+            onClear={clearCustomFilters}
+          />
+          {customFields.error && <p className="mt-2 text-xs text-muted-foreground">The custom fields could not be loaded: {customFields.error}</p>}
         </div>
         <CardContent className="p-0">
           {viewMode !== 'list' ? (

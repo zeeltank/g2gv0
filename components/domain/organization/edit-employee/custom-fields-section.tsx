@@ -1,46 +1,40 @@
 'use client'
 
 /**
- * The organisation's own fields on the employee record.
+ * The custom fields of a record, at the import path that sixteen screens already use (the employee's Edit tab, every CRM detail page, the leave drawer, the product page).
  *
- * ═══════════════════════════════════════════════════════════════════════════
- * THIS IS WHAT MAKES FIELDS CONFIGURATION A FEATURE
- * ═══════════════════════════════════════════════════════════════════════════
+ * It is now the SAME component every form uses (`components/domain/fields/custom-fields-section.tsx`), so a field an administrator defines in Field settings (one offered by the
+ * platform, one made for a whole group, one limited to some roles, a phone number, a pick-several list) reaches these screens exactly as it reaches the Add employee wizard. This file
+ * only keeps the OLD way of being called, so none of the sixteen had to change:
  *
- * Defining a field and never rendering it is a row in a table. Until this
- * existed, the Platform Services console could describe a field in detail and no
- * employee would ever see it — which is the state LMS K-12 is in for staff
- * records to this day: it serves the definitions from `UserManagementApiController`
- * and has no screen that reads them.
+ *   - a record table and an id (0 with `allowNew` for a record that is not saved yet),
+ *   - the answers as one map, field id to answer, held by the parent so one Save writes the record and these together,
+ *   - `onFieldsLoaded`, so a parent can decide whether to show its tab at all (the fields come back in the shape that callback has always received).
  *
- * ── IT RENDERS NOTHING WHEN NOTHING IS DEFINED ──────────────────────────────
- *
- * Most organisations define no custom fields, and an always-present "Custom
- * fields" heading over an empty panel is clutter on every employee record in the
- * product. The section appears only when the tenant has actually configured
- * something.
- *
- * ── CONTROLLED, NOT SELF-SAVING ─────────────────────────────────────────────
- *
- * The values live in the parent so one "Save changes" writes the profile and
- * these together. A second Save button beside the first would ask somebody to
- * understand that the employee record has two halves that persist separately —
- * and the failure mode of forgetting the second one is silent data loss.
+ * The record table IS the record's name in the Field settings registry (`config/fields.php` keeps the table name as the key), so nothing is translated.
  */
 
-import { useEffect, useState } from 'react'
-import { AlertCircle, Loader2 } from 'lucide-react'
+import { CustomFieldsSection as FieldsSection } from '@/components/domain/fields/custom-fields-section'
+import type { ResolvedField } from '@/lib/fields/types'
+import type { CustomFieldEntry } from '@/lib/platform/custom-field-values'
 
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
-import { DatePicker } from '@/components/ui/date-picker'
-import { toDateOnly, fromDateOnly } from '@/lib/date-only'
-import { describePlatformError } from '@/lib/platform/client'
-import {
-  fetchCustomFieldForm,
-  type CustomFieldEntry,
-} from '@/lib/platform/custom-field-values'
+/** A field in the shape `onFieldsLoaded` has always been given. Only what a parent could have looked at is filled in. */
+function asEntry(field: ResolvedField): CustomFieldEntry {
+  return {
+    id: field.id,
+    field_name: field.key,
+    field_label: field.label,
+    field_type: field.type,
+    field_message: field.help_text,
+    required: field.required,
+    sort_order: 0,
+    min_value: field.number_min,
+    max_value: field.number_max,
+    validation_pattern: null,
+    options: field.options.map((option) => ({ display_text: option.label, display_value: option.value })),
+    value: field.value ?? null,
+  }
+}
 
 export function CustomFieldsSection({
   recordTable,
@@ -49,6 +43,7 @@ export function CustomFieldsSection({
   onChange,
   onFieldsLoaded,
   allowNew = false,
+  errors,
 }: {
   recordTable: string
   recordId: number
@@ -58,168 +53,22 @@ export function CustomFieldsSection({
   onFieldsLoaded?: (fields: CustomFieldEntry[]) => void
   /** An Add form: record 0 means a record that is not saved yet, and the definitions are loaded (no values). Off by default so a missing id still loads nothing. */
   allowNew?: boolean
+  /** Field id to what the server said about it, shown beside the field. */
+  errors?: Record<number, string | undefined>
 }) {
-  const [fields, setFields] = useState<CustomFieldEntry[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!recordId && !allowNew) return
-
-    let cancelled = false
-
-    fetchCustomFieldForm(recordTable, recordId)
-      .then((form) => {
-        if (cancelled) return
-        setFields(form.fields)
-        setError(null)
-        onFieldsLoaded?.(form.fields)
-
-        /*
-         * Seed the parent with what is stored, so an untouched field saves back
-         * the value it already had rather than null. Without this, opening the
-         * record and pressing Save would blank every custom field the parent had
-         * no entry for.
-         */
-        const seeded: Record<number, string | null> = {}
-        for (const field of form.fields) seeded[field.id] = field.value
-        onChange(seeded)
-      })
-      .catch((cause: unknown) => {
-        if (cancelled) return
-        setError(describePlatformError(cause, 'The custom fields could not be loaded.'))
-        setFields([])
-      })
-
-    return () => {
-      cancelled = true
-    }
-    // The callbacks are deliberately not dependencies: they are recreated every
-    // parent render, and including them would refetch on every keystroke.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordTable, recordId])
-
-  if (fields === null) {
-    return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-        Loading this organisation&rsquo;s fields…
-      </div>
-    )
-  }
-
-  if (error) {
-    /*
-     * A strip, not a replacement for the tab.
-     *
-     * These fields are additional to the employee record; failing to load them
-     * must not stop somebody editing the name and address that did load.
-     */
-    return (
-      <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-        <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <span>{error} The rest of this record can still be saved.</span>
-      </div>
-    )
-  }
-
-  if (fields.length === 0) return null
-
-  const set = (id: number, value: string | null) => onChange({ ...values, [id]: value })
+  if (!recordId && !allowNew) return null
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      {fields.map((field) => {
-        const value = values[field.id] ?? ''
-
-        return (
-          <div key={field.id} className="space-y-1.5">
-            <Label htmlFor={`cf-${field.id}`}>
-              {field.field_label}
-              {field.required && <span className="ml-0.5 text-destructive">*</span>}
-            </Label>
-
-            {field.field_type === 'dropdown' ? (
-              /* The house Select takes `options` and hands back the value itself —
-                 it is not a native <select>, so children and `event.target` do not
-                 apply. */
-              <Select
-                id={`cf-${field.id}`}
-                value={value}
-                placeholder="Not set"
-                onChange={(next) => set(field.id, next || null)}
-                options={field.options.map((option) => ({
-                  label: option.display_text,
-                  value: option.display_value,
-                }))}
-              />
-            ) : field.field_type === 'checkbox' ? (
-              /*
-               * A checkbox field stores one of its declared option values, not a
-               * boolean — that is what the options table is for. Rendered as a
-               * group so the stored value keeps meaning what the administrator
-               * configured rather than being coerced to true/false.
-               */
-              <div className="space-y-1">
-                {field.options.map((option) => (
-                  <label
-                    key={option.display_value}
-                    className="flex items-center gap-2 text-sm text-foreground"
-                  >
-                    <input
-                      type="checkbox"
-                      className="size-3.5"
-                      checked={value === option.display_value}
-                      onChange={(event) =>
-                        set(field.id, event.target.checked ? option.display_value : null)
-                      }
-                    />
-                    {option.display_text}
-                  </label>
-                ))}
-              </div>
-            ) : field.field_type === 'date' ? (
-              <DatePicker
-                value={fromDateOnly(value) ?? undefined}
-                onChange={(date) => set(field.id, date ? toDateOnly(date) : null)}
-              />
-            ) : field.field_type === 'textarea' ? (
-              <textarea
-                id={`cf-${field.id}`}
-                value={value}
-                onChange={(event) => set(field.id, event.target.value || null)}
-                rows={3}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            ) : (
-              <Input
-                id={`cf-${field.id}`}
-                type={field.field_type === 'number' ? 'number' : 'text'}
-                value={value}
-                onChange={(event) => set(field.id, event.target.value || null)}
-                // Native, real-time feedback for the rule the server also enforces —
-                // see `FieldConfigController::validateField()` and
-                // `CustomFieldValues::invalidReason()` for the authoritative check this
-                // is a convenience in front of, not a replacement for.
-                {...(field.field_type === 'number'
-                  ? {
-                      min: field.min_value ?? undefined,
-                      max: field.max_value ?? undefined,
-                    }
-                  : {
-                      pattern: field.validation_pattern ?? undefined,
-                      title: field.validation_pattern
-                        ? `Must match: ${field.validation_pattern}`
-                        : undefined,
-                    })}
-              />
-            )}
-
-            {field.field_message && (
-              <p className="text-xs text-muted-foreground">{field.field_message}</p>
-            )}
-          </div>
-        )
-      })}
-    </div>
+    <FieldsSection
+      entity={recordTable}
+      surface={recordId ? 'edit' : 'create'}
+      recordId={recordId || null}
+      values={values}
+      onChange={onChange}
+      errors={errors}
+      // The parents already put a heading over this ("Additional Details", a tab called "Custom Fields"); a second one would say it twice.
+      title={null}
+      onFieldsLoaded={onFieldsLoaded ? (fields) => onFieldsLoaded(fields.map(asEntry)) : undefined}
+    />
   )
 }

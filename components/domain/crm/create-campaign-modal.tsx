@@ -12,6 +12,10 @@ import { chosenProduct, productPayload } from '@/lib/campaigns/model'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
 import { useProductChoices } from '@/lib/product-picker/use-product-choices'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { Campaign, CampaignPayload, CrmPicklistValue } from '@/types/crm'
 import { CampaignProductSelect } from './campaign-parts'
 import { useAssignableEmployees } from './lead-employees'
@@ -34,6 +38,8 @@ const EMPTY: CampaignPayload = {
 export function CreateCampaignModal({ isOpen, onClose, onSaved, campaign, picklists }: Props) {
   const context = useMemo(() => getLaravelContext(), [])
   const employees = useAssignableEmployees(context, isOpen)
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded while the dialog is open and sent with the save, where the server checks every one.
+  const custom = useCustomFields({ entity: 'crm_campaigns', surface: campaign ? 'edit' : 'create', recordId: campaign ? Number(campaign.id) : null, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<Campaign | null | 'unset'>('unset')
   const [form, setForm] = useState<CampaignPayload>(EMPTY)
@@ -62,6 +68,7 @@ export function CreateCampaignModal({ isOpen, onClose, onSaved, campaign, pickli
         }
       : EMPTY)
     setError('')
+    custom.setValues({})
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
   }
@@ -77,17 +84,25 @@ export function CreateCampaignModal({ isOpen, onClose, onSaved, campaign, pickli
       setError('Your ERP session is unavailable. Please sign in again.')
       return
     }
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
 
     setSubmitting(true)
     setError('')
     try {
       const payload: CampaignPayload = { ...form, ...productPayload(campaign?.product?.id ?? null, chosenProduct(productValue), campaign !== null) }
+      // The answers go WITH the request: the server checks them before the campaign is made (a refused answer means no campaign) and stores them with it.
+      const body: CampaignPayload & { custom_fields?: CustomFieldsPayload } = { ...payload }
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
       const response = campaign
-        ? await crmService.updateCampaign(context, campaign.id, payload)
-        : await crmService.createCampaign(context, payload)
-      onSaved(response.message)
+        ? await crmService.updateCampaign(context, campaign.id, body)
+        : await crmService.createCampaign(context, body)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that campaign.')
     } finally {
       setSubmitting(false)
@@ -216,6 +231,16 @@ export function CreateCampaignModal({ isOpen, onClose, onSaved, campaign, pickli
             <Label htmlFor="campaign-description">Description</Label>
             <Textarea id="campaign-description" rows={3} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} />
           </div>
+
+          <CustomFieldsSection
+            entity="crm_campaigns"
+            surface={campaign ? 'edit' : 'create'}
+            recordId={campaign ? Number(campaign.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
 
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>

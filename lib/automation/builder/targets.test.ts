@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { changeTargetWord, composeTarget, describeTarget, parseTarget, personIdOf, roleKeyOf, targetChoices, targetChoicesWith } from './targets'
+import { changeTargetWord, composeTarget, describeTarget, parseTarget, personIdOf, restrictWords, roleKeyOf, targetChoices, targetChoicesWith } from './targets'
 
 /** Hand-written expectations: the "Who" choices are the scope's words, in friendly names, minus the ones that would mean nothing for this workflow. */
 
@@ -115,5 +115,29 @@ describe('the words for the server', () => {
     assert.equal(describeTarget('user:12'), 'A specific person')
     assert.equal(describeTarget('role:hr_manager'), 'Everyone with a role: HR manager')
     assert.equal(describeTarget(''), 'Nobody chosen yet')
+  })
+})
+
+describe('restrictWords', () => {
+  const tenant = ['owner', 'subject', 'subject_manager', 'subject_department_head', 'user', 'role']
+
+  it('keeps every word the scope has when the field names none of its own (a notice, a task)', () => {
+    assert.deepEqual(restrictWords(tenant, []), tenant)
+    assert.deepEqual(restrictWords(tenant, null), tenant)
+    assert.deepEqual(restrictWords(tenant, undefined), tenant)
+  })
+
+  it('narrows to the words the field allows, in the order the scope lists them, so an approval never offers "Me" or "the person it is about"', () => {
+    assert.deepEqual(restrictWords(tenant, ['user', 'role', 'subject_manager', 'subject_department_head']), ['subject_manager', 'subject_department_head', 'user', 'role'])
+  })
+
+  it('never ADDS a word the scope does not have: a personal workflow, which can only reach its owner, is offered nothing to approve with', () => {
+    assert.deepEqual(restrictWords(['owner', 'subject'], ['user', 'role', 'subject_manager', 'subject_department_head']), [])
+  })
+
+  it('does not change the list it is given', () => {
+    const given = [...tenant]
+    restrictWords(given, ['role'])
+    assert.deepEqual(given, tenant)
   })
 })

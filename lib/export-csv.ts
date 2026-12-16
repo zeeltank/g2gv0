@@ -13,10 +13,32 @@ export type CsvColumn<T> = {
   value: (row: T) => string | number | null | undefined
 }
 
-function csvCell(value: string | number | null | undefined): string {
-  const text = value === null || value === undefined ? '' : String(value)
+/** A cell that starts with one of these is read by Excel and Google Sheets as a formula, whatever quotes surround it (OWASP "CSV injection"). */
+const FORMULA_START = /^[=+\-@\t\r]/
 
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+/**
+ * Text written by somebody else (a name, a free-text answer to a custom field) can start with anything. A leading apostrophe makes a spreadsheet show the text
+ * as it is instead of running it. The price: a value that really starts with one of these characters (a phone number written `+91 ...`, a negative number)
+ * reaches a program that is not a spreadsheet with the apostrophe in front of it. That is the accepted trade for a file a person opens in Excel.
+ */
+export function neutraliseFormula(text: string): string {
+  return FORMULA_START.test(text) ? `'${text}` : text
+}
+
+function csvCell(value: string | number | null | undefined): string {
+  const text = neutraliseFormula(value === null || value === undefined ? '' : String(value))
+
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+/**
+ * Every cell made safe and quoted, a header line first, lines ended by CRLF as the CSV standard says: the shape the Employee Directory's file has always had
+ * (so a script that reads it keeps working), now with the one thing it lacked.
+ */
+export function toQuotedCsv(headers: readonly string[], rows: ReadonlyArray<ReadonlyArray<unknown>>): string {
+  const quoted = (value: unknown) => `"${neutraliseFormula(value === null || value === undefined ? '' : String(value)).replace(/"/g, '""')}"`
+
+  return [headers, ...rows].map((cells) => cells.map(quoted).join(',')).join('\r\n')
 }
 
 export function toCsv<T>(rows: T[], columns: CsvColumn<T>[]): string {

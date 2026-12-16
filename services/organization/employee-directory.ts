@@ -1,4 +1,5 @@
 import { apiClient } from '@/services/core'
+import { customFilterParams } from '@/lib/fields/list-params'
 import type { LaravelContext } from '@/lib/laravel-context'
 
 /**
@@ -165,6 +166,8 @@ export type EmployeeFilters = {
   locationId?: string
   /** '0' | '1' | '' - kept as a string so '0' survives the truthiness check. */
   status?: string
+  /** Custom fields to narrow the list by: field id to what is asked for. Only the ones the person was offered as filters are accepted by the server. */
+  custom?: Record<string, string>
 }
 
 export type EmployeeTransferRow = {
@@ -246,6 +249,7 @@ function listParams(context: LaravelContext, filters: EmployeeFilters = {}) {
     ...(filters.jobroleId ? { jobrole_id: filters.jobroleId } : {}),
     ...(filters.locationId ? { location_id: filters.locationId } : {}),
     ...(filters.status ? { status: filters.status } : {}),
+    ...customFilterParams(filters.custom),
   }
 }
 
