@@ -71,6 +71,7 @@ import { AskFirstButton } from './ask-first'
 import { ReadinessBar } from './profile-readiness-bar'
 import { removeEvidenceQuestion } from '@/lib/competency/library-ask-first-copy'
 import type { EmployeeCompetencyItem } from '@/services/competency'
+import { EmployeeAdditionalDetails } from '@/components/domain/fields/employee-additional-details'
 
 // UI-2: the sections are real tabs (the shared PageTabs: role=tab, arrow keys, one tab stop, a focus ring), in sentence case, without an icon each. "Progress" is the real record
 // (competency_rating_history, the same report My Capability shows) and replaced "Competency history", which was the old skill matrix sorted by date; "Profile info" is gone because
@@ -456,6 +457,8 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
           )}
         </p>
       )}
+
+      <EmployeeAdditionalDetails recordId={effectiveUserId} />
 
       <PageTabs tabs={PROFILE_TABS} active={activeTab} onChange={setActiveTab} label="Employee profile sections" idPrefix="profile" />
 
