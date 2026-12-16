@@ -34,7 +34,7 @@ const tableVariants = cva('w-full', {
 
 interface Column<T> {
   id: keyof T
-  header: string
+  header: React.ReactNode
   render?: (value: T[keyof T], row: T) => React.ReactNode
   sortable?: boolean
   width?: string
