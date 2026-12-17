@@ -12,6 +12,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { SelectInput } from '../components'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import type { Department } from '@/lib/gtg-org-data'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { organizationService, type LaravelDepartmentEmployee } from '@/services/organization'
@@ -56,6 +58,12 @@ export function EditDepartmentDialog({
   const [headInput, setHeadInput] = useState('')
   const [headCandidates, setHeadCandidates] = useState<LaravelDepartmentEmployee[]>([])
   const [centers, setCenters] = useState<Center[]>([])
+  const custom = useCustomFields({
+    entity: 'hrms_departments',
+    surface: 'edit',
+    recordId: department ? Number(department.id) : null,
+    enabled: isOpen,
+  })
 
   // Seeded from the row every time a different department opens, so an edit
   // round-trips instead of showing the previous department's draft.
@@ -182,6 +190,15 @@ export function EditDepartmentDialog({
     const nextDescription = description.trim()
     const nextStatus = Number(statusInput)
 
+    if (custom.loading) {
+      setError('Loading additional details. Please wait a moment.')
+      return
+    }
+    if (!custom.validate()) {
+      setError('Some additional details need attention.')
+      return
+    }
+
     // Compares every field the form shows - comparing the name alone would
     // make editing only the code look like a no-op and close without saving.
     const unchanged =
@@ -191,7 +208,8 @@ export function EditDepartmentDialog({
       parentInput === (department.parentId ?? '') &&
       locationInput === (department.locationId ?? '') &&
       nextStatus === (department.status === 'Active' ? 1 : 0) &&
-      headInput === (department.hodId ?? '')
+      headInput === (department.hodId ?? '') &&
+      !custom.dirty
 
     if (unchanged) {
       close()
@@ -218,10 +236,12 @@ export function EditDepartmentDialog({
         ...(locationInput !== (department.locationId ?? '')
           ? { location_id: locationInput ? Number(locationInput) : null }
           : {}),
+        ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
       })
 
       onSaved(`${department.parent ? 'Sub-department' : 'Department'} updated successfully.`)
     } catch (cause) {
+      custom.applyServerErrors(cause instanceof Error ? cause : null)
       setError(cause instanceof Error ? cause.message : 'Failed to save department.')
     } finally {
       setIsSaving(false)
@@ -385,6 +405,16 @@ export function EditDepartmentDialog({
             />
           </div>
 
+          <CustomFieldsSection
+            entity="hrms_departments"
+            surface="edit"
+            recordId={department ? Number(department.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
+
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
 
@@ -392,7 +422,7 @@ export function EditDepartmentDialog({
           <Button type="button" variant="outline" onClick={close} disabled={isSaving}>
             Cancel
           </Button>
-          <Button type="button" onClick={() => void save()} disabled={isSaving}>
+          <Button type="button" onClick={() => void save()} disabled={isSaving || custom.loading}>
             {isSaving ? 'Saving...' : 'Update'}
           </Button>
         </DialogFooter>

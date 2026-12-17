@@ -7,6 +7,7 @@ import { apiClient, webClient, buildApiUrl, ApiError } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
 import { readLaravelSession } from '@/lib/laravel-session'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export type LaravelStatusResponse<T = unknown> = {
   status?: number | string
@@ -724,6 +725,7 @@ export const organizationService = {
       code?: string
       description?: string
       location_id?: number | null
+      custom_fields?: CustomFieldsPayload
     },
   ) =>
     ensureLaravelSuccess(apiClient.post<LaravelStatusResponse<{ id: number }>>(
@@ -736,6 +738,7 @@ export const organizationService = {
         ...(data.code !== undefined ? { code: data.code } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
         ...(data.location_id !== undefined ? { location_id: data.location_id } : {}),
+        ...(data.custom_fields !== undefined ? { custom_fields: data.custom_fields } : {}),
       },
     )),
 
@@ -757,6 +760,7 @@ export const organizationService = {
       status?: number
       parent_id?: number
       location_id?: number | null
+      custom_fields?: CustomFieldsPayload
     },
   ) =>
     ensureLaravelSuccess(apiClient.put<LaravelStatusResponse>(

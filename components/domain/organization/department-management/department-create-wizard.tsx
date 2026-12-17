@@ -23,6 +23,8 @@ import { DepartmentJobRolesPanel } from './department-job-roles-panel'
 import { SopsTab } from './sops-tab'
 import { PoliciesTab } from './policies-tab'
 import { RulesTab } from './rules-tab'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 
 /**
  * Creating a department, properly.
@@ -95,6 +97,11 @@ export function DepartmentCreateWizard({
   const [headName, setHeadName] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
+  const custom = useCustomFields({
+    entity: 'hrms_departments',
+    surface: 'create',
+    enabled: open,
+  })
 
   const isCenterLockedByParent = Boolean(initialParent?.locationId)
 
@@ -169,6 +176,14 @@ export function DepartmentCreateWizard({
       setError('Department name is required.')
       return
     }
+    if (custom.loading) {
+      setError('Loading additional details. Please wait a moment.')
+      return
+    }
+    if (!custom.validate()) {
+      setError('Some additional details need attention.')
+      return
+    }
 
     setIsSaving(true)
     setError('')
@@ -179,6 +194,7 @@ export function DepartmentCreateWizard({
         code: code.trim(),
         description: description.trim(),
         location_id: locationId ? Number(locationId) : null,
+        ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
       })
 
       const newId = response?.data?.id
@@ -213,6 +229,7 @@ export function DepartmentCreateWizard({
       onCreated?.()
       setStep(1)
     } catch (cause) {
+      custom.applyServerErrors(cause instanceof Error ? cause : null)
       setError(cause instanceof Error ? cause.message : 'Failed to create department.')
     } finally {
       setIsSaving(false)
@@ -380,6 +397,14 @@ export function DepartmentCreateWizard({
                   className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 />
               </div>
+              <CustomFieldsSection
+                entity="hrms_departments"
+                surface="create"
+                fields={custom.fields}
+                values={custom.values}
+                onChange={custom.setValues}
+                errors={custom.errors}
+              />
             </div>
           )}
 
@@ -449,7 +474,7 @@ export function DepartmentCreateWizard({
             )}
 
             {step === 0 && (
-              <Button type="button" onClick={() => void createDepartment()} disabled={isSaving || !name.trim()}>
+              <Button type="button" onClick={() => void createDepartment()} disabled={isSaving || custom.loading || !name.trim()}>
                 {isSaving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
                 Save &amp; continue
               </Button>
