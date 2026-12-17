@@ -27,7 +27,9 @@ import { useSearchParams } from 'next/navigation'
 import { AlertTriangle, Check, ExternalLink, Loader2, Trash2, X } from 'lucide-react'
 
 import { SectionCard, StatusChip, type ConsoleStatus } from '@/components/shared/console-ui'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { PlatformGrid } from '@/components/shell/platform-shell'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { describePlatformError, PlatformApiError } from '@/lib/platform/client'
 import {
   deleteIntegration,
@@ -202,7 +204,7 @@ function ProviderCard({
 const inputClass =
   'w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
-function CredentialForm({
+export function CredentialForm({
   provider,
   onChanged,
 }: {
@@ -210,6 +212,9 @@ function CredentialForm({
   onChanged: () => void
 }) {
   const fields = provider.fields ?? []
+  const recordId = provider.id ?? null
+  const surface = recordId ? 'edit' : 'create'
+  const custom = useCustomFields({ entity: 'g2g_integration_credentials', surface, recordId, enabled: true })
 
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((field) => [field.key, field.value == null ? '' : String(field.value)])),
@@ -235,10 +240,16 @@ function CredentialForm({
     setFormError(null)
     setNotice(null)
 
+    if (!custom.validate()) {
+      setSaving(false)
+      return
+    }
+
     try {
-      await saveIntegration(provider.key, numericFieldsToPayload())
+      await saveIntegration(provider.key, numericFieldsToPayload(), custom.payload)
       onChanged()
     } catch (cause: unknown) {
+      custom.applyServerErrors(cause instanceof Error ? cause : null)
       setFormError(cause instanceof PlatformApiError ? cause.message : describePlatformError(cause))
     } finally {
       setSaving(false)
@@ -288,11 +299,21 @@ function CredentialForm({
         ))}
       </div>
 
+      <CustomFieldsSection
+        entity="g2g_integration_credentials"
+        surface={surface}
+        recordId={recordId}
+        fields={custom.fields}
+        values={custom.values}
+        onChange={custom.setValues}
+        errors={custom.errors}
+      />
+
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={save}
-          disabled={saving}
+          disabled={saving || custom.loading}
           className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {saving && <Loader2 className="size-3 animate-spin" />}

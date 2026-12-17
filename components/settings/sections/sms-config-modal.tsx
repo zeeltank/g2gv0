@@ -24,6 +24,8 @@ import { Label } from '@/components/ui/label'
 import { useLaravelContext } from '@/hooks/use-agentic'
 import { isLaravelContextReady } from '@/lib/laravel-context'
 import { apiClient } from '@/services/core'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 
 export interface SmsConfig {
   id?: string
@@ -54,6 +56,8 @@ const EMPTY_CONFIG: SmsConfig = {
 
 export function SmsConfigModal({ isOpen, onClose, onSaved, initialConfig }: Props) {
   const resolveContext = useLaravelContext()
+  const recordId = initialConfig?.id && /^\d+$/.test(initialConfig.id) ? Number(initialConfig.id) : null
+  const custom = useCustomFields({ entity: 'g2g_integration_credentials', surface: recordId ? 'edit' : 'create', recordId, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<SmsConfig | null | 'unset'>('unset')
   const [form, setForm] = useState<SmsConfig>(EMPTY_CONFIG)
@@ -93,6 +97,8 @@ export function SmsConfigModal({ isOpen, onClose, onSaved, initialConfig }: Prop
       return
     }
 
+    if (!custom.validate()) return
+
     const context = resolveContext()
     if (!isLaravelContextReady(context)) {
       setError('Your ERP session is unavailable. Please sign in again.')
@@ -113,11 +119,13 @@ export function SmsConfigModal({ isOpen, onClose, onSaved, initialConfig }: Prop
         last_var: form.last_var.trim(),
         test_mobile_number: form.test_mobile_number?.trim() ?? '',
         is_active: form.is_active === false ? 0 : 1,
+        custom_fields: custom.payload,
       })
 
       onSaved(response.message || 'SMS gateway configuration saved successfully.')
       onClose()
     } catch (cause: unknown) {
+      custom.applyServerErrors(cause instanceof Error ? cause : null)
       setError(cause instanceof Error ? cause.message : 'Unable to save SMS gateway settings.')
     } finally {
       setSubmitting(false)
@@ -232,13 +240,23 @@ export function SmsConfigModal({ isOpen, onClose, onSaved, initialConfig }: Prop
               When set, &ldquo;Test connection&rdquo; will dispatch an actual test SMS to this number. When left blank, only a safe gateway reachability check is made.
             </p>
           </div>
+
+          <CustomFieldsSection
+            entity="g2g_integration_credentials"
+            surface={recordId ? 'edit' : 'create'}
+            recordId={recordId}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
         </div>
 
         <DialogFooter className="shrink-0">
           <Button variant="outline" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button onClick={() => void submit()} disabled={submitting || !valid}>
+          <Button onClick={() => void submit()} disabled={submitting || !valid || custom.loading}>
             {submitting ? (
               <>
                 <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />
