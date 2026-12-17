@@ -327,6 +327,7 @@ export interface LeaveTypePayload {
   carryForward?: boolean
   annualQuota?: string | number | null
   departmentId?: string
+  customFields?: CustomFieldsPayload
 }
 
 export interface HolidayPayload {
@@ -695,6 +696,7 @@ export const leaveService = {
       carry_forward: payload.carryForward ? 1 : 0,
       ...(hasQuota ? { annual_quota: Number(quota) } : {}),
       ...optionalParam('department_id', payload.departmentId),
+      ...(payload.customFields && Object.keys(payload.customFields).length > 0 ? { custom_fields: payload.customFields } : {}),
     }
 
     return payload.id

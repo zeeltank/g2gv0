@@ -11,6 +11,8 @@ import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { ErrorState } from '@/components/ui/error-state'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import {
   Dialog,
   DialogContent,
@@ -93,6 +95,12 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
   const [editing, setEditing] = useState<LeaveTypeConfig | null>(null)
   const [form, setForm] = useState<LeaveTypeFormState>(emptyForm)
   const [formError, setFormError] = useState<string | null>(null)
+  const custom = useCustomFields({
+    entity: 'hrms_leave_types',
+    surface: editing ? 'edit' : 'create',
+    recordId: editing?.id ?? null,
+    enabled: isDialogOpen,
+  })
 
   const closeDialog = () => {
     setIsDialogOpen(false)
@@ -166,6 +174,8 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
       return
     }
 
+    if (!custom.validate()) return
+
     const result = await save({
       id: editing?.id,
       leaveType: form.name.trim(),
@@ -174,11 +184,13 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
       carryForward: form.carryForward,
       annualQuota: form.annualQuota.trim() || null,
       departmentId: form.departmentId || undefined,
+      customFields: Object.keys(custom.payload).length > 0 ? custom.payload : undefined,
     })
 
     if (result.ok) {
       closeDialog()
     } else {
+      custom.applyServerErrors(result.error)
       setFormError(result.message)
     }
   }
@@ -351,6 +363,17 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
               options={statusOptions}
             />
           </div>
+
+          <CustomFieldsSection
+            entity="hrms_leave_types"
+            surface={editing ? 'edit' : 'create'}
+            recordId={editing?.id ?? null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+            title="Additional details"
+          />
         </div>
         <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:gap-0">
           <Button variant="outline" className="w-full sm:w-auto" onClick={closeDialog}>
