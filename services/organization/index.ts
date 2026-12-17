@@ -554,6 +554,19 @@ function appendDefined(formData: FormData, key: string, value: string | Blob | u
   }
 }
 
+type DepartmentSopPayload = Record<string, string | File | CustomFieldsPayload | undefined>
+
+function appendDepartmentSopValue(formData: FormData, key: string, value: string | File | CustomFieldsPayload | undefined): void {
+  const isBlob = typeof Blob !== 'undefined' && value instanceof Blob
+  if (key === 'custom_fields' && value && typeof value === 'object' && !isBlob) {
+    Object.entries(value).forEach(([fieldId, answer]) => {
+      if (answer !== null && answer !== undefined) formData.append(`custom_fields[${fieldId}]`, answer)
+    })
+    return
+  }
+  appendDefined(formData, key, value as string | Blob | undefined)
+}
+
 function departmentParams(context: LaravelContext) {
   return {
     sub_institute_id: context.subInstituteId,
@@ -1061,14 +1074,27 @@ export const organizationService = {
    */
   saveDepartmentSop: (
     context: LaravelContext,
-    data: Record<string, string | File | undefined>,
+    data: DepartmentSopPayload,
     id?: string,
   ) => {
+    const endpoint = id ? `/department-sops/${id}` : '/department-sops'
+    const hasDocument = Object.values(data).some((value) => typeof File !== 'undefined' && value instanceof File)
+    if (!hasDocument) {
+      const payload = Object.fromEntries(
+        Object.entries(data).filter(([, value]) => value !== undefined),
+      )
+      const query = new URLSearchParams(departmentParams(context)).toString()
+      return ensureLaravelSuccess(apiClient.post<LaravelStatusResponse<DepartmentSop>>(
+        `${endpoint}?${query}`,
+        payload,
+      ))
+    }
+
     const formData = new FormData()
-    Object.entries(data).forEach(([key, value]) => appendDefined(formData, key, value))
+    Object.entries(data).forEach(([key, value]) => appendDepartmentSopValue(formData, key, value))
     const query = new URLSearchParams(departmentParams(context)).toString()
     return ensureLaravelSuccess(apiClient.postForm<LaravelStatusResponse<DepartmentSop>>(
-      id ? `/department-sops/${id}?${query}` : `/department-sops?${query}`,
+      `${endpoint}?${query}`,
       formData,
     ))
   },

@@ -47,6 +47,9 @@ import type { Department } from '@/lib/gtg-org-data'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { organizationService } from '@/services/organization'
 import { useDepartmentContent } from './use-department-content'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export interface Sop {
   id: string
@@ -117,10 +120,12 @@ function IconButton({
 
 function UploadSopForm({
   department,
+  context,
   onSubmit,
   onCancel,
 }: {
   department: Department
+  context: LaravelContext
   /**
    * The second argument is the real File.
    *
@@ -128,18 +133,25 @@ function UploadSopForm({
    * and threw the File itself away, which is part of why "Download" had
    * nothing to serve and had to fabricate a text blob instead.
    */
-  onSubmit: (sop: Sop, file: File | null) => void
+  onSubmit: (sop: Sop, file: File | null, customFields: CustomFieldsPayload) => void
   onCancel: () => void
 }) {
   const [title, setTitle] = useState('')
   const [version, setVersion] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [status, setStatus] = useState('Active')
+  const custom = useCustomFields({
+    entity: 'department_sops',
+    surface: 'create',
+    recordId: null,
+    enabled: true,
+  })
 
   const fileName = file?.name ?? ''
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
+    if (custom.loading || !custom.validate()) return
     const today = new Date().toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'short',
@@ -156,6 +168,7 @@ function UploadSopForm({
         uploadedOn: today,
       },
       file,
+      custom.payload,
     )
   }
 
@@ -170,7 +183,7 @@ function UploadSopForm({
       </div>
 
       <form className="space-y-4" onSubmit={handleSubmit}>
-        <div className="space-y-1.5">
+      <div className="space-y-1.5">
           <label htmlFor="sop-title" className="text-sm font-medium text-foreground">
             Document Title
           </label>
@@ -230,14 +243,24 @@ function UploadSopForm({
               { value: 'Draft', label: 'Draft' },
               { value: 'Archived', label: 'Archived' },
             ]}
-          />
-        </div>
+        />
+      </div>
 
-        <div className="flex items-center justify-end gap-3 pt-2">
+      <CustomFieldsSection
+        entity="department_sops"
+        surface="create"
+        recordId={null}
+        fields={custom.fields}
+        values={custom.values}
+        onChange={custom.setValues}
+        errors={custom.errors}
+      />
+
+      <div className="flex items-center justify-end gap-3 pt-2">
           <Button type="button" variant="outline" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!title.trim()}>
+          <Button type="submit" disabled={!title.trim() || custom.loading}>
             <Upload className="size-4" aria-hidden="true" />
             Upload SOP
           </Button>
@@ -249,25 +272,34 @@ function UploadSopForm({
 
 function EditSopForm({
   sop,
+  context,
   onSubmit,
   onCancel,
 }: {
   sop: Sop
-  onSubmit: (sop: Sop) => void
+  context: LaravelContext
+  onSubmit: (sop: Sop, customFields: CustomFieldsPayload) => void
   onCancel: () => void
 }) {
   const [title, setTitle] = useState(sop.title)
   const [version, setVersion] = useState(sop.version)
   const [status, setStatus] = useState(sop.status)
+  const custom = useCustomFields({
+    entity: 'department_sops',
+    surface: 'edit',
+    recordId: Number(sop.id),
+    enabled: true,
+  })
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
+    if (custom.loading || !custom.validate()) return
     onSubmit({
       ...sop,
       title: title.trim(),
       version: version.trim() || 'v1.0',
       status,
-    })
+    }, custom.payload)
   }
 
   return (
@@ -281,7 +313,7 @@ function EditSopForm({
       </div>
 
       <form className="space-y-4" onSubmit={handleSubmit}>
-        <div className="space-y-1.5">
+      <div className="space-y-1.5">
           <label htmlFor="edit-sop-title" className="text-sm font-medium text-foreground">
             Document Title
           </label>
@@ -320,14 +352,24 @@ function EditSopForm({
               { value: 'Draft', label: 'Draft' },
               { value: 'Archived', label: 'Archived' },
             ]}
-          />
-        </div>
+        />
+      </div>
 
-        <div className="flex items-center justify-end gap-3 pt-2">
+      <CustomFieldsSection
+        entity="department_sops"
+        surface="edit"
+        recordId={Number(sop.id)}
+        fields={custom.fields}
+        values={custom.values}
+        onChange={custom.setValues}
+        errors={custom.errors}
+      />
+
+      <div className="flex items-center justify-end gap-3 pt-2">
           <Button type="button" variant="outline" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!title.trim()}>
+          <Button type="submit" disabled={!title.trim() || custom.loading}>
             <Pencil className="size-4" aria-hidden="true" />
             Save Changes
           </Button>
@@ -586,8 +628,9 @@ export function SopsTab({
     return (
       <UploadSopForm
         department={department}
+        context={context}
         onCancel={() => setUploadOpen(false)}
-        onSubmit={async (sop, file) => {
+        onSubmit={async (sop, file, customFields) => {
           const ok = await persist(
             () => organizationService.saveDepartmentSop(context, {
               department_id: String(department.id),
@@ -595,6 +638,7 @@ export function SopsTab({
               version: sop.version,
               status: sop.status,
               ...(file ? { document: file } : {}),
+              ...(Object.keys(customFields).length > 0 ? { custom_fields: customFields } : {}),
             }),
             'Failed to upload SOP.',
           )
@@ -608,8 +652,9 @@ export function SopsTab({
     return (
       <EditSopForm
         sop={editingSop}
+        context={context}
         onCancel={() => setEditingSop(null)}
-        onSubmit={async (updated) => {
+        onSubmit={async (updated, customFields) => {
           const ok = await persist(
             () => organizationService.saveDepartmentSop(
               context,
@@ -618,6 +663,7 @@ export function SopsTab({
                 title: updated.title,
                 version: updated.version,
                 status: updated.status,
+                ...(Object.keys(customFields).length > 0 ? { custom_fields: customFields } : {}),
               },
               updated.id,
             ),
