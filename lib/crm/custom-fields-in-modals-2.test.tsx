@@ -16,7 +16,7 @@ import { screenKit, type Call } from '../leads/screen-kit'
  *   d. a 422 puts the server's sentence beside the field, keeps the modal open and the typed answer in place, and a second try can succeed.
  * And: an organisation with no custom field gets the modal it always had (nothing drawn, no `custom_fields` in the body); an edit asks for the `edit` form of
  * THAT record, shows what is stored, and sends only an answer that was changed; a second "New ..." starts with an empty answer; and the two "made from another
- * document" modes (a sales order from a quote, an invoice from a sales order) ask for no custom field at all, because those routes take none.
+ * document" modes (a sales order from a quote, an invoice from a sales order) ask for required fields before the guarded conversion request is sent.
  */
 
 afterEach(async () => { await disposeAll() })
@@ -361,38 +361,38 @@ describe('custom fields in a modal that is opened again', () => {
   })
 })
 
-describe('the two "made from another document" modes ask for no custom field', () => {
-  it('a sales order made from a quote: no form is asked for, none is drawn, and the request is the one it always was', async () => {
+describe('the two "made from another document" modes ask for required custom fields', () => {
+  it('a sales order made from a quote: required fields are asked, an empty answer is stopped, and the conversion request carries the answer', async () => {
     const subject = SUBJECTS.find((x) => x.name === 'Sales order')!
     const s = await open(subject, {}, { prefillFromQuoteId: '9' })
-    await s.k.tick(80)
-
-    assert.equal(s.asked.length, 0, 'the custom-field form was never asked for')
-    assert.equal(customInput(s.k), null)
-    assert.ok(!s.k.all('[role="dialog"] h3').some((h) => textOf(h) === 'Additional details'))
-
+    const input = await theField(s.k)
     await press(s.k, 'Create Sales Order')
-    await waitFor(s.k, () => s.saved.length >= 1, 'the from-quote request')
+    assert.equal(s.saved.length, 0, 'a missing required answer stops the conversion')
+    assert.equal(besideField(s.k, input), REQUIRED_SENTENCE)
+
+    await typeInto(s.k, input, 'PO-9')
+    await press(s.k, 'Create Sales Order')
+    await waitFor(s.k, () => s.saved.length >= 1, 'the from-quote request after the required answer')
     assert.equal(s.saved.length, 1)
     assert.ok(s.saved[0].path.endsWith('/crm/sales-orders/from-quote/9'), s.saved[0].path)
-    assert.equal('custom_fields' in s.saved[0].body, false)
+    assert.deepEqual(s.saved[0].body.custom_fields, { '11': 'PO-9' })
     assert.equal(s.closes.count, 1)
   })
 
-  it('an invoice made from a sales order: no form is asked for, none is drawn, and the request is the one it always was', async () => {
+  it('an invoice made from a sales order: required fields are asked, an empty answer is stopped, and the conversion request carries the answer', async () => {
     const subject = SUBJECTS.find((x) => x.name === 'Invoice')!
     const s = await open(subject, {}, { prefillFromSalesOrderId: '5' })
-    await s.k.tick(80)
-
-    assert.equal(s.asked.length, 0, 'the custom-field form was never asked for')
-    assert.equal(customInput(s.k), null)
-    assert.ok(!s.k.all('[role="dialog"] h3').some((h) => textOf(h) === 'Additional details'))
-
+    const input = await theField(s.k)
     await press(s.k, 'Create Invoice')
-    await waitFor(s.k, () => s.saved.length >= 1, 'the from-sales-order request')
+    assert.equal(s.saved.length, 0, 'a missing required answer stops the conversion')
+    assert.equal(besideField(s.k, input), REQUIRED_SENTENCE)
+
+    await typeInto(s.k, input, 'INV-5')
+    await press(s.k, 'Create Invoice')
+    await waitFor(s.k, () => s.saved.length >= 1, 'the from-sales-order request after the required answer')
     assert.equal(s.saved.length, 1)
     assert.ok(s.saved[0].path.endsWith('/crm/invoices/from-sales-order/5'), s.saved[0].path)
-    assert.equal('custom_fields' in s.saved[0].body, false)
+    assert.deepEqual(s.saved[0].body.custom_fields, { '11': 'INV-5' })
     assert.equal(s.closes.count, 1)
   })
 })

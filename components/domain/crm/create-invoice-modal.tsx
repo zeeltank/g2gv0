@@ -54,9 +54,9 @@ export function CreateInvoiceModal({ isOpen, onClose, onSaved, invoice, prefill,
   const contacts = useContactOptions(context, isOpen)
 
   // The organisation's own questions for this form (Platform Services > Field settings): loaded when the modal opens and sent with the request, where the server checks every one.
-  // Off in the "from sales order" mode: that route copies the order and takes no form, and the server's check does not watch it, so a field offered there would be dropped.
   const fromSalesOrder = !invoice && !!prefillFromSalesOrderId
-  const custom = useCustomFields({ entity: 'crm_invoices', surface: invoice ? 'edit' : 'create', recordId: invoice ? Number(invoice.id) : null, enabled: isOpen && !fromSalesOrder })
+  // A conversion asks only required questions; the server guard remains authoritative for every answer sent.
+  const custom = useCustomFields({ entity: 'crm_invoices', surface: invoice ? 'edit' : 'create', recordId: invoice ? Number(invoice.id) : null, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<CrmInvoice | null | 'unset'>('unset')
   const [form, setForm] = useState<CrmInvoicePayload>(emptyForm(prefill, invoiceStages))
@@ -97,23 +97,7 @@ export function CreateInvoiceModal({ isOpen, onClose, onSaved, invoice, prefill,
       return
     }
 
-    if (!invoice && prefillFromSalesOrderId) {
-      // Header + line items are copied server-side from the Sales Order - no local form fields to validate here.
-      setSubmitting(true)
-      setError('')
-      try {
-        const response = await crmService.createInvoiceFromSalesOrder(context, prefillFromSalesOrderId)
-        onSaved(response.message, response.data)
-        onClose()
-      } catch (reason) {
-        setError(reason instanceof Error ? reason.message : 'Unable to create this invoice from the sales order.')
-      } finally {
-        setSubmitting(false)
-      }
-      return
-    }
-
-    if (!form.subject?.trim() || !form.assignedTo) {
+    if (!fromSalesOrder && (!form.subject?.trim() || !form.assignedTo)) {
       setError('Subject and Assigned To are required.')
       return
     }
@@ -121,6 +105,22 @@ export function CreateInvoiceModal({ isOpen, onClose, onSaved, invoice, prefill,
     // The organisation's own fields: the same rules the server applies, checked here first so a problem is shown beside its field and nothing is sent.
     if (!custom.validate()) {
       setError('Some custom fields need attention.')
+      return
+    }
+
+    if (fromSalesOrder && prefillFromSalesOrderId) {
+      setSubmitting(true)
+      setError('')
+      try {
+        const response = await crmService.createInvoiceFromSalesOrder(context, prefillFromSalesOrderId, custom.payload)
+        onSaved(response.message, response.data)
+        onClose()
+      } catch (reason) {
+        custom.applyServerErrors(reason instanceof Error ? reason : null)
+        setError(reason instanceof Error ? reason.message : 'Unable to create this invoice from the sales order.')
+      } finally {
+        setSubmitting(false)
+      }
       return
     }
 
@@ -160,7 +160,18 @@ export function CreateInvoiceModal({ isOpen, onClose, onSaved, invoice, prefill,
 
         {prefillFromSalesOrderId && !invoice ? (
           <>
-            {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1">
+              <CustomFieldsSection
+                entity="crm_invoices"
+                surface="create"
+                recordId={null}
+                fields={custom.fields.filter((field) => field.required)}
+                values={custom.values}
+                onChange={custom.setValues}
+                errors={custom.errors}
+              />
+              {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+            </div>
             <DialogFooter className="shrink-0">
               <Button variant="outline" onClick={onClose}>Cancel</Button>
               <Button onClick={() => void submit()} disabled={submitting}>
