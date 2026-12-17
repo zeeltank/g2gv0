@@ -97,7 +97,10 @@ export function CustomFieldsSection({
         // What is stored goes to the host first, so saving without touching a field writes back what it had and not nothing.
         const seeded: Record<number, string | null> = {}
         for (const field of result.fields) {
-          if (isAnswerable(field)) seeded[field.id] = field.value ?? null
+          // Detail fields are intentionally non-editable, but their saved answer
+          // still belongs in the read-only display. Masked answers arrive as null
+          // from the server and therefore remain hidden.
+          if (isAnswerable(field) || readOnly) seeded[field.id] = field.value ?? null
         }
         latest.current.onChange(seeded)
       })

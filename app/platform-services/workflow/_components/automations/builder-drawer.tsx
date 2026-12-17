@@ -24,6 +24,8 @@ import { ConditionRow, StepCard } from './builder-parts'
 import { GroupedPicker } from './grouped-picker'
 import type { PeopleState } from './param-field'
 import { TryItPanel } from './try-it-panel'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 
 const FORM_ID = 'automation-builder-form'
 const NO_SERVER: ServerProblems = { fields: {}, steps: {}, conditions: {}, general: [] }
@@ -82,6 +84,12 @@ export function BuilderDrawer({ catalog, workflow, onClose, onSaved, onTurnedOn 
   const [errorToken, setErrorToken] = useState(0)
   const [tryOpen, setTryOpen] = useState(false)
   const { confirm, confirmDialog } = useConfirm()
+  const custom = useCustomFields({
+    entity: 'gtm_workflows',
+    surface: creating ? 'create' : 'edit',
+    recordId: workflow?.id ?? null,
+    enabled: true,
+  })
   const formRef = useRef<HTMLFormElement>(null)
   const summaryRef = useRef<HTMLDivElement>(null)
   const tryRef = useRef<HTMLDivElement>(null)
@@ -131,14 +139,19 @@ export function BuilderDrawer({ catalog, workflow, onClose, onSaved, onTurnedOn 
   const save = async () => {
     setAttempted(true)
     if (hasDraftProblems(validateDraft(draft, catalog))) { setErrorToken((n) => n + 1); return }
+    if (!custom.validate()) { setErrorToken((n) => n + 1); return }
     setBusy(true)
     setServer(NO_SERVER)
     try {
-      const input = draftToInput(draft, catalog, creating)
+      const input = {
+        ...draftToInput(draft, catalog, creating),
+        ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
+      }
       if (workflow) await workflowsService.update(workflow.id, input)
       else await workflowsService.create(input)
       onSaved(creating ? 'Saved as a draft. Try it, then turn it on when you are ready.' : 'Saved.')
     } catch (e) {
+      custom.applyServerErrors(e instanceof Error ? e : new Error('The workflow could not be saved.'))
       setServer(readServerProblems(e, catalog))
       setErrorToken((n) => n + 1)
     } finally {
@@ -216,6 +229,19 @@ export function BuilderDrawer({ catalog, workflow, onClose, onSaved, onTurnedOn 
                 {(control) => <Textarea {...control} name="description" rows={2} maxLength={2000} autoComplete="off" value={draft.description} onChange={(e) => set({ ...draft, description: e.target.value })} />}
               </AutoField>
             </div>
+          </Section>
+
+          <Section id="builder-details" title="Additional details">
+            <CustomFieldsSection
+              entity="gtm_workflows"
+              surface={creating ? 'create' : 'edit'}
+              recordId={workflow?.id ?? null}
+              fields={custom.fields}
+              values={custom.values}
+              onChange={custom.setValues}
+              errors={custom.errors}
+              title={null}
+            />
           </Section>
 
           <Section id="builder-when" title="When this happens">

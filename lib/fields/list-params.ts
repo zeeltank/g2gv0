@@ -7,6 +7,7 @@
 
 /** The request parameter of the server's list filter. */
 export const LIST_FILTER_PARAM = 'cf'
+export const LIST_SORT_PARAM = 'cf_sort'
 
 /** Field id to what is asked for, as the list keeps it. A condition that is empty, or whose key is not a field id, is not sent. */
 export function customFilterParams(values: Readonly<Record<string, string>> | null | undefined): Record<string, string> {
@@ -19,4 +20,14 @@ export function customFilterParams(values: Readonly<Record<string, string>> | nu
   }
 
   return out
+}
+
+export type CustomListSort = { fieldId: number | string; direction: 'asc' | 'desc' }
+
+/** The one custom field sort the list asks for, beside its filter conditions. */
+export function customSortParams(sort: CustomListSort | null | undefined): Record<string, string> {
+  if (!sort || !/^\d+$/.test(String(sort.fieldId))) return {}
+  if (sort.direction !== 'asc' && sort.direction !== 'desc') return {}
+
+  return { [LIST_SORT_PARAM]: `${String(sort.fieldId)}:${sort.direction}` }
 }

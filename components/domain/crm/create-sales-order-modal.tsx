@@ -64,8 +64,8 @@ export function CreateSalesOrderModal({ isOpen, onClose, onSaved, salesOrder, pr
   const isFromQuote = !salesOrder && !!prefillFromQuoteId
 
   // The organisation's own questions for this form (Platform Services > Field settings): loaded when the modal opens and sent with the request, where the server checks every one.
-  // Off in the "from quote" mode: that route takes the subject alone and the server's check does not watch it, so a field offered there would be dropped.
-  const custom = useCustomFields({ entity: 'crm_sales_orders', surface: salesOrder ? 'edit' : 'create', recordId: salesOrder ? Number(salesOrder.id) : null, enabled: isOpen && !isFromQuote })
+  // A conversion asks only required questions; the server guard still validates every answer it receives.
+  const custom = useCustomFields({ entity: 'crm_sales_orders', surface: salesOrder ? 'edit' : 'create', recordId: salesOrder ? Number(salesOrder.id) : null, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<CrmSalesOrder | null | 'unset'>('unset')
   const [form, setForm] = useState<CrmSalesOrderPayload>(emptyForm(prefill, soStages))
@@ -124,7 +124,7 @@ export function CreateSalesOrderModal({ isOpen, onClose, onSaved, salesOrder, pr
       if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
 
       const response = isFromQuote && prefillFromQuoteId
-        ? await crmService.createSalesOrderFromQuote(context, prefillFromQuoteId, form.subject?.trim() ? form.subject : undefined)
+        ? await crmService.createSalesOrderFromQuote(context, prefillFromQuoteId, form.subject?.trim() ? form.subject : undefined, custom.payload)
         : salesOrder
           ? await crmService.updateSalesOrder(context, salesOrder.id, body)
           : await crmService.createSalesOrder(context, body)
@@ -274,17 +274,18 @@ export function CreateSalesOrderModal({ isOpen, onClose, onSaved, salesOrder, pr
                 <Textarea id="so-description" rows={2} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} />
               </div>
 
-              <CustomFieldsSection
-                entity="crm_sales_orders"
-                surface={salesOrder ? 'edit' : 'create'}
-                recordId={salesOrder ? Number(salesOrder.id) : null}
-                fields={custom.fields}
-                values={custom.values}
-                onChange={custom.setValues}
-                errors={custom.errors}
-              />
             </>
           )}
+
+          <CustomFieldsSection
+            entity="crm_sales_orders"
+            surface={salesOrder ? 'edit' : 'create'}
+            recordId={salesOrder ? Number(salesOrder.id) : null}
+            fields={isFromQuote ? custom.fields.filter((field) => field.required) : custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
 
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>

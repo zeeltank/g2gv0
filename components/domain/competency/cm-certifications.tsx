@@ -77,6 +77,8 @@ import { removeDocumentQuestion, removeRequirementQuestion } from '@/lib/compete
 import { certificationRights } from '@/lib/competency/write-rights'
 import { useCredentialCertificate } from '@/hooks/use-credential-certificate'
 import { useCourseCertificateRegister } from '@/hooks/use-course-certificate-register'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import {
   useCertifications,
   useCertificationDetail,
@@ -391,7 +393,7 @@ function CertificationDialog({
  * Certification requirements manager
  * ------------------------------------------------------------------ */
 
-function RequirementDialog({
+export function RequirementDialog({
   open,
   onOpenChange,
   departments,
@@ -401,6 +403,12 @@ function RequirementDialog({
   departments: { value: string; label: string }[]
 }) {
   const { requirements, loading, error, saving, create, remove, retry } = useCertificationRequirements(open)
+  const custom = useCustomFields({
+    entity: 's_competency_certification_requirements',
+    surface: 'create',
+    recordId: null,
+    enabled: open,
+  })
 
   const [name, setName] = useState('')
   const [certType, setCertType] = useState('')
@@ -416,6 +424,10 @@ function RequirementDialog({
       setFormError('Requirement name is required.')
       return
     }
+    if (!custom.validate()) {
+      setFormError('Please complete the highlighted fields.')
+      return
+    }
     const payload: CertificationRequirementPayload = {
       name: name.trim(),
       certification_type: certType || undefined,
@@ -424,6 +436,7 @@ function RequirementDialog({
       department_id: departmentId ? Number(departmentId) : null,
       is_mandatory: mandatory === '1',
       validity_months: validityMonths ? Number(validityMonths) : null,
+      ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
     }
     const result = await create(payload)
     if (result.ok) {
@@ -433,6 +446,7 @@ function RequirementDialog({
       setJobrole('')
       setDepartmentId('')
       setValidityMonths('')
+      custom.setValues({})
       setFormError(null)
     } else {
       setFormError(result.message)
@@ -507,6 +521,16 @@ function RequirementDialog({
             </Button>
           </div>
         </div>
+
+        <CustomFieldsSection
+          entity="s_competency_certification_requirements"
+          surface="create"
+          recordId={null}
+          fields={custom.fields}
+          values={custom.values}
+          errors={custom.errors}
+          onChange={custom.setValues}
+        />
 
         {formError && <p className="text-xs text-destructive">{formError}</p>}
 

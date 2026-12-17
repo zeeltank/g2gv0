@@ -168,3 +168,24 @@ describe('the Employee Directory: the file Export makes', () => {
     assert.equal(lines.length, 3)
   })
 })
+
+describe('the Employee Directory: custom-field sorting', () => {
+  it('asks the server to sort by a custom number when its column header is clicked, then reverses it', async () => {
+    const s = await openDirectory({
+      fields: [{ ...EMERGENCY, id: 31, key: 'years_abroad', label: 'Years abroad', type: 'number' }],
+    })
+
+    const header = s.k.all('th button').find((candidate) => textOf(candidate).includes('Years abroad')) as HTMLButtonElement | undefined
+    assert.ok(header, 'a custom field header is a sortable button')
+
+    await s.k.click(header)
+    await settle(s.k, 10)
+    assert.equal(s.listCalls().at(-1)?.query.get('cf_sort'), '31:asc', 'the first click asks for ascending order')
+
+    const currentHeader = s.k.all('th button').find((candidate) => textOf(candidate).includes('Years abroad')) as HTMLButtonElement | undefined
+    assert.ok(currentHeader)
+    await s.k.click(currentHeader)
+    await settle(s.k, 10)
+    assert.equal(s.listCalls().at(-1)?.query.get('cf_sort'), '31:desc', 'the second click asks for descending order')
+  })
+})

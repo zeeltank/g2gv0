@@ -17,6 +17,7 @@ import { useAppPreferences } from '@/components/providers/preferences-provider'
 import { useEmployeeProfile } from '@/hooks/use-employee-profile'
 import type { Profile } from '@/types/profile'
 import { BankCard } from '@/components/profile/cards/bank-card'
+import { EmployeeAdditionalDetails } from '@/components/domain/fields/employee-additional-details'
 import { Field, SaveButton, SectionBlock, SectionHint } from './section-primitives'
 import { ProfileDocumentsBlock } from './profile-documents-block'
 
@@ -632,6 +633,8 @@ export function ProfileSection({
           department is a promotion, not a setting, so it is not editable here on purpose.
         </p>
       </SectionBlock>
+
+      <EmployeeAdditionalDetails recordId={profile?.id} />
 
 
       {/*

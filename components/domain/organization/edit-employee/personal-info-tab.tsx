@@ -275,6 +275,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                 <div className="space-y-2">
                   <Label>Suffix</Label>
                   <Select 
+                    aria-label="Suffix"
                     value={formData.name_suffix}
                     onChange={(val) => handleChange('name_suffix', val)}
                     options={[{label: 'Mr.', value: 'Mr.'}, {label: 'Mrs.', value: 'Mrs.'}, {label: 'Ms.', value: 'Ms.'}, {label: 'Dr.', value: 'Dr.'}]} 
@@ -328,6 +329,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                 <div className="space-y-2">
                   <Label>Job Role</Label>
                   <Select 
+                    aria-label="Job Role"
                     value={formData.allocated_standards}
                     onChange={(val) => handleChange('allocated_standards', val)}
                     placeholder="Select Job Role"
@@ -380,6 +382,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                 <div className="space-y-2">
                   <Label>User Profile Role</Label>
                   <Select 
+                    aria-label="User Profile Role"
                     value={formData.user_profile_id}
                     onChange={(val) => handleChange('user_profile_id', val)}
                     placeholder="Select User Profile" 
@@ -393,6 +396,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                 <div className="space-y-2">
                   <Label>Status</Label>
                   <Select 
+                    aria-label="Status"
                     placeholder="Status"
                     value={formData.status === '1' || formData.status === 'Active' ? '1' : '0'}
                     onChange={(val) => handleChange('status', val)}
@@ -405,6 +409,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                 <div className="space-y-2">
                   <Label>Shift</Label>
                   <Select
+                    aria-label="Shift"
                     placeholder="Select Shift"
                     value={formData.shift_id}
                     onChange={(val) => handleChange('shift_id', val)}
@@ -474,6 +479,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                     */}
                   <Label>Reporting Manager</Label>
                   <Select 
+                    aria-label="Reporting Manager"
                     value={formData.reporting_manager_id}
                     onChange={(val) => handleChange('reporting_manager_id', val)}
                     placeholder="Select Manager" 
@@ -549,6 +555,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                 <div className="space-y-2">
                   <Label>Transfer Type</Label>
                   <Select 
+                    aria-label="Transfer Type"
                     value={formData.transfer_type}
                     onChange={(val) => handleChange('transfer_type', val)}
                     placeholder="Select Type"

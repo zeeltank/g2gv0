@@ -34,6 +34,7 @@ import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
 import { employeeOptionsService } from '@/services/competency/employee-options'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export interface DevCareerApiResponse<T> {
   status: number
@@ -448,6 +449,7 @@ export interface CareerPathPayload {
   job_family?: string
   status?: 'draft' | 'active' | 'archived'
   steps?: Array<{ jobrole: string; jobrole_id?: number | null; job_level?: string | null; step_type?: string }>
+  custom_fields?: CustomFieldsPayload
 }
 
 /**

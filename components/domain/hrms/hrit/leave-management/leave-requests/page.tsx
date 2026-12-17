@@ -300,7 +300,7 @@ export default function LeaveRequestsPage() {
       render: (_, row) => (
         <div className="flex items-center gap-3">
           <Avatar className="size-8">
-            <AvatarFallback className="bg-primary/10 text-primary text-xs">
+            <AvatarFallback className="bg-primary/10 text-foreground text-xs">
               {row.employee.name
                 .split(' ')
                 .map((part) => part[0])

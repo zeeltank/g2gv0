@@ -44,6 +44,7 @@ import { CustomFieldFilters } from '@/components/domain/fields/custom-field-filt
 import { customColumnsThatFit } from '@/lib/fields/columns-that-fit'
 import { useListFields, type AnswerReader } from '@/lib/fields/use-list-fields'
 import { employeeDirectoryCsv } from '@/lib/fields/directory-csv'
+import type { CustomListSort } from '@/lib/fields/list-params'
 
 // The window's width, as the table needs it: it decides how many custom fields fit as columns (the first ones in the order set in Field settings; a download carries all of them, read when it is asked for).
 const subscribeToWidth = (notify: () => void) => {
@@ -130,6 +131,7 @@ export function EmployeeDirectory() {
   const [viewMode, setViewMode] = React.useState<'list' | 'grid' | 'hierarchy'>('list')
   // Custom-field filters: field id to what is asked for, and a counter that empties the typed boxes after a reset.
   const [customFilter, setCustomFilter] = React.useState<Record<string, string>>({})
+  const [customSort, setCustomSort] = React.useState<CustomListSort | null>(null)
   const [customReset, setCustomReset] = React.useState(0)
   const windowWidth = React.useSyncExternalStore(subscribeToWidth, widthNow, widthOnTheServer)
   // Counts the times the list was read, so the custom answers are asked for again when the same people are listed again.
@@ -169,6 +171,12 @@ export function EmployeeDirectory() {
     setCustomReset((count) => count + 1)
   }
 
+  function toggleCustomSort(fieldId: number) {
+    setCustomSort((before) => before?.fieldId === fieldId
+      ? { fieldId, direction: before.direction === 'asc' ? 'desc' : 'asc' }
+      : { fieldId, direction: 'asc' })
+  }
+
   /**
    * Filtering happens on the server, by id.
    *
@@ -189,6 +197,7 @@ export function EmployeeDirectory() {
           jobroleId: jobRoleFilter || undefined,
           status: statusFilter || undefined,
           custom: customFilter,
+          customSort,
         })
         // Active people first, then inactive. Array.sort is stable, so each group
         // keeps the order the server returned (by name).
@@ -209,7 +218,7 @@ export function EmployeeDirectory() {
         setLoading(false)
       }
     },
-    [context, searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter, customFilter],
+    [context, searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter, customFilter, customSort],
   )
 
   React.useEffect(() => {
@@ -473,7 +482,16 @@ export function EmployeeDirectory() {
     ...customFields.shownColumns.map((field): Column<Employee> => ({
       // A custom field has no key on the row; its text comes from the hook, so the id only has to be unique.
       id: `custom_${field.id}` as keyof Employee,
-      header: field.label,
+      header: ['text', 'textarea', 'number', 'date', 'phone', 'email', 'file'].includes(field.type) ? (
+        <button
+          type="button"
+          className="inline-flex min-h-6 items-center gap-1 rounded px-1 text-left text-inherit hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={`${field.label}, sort ${customSort?.fieldId === field.id ? (customSort.direction === 'asc' ? 'descending' : 'ascending') : 'ascending'}`}
+          onClick={(event) => { event.stopPropagation(); toggleCustomSort(field.id) }}
+        >
+          {field.label}{customSort?.fieldId === field.id ? (customSort.direction === 'asc' ? ' ↑' : ' ↓') : ' ↕'}
+        </button>
+      ) : field.label,
       render: (_, row) => {
         const text = customFields.textOf(row.id, field)
         return (
@@ -501,7 +519,7 @@ export function EmployeeDirectory() {
     // The columns change when the custom columns or what they say change. The row menu reads the latest `load` through `loadRef` when it is used, and `context` is made once, so nothing
     // else here can go stale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [customFields.shownColumns, customFields.textOf])
+  ], [customFields.shownColumns, customFields.textOf, customSort])
 
   const hasFilters = Boolean(searchQuery || locationFilter || departmentFilter || jobRoleFilter || statusFilter || Object.values(customFilter).some(Boolean))
 
@@ -632,6 +650,7 @@ export function EmployeeDirectory() {
             setDepartmentFilter('')
             setJobRoleFilter('')
             setStatusFilter('')
+            setCustomSort(null)
             clearCustomFilters()
           }} />
           <CustomFieldFilters

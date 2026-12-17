@@ -24,6 +24,8 @@ import { Label } from '@/components/ui/label'
 import { useLaravelContext } from '@/hooks/use-agentic'
 import { isLaravelContextReady } from '@/lib/laravel-context'
 import { apiClient } from '@/services/core'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 
 export interface WhatsAppConfig {
   id?: string
@@ -58,6 +60,8 @@ const EMPTY_CONFIG: WhatsAppConfig = {
 
 export function WhatsAppConfigModal({ isOpen, onClose, onSaved, initialConfig }: Props) {
   const resolveContext = useLaravelContext()
+  const recordId = initialConfig?.id && /^\d+$/.test(initialConfig.id) ? Number(initialConfig.id) : null
+  const custom = useCustomFields({ entity: 'g2g_integration_credentials', surface: recordId ? 'edit' : 'create', recordId, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<WhatsAppConfig | null | 'unset'>('unset')
   const [form, setForm] = useState<WhatsAppConfig>(EMPTY_CONFIG)
@@ -98,6 +102,8 @@ export function WhatsAppConfigModal({ isOpen, onClose, onSaved, initialConfig }:
       return
     }
 
+    if (!custom.validate()) return
+
     const context = resolveContext()
     if (!isLaravelContextReady(context)) {
       setError('Your ERP session is unavailable. Please sign in again.')
@@ -107,13 +113,14 @@ export function WhatsAppConfigModal({ isOpen, onClose, onSaved, initialConfig }:
     setSubmitting(true)
     setError('')
 
-    const payload: Record<string, string | number> = {
+    const payload: Record<string, unknown> = {
       type: 'api',
       token: context.token,
       user_whatsapp_no: form.user_whatsapp_no.trim(),
       phone_number_id: form.phone_number_id.trim(),
       api_version: form.api_version?.trim() || 'v25.0',
       is_active: form.is_active === false ? 0 : 1,
+      custom_fields: custom.payload,
     }
 
     if (form.access_token?.trim()) {
@@ -125,6 +132,7 @@ export function WhatsAppConfigModal({ isOpen, onClose, onSaved, initialConfig }:
       onSaved(response.message || 'WhatsApp Business API configuration saved successfully.')
       onClose()
     } catch (cause: unknown) {
+      custom.applyServerErrors(cause instanceof Error ? cause : null)
       setError(cause instanceof Error ? cause.message : 'Unable to save WhatsApp Business API settings.')
     } finally {
       setSubmitting(false)
@@ -247,13 +255,23 @@ export function WhatsAppConfigModal({ isOpen, onClose, onSaved, initialConfig }:
               />
             </div>
           </div>
+
+          <CustomFieldsSection
+            entity="g2g_integration_credentials"
+            surface={recordId ? 'edit' : 'create'}
+            recordId={recordId}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
         </div>
 
         <DialogFooter className="shrink-0">
           <Button variant="outline" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button onClick={() => void submit()} disabled={submitting || !valid}>
+          <Button onClick={() => void submit()} disabled={submitting || !valid || custom.loading}>
             {submitting ? (
               <>
                 <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" />

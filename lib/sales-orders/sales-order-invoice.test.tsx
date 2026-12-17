@@ -37,6 +37,9 @@ async function open(over: Partial<CrmSalesOrder> = {}, respond?: Responder, with
   const screen = await screenKit({
     pathname: '/module/crm/sales/sales-orders/7',
     respond: (call: Call) => {
+      if (call.method === 'GET' && call.path.includes('/field-settings/resolve/')) {
+        return { success: true, message: 'ok', data: { fields: [], can_manage: false } }
+      }
       if (call.method === 'POST' && call.path.endsWith('/crm/invoices/from-sales-order/7')) {
         return respond?.(call) ?? { status: 1, message: 'Invoice created from sales order.', data: { id: '88', total: 1180 } }
       }

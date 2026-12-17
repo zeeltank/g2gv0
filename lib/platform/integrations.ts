@@ -17,6 +17,7 @@
  */
 
 import { platformRequest } from './client'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export type IntegrationKind = 'readonly_env' | 'oauth_stub' | 'crud_existing' | 'credential'
 export type IntegrationStatus = 'configured' | 'not_configured' | 'error' | 'unknown'
@@ -35,6 +36,8 @@ export interface IntegrationFieldDef {
 }
 
 export interface IntegrationProvider {
+  /** The vault row id for a credential provider, never a secret. */
+  id?: number | null
   key: string
   label: string
   description: string
@@ -65,10 +68,11 @@ export function fetchIntegrations(module?: string): Promise<{ providers: Integra
 export function saveIntegration(
   key: string,
   config: Record<string, string | number>,
+  customFields: CustomFieldsPayload = {},
 ): Promise<{ provider: IntegrationProvider }> {
   return platformRequest<{ provider: IntegrationProvider }>(`/integrations/${key}`, undefined, {
     method: 'POST',
-    body: { config },
+    body: { config, custom_fields: customFields },
   })
 }
 

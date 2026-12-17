@@ -591,10 +591,10 @@ ${result.invite_link}${answers}`
               Next Step
             </Button>
           ) : (
-            <Button type="button" onClick={() => void submit()} disabled={isSaving || custom.loading} className="bg-emerald-600 hover:bg-emerald-700">
+            <Button type="button" onClick={() => void submit()} disabled={isSaving || custom.loading} className="bg-primary hover:bg-primary/90">
               {isSaving ? (
                 <>
-                  <Loader2 className="mr-2 size-4 animate-spin" /> Creating...
+                  <Loader2 className="mr-2 size-4 animate-spin motion-reduce:animate-none" /> Creating...
                 </>
               ) : (
                 <>

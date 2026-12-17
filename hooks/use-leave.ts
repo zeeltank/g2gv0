@@ -645,7 +645,7 @@ export function useLeaveTypes() {
       } catch (actionError) {
         const message = toMessage(actionError, fallback)
         setError(message)
-        return { ok: false as const, message }
+        return { ok: false as const, message, error: actionError }
       } finally {
         setProcessing(false)
       }

@@ -7,6 +7,7 @@
  */
 
 import { apiClient } from '@/services/core'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 type Env<T> = { status: number; data: T; message?: string }
 
@@ -149,6 +150,7 @@ export interface WorkflowInput {
   actions: WorkflowAction[]
   requires_approval: boolean
   max_runs_per_day: number
+  custom_fields?: CustomFieldsPayload
 }
 
 export interface WorkflowRunRow {

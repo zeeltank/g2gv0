@@ -267,7 +267,7 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     whyCentral:
       'Every tenant needs a slightly different record, and a code change per tenant is not a product.',
     todayInG2g:
-      'tblcustom_fields and tblfields_data are managed through /api/platform/fields, scoped to the signed-in organisation. The record a field can be added to is checked against an allowlist in config/platform_services.php (two today — the employee record and the leave request), and no DDL is run — values live in the existing key-value store rather than in a new column per field. Both allowlisted records render and save their fields for real: the employee edit form\'s Personal Info tab, and the leave request drawer\'s Additional Details tab.',
+      'tblcustom_fields and tblfields_data are managed through /api/platform/fields, scoped to the signed-in organisation. The record a field can be added to is checked against an allowlist in config/platform_services.php, and no DDL is run — values live in the existing key-value store rather than in a new column per field. The employee edit form\'s Personal Info tab, the leave request drawer\'s Additional Details tab, and the sales-order-from-quote and invoice-from-sales-order conversion dialogs render and save their fields for real.',
     toBuild: [],
     // Both allowlisted records — employee, leave request — have a real rendering
     // surface with real save. A third record widening the allowlist with no

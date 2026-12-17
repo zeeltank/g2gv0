@@ -50,6 +50,7 @@ function useLaravelContext() {
 export interface MutationResult {
   ok: boolean
   message: string
+  error?: Error
 }
 
 /** PL2b: the result of a close. `verdict` is the capability's word when the server refused BECAUSE of the capability (gap, unmeasured, ...); null for any other refusal or a success. */
@@ -244,7 +245,7 @@ export function useDevelopmentPlans(params: DevelopmentPlanListParams): UseDevel
       } catch (mutationError) {
         const message = toMessage(mutationError, fallback)
         setActionError(message)
-        return { ok: false, message }
+        return { ok: false, message, error: mutationError instanceof Error ? mutationError : undefined }
       } finally {
         setSaving(false)
       }
@@ -459,7 +460,7 @@ export function useCareerPaths(params: { search?: string; status?: string }, ref
       } catch (mutationError) {
         const message = toMessage(mutationError, fallback)
         setActionError(message)
-        return { ok: false, message }
+        return { ok: false, message, error: mutationError instanceof Error ? mutationError : undefined }
       } finally {
         setSaving(false)
       }
@@ -657,7 +658,7 @@ export function useLearningAssignments(params: LearningAssignmentListParams, ref
       } catch (mutationError) {
         const message = toMessage(mutationError, fallback)
         setActionError(message)
-        return { ok: false, message }
+        return { ok: false, message, error: mutationError instanceof Error ? mutationError : undefined }
       } finally {
         setSaving(false)
       }

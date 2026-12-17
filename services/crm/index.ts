@@ -9,6 +9,7 @@
 
 import { apiClient, buildApiUrl, ApiError } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import { withLeadExtras } from '@/lib/leads/model'
 import type { MessageChannel, MessageDraft } from '@/lib/crm/message-channels'
 import { withOpportunityExtras, withPipelineReasons } from '@/lib/opportunities/model'
@@ -712,9 +713,10 @@ export const crmService = {
     apiClient.post<CrmSalesOrderResponse>('/crm/sales-orders', { ...payload, ...baseParams(context) }),
 
   /** Converts a Quote into a new Sales Order server-side (organization/addresses/terms/line items all copied over) - `subject` overrides the quote's own subject when given. */
-  createSalesOrderFromQuote: (context: LaravelContext, quoteId: string, subject?: string) =>
+  createSalesOrderFromQuote: (context: LaravelContext, quoteId: string, subject?: string, customFields?: CustomFieldsPayload) =>
     apiClient.post<CrmSalesOrderResponse>(`/crm/sales-orders/from-quote/${quoteId}`, {
       ...(subject ? { subject } : {}),
+      ...(customFields && Object.keys(customFields).length > 0 ? { custom_fields: customFields } : {}),
       ...baseParams(context),
     }),
 
@@ -773,8 +775,11 @@ export const crmService = {
     apiClient.post<CrmInvoiceResponse>('/crm/invoices', { ...payload, ...baseParams(context) }),
 
   /** Creates a new invoice by copying a Sales Order's header fields + a fresh copy of its line items, server-side. */
-  createInvoiceFromSalesOrder: (context: LaravelContext, salesOrderId: string) =>
-    apiClient.post<CrmInvoiceResponse>(`/crm/invoices/from-sales-order/${salesOrderId}`, { ...baseParams(context) }),
+  createInvoiceFromSalesOrder: (context: LaravelContext, salesOrderId: string, customFields?: CustomFieldsPayload) =>
+    apiClient.post<CrmInvoiceResponse>(`/crm/invoices/from-sales-order/${salesOrderId}`, {
+      ...(customFields && Object.keys(customFields).length > 0 ? { custom_fields: customFields } : {}),
+      ...baseParams(context),
+    }),
 
   updateInvoice: (context: LaravelContext, id: string, payload: CrmInvoicePayload) =>
     apiClient.put<CrmInvoiceResponse>(`/crm/invoices/${id}`, { ...payload, ...baseParams(context) }),

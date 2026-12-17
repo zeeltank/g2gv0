@@ -166,8 +166,8 @@ function emailOk(text: string): boolean {
 }
 
 function phoneOk(text: string): boolean {
-  const length = lengthOf(text)
-  return length >= 7 && length <= 20 && PHONE.test(text)
+  const digits = text.match(/[0-9]/g)?.length ?? 0
+  return digits >= 7 && digits <= 15 && PHONE.test(text)
 }
 
 /**

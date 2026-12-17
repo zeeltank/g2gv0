@@ -29,6 +29,7 @@ import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
 import { employeeOptionsService } from '@/services/competency/employee-options'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export interface CertificationApiResponse<T> {
   status: number
@@ -288,6 +289,7 @@ export interface CertificationRequirementPayload {
   renewal_reminder_days?: number | null
   grace_period_days?: number | null
   status?: string
+  custom_fields?: CustomFieldsPayload
 }
 
 export type BulkCertificationAction = 'verify' | 'reject' | 'update_status' | 'revoke' | 'delete'

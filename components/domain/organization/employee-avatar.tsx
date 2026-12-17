@@ -85,7 +85,7 @@ export function EmployeeAvatar({
   return (
     <div
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-primary',
+        'flex shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-foreground',
         className,
       )}
       /*

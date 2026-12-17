@@ -65,6 +65,7 @@ import {
   usePlanMetrics,
   useRoleOptions,
   useWorkspaceLookups,
+  type MutationResult,
 } from '@/hooks/use-development-career'
 import type {
   CareerPathPayload,
@@ -108,6 +109,8 @@ import { CareerNextRole } from './career-next-role'
 import { KpiCard, RingCard } from './plan-kpi'
 import { LearningRowMenu, PathRowMenu, PlanActionMenu, PlanRowMenu } from './plan-menus'
 import { planWorkspaceRights } from '@/lib/competency/write-rights'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 
 /* ------------------------------------------------------------------ *
  * Option maps - values are the raw ones the Laravel API filters on
@@ -638,16 +641,22 @@ interface CareerPathFormProps {
   initialId: number | null
   saving: boolean
   departments: { value: string; label: string }[]
-  onSubmit: (payload: CareerPathPayload) => Promise<{ ok: boolean; message: string }>
+  onSubmit: (payload: CareerPathPayload) => Promise<MutationResult>
   onCancel: () => void
   onSaved: () => void
 }
 
-function CareerPathForm({ initialId, saving, departments, onSubmit, onCancel, onSaved }: CareerPathFormProps) {
+export function CareerPathForm({ initialId, saving, departments, onSubmit, onCancel, onSaved }: CareerPathFormProps) {
   const { roles, loading: rolesLoading } = useRoleOptions()
   const { detail, loading: detailLoading } = useCareerPathDetail(initialId)
   const router = useRouter()
   const { resolveAccessLink } = useSidebarNavigation()
+  const custom = useCustomFields({
+    entity: 's_competency_career_paths',
+    surface: initialId === null ? 'create' : 'edit',
+    recordId: initialId,
+    enabled: true,
+  })
 
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -695,6 +704,10 @@ function CareerPathForm({ initialId, saving, departments, onSubmit, onCancel, on
       setError('A career path needs at least two roles.')
       return
     }
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
     setError(null)
 
     const payload: CareerPathPayload = {
@@ -706,11 +719,15 @@ function CareerPathForm({ initialId, saving, departments, onSubmit, onCancel, on
         jobrole,
         step_type: index === 0 ? 'current' : index === 1 ? 'next' : 'future',
       })),
+      ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
     }
 
     const result = await onSubmit(payload)
     if (result.ok) onSaved()
-    else setError(result.message)
+    else {
+      custom.applyServerErrors(result.error)
+      setError(result.message)
+    }
   }
 
   const busy = saving || (initialId !== null && detailLoading)
@@ -751,6 +768,16 @@ function CareerPathForm({ initialId, saving, departments, onSubmit, onCancel, on
           <label className="text-sm font-semibold text-foreground">Description</label>
           <Textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What does this path represent?" className="min-h-[70px] bg-background border-border" />
         </div>
+
+        <CustomFieldsSection
+          entity="s_competency_career_paths"
+          surface={initialId === null ? 'create' : 'edit'}
+          recordId={initialId}
+          fields={custom.fields}
+          values={custom.values}
+          onChange={custom.setValues}
+          errors={custom.errors}
+        />
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
