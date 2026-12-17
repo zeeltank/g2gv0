@@ -75,6 +75,7 @@ export function PlatformShell({
   status,
   actions,
   module,
+  quietHeader = false,
   children,
 }: {
   backHref?: string
@@ -85,6 +86,8 @@ export function PlatformShell({
   icon?: ReactNode
   status?: ReactNode
   actions?: ReactNode
+  /** Use the neutral field-settings frame instead of the general platform banner. */
+  quietHeader?: boolean
   /**
    * Set when this page is a decentralized, module-scoped view (`?module=` present) — the
    * seam between the centralized hub and each module's own navigation. Swaps the back
@@ -101,7 +104,12 @@ export function PlatformShell({
 
   return (
     <div className="w-full">
-      <div className="-mx-6 -mt-6 border-b border-border bg-gradient-to-r from-indigo-50 via-white to-slate-50 px-6 pt-6 pb-6 dark:border-white/10 dark:from-indigo-950 dark:via-slate-900 dark:to-slate-950 xl:-mx-10 xl:px-10 2xl:-mx-14 2xl:px-14">
+      <div
+        className={cn(
+          '-mx-6 -mt-6 border-b border-border px-6 pt-6 pb-6 xl:-mx-10 xl:px-10 2xl:-mx-14 2xl:px-14',
+          quietHeader ? 'bg-background' : 'bg-gradient-to-r from-indigo-50 via-white to-slate-50 dark:border-white/10 dark:from-indigo-950 dark:via-slate-900 dark:to-slate-950',
+        )}
+      >
         {effectiveBackHref && (
           <Link
             href={effectiveBackHref}
@@ -114,7 +122,7 @@ export function PlatformShell({
 
         <div className={cn('flex flex-wrap items-start justify-between gap-4', effectiveBackHref && 'mt-3')}>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold tracking-widest text-indigo-600 uppercase dark:text-indigo-300/80">
+            <p className={quietHeader ? 'text-sm font-medium text-muted-foreground' : 'text-[11px] font-semibold tracking-widest text-indigo-600 uppercase dark:text-indigo-300/80'}>
               {eyebrow}
             </p>
             <h1 className="mt-1 flex items-center gap-2.5 text-2xl font-semibold text-foreground">

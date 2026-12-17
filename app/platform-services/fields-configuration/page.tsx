@@ -66,7 +66,7 @@ function FieldsConfigurationConsole() {
   )
 
   return (
-    <ServiceShell slug="fields-configuration">
+    <ServiceShell slug="fields-configuration" quietHeader>
       <FieldsTabs
         moduleKey={moduleKey}
         panels={{

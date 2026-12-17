@@ -32,7 +32,7 @@ import { PLATFORM_SECTION_LABEL, PlatformShell } from '@/components/shell/platfo
  * this shell out of static rendering. Wrapping it HERE, once, means none of the five-plus
  * pages that render `<ServiceShell>` have to know that or add their own boundary.
  */
-export function ServiceShell(props: { slug: string; children?: React.ReactNode }) {
+export function ServiceShell(props: { slug: string; quietHeader?: boolean; children?: React.ReactNode }) {
   return (
     <Suspense fallback={null}>
       <ServiceShellContent {...props} />
@@ -40,7 +40,7 @@ export function ServiceShell(props: { slug: string; children?: React.ReactNode }
   )
 }
 
-function ServiceShellContent({ slug, children }: { slug: string; children?: React.ReactNode }) {
+function ServiceShellContent({ slug, quietHeader = false, children }: { slug: string; quietHeader?: boolean; children?: React.ReactNode }) {
   const service = getPlatformServiceBySlug(slug)
   const resolve = usePlatformDestination()
   const searchParams = useSearchParams()
@@ -68,7 +68,7 @@ function ServiceShellContent({ slug, children }: { slug: string; children?: Reac
       icon={
         <PlatformServiceIcon
           slug={service.slug}
-          className="size-6 shrink-0 text-indigo-600 dark:text-indigo-300"
+          className={`size-6 shrink-0 ${quietHeader ? 'text-primary' : 'text-indigo-600 dark:text-indigo-300'}`}
         />
       }
       status={<StatusChip status={service.status} />}
@@ -89,6 +89,7 @@ function ServiceShellContent({ slug, children }: { slug: string; children?: Reac
           </Link>
         ) : undefined
       }
+      quietHeader={quietHeader}
     >
       {children}
     </PlatformShell>
