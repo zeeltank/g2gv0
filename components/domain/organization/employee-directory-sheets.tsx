@@ -827,9 +827,9 @@ function EmployeeOverviewSheet({
                   type="button"
                   onClick={() => setActiveTopTab(tab.id)}
                   className={cn(
-                    'cursor-pointer whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-all duration-200 active:scale-95',
-                    activeTopTab === tab.id
-                      ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90'
+                            'cursor-pointer whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-all duration-200 active:scale-95',
+                            activeTopTab === tab.id
+                      ? 'bg-primary/10 text-foreground shadow-sm hover:bg-primary/10'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                   )}
                 >
