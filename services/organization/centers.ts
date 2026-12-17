@@ -1,4 +1,5 @@
 import { apiClient } from '@/services/core'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { LaravelContext } from '@/lib/laravel-context'
 
 /**
@@ -42,6 +43,7 @@ export type CenterInput = {
   head_user_id?: number | null
   status: 0 | 1
   sort_order?: number
+  custom_fields?: CustomFieldsPayload
 }
 
 type StatusResponse = { status?: number | string; message?: string }
