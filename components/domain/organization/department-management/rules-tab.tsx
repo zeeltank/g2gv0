@@ -23,6 +23,9 @@ import type { Department } from '@/lib/gtg-org-data'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { organizationService } from '@/services/organization'
 import { useDepartmentContent } from './use-department-content'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export interface Rule {
   id: string
@@ -196,14 +199,16 @@ function RuleCard({
 
 function RuleForm({
   rule,
+  context,
   categories,
   onSubmit,
   onCancel,
 }: {
   rule?: Rule
+  context: LaravelContext
   /** Categories in use by this organisation, from the API. */
   categories: string[]
-  onSubmit: (rule: Rule) => void
+  onSubmit: (rule: Rule, customFields: CustomFieldsPayload) => void
   onCancel: () => void
 }) {
   const [name, setName] = useState(rule?.name ?? '')
@@ -211,9 +216,16 @@ function RuleForm({
   const [category, setCategory] = useState(rule?.category ?? categories[0] ?? '')
   const [status, setStatus] = useState(rule?.status ?? 'Draft')
   const [description, setDescription] = useState(rule?.description ?? '')
+  const custom = useCustomFields({
+    entity: 'department_rules',
+    surface: rule ? 'edit' : 'create',
+    recordId: rule ? Number(rule.id) : null,
+    enabled: true,
+  })
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
+    if (custom.loading || !custom.validate()) return
     onSubmit({
       id: rule?.id ?? `rul-${Date.now()}`,
       name: name.trim(),
@@ -223,7 +235,7 @@ function RuleForm({
       lastUpdated: formatToday(),
       updatedBy: 'You',
       description: description.trim(),
-    })
+    }, custom.payload)
   }
 
   return (
@@ -295,11 +307,21 @@ function RuleForm({
         />
       </div>
 
+      <CustomFieldsSection
+        entity="department_rules"
+        surface={rule ? 'edit' : 'create'}
+        recordId={rule ? Number(rule.id) : null}
+        fields={custom.fields}
+        values={custom.values}
+        onChange={custom.setValues}
+        errors={custom.errors}
+      />
+
       <div className="flex items-center justify-end gap-3 pt-2">
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!name.trim()}>
+        <Button type="submit" disabled={!name.trim() || custom.loading}>
           {rule ? 'Save Changes' : 'Create Rule'}
         </Button>
       </div>
@@ -434,13 +456,14 @@ export function RulesTab({
     }
   }, [context])
 
-  const toPayload = (rule: Rule) => ({
+  const toPayload = (rule: Rule, customFields: CustomFieldsPayload = {}) => ({
     department_id: Number(department.id),
     title: rule.name,
     code: rule.code,
     category: rule.category,
     status: rule.status,
     description: rule.description ?? '',
+    ...(Object.keys(customFields).length > 0 ? { custom_fields: customFields } : {}),
   })
 
   async function persist(action: () => Promise<unknown>, failureMessage: string) {
@@ -475,17 +498,17 @@ export function RulesTab({
     setPendingDelete(null)
   }
 
-  const handleAdd = async (rule: Rule) => {
+  const handleAdd = async (rule: Rule, customFields: CustomFieldsPayload) => {
     const ok = await persist(
-      () => organizationService.saveDepartmentRule(context, toPayload(rule)),
+      () => organizationService.saveDepartmentRule(context, toPayload(rule, customFields)),
       'Failed to create rule.',
     )
     if (ok) goToList()
   }
 
-  const handleUpdate = async (updated: Rule) => {
+  const handleUpdate = async (updated: Rule, customFields: CustomFieldsPayload) => {
     const ok = await persist(
-      () => organizationService.saveDepartmentRule(context, toPayload(updated), updated.id),
+      () => organizationService.saveDepartmentRule(context, toPayload(updated, customFields), updated.id),
       'Failed to update rule.',
     )
     if (ok) goToList()
@@ -532,6 +555,7 @@ export function RulesTab({
         </div>
         <RuleForm
           rule={isEdit ? selected ?? undefined : undefined}
+          context={context}
           categories={categories}
           onSubmit={isEdit ? handleUpdate : handleAdd}
           onCancel={goToList}
