@@ -30,6 +30,8 @@ import { DocumentBatchUploadProgress, type BatchFileState } from '@/domain/docum
 import { Toast } from '@/components/ui/toast'
 import { DocumentUploadDropzone } from '@/domain/documents/document-upload-dropzone'
 import { describeFolderContents, Notice, Surface } from '@/domain/documents/documents-ui'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 
 type ViewMode = 'grid' | 'list'
 const PER_PAGE = 24
@@ -157,6 +159,12 @@ export function DepartmentDocumentsTab({
   const [newFolderOpen, setNewFolderOpen] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
   const [creatingFolder, setCreatingFolder] = useState(false)
+  const custom = useCustomFields({
+    entity: 'document_folders',
+    surface: 'create',
+    recordId: null,
+    enabled: newFolderOpen,
+  })
   const [pendingDeleteFolder, setPendingDeleteFolder] = useState<DocumentFolderNode | null>(null)
   const [folderDeletePreview, setFolderDeletePreview] = useState<{ folders: number; documents: number } | null>(null)
   const [loadingFolderPreview, setLoadingFolderPreview] = useState(false)
@@ -419,13 +427,14 @@ export function DepartmentDocumentsTab({
   async function createFolderHandler() {
     const name = newFolderName.trim()
     if (!name || creatingFolder) return
+    if (custom.loading || !custom.validate()) return
 
     setCreatingFolder(true)
     try {
       if (canManage) {
-        await accountService.createFolderForDepartment(context, departmentId, name, currentFolderId, 'department')
+        await accountService.createFolderForDepartment(context, departmentId, name, currentFolderId, 'department', custom.payload)
       } else {
-        await accountService.createFolder(context, name, currentFolderId, 'department')
+        await accountService.createFolder(context, name, currentFolderId, 'department', custom.payload)
       }
       setNewFolderOpen(false)
       setNewFolderName('')
@@ -787,6 +796,15 @@ export function DepartmentDocumentsTab({
             onKeyDown={(e) => {
               if (e.key === 'Enter') void createFolderHandler()
             }}
+          />
+          <CustomFieldsSection
+            entity="document_folders"
+            surface="create"
+            recordId={null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
           />
           <Button onClick={() => void createFolderHandler()} disabled={!newFolderName.trim() || creatingFolder}>
             {creatingFolder ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" /> : <FolderPlus className="mr-2 size-4" aria-hidden="true" />}
