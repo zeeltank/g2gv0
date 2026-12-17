@@ -12,7 +12,9 @@ import { Label } from '@/components/ui/label'
 import { SearchableSelect, type SearchableOption } from '@/components/ui/searchable-select'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Switch } from '@/components/ui/switch'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { cn } from '@/lib/utils'
 import { centerService, type Center, type CenterInput } from '@/services/organization/centers'
 import { employeeDirectoryService } from '@/services/organization/employee-directory'
@@ -77,6 +79,12 @@ export function CenterMaster() {
 
   const [deleting, setDeleting] = React.useState<Center | null>(null)
   const [deleteBusy, setDeleteBusy] = React.useState(false)
+  const custom = useCustomFields({
+    entity: 'org_locations',
+    surface: editing ? 'edit' : 'create',
+    recordId: editing?.id ?? null,
+    enabled: dialogOpen,
+  })
 
   // The fetch lives inside the effect (no setState in its synchronous part); a bump of `reloadKey` runs it again.
   const [reloadKey, setReloadKey] = React.useState(0)
@@ -164,6 +172,8 @@ export function CenterMaster() {
     setFormError('')
 
     if (!form.name.trim()) return setFormError('Give the center a name.')
+    if (custom.loading) return setFormError('Loading additional details. Please wait a moment.')
+    if (!custom.validate()) return setFormError('Some additional details need attention.')
 
     const payload: CenterInput = {
       name: form.name.trim(),
@@ -176,6 +186,7 @@ export function CenterMaster() {
       email: form.email.trim() || null,
       head_user_id: form.head !== NO_MANAGER ? Number(form.head) : null,
       status: form.active ? 1 : 0,
+      ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
     }
 
     setSaving(true)
@@ -188,6 +199,7 @@ export function CenterMaster() {
       setNotice(response?.message || 'Saved.')
     } catch (cause) {
       // E.g. "A center named Adajan already exists." - kept inside the dialog, next to the field.
+      custom.applyServerErrors(cause instanceof Error ? cause : null)
       setFormError(cause instanceof Error ? cause.message : 'Could not save the center.')
     } finally {
       setSaving(false)
@@ -447,13 +459,23 @@ export function CenterMaster() {
               </span>
             </label>
 
+            <CustomFieldsSection
+              entity="org_locations"
+              surface={editing ? 'edit' : 'create'}
+              recordId={editing?.id ?? null}
+              fields={custom.fields}
+              values={custom.values}
+              onChange={custom.setValues}
+              errors={custom.errors}
+            />
+
             {formError && <p className="text-sm text-destructive">{formError}</p>}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || custom.loading}>
                 {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Center'}
               </Button>
             </DialogFooter>
