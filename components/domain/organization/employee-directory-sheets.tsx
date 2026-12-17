@@ -4,7 +4,7 @@ import { EmployeeAvatar } from '@/components/domain/organization/employee-avatar
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react'
 import { ArrowRightLeft, Briefcase, Clock, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import type { Employee } from '@/types/employee'
 import {
@@ -781,6 +781,7 @@ function EmployeeOverviewSheet({
     <>
       <Sheet open={open} onOpenChange={(nextOpen) => { if (nextOpen || !isTransferOpen) onOpenChange(nextOpen) }}>
         <SheetContent side="right" className="flex h-full w-[95vw] flex-col gap-0 border-l border-border/80 p-0 sm:max-w-4xl">
+          <SheetTitle className="sr-only">Employee profile for {mergedEmployee.full_name}</SheetTitle>
           <div className="flex h-full flex-col bg-background">
             <div className="flex items-center justify-between border-b bg-surface px-6 py-5">
               <div className="flex items-center gap-4">

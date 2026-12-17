@@ -260,6 +260,7 @@ export function ApplyLeaveDrawer({ open, onOpenChange, processing = false, onSub
               <div className="space-y-2">
                 <Label>Employee</Label>
                 <Select
+                  aria-label="Employee"
                   value={formData.employee}
                   onChange={(value) => updateField('employee', value)}
                   options={employeeOptions}
@@ -270,6 +271,7 @@ export function ApplyLeaveDrawer({ open, onOpenChange, processing = false, onSub
               <div className="space-y-2">
                 <Label required>Leave Type</Label>
                 <Select
+                  aria-label="Leave Type"
                   value={formData.leaveType}
                   onChange={(value) => updateField('leaveType', value)}
                   options={leaveTypeOptions}
@@ -338,6 +340,7 @@ export function ApplyLeaveDrawer({ open, onOpenChange, processing = false, onSub
               <div className="space-y-2">
                 <Label required>Half Day Slot</Label>
                 <Select
+                  aria-label="Half Day Slot"
                   value={formData.slot}
                   onChange={(value) => updateField('slot', value)}
                   options={slotOptions}
