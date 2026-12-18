@@ -36,8 +36,7 @@ describe('a new workflow: the starting choices', () => {
     const card = m.k.all('button').find((b) => (b.textContent ?? '').includes('A weekly review for my department'))!
     const words = card.textContent ?? ''
     assert.ok(words.includes('Every week, gives each person in the department a task'), 'what it does')
-    assert.ok(words.includes('Suits: Department heads and HR'), 'who it suits')
-    assert.ok(words.includes('Reaches: one department'), 'whom it reaches')
+    assert.ok(words.includes('For Department heads and HR · Reaches one department'), 'who it suits and whom it reaches')
   })
 
   it('asks the server for the choices once, and makes and saves nothing', async () => {

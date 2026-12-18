@@ -32,7 +32,7 @@ export function StartingChoices({ templates, onTemplate, onScratch }: {
               <span className="text-sm font-medium text-foreground">{template.title}</span>
               <span className="break-words text-sm text-muted-foreground">{template.about}</span>
               <span className="mt-auto break-words pt-1 text-xs text-muted-foreground">
-                Suits: {template.for}. Reaches: {SCOPE_CARD[template.scope_type].toLowerCase()}.
+                For {template.for} · Reaches {SCOPE_CARD[template.scope_type].toLowerCase()}
               </span>
             </button>
           </li>
