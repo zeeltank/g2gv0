@@ -69,6 +69,12 @@ describe('the My approvals page', () => {
     assert.ok(m.button('Approve: Approve the purchase') && m.button('Reject: Approve the purchase'))
   })
 
+  it('uses a short description that explains the two destinations without a wall of text', async () => {
+    const m = await open({ answers: { 'GET /automations/inbox': inbox([]) } })
+
+    assert.equal(m.k.one('header p')?.textContent, 'Workflow questions are answered here; older requests open in their own screens')
+  })
+
   it('says plainly that nothing is waiting, and does not offer buttons that have nothing to act on', async () => {
     const m = await open({ answers: { 'GET /automations/inbox': inbox([]) } })
 

@@ -16,10 +16,7 @@ export default function MyApprovalsPage() {
     <div className="mt-6 space-y-5">
       <header className="space-y-1">
         <h1 className="text-xl font-medium text-foreground">My approvals</h1>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Everything that is waiting for your decision. A request from a workflow is answered here and the workflow carries on within a minute. Leave, offers and other requests from the
-          older parts of the product open on their own screen, where they are decided.
-        </p>
+        <p className="max-w-prose text-sm text-muted-foreground">Workflow questions are answered here; older requests open in their own screens</p>
       </header>
       <ApprovalsInbox />
     </div>
