@@ -1,5 +1,6 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 /**
  * Shift Master's API client. Talks to /api/shifts (HRMS\ShiftController).
@@ -37,6 +38,7 @@ export type ShiftInput = {
   color?: string
   description?: string
   status: 0 | 1
+  custom_fields?: CustomFieldsPayload
 }
 
 type StatusResponse = { status?: number | string; message?: string }

@@ -12,6 +12,8 @@ import { Label } from '@/components/ui/label'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Switch } from '@/components/ui/switch'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { cn } from '@/lib/utils'
 import { shiftService, type Shift, type ShiftInput } from '@/services/organization/shifts'
 
@@ -79,6 +81,12 @@ export function ShiftMaster() {
 
   const [deleting, setDeleting] = React.useState<Shift | null>(null)
   const [deleteBusy, setDeleteBusy] = React.useState(false)
+  const custom = useCustomFields({
+    entity: 'hrms_shifts',
+    surface: editing ? 'edit' : 'create',
+    recordId: editing?.id ?? null,
+    enabled: dialogOpen,
+  })
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -137,6 +145,7 @@ export function ShiftMaster() {
     if (workedMinutes(form.start_time, form.end_time, 0) <= breakMinutes) {
       return setFormError('The break has to be shorter than the shift.')
     }
+    if (!custom.validate()) return setFormError('Some additional details need attention.')
 
     const payload: ShiftInput = {
       name: form.name.trim(),
@@ -148,6 +157,7 @@ export function ShiftMaster() {
       color: form.color,
       description: form.description.trim() || undefined,
       status: form.active ? 1 : 0,
+      ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
     }
 
     setSaving(true)
@@ -159,6 +169,7 @@ export function ShiftMaster() {
       await load()
       setNotice(response?.message || 'Saved.')
     } catch (cause) {
+      custom.applyServerErrors(cause instanceof Error ? cause : null)
       setFormError(cause instanceof Error ? cause.message : 'Could not save the shift.')
     } finally {
       setSaving(false)
@@ -404,13 +415,23 @@ export function ShiftMaster() {
               </span>
             </label>
 
+            <CustomFieldsSection
+              entity="hrms_shifts"
+              surface={editing ? 'edit' : 'create'}
+              recordId={editing?.id ?? null}
+              fields={custom.fields}
+              values={custom.values}
+              onChange={custom.setValues}
+              errors={custom.errors}
+            />
+
             {formError && <p className="text-sm text-destructive">{formError}</p>}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || custom.loading}>
                 {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Shift'}
               </Button>
             </DialogFooter>
