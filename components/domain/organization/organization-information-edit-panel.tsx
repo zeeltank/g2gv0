@@ -6,6 +6,9 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ImageCropper } from '@/components/settings/image-cropper'
 import { Badge } from '@/components/ui/badge'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import {
   SectionCard,
   FormField,
@@ -15,6 +18,7 @@ import {
 } from './components'
 
 type OrganizationData = {
+  id?: number
   organizationName: string
   organizationCode: string
   organizationType: string
@@ -71,7 +75,7 @@ interface OrganizationInformationEditPanelProps {
    */
   storedLogoUrl?: string | null
   onCancel: () => void
-  onSave: (data: OrganizationData & { logoFile?: File }) => void
+  onSave: (data: OrganizationData & { logoFile?: File; customFields?: CustomFieldsPayload }) => void
 }
 
 const allDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -96,6 +100,12 @@ export function OrganizationInformationEditPanel({
   onSave,
 }: OrganizationInformationEditPanelProps) {
   const [org, setOrg] = useState(data)
+  const custom = useCustomFields({
+    entity: 'org_details',
+    surface: data.id ? 'edit' : 'create',
+    recordId: data.id ?? null,
+    enabled: true,
+  })
 
   /*
    * THE STORED VALUE IS ALWAYS AN OPTION, even when it is not in the list.
@@ -172,7 +182,9 @@ export function OrganizationInformationEditPanel({
   }
 
   function save() {
-    onSave({ ...org, logoFile })
+    if (!custom.validate()) return
+
+    onSave({ ...org, logoFile, customFields: custom.payload })
   }
 
   return (
@@ -470,6 +482,16 @@ export function OrganizationInformationEditPanel({
           </div>
         </SectionCard>
       </div>
+
+      <CustomFieldsSection
+        entity="org_details"
+        surface={data.id ? 'edit' : 'create'}
+        recordId={data.id ?? null}
+        fields={custom.fields}
+        values={custom.values}
+        onChange={custom.setValues}
+        errors={custom.errors}
+      />
 
       {/*
         * ── TWO DECORATIVE BLOCKS REMOVED ─────────────────────────────────────

@@ -686,12 +686,23 @@ export const organizationService = {
       departmentParams(context),
     ),
 
-  saveOrganizationProfile: (context: LaravelContext, data: Record<string, string | File | undefined>) => {
+  saveOrganizationProfile: (context: LaravelContext, data: Record<string, string | File | CustomFieldsPayload | undefined>) => {
     const formData = new FormData()
     Object.entries(withLaravelParams(context)).forEach(([key, value]) => {
       appendDefined(formData, key, value)
     })
-    Object.entries(data).forEach(([key, value]) => appendDefined(formData, key, value))
+    Object.entries(data).forEach(([key, value]) => {
+      const isBlob = typeof Blob !== 'undefined' && value instanceof Blob
+
+      if (key === 'custom_fields' && value && typeof value === 'object' && !isBlob) {
+        Object.entries(value).forEach(([fieldId, answer]) => {
+          if (answer !== null && answer !== undefined) formData.append(`custom_fields[${fieldId}]`, answer)
+        })
+        return
+      }
+
+      appendDefined(formData, key, value as string | Blob | undefined)
+    })
 
     return apiClient.postForm<{ status: boolean; message?: string }>(
       '/organization/profile',
