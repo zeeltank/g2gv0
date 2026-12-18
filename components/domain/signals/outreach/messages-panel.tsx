@@ -11,6 +11,8 @@ import { ErrorState } from '@/components/ui/error-state'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PageTabs, TabPanel } from '@/components/shared/scaffolds/page-tabs'
 import { useUrlTab } from '@/components/shared/scaffolds/use-url-tab'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import {
   OUTREACH_STATUSES, gtmService, outreachService,
   type GtmAccount, type GtmContact, type OutreachAttempt, type OutreachEventType, type OutreachMessage, type OutreachReadiness, type Suppression,
@@ -267,6 +269,7 @@ function NewMessageDialog({ open, onClose, onCreated }: { open: boolean; onClose
   const [f, setF] = useState({ account_id: '', contact_id: '', subject: '', body: '' })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const custom = useCustomFields({ entity: 'gtm_outreach_messages', surface: 'create', enabled: open })
 
   useEffect(() => {
     if (!open) return
@@ -278,13 +281,20 @@ function NewMessageDialog({ open, onClose, onCreated }: { open: boolean; onClose
   }, [f.account_id])
 
   const save = async () => {
+    if (custom.loading || !custom.validate()) return
     setSaving(true)
     setError(null)
     try {
-      const res = await outreachService.create({ contact_id: Number(f.contact_id), subject: f.subject.trim(), body: f.body })
+      const res = await outreachService.create({
+        contact_id: Number(f.contact_id),
+        subject: f.subject.trim(),
+        body: f.body,
+        ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
+      })
       setF({ account_id: '', contact_id: '', subject: '', body: '' })
       onCreated(res.data.message.id)
     } catch (e) {
+      custom.applyServerErrors(e instanceof Error ? e : null)
       setError(errMsg(e))
     } finally {
       setSaving(false)
@@ -308,10 +318,11 @@ function NewMessageDialog({ open, onClose, onCreated }: { open: boolean; onClose
           </div>
           <Input placeholder="Subject *" value={f.subject} onChange={(e) => setF({ ...f, subject: e.target.value })} />
           <textarea className={TEXTAREA} rows={9} placeholder="Message (at least 20 characters). An unsubscribe link is added when it is sent." value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
+          <CustomFieldsSection entity="gtm_outreach_messages" surface="create" fields={custom.fields} values={custom.values} onChange={custom.setValues} errors={custom.errors} />
           {error && <p className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button disabled={saving || !f.contact_id || !f.subject.trim() || f.body.trim().length < 20} onClick={save}>{saving ? 'Saving…' : 'Save draft'}</Button>
+            <Button disabled={saving || custom.loading || !f.contact_id || !f.subject.trim() || f.body.trim().length < 20} onClick={save}>{saving ? 'Saving…' : 'Save draft'}</Button>
           </div>
         </div>
       </DialogContent>
@@ -330,6 +341,7 @@ function MessageDialog({ message: m, sendReady, onClose, onChanged }: { message:
   // A send the outreach checks refused (slice 10b): shown inside the Checks section as the same list, not as the generic red line.
   const [refusal, setRefusal] = useState<GateRefusal | null>(null)
   const refusals = useRef(0)
+  const custom = useCustomFields({ entity: 'gtm_outreach_messages', surface: 'edit', recordId: m?.id ?? null, enabled: m !== null })
 
   const messageId = m?.id ?? null
   const loadAttempts = useCallback(async () => {
@@ -352,6 +364,7 @@ function MessageDialog({ message: m, sendReady, onClose, onChanged }: { message:
       onChanged()
       if (closeAfter) onClose()
     } catch (e) {
+      custom.applyServerErrors(e instanceof Error ? e : null)
       const refused = gateRefusalMessage(e)
       if (refused) setRefusal({ seq: ++refusals.current, message: refused })
       else setError(errMsg(e))
@@ -362,7 +375,7 @@ function MessageDialog({ message: m, sendReady, onClose, onChanged }: { message:
   }
 
   const editable = !!m && EDITABLE.includes(m.status)
-  const dirty = m ? subject !== m.subject || body !== m.body : false
+  const dirty = m ? subject !== m.subject || body !== m.body || custom.dirty : false
   const withdraws = m?.status === 'approved' || m?.status === 'pending_approval' || m?.status === 'failed'
 
   return (
@@ -390,6 +403,7 @@ function MessageDialog({ message: m, sendReady, onClose, onChanged }: { message:
               <div className="space-y-2">
                 <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
                 <textarea className={TEXTAREA} rows={10} value={body} onChange={(e) => setBody(e.target.value)} />
+                <CustomFieldsSection entity="gtm_outreach_messages" surface="edit" recordId={m.id} fields={custom.fields} values={custom.values} onChange={custom.setValues} errors={custom.errors} />
                 {m.status === 'rejected' && <p className="text-xs text-muted-foreground">Saving an edit returns it to draft.</p>}
                 {withdraws && <p className="text-xs text-amber-700">Changing the subject or text withdraws {m.status === 'approved' ? 'the approval and any send time' : 'its place in the approval queue'}: the message goes back to draft and must be submitted and approved again. Saving without a change does nothing.</p>}
               </div>
@@ -405,7 +419,7 @@ function MessageDialog({ message: m, sendReady, onClose, onChanged }: { message:
             )}
 
             <div className="flex flex-wrap gap-2">
-              {editable && <Button size="sm" variant="outline" disabled={busy || !dirty || body.trim().length < 20 || !subject.trim()} onClick={() => run(() => outreachService.update(m.id, { subject, body }))}>Save changes</Button>}
+              {editable && <Button size="sm" variant="outline" disabled={busy || custom.loading || !dirty || body.trim().length < 20 || !subject.trim()} onClick={() => { if (custom.validate()) void run(() => outreachService.update(m.id, { subject, body, ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}) })) }}>Save changes</Button>}
               {m.status === 'draft' && <Button size="sm" disabled={busy || dirty} title={dirty ? 'Save your changes first' : undefined} onClick={() => run(() => outreachService.submit(m.id))}>Submit for approval</Button>}
               {m.status === 'pending_approval' && (
                 <>
