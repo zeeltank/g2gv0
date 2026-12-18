@@ -79,6 +79,7 @@ describe('the My approvals page', () => {
     const m = await open({ answers: { 'GET /automations/inbox': inbox([]) } })
 
     assert.ok(m.text().includes('Nothing is waiting for you.'))
+    assert.ok(!m.text().includes('0 requests are waiting for you'), 'the empty state should not repeat its count')
     assert.equal(cards(m).length, 0)
     assert.equal(m.buttonStarting('Approve'), null)
   })
