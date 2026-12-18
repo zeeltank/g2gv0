@@ -189,6 +189,7 @@ describe('only if', () => {
     await m.press('Add a condition')
     assert.ok(m.byId('wfb-cond-0-field'))
     assert.ok(m.text().includes('All of them have to be true.'))
+    assert.ok(m.need('wfb-conditions').className.includes('focus-visible:ring-2'), 'the workflow conditions focus target needs a visible focus ring')
   })
 
   it('names what an event carries in words (the facts the server sends), with the way to compare in words, and a box that matches the kind of fact', async () => {
@@ -277,6 +278,7 @@ describe('only if', () => {
     await m.press('Add a condition to this step')
     assert.ok(m.byId('wfb-step-0-when'))
     assert.ok(m.need('wfb-step-0-when').textContent?.includes('Only run this step if'))
+    assert.ok(m.need('wfb-step-0-when').className.includes('focus-visible:ring-2'), 'the step condition focus target needs a visible focus ring')
     await m.fillId('wfb-step-0-when-0-field', 'today')
     await m.fillId('wfb-step-0-when-0-value', '2027-01-01')
     assert.deepEqual((m.lastPreview().definition.steps[0].when as unknown[]), [{ field: 'today', op: '=', value: '2027-01-01' }])

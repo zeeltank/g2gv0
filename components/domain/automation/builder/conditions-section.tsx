@@ -24,7 +24,7 @@ export function ConditionsSection() {
     <Section id="wfb-only-if" title="Only if" help={rows.length === 0 ? 'Without a condition it starts every time. Add one to start only in some cases.' : 'All of them have to be true.'}>
       <ProblemLine id="wfb-conditions-problem" problem={problemOf(keys.conditions)} />
       {rows.length > 0 && (
-        <div id={ids.conditions} tabIndex={-1} className="outline-none">
+        <div id={ids.conditions} tabIndex={-1} className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ConditionRows
             rows={rows}
             facts={facts}

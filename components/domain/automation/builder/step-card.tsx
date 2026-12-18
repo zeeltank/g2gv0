@@ -116,7 +116,7 @@ function StepConditions({ index, step }: { index: number; step: StepDraft }) {
   }
 
   return (
-    <div id={ids.stepWhen(index)} tabIndex={-1} className="space-y-3 outline-none">
+    <div id={ids.stepWhen(index)} tabIndex={-1} className="space-y-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <p className="text-sm font-medium text-foreground">Only run this step if</p>
       <ConditionRows
         rows={step.when}
