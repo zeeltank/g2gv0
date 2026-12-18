@@ -15,6 +15,8 @@ import {
 } from '@/services/gtm/campaigns'
 import { MeasuredTag } from './gtm-shared'
 import { detailedErr, label } from './campaigns-shared'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 
 function describe(c: SegmentCriteria): string {
   const parts: string[] = []
@@ -110,6 +112,7 @@ function SegmentDialog({ segment, filters, users, onClose, onSaved }: {
   const [c, setC] = useState<SegmentCriteria>(segment?.criteria ?? {})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const custom = useCustomFields({ entity: 'gtm_segments', surface: segment ? 'edit' : 'create', recordId: segment?.id ?? null, enabled: true })
 
   const set = (k: keyof SegmentCriteria, v: unknown) =>
     setC((p) => {
@@ -123,13 +126,18 @@ function SegmentDialog({ segment, filters, users, onClose, onSaved }: {
   const changeKind = (k: SegmentKind) => { setKind(k); setC({}) }
 
   const save = async () => {
+    if (custom.loading || !custom.validate()) return
     setBusy(true)
     setError(null)
     try {
-      const body = { name: name.trim(), description: description.trim() || null, criteria: c }
+      const body = {
+        name: name.trim(), description: description.trim() || null, criteria: c,
+        ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
+      }
       const r = segment ? await segmentService.update(segment.id, body) : await segmentService.create({ ...body, kind })
       onSaved(r.data.segment)
     } catch (e) {
+      custom.applyServerErrors(e instanceof Error ? e : null)
       setError(detailedErr(e))
     } finally {
       setBusy(false)
@@ -180,10 +188,11 @@ function SegmentDialog({ segment, filters, users, onClose, onSaved }: {
               </div>
             </div>
           )}
+          <CustomFieldsSection entity="gtm_segments" surface={segment ? 'edit' : 'create'} recordId={segment?.id ?? null} fields={custom.fields} values={custom.values} onChange={custom.setValues} errors={custom.errors} />
           {error && <p className="rounded bg-red-50 p-2 text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button disabled={busy || !name.trim()} onClick={save}>{busy && <Loader2 className="mr-1 size-4 animate-spin" />}Save and preview</Button>
+            <Button disabled={busy || custom.loading || !name.trim()} onClick={save}>{busy && <Loader2 className="mr-1 size-4 animate-spin" />}Save and preview</Button>
           </div>
         </div>
       </DialogContent>

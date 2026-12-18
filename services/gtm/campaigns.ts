@@ -139,6 +139,7 @@ export interface SegmentInput {
   kind?: SegmentKind
   description?: string | null
   criteria?: SegmentCriteria
+  custom_fields?: CustomFieldsPayload
 }
 
 export interface DirectoryUser { id: number; name: string; department_id: number | null }
