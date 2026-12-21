@@ -44,6 +44,9 @@ import { useAuth } from '@/hooks/use-auth'
 import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import { frameworkRights } from '@/lib/competency/framework-rights'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { deleteFrameworkQuestion } from '@/lib/competency/framework-ask-first-copy'
 import { adoptionOfferFor } from '@/lib/competency/framework-active-only'
 import { FrameworkDefaultLevels } from './framework-default-levels'
@@ -446,6 +449,13 @@ export function CmFrameworkMapping() {
 
   /* -- Framework dialog ----------------------------------------------- */
   const [fwForm, setFwForm] = useState<FrameworkPayload>({ name: '', description: '', status: 'draft', version: 'v1.0' })
+  // The organisation's own questions for this dialog (Platform Services > Field settings): loaded while it is open, sent with the save, where the server checks every one.
+  const customFields = useCustomFields({
+    entity: 's_competency_frameworks',
+    surface: frameworkDialog.editing ? 'edit' : 'create',
+    recordId: frameworkDialog.editing?.id ?? null,
+    enabled: frameworkDialog.open,
+  })
 
   /**
    * ROLES THAT CARRY THEIR ID — a different source from `roles` above.
@@ -545,11 +555,13 @@ export function CmFrameworkMapping() {
   }
 
   const submitFramework = async () => {
-    if (!fwForm.name.trim()) return
+    if (!fwForm.name.trim() || customFields.loading || !customFields.validate()) return
+    const body: FrameworkPayload = { ...fwForm, ...(Object.keys(customFields.payload).length > 0 ? { custom_fields: customFields.payload } : {}) }
     const res = frameworkDialog.editing
-      ? await updateFramework(frameworkDialog.editing.id, fwForm)
-      : await createFramework(fwForm)
+      ? await updateFramework(frameworkDialog.editing.id, body)
+      : await createFramework(body)
     if (res.ok) setFrameworkDialog({ open: false, editing: null })
+    else customFields.applyServerErrors(res.error)
   }
 
   /* -- "Add competency" is gone from this screen (15 Dec 2026) ------------
@@ -1472,10 +1484,21 @@ export function CmFrameworkMapping() {
               <label htmlFor="fw-description" className="text-sm font-semibold text-foreground">Description</label>
               <textarea id="fw-description" value={fwForm.description ?? ''} onChange={e => setFwForm(p => ({ ...p, description: e.target.value }))} className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm min-h-[90px] resize-none" placeholder="What this framework covers…" />
             </div>
+
+            <CustomFieldsSection
+              entity="s_competency_frameworks"
+              surface={frameworkDialog.editing ? 'edit' : 'create'}
+              recordId={frameworkDialog.editing?.id ?? null}
+              fields={customFields.fields}
+              values={customFields.values}
+              onChange={customFields.setValues}
+              errors={customFields.errors}
+            />
+            {customFields.canManage ? <ManageFieldsLink entity="s_competency_frameworks" surface={frameworkDialog.editing ? 'edit' : 'create'} /> : null}
           </div>
           <DialogFooter className="p-6 pt-4 border-t border-border bg-muted/10 m-0">
             <Button variant="outline" onClick={() => setFrameworkDialog({ open: false, editing: null })} className="h-9 px-6 rounded-lg font-semibold border-border bg-background">Cancel</Button>
-            <Button onClick={submitFramework} disabled={saving || !fwForm.name.trim()} className="h-9 px-6 rounded-lg font-semibold bg-primary text-primary-foreground hover:bg-primary/90">
+            <Button onClick={submitFramework} disabled={saving || customFields.loading || !fwForm.name.trim()} className="h-9 px-6 rounded-lg font-semibold bg-primary text-primary-foreground hover:bg-primary/90">
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : (frameworkDialog.editing ? 'Save' : 'Create')}
             </Button>
           </DialogFooter>

@@ -47,6 +47,7 @@ import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
 import type { CompetencyGap } from '@/services/competency/gap'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 /* ------------------------------------------------------------------ *
  * Envelopes
@@ -471,6 +472,8 @@ export interface GoalPayload {
   status?: GoalStatus
   cycle_id?: number | null
   review_id?: number | null
+  /** The organisation's own answers (Platform Services > Field settings), checked and stored by the server with the goal. */
+  custom_fields?: CustomFieldsPayload
 }
 
 export interface GoalUpdatePayload extends Partial<Omit<GoalPayload, 'user_id_target'>> {
@@ -537,6 +540,8 @@ export interface AppraisalPayload {
   effective_date?: string | null
   status?: DecisionStatus
   remarks?: string | null
+  /** The organisation's own answers (Platform Services > Field settings), checked and stored by the server with the appraisal. */
+  custom_fields?: CustomFieldsPayload
 }
 
 export type DecisionAction = 'submit' | 'approve' | 'reject'

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import {
   assessmentWorkspaceService,
   type AssessmentCycleMetrics,
@@ -118,14 +120,15 @@ export function useAssessmentWorkspace() {
     }
   }, [resolveContext])
 
-  const createCampaign = useCallback(async (payload: { name: string; type?: string; framework_id?: number; start_date?: string; end_date?: string }) => {
+  const createCampaign = useCallback(async (payload: { name: string; type?: string; framework_id?: number; start_date?: string; end_date?: string; custom_fields?: CustomFieldsPayload }) => {
     setCreating(true)
     try {
-      await assessmentWorkspaceService.createCampaign(resolveContext(), payload)
+      const response = await assessmentWorkspaceService.createCampaign(resolveContext(), payload)
       await loadMetricsAndCampaigns()
-      return { ok: true }
+      // The cycle exists even when its custom answers could not be written; the reply says so and the screen shows it.
+      return { ok: true, message: answersNotice(response).trim() }
     } catch (err) {
-      return { ok: false, message: toMessage(err, 'Failed to create campaign.') }
+      return { ok: false, message: toMessage(err, 'Failed to create campaign.'), error: err instanceof Error ? err : undefined }
     } finally {
       setCreating(false)
     }
