@@ -270,6 +270,24 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     phase: 3,
   },
   {
+    id: 'platform.master-setup',
+    slug: 'master-setup',
+    name: 'Master setup',
+    section: 'setup',
+    icon: 'BookOpenCheck',
+    purpose: 'Set how this organisation works, in plain words: leave, and then the other policies each module follows. See who a change reaches before you save it.',
+    whyCentral:
+      'Every organisation runs on its own rules. A rule typed into code, or into a table nobody can see, cannot be changed by the person who owns it, and cannot be checked by the people it affects.',
+    todayInG2g:
+      'One policy store (/api/platform/master-setup) with a version for every change, so history is never rewritten, and one resolver that says which policy applies to which person on which date. The same page opens centrally here and, with ?module=, from each module\'s own strip. Leave types, holidays and approval steps stay in their own editors and are linked from here, never copied.',
+    toBuild: [],
+    status: 'live',
+    destination: { kind: 'own-route', href: '/platform-services/master-setup' },
+    // Only the modules that have a finished area: a chip that opens an empty page is a placeholder. Add a module here when its first area is whole (reader, screen, test).
+    decentralizedModules: ['hrms'],
+    phase: 3,
+  },
+  {
     /*
      * THE ONE ENTRY NOT MIRRORED TO LMS K-12, ON PURPOSE.
      *

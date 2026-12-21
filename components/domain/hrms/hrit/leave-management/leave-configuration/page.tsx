@@ -6,6 +6,9 @@ import { Lock } from 'lucide-react'
 import { Tabs } from '@/shared/business'
 import { useAuth } from '@/hooks/use-auth'
 import { HR_ADMIN_ROLES } from '@/types/role'
+import { useAreaListed } from '@/hooks/use-area-listed'
+import { COPY } from '@/components/domain/master-setup/copy'
+import { LEAVE_POLICY_AREA, LEAVE_POLICY_MODULE, LEAVE_POLICY_TAB } from '@/lib/master-setup/leave-door'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import {
@@ -47,6 +50,18 @@ const RolesAccessTab = lazy(() =>
   })),
 )
 
+/*
+ * The sixth tab: the Master setup screen of the leave policy, inside the module the person is
+ * already working in. It is not in `configTabs`: it is shown only when the Master setup list
+ * names the area for this person (a right, not a role name), so a person who may not open it
+ * sees the five tabs exactly as before.
+ */
+const LeavePolicyTab = lazy(() =>
+  import('@/domain/hrms/hrit/leave-management/leave-configuration/components/LeavePolicyTab').then((module) => ({
+    default: module.default,
+  })),
+)
+
 const configTabs = [
   { id: 'leave-types', label: 'Leave Types' },
   /*
@@ -66,8 +81,23 @@ export default function LeaveConfigurationPage() {
   const { user, isLoading } = useAuth()
   const [activeTab, setActiveTab] = useState(() => {
     const requested = searchParams.get('tab')
-    return configTabs.some((tab) => tab.id === requested) ? requested! : 'leave-types'
+    // `?tab=leave-policy` is kept as asked until the Master setup list says whether this person may open that tab (see `current` below).
+    return requested === LEAVE_POLICY_TAB || configTabs.some((tab) => tab.id === requested) ? requested! : 'leave-types'
   })
+
+  /*
+   * The Leave policy tab is shown only when the Master setup list names the area for this
+   * person: rights decide, never a role name. Nobody but an HR administrator reaches this
+   * page's tabs at all, so nobody else asks.
+   */
+  const mayConfigure = !!user && HR_ADMIN_ROLES.includes(user.role)
+  const policyTab = useAreaListed(LEAVE_POLICY_AREA, LEAVE_POLICY_MODULE, mayConfigure)
+  const tabs = policyTab.listed ? [...configTabs, { id: LEAVE_POLICY_TAB, label: COPY.leavePolicyTab }] : configTabs
+  // The tab that is open. A request for Leave policy that the list does not allow opens the first tab, as any unknown tab always did.
+  const current = activeTab === LEAVE_POLICY_TAB && !policyTab.listed ? 'leave-types' : activeTab
+  // Asked for in the address and not yet answered: draw nothing for it, rather than the first tab for a moment.
+  const waitingForPolicy = activeTab === LEAVE_POLICY_TAB && !policyTab.known
+  const shownTab = waitingForPolicy ? null : current
 
   /*
    * F-191. Switching tabs silently threw away unsaved edits.
@@ -93,23 +123,29 @@ export default function LeaveConfigurationPage() {
     dirtyTabs.current[tabId] = dirty
   }, [])
 
+  const onPolicyDirty = useCallback((dirty: boolean) => reportDirty(LEAVE_POLICY_TAB, dirty), [reportDirty])
+
   const requestTabChange = useCallback(
     (next: string) => {
-      if (next !== activeTab && dirtyTabs.current[activeTab]) {
+      if (next !== current && dirtyTabs.current[current]) {
         setPendingTab(next)
         return
       }
       setActiveTab(next)
     },
-    [activeTab],
+    [current],
   )
 
   const discardAndSwitch = useCallback(() => {
     if (!pendingTab) return
-    dirtyTabs.current[activeTab] = false
+    dirtyTabs.current[current] = false
     setActiveTab(pendingTab)
     setPendingTab(null)
-  }, [activeTab, pendingTab])
+  }, [current, pendingTab])
+
+  // The "Set in Leave policy" lines of the other tabs. Offered only to a person who may open the tab.
+  const openLeavePolicy = useCallback(() => requestTabChange(LEAVE_POLICY_TAB), [requestTabChange])
+  const leavePolicyLink = policyTab.listed ? openLeavePolicy : undefined
 
   /*
    * F-190. This read `if (!user || !HR_ADMIN_ROLES.includes(user.role))`.
@@ -158,28 +194,33 @@ export default function LeaveConfigurationPage() {
       </div>
 
       <div className="px-4 sm:px-0">
-        <Tabs tabs={configTabs} active={activeTab} onChange={requestTabChange} />
+        <Tabs tabs={tabs} active={shownTab ?? ''} onChange={requestTabChange} />
       </div>
 
       <div className="px-4 pb-4 sm:px-0 sm:pb-0 md:pb-0 lg:pb-0">
+        {waitingForPolicy && <div className="h-96 rounded-2xl bg-muted/40" aria-hidden="true" />}
         <Suspense fallback={<div className="h-96 rounded-2xl bg-muted/40" />}>
-          {activeTab === 'leave-types' && <LeaveTypesTab isLoading={isLoading} />}
-          {activeTab === 'entitlements' && (
-            <EntitlementsTab onDirtyChange={(dirty) => reportDirty('entitlements', dirty)} />
+          {shownTab === 'leave-types' && <LeaveTypesTab isLoading={isLoading} onOpenLeavePolicy={leavePolicyLink} />}
+          {shownTab === 'entitlements' && (
+            <EntitlementsTab
+              onDirtyChange={(dirty) => reportDirty('entitlements', dirty)}
+              onOpenLeavePolicy={leavePolicyLink}
+            />
           )}
-          {activeTab === 'approval-workflow' && <ApprovalWorkflowTab />}
-          {activeTab === 'holiday-calendar' && (
+          {shownTab === 'approval-workflow' && <ApprovalWorkflowTab />}
+          {shownTab === 'holiday-calendar' && (
             <HolidayCalendarTab
               isLoading={isLoading}
               onDirtyChange={(dirty) => reportDirty('holiday-calendar', dirty)}
             />
           )}
-          {activeTab === 'roles-access' && (
+          {shownTab === 'roles-access' && (
             <RolesAccessTab
               isLoading={isLoading}
               onDirtyChange={(dirty) => reportDirty('roles-access', dirty)}
             />
           )}
+          {shownTab === LEAVE_POLICY_TAB && <LeavePolicyTab onDirtyChange={onPolicyDirty} />}
         </Suspense>
 
         {/* F-191. The warning that used to be absent entirely. */}

@@ -132,6 +132,7 @@ export function isPlatformServiceVisible(
     // were removed on 21 Dec 2026 (owner decision); the connections that are not messages (Gemini, n8n, calendar, partners) are listed read-only on Communication > Accounts.
     case 'communication':
     case 'fields-configuration':
+    case 'master-setup':
     case 'decentralized-knowledge-graph':
       return access.anyModule
     case 'add-process':

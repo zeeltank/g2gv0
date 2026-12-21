@@ -18,6 +18,7 @@
 
 import { createElement } from 'react'
 import {
+  BookOpenCheck,
   CalendarClock,
   CirclePlus,
   ClipboardCheck,
@@ -48,6 +49,7 @@ const PLATFORM_ICONS: Record<string, LucideIcon> = {
   onboarding: ListChecks,
   'add-process': CirclePlus,
   'fields-configuration': SlidersHorizontal,
+  'master-setup': BookOpenCheck,
   'decentralized-knowledge-graph': Network,
   'mobile-app-rights': Smartphone,
   'platform-administration': LayoutDashboard,
