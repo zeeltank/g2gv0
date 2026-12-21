@@ -104,6 +104,8 @@ import { NineBoxGrid } from './nine-box-grid'
 import { tabForPathname } from './performance-route'
 import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
 import { PerformanceWorkflowsPanel } from './performance-workflows-panel'
+import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
+import { MyPerformance } from './my-performance'
 import {
   EmployeeCell,
   PaginationBar,
@@ -226,7 +228,20 @@ function withAll(options: Array<{ value: string; label: string }>, allLabel: str
  * Screen
  * ================================================================== */
 
+/**
+ * The screen entry for Performance (menu 49) and Compensation (menu 50), which mount the same screen.
+ *
+ * Two audiences, two screens. An employee gets "My performance" and "My compensation": their own reviews, goals, appraisals, pay and bonuses, read only.
+ * Everyone else (HR, managers, executives, auditors) gets the management centre below, unchanged. The role only chooses the screen; what each person may read or
+ * write is decided by the server. This component calls ONLY useAuth(): every hook of the management centre stays inside PerformanceManagementCenter, so no
+ * hook is ever called conditionally. Which tab opens (Compensation for its own row, Performance otherwise) is decided inside each screen from the address.
+ */
 export function PerformanceCenter() {
+  const { user } = useAuth()
+  return isTalentEmployeeMode(user?.role) ? <MyPerformance /> : <PerformanceManagementCenter />
+}
+
+export function PerformanceManagementCenter() {
   const { user } = useAuth()
   // Two sidebar rows (Reviews, Compensation) mount this screen; the address says which.
   const pathname = usePathname()

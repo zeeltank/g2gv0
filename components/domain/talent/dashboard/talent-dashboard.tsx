@@ -35,7 +35,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useAuth } from '@/hooks/use-auth'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
 import {
   TALENT_MOBILITY_ACCESS_LINK,
   TALENT_OFFBOARDING_ACCESS_LINK,
@@ -52,6 +54,7 @@ import type {
   TalentTone,
 } from '@/types/talent-dashboard'
 import { cn } from '@/lib/utils'
+import { MyTalent } from './my-talent'
 
 /* ── formatting ───────────────────────────────────────────────────────────── */
 
@@ -268,7 +271,16 @@ function actionQuery(item: TalentActionItem) {
   return tab ? `tab=${tab}` : undefined
 }
 
+/**
+ * The Talent Dashboard screen. An ordinary employee gets "My Talent" (their own onboarding, exit, reviews and goals); everybody who runs hiring, onboarding and
+ * exits keeps the management dashboard below, unchanged. The gate calls only useAuth(), so no hook of either screen is ever called conditionally.
+ */
 export function TalentDashboard() {
+  const { user } = useAuth()
+  return isTalentEmployeeMode(user?.role) ? <MyTalent /> : <TalentManagementDashboard />
+}
+
+export function TalentManagementDashboard() {
   const router = useRouter()
   const { resolveAccessLink } = useSidebarNavigation()
   const {

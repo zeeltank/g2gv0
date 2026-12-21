@@ -91,8 +91,23 @@ import {
 } from '@/services/talent/mobility'
 import { MobilityJobMatchExplain } from './mobility-job-match-explain'
 import { MobilitySuccessionExplain } from './mobility-succession-explain'
+import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
+import { MyInternalJobs } from './my-internal-jobs'
 
+/**
+ * The screen entry for Mobility & Succession (menu 52).
+ *
+ * Two audiences, two screens. An employee gets "Internal jobs": the jobs they may apply for, their applications and their own moves.
+ * Everyone else (HR, managers, executives, auditors) gets the management centre below, unchanged. The role only chooses the screen; what each person may read or
+ * write is decided by the server. This component calls ONLY useAuth(): every hook of the management centre stays inside MobilityManagementCenter, so no hook
+ * is ever called conditionally.
+ */
 export function MobilityCenter() {
+  const { user } = useAuth()
+  return isTalentEmployeeMode(user?.role) ? <MyInternalJobs /> : <MobilityManagementCenter />
+}
+
+export function MobilityManagementCenter() {
   const [activeTab, setActiveTab] = useState<string>('Overview')
   const [sidebarTab, setSidebarTab] = useState<string>('Overview')
   const [overview, setOverview] = useState<MobilityOverviewData | null>(null)

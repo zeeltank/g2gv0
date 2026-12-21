@@ -60,6 +60,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
+import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { offboardingService } from '@/services/talent/offboarding'
 import type { ExitCase, ClearanceTask, DocumentItem, CaseComment, ActivityLogItem, OffbOverview, OffbFilterOptions } from '@/services/talent/offboarding'
@@ -68,6 +69,7 @@ import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-acces
 import { useOrgReference } from '../onboarding/org-reference'
 import { WorkLocationField } from '../onboarding/work-location-field'
 import { toIsoDate } from '../onboarding/date-value'
+import { MyExit } from './my-exit'
 import {
   blankExitCaseForm,
   lastDayError,
@@ -91,7 +93,16 @@ import {
 /** One style for every form label: sentence case, no tracked capitals. */
 const FIELD_LABEL = 'text-xs font-semibold text-muted-foreground'
 
+/**
+ * The Offboarding screen. An ordinary employee gets "My exit" (their own resignation, and nobody else's); everybody who runs exits keeps the management center
+ * below, unchanged. The gate calls only useAuth(), so no hook of either screen is ever called conditionally.
+ */
 export function OffboardingCenter() {
+  const { user } = useAuth()
+  return isTalentEmployeeMode(user?.role) ? <MyExit /> : <OffboardingManagementCenter />
+}
+
+export function OffboardingManagementCenter() {
   const { user } = useAuth()
   const context = getLaravelContext(user)
   const isContextReady = isLaravelContextReady(context)

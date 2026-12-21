@@ -58,7 +58,9 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/hooks/use-auth'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
 import { EMPLOYEE_DIRECTORY_ACCESS_LINK, TALENT_RECRUITMENT_ACCESS_LINK } from '@/lib/gtg-navigation'
 import {
   useJourneyDetail,
@@ -99,6 +101,7 @@ import {
   withAll,
   type TaskMoreFilters,
 } from './onboarding-sheets'
+import { MyOnboarding } from './my-onboarding'
 import { OnboardingSidebar } from './onboarding-sidebar'
 import { OFFER_ID_PARAM, consumeOfferParam, withoutOfferParam } from './onboarding-offer-param'
 import { useOrgReference } from './org-reference'
@@ -149,7 +152,16 @@ function workstreamIcon(icon: string) {
   }
 }
 
+/**
+ * The Onboarding screen. An ordinary employee gets "My onboarding" (their own journey, nobody else's); everybody who runs onboarding keeps the management
+ * center below, unchanged. The gate calls only useAuth(), so no hook of either screen is ever called conditionally.
+ */
 export function OnboardingCenter() {
+  const { user } = useAuth()
+  return isTalentEmployeeMode(user?.role) ? <MyOnboarding /> : <OnboardingManagementCenter />
+}
+
+export function OnboardingManagementCenter() {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
