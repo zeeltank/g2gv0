@@ -100,6 +100,7 @@ import {
 } from './performance-tabs'
 import { PerformanceSidebar, type SidebarTabId } from './performance-sidebar'
 import { NineBoxGrid } from './nine-box-grid'
+import { PerformanceWorkflowsPanel } from './performance-workflows-panel'
 import {
   EmployeeCell,
   PaginationBar,
@@ -136,6 +137,8 @@ const MAIN_TABS = [
    * review session; this one is performance against measured capability.
    */
   { id: 'nine-box', label: '9-Box' },
+  /** The same workflow panel the central screen uses, pinned to the Talent module: a tab, like the 9-box, so no menu row or rights grant is needed. */
+  { id: 'workflows', label: 'Workflows' },
 ] as const
 
 type MainTabId = (typeof MAIN_TABS)[number]['id']
@@ -477,7 +480,7 @@ export function PerformanceCenter() {
    * name it does not know. The grid keeps whichever tab's views were last
    * loaded, which nothing on that tab reads.
    */
-  const savedViewsTab: PerfTab = activeTab === 'nine-box' ? 'reviews' : activeTab
+  const savedViewsTab: PerfTab = activeTab === 'nine-box' || activeTab === 'workflows' ? 'reviews' : activeTab
   const savedViewsState = useSavedViews(savedViewsTab, refreshKey)
   const mutations = usePerformanceMutations()
 
@@ -1226,6 +1229,7 @@ export function PerformanceCenter() {
                 cycleId={effectiveCycleId || undefined}
               />
             )}
+            {activeTab === 'workflows' && <PerformanceWorkflowsPanel />}
           </div>
 
           {/* ============================== Sidebar ============================== */}
