@@ -34,6 +34,7 @@ import {
 } from './widgets/insight-widgets'
 import { QuickActionsWidget } from './widgets/quick-actions-widget'
 import { EnrollCourseSheet } from './widgets/enroll-course-sheet'
+import { LmsWorkflowsPanel } from './lms-workflows-panel'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import {
   LMS_LEARNING_CATALOG_ACCESS_LINK,
@@ -292,6 +293,8 @@ export function LmsDashboard() {
           />
         </div>
       </section>
+
+      <LmsWorkflowsPanel />
 
       <EnrollCourseSheet
         open={enrollOpen}

@@ -4,6 +4,7 @@
  */
 
 import { apiClient } from '@/services/core'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 type Env<T> = { status: number; data: T; message?: string }
 
@@ -87,6 +88,7 @@ export interface CampaignInput {
   owner_user_id?: number | null
   starts_on?: string | null
   ends_on?: string | null
+  custom_fields?: CustomFieldsPayload
 }
 
 export type SegmentKind = 'account' | 'contact'
@@ -137,6 +139,7 @@ export interface SegmentInput {
   kind?: SegmentKind
   description?: string | null
   criteria?: SegmentCriteria
+  custom_fields?: CustomFieldsPayload
 }
 
 export interface DirectoryUser { id: number; name: string; department_id: number | null }

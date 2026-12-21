@@ -42,15 +42,21 @@ const LONG_LIST = 50
  *    a sentence, and shows the workflow as the server now has it; it closes only when the person closes it, or when the workflow was archived;
  *  - the sentence said about an action stays: on the row while the row is there, in the drawer while that is open, and otherwise above the list with the workflow's name.
  */
-export function WorkflowsView({ module, control, allowedScopes, history }: {
+export function WorkflowsView({ module, control, allowedScopes, history, onRefused }: {
   /** The module this screen is for, or null for the central view. A module's screen never shows another module's workflows and cannot be told to. */
   module: string | null
   control: FilterControl<WorkflowFilters>
   allowedScopes?: AutomationScopeType[]
   history: HistoryLink
+  /** Called when the server refuses the list (403): the person may not see workflows here. A host that draws this view inside another screen uses it to draw nothing. */
+  onRefused?: () => void
 }) {
   const { filters, clear } = control
   const list = useWorkflowList(module, filters)
+  const refused = list.phase === 'error' && list.error?.forbidden === true
+  useEffect(() => {
+    if (refused) onRefused?.()
+  }, [refused, onRefused])
   const { confirm, confirmDialog } = useConfirm()
   const actions = useWorkflowActions({ confirm, reload: list.reload })
   /** The workflow in the drawer, as the list last held it. It is kept when the list stops holding it, so the drawer does not close under the person. */

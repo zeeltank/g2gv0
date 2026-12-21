@@ -1,5 +1,6 @@
 import { apiClient, buildApiUrl } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import { getDeviceId } from '@/lib/device-id'
 import type { CommunicationPreferences, PreferenceChannel } from '@/lib/communication/types'
 
@@ -655,12 +656,19 @@ export const accountService = {
       ...(departmentId ? { department_id: String(departmentId) } : {}),
     }),
 
-  createFolder: (context: LaravelContext, name: string, parentId?: number | null, visibility?: 'private' | 'department' | 'organization') =>
+  createFolder: (
+    context: LaravelContext,
+    name: string,
+    parentId?: number | null,
+    visibility?: 'private' | 'department' | 'organization',
+    customFields: CustomFieldsPayload = {},
+  ) =>
     apiClient.post<{ status: number; message?: string; data?: { id: number } }>('/documents/folders', {
       ...params(context),
       name,
       ...(parentId ? { parent_id: parentId } : {}),
       ...(visibility ? { visibility } : {}),
+      ...(Object.keys(customFields).length > 0 ? { custom_fields: customFields } : {}),
     }),
 
   renameFolder: (context: LaravelContext, id: number, name: string) =>
@@ -785,10 +793,17 @@ export const accountService = {
     name: string,
     parentId?: number | null,
     visibility?: 'private' | 'department' | 'organization',
+    customFields: CustomFieldsPayload = {},
   ) =>
     apiClient.post<{ status: number; message?: string; data?: { id: number } }>(
       `/departments-management/${departmentId}/documents/folders`,
-      { ...params(context), name, ...(parentId ? { parent_id: parentId } : {}), ...(visibility ? { visibility } : {}) },
+      {
+        ...params(context),
+        name,
+        ...(parentId ? { parent_id: parentId } : {}),
+        ...(visibility ? { visibility } : {}),
+        ...(Object.keys(customFields).length > 0 ? { custom_fields: customFields } : {}),
+      },
     ),
 
   /** The resolve-path twin of `createFolderForDepartment` — for a recursive/zip folder upload from the admin Department tab. */

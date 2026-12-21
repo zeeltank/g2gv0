@@ -18,6 +18,7 @@ import { SectionCard, ReadField, AccessDenied } from './components'
 import { getAccess, roleLabel, type Role } from '@/lib/gtg-roles'
 import { useAuth } from '@/components/auth/gtg-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import {
   organizationService,
   type LaravelOrgDetail,
@@ -398,6 +399,7 @@ export function OrganizationInformation({ role }: { role?: Role }) {
 
   const org = mapOrgProfile(orgData)
   const editData = {
+    id: orgData?.id,
     organizationName: org.name,
     organizationCode: org.code,
     organizationType: org.organizationType,
@@ -459,6 +461,7 @@ export function OrganizationInformation({ role }: { role?: Role }) {
     organizationType: string
     udyamNumber: string
     logoFile?: File
+    customFields?: CustomFieldsPayload
   }) {
     try {
       await organizationService.saveOrganizationProfile(context, {
@@ -497,6 +500,7 @@ export function OrganizationInformation({ role }: { role?: Role }) {
         email: data.email,
         website: data.website,
         logo: data.logoFile,
+        custom_fields: data.customFields,
       })
       const refreshed = await organizationService.getOrganizationProfile(context)
       setOrgData(refreshed.org_data?.[0])

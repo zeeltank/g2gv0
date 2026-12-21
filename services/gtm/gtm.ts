@@ -7,6 +7,7 @@
  */
 
 import { apiClient } from '@/services/core'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { OutreachFacets, OutreachFilterQuery } from '@/services/signals/outreach-types'
 
 export const ACCOUNT_STAGES = ['target', 'engaged', 'opportunity', 'customer', 'churned', 'disqualified'] as const
@@ -437,11 +438,11 @@ export const outreachService = {
       ...Object.fromEntries(Object.entries(filters).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '')),
     }),
   readiness: (check = false) => apiClient.get<Env<OutreachReadiness>>('/gtm/outreach/readiness', check ? { check: '1' } : {}),
-  create: (input: { contact_id: number; subject: string; body: string; deal_id?: number | null; campaign_id?: number | null }) =>
+  create: (input: { contact_id: number; subject: string; body: string; deal_id?: number | null; campaign_id?: number | null; custom_fields?: CustomFieldsPayload }) =>
     apiClient.post<Env<{ message: OutreachMessage }>>('/gtm/outreach', input),
   fromAnalysis: (analysis_id: number) => apiClient.post<Env<{ messages: OutreachMessage[] }>>('/gtm/outreach/from-analysis', { analysis_id }),
   /** Changed text is new text: the server withdraws any approval and send time and returns the message to draft. */
-  update: (id: number, input: { subject?: string; body?: string }) => apiClient.patch<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}`, input),
+  update: (id: number, input: { subject?: string; body?: string; custom_fields?: CustomFieldsPayload }) => apiClient.patch<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}`, input),
   submit: (id: number) => apiClient.post<Env<{ message: OutreachMessage }>>(`/gtm/outreach/${id}/submit`, {}),
   /** `send_at` (optional, at most 90 days ahead) is when the scheduler may send the approved message. */
   approve: (id: number, note?: string, send_at?: string) =>

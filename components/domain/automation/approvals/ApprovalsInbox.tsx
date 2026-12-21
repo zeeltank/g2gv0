@@ -127,7 +127,7 @@ export function ApprovalsInbox() {
     <section aria-label="My approvals" className="space-y-4" aria-busy={state === 'loading'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          {state === 'ready' ? (items.length === 1 ? '1 request is waiting for you' : `${items.length} requests are waiting for you`) : ''}
+          {state === 'ready' && items.length > 0 ? (items.length === 1 ? '1 request is waiting for you' : `${items.length} requests are waiting for you`) : ''}
         </p>
         <Button type="button" variant="ghost" className={BUTTON_TOUCH} onClick={load} disabled={state === 'loading'}>
           <RefreshCw className="size-4" aria-hidden="true" />

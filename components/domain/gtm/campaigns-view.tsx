@@ -18,6 +18,8 @@ import { GtmPageHeader, fmtDate, useGtmReady } from './gtm-shared'
 import { TEXTAREA, dateOnly, detailedErr, label } from './campaigns-shared'
 import { CampaignDetailView } from './campaigns-detail'
 import { SegmentsPanel } from './campaigns-segments'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 
 type Tab = 'campaigns' | 'segments'
 
@@ -145,8 +147,10 @@ function CampaignFormDialog({ campaign, packs, segments, users, onClose, onSaved
   const [ends, setEnds] = useState(dateOnly(campaign?.ends_on))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const custom = useCustomFields({ entity: 'gtm_campaigns', surface: campaign ? 'edit' : 'create', recordId: campaign?.id ?? null, enabled: true })
 
   const save = async () => {
+    if (custom.loading || !custom.validate()) return
     setBusy(true)
     setError(null)
     try {
@@ -154,10 +158,12 @@ function CampaignFormDialog({ campaign, packs, segments, users, onClose, onSaved
         name: name.trim(), kind, goal: goal.trim() || null, industry_pack_slug: pack || null,
         segment_id: segmentId ? Number(segmentId) : null, owner_user_id: owner ? Number(owner) : null,
         starts_on: starts || null, ends_on: ends || null,
+        ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
       }
       const r = campaign ? await campaignService.update(campaign.id, body) : await campaignService.create(body)
       onSaved(r.data.campaign)
     } catch (e) {
+      custom.applyServerErrors(e instanceof Error ? e : null)
       setError(detailedErr(e))
     } finally {
       setBusy(false)
@@ -183,10 +189,11 @@ function CampaignFormDialog({ campaign, packs, segments, users, onClose, onSaved
           </div>
           <div><div className="mb-1 text-xs font-medium text-muted-foreground">Goal / objective</div><textarea className={TEXTAREA} rows={3} maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)} /></div>
           {segmentId && <p className="text-xs text-muted-foreground">The segment is recorded on the campaign; use &ldquo;Add segment&rdquo; on the campaign page to actually add its current matches as targets.</p>}
+          <CustomFieldsSection entity="gtm_campaigns" surface={campaign ? 'edit' : 'create'} recordId={campaign?.id ?? null} fields={custom.fields} values={custom.values} onChange={custom.setValues} errors={custom.errors} />
           {error && <p className="rounded bg-red-50 p-2 text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button disabled={busy || !name.trim()} onClick={save}>{busy && <Loader2 className="mr-1 size-4 animate-spin" />}{campaign ? 'Save changes' : 'Create campaign'}</Button>
+            <Button disabled={busy || custom.loading || !name.trim()} onClick={save}>{busy && <Loader2 className="mr-1 size-4 animate-spin" />}{campaign ? 'Save changes' : 'Create campaign'}</Button>
           </div>
         </div>
       </DialogContent>

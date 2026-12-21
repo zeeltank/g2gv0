@@ -7,6 +7,7 @@ import { apiClient, webClient, buildApiUrl, ApiError } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
 import { readLaravelSession } from '@/lib/laravel-session'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export type LaravelStatusResponse<T = unknown> = {
   status?: number | string
@@ -553,6 +554,19 @@ function appendDefined(formData: FormData, key: string, value: string | Blob | u
   }
 }
 
+type DepartmentSopPayload = Record<string, string | File | CustomFieldsPayload | undefined>
+
+function appendDepartmentSopValue(formData: FormData, key: string, value: string | File | CustomFieldsPayload | undefined): void {
+  const isBlob = typeof Blob !== 'undefined' && value instanceof Blob
+  if (key === 'custom_fields' && value && typeof value === 'object' && !isBlob) {
+    Object.entries(value).forEach(([fieldId, answer]) => {
+      if (answer !== null && answer !== undefined) formData.append(`custom_fields[${fieldId}]`, answer)
+    })
+    return
+  }
+  appendDefined(formData, key, value as string | Blob | undefined)
+}
+
 function departmentParams(context: LaravelContext) {
   return {
     sub_institute_id: context.subInstituteId,
@@ -672,12 +686,23 @@ export const organizationService = {
       departmentParams(context),
     ),
 
-  saveOrganizationProfile: (context: LaravelContext, data: Record<string, string | File | undefined>) => {
+  saveOrganizationProfile: (context: LaravelContext, data: Record<string, string | File | CustomFieldsPayload | undefined>) => {
     const formData = new FormData()
     Object.entries(withLaravelParams(context)).forEach(([key, value]) => {
       appendDefined(formData, key, value)
     })
-    Object.entries(data).forEach(([key, value]) => appendDefined(formData, key, value))
+    Object.entries(data).forEach(([key, value]) => {
+      const isBlob = typeof Blob !== 'undefined' && value instanceof Blob
+
+      if (key === 'custom_fields' && value && typeof value === 'object' && !isBlob) {
+        Object.entries(value).forEach(([fieldId, answer]) => {
+          if (answer !== null && answer !== undefined) formData.append(`custom_fields[${fieldId}]`, answer)
+        })
+        return
+      }
+
+      appendDefined(formData, key, value as string | Blob | undefined)
+    })
 
     return apiClient.postForm<{ status: boolean; message?: string }>(
       '/organization/profile',
@@ -724,6 +749,7 @@ export const organizationService = {
       code?: string
       description?: string
       location_id?: number | null
+      custom_fields?: CustomFieldsPayload
     },
   ) =>
     ensureLaravelSuccess(apiClient.post<LaravelStatusResponse<{ id: number }>>(
@@ -736,6 +762,7 @@ export const organizationService = {
         ...(data.code !== undefined ? { code: data.code } : {}),
         ...(data.description !== undefined ? { description: data.description } : {}),
         ...(data.location_id !== undefined ? { location_id: data.location_id } : {}),
+        ...(data.custom_fields !== undefined ? { custom_fields: data.custom_fields } : {}),
       },
     )),
 
@@ -757,6 +784,7 @@ export const organizationService = {
       status?: number
       parent_id?: number
       location_id?: number | null
+      custom_fields?: CustomFieldsPayload
     },
   ) =>
     ensureLaravelSuccess(apiClient.put<LaravelStatusResponse>(
@@ -1057,14 +1085,27 @@ export const organizationService = {
    */
   saveDepartmentSop: (
     context: LaravelContext,
-    data: Record<string, string | File | undefined>,
+    data: DepartmentSopPayload,
     id?: string,
   ) => {
+    const endpoint = id ? `/department-sops/${id}` : '/department-sops'
+    const hasDocument = Object.values(data).some((value) => typeof File !== 'undefined' && value instanceof File)
+    if (!hasDocument) {
+      const payload = Object.fromEntries(
+        Object.entries(data).filter(([, value]) => value !== undefined),
+      )
+      const query = new URLSearchParams(departmentParams(context)).toString()
+      return ensureLaravelSuccess(apiClient.post<LaravelStatusResponse<DepartmentSop>>(
+        `${endpoint}?${query}`,
+        payload,
+      ))
+    }
+
     const formData = new FormData()
-    Object.entries(data).forEach(([key, value]) => appendDefined(formData, key, value))
+    Object.entries(data).forEach(([key, value]) => appendDepartmentSopValue(formData, key, value))
     const query = new URLSearchParams(departmentParams(context)).toString()
     return ensureLaravelSuccess(apiClient.postForm<LaravelStatusResponse<DepartmentSop>>(
-      id ? `/department-sops/${id}?${query}` : `/department-sops?${query}`,
+      `${endpoint}?${query}`,
       formData,
     ))
   },

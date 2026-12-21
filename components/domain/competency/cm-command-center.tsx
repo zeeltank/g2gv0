@@ -14,6 +14,7 @@ import { MY_CAPABILITY_LINK } from '@/lib/competency/record-readers'
 import { competencyApprovalService, competencyRequestsToDecide, type CompetencyFilters, type DashboardView } from '@/services/competency'
 import { CommandCenterView, type DashboardDecisionsProps } from './cm-command-center-view'
 import { RecordReadersOnly } from './record-readers-only'
+import { CapabilityWorkflowsPanel } from './capability-workflows-panel'
 
 const ALL = 'all'
 
@@ -143,6 +144,7 @@ export function CmCommandCenter() {
   return (
     <RecordReadersOnly allowed={allowed} screen="The Dashboard" own={{ label: 'My Capability', holds: 'your own capability', onOpen: openOwn }}>
       <CommandCenterScreen />
+      <CapabilityWorkflowsPanel />
     </RecordReadersOnly>
   )
 }

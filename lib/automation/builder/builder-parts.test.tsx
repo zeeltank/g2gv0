@@ -189,6 +189,7 @@ describe('only if', () => {
     await m.press('Add a condition')
     assert.ok(m.byId('wfb-cond-0-field'))
     assert.ok(m.text().includes('All of them have to be true.'))
+    assert.ok(m.need('wfb-conditions').className.includes('focus-visible:ring-2'), 'the workflow conditions focus target needs a visible focus ring')
   })
 
   it('names what an event carries in words (the facts the server sends), with the way to compare in words, and a box that matches the kind of fact', async () => {
@@ -277,6 +278,7 @@ describe('only if', () => {
     await m.press('Add a condition to this step')
     assert.ok(m.byId('wfb-step-0-when'))
     assert.ok(m.need('wfb-step-0-when').textContent?.includes('Only run this step if'))
+    assert.ok(m.need('wfb-step-0-when').className.includes('focus-visible:ring-2'), 'the step condition focus target needs a visible focus ring')
     await m.fillId('wfb-step-0-when-0-field', 'today')
     await m.fillId('wfb-step-0-when-0-value', '2027-01-01')
     assert.deepEqual((m.lastPreview().definition.steps[0].when as unknown[]), [{ field: 'today', op: '=', value: '2027-01-01' }])
@@ -434,11 +436,11 @@ describe('across the whole form', () => {
     const m = await aFullForm()
     const tooSmall = m.k.all('input, select, textarea, button').filter((el) => {
       const type = (el as HTMLInputElement).type
-      if (el.className.includes('absolute right-4 top-4')) return false // the drawer's own close button, from the shared drawer
+      // The drawer's own Close button (shared `Sheet`) was the one known exception (a 16 px box, WS-081); it is now a 40 px box (`size-10`) like every other control.
       const wrapped = el.closest('label')?.className.includes('min-h-10') ?? false
       // A longer-text box is already 80 pixels tall: the shared Textarea sets `min-h-[80px]`.
       const tallBox = el.tagName === 'TEXTAREA' && el.className.includes('min-h-[80px]')
-      const target = el.className.includes('min-h-10') || wrapped || tallBox
+      const target = el.className.includes('min-h-10') || el.className.split(/\s+/).includes('size-10') || wrapped || tallBox
 
       return !target && type !== 'hidden'
     })

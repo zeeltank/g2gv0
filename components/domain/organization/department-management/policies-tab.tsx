@@ -23,6 +23,9 @@ import type { Department } from '@/lib/gtg-org-data'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { organizationService } from '@/services/organization'
 import { useDepartmentContent } from './use-department-content'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export interface Policy {
   id: string
@@ -187,20 +190,29 @@ function PolicyCard({
 
 function PolicyForm({
   policy,
+  context,
   onSubmit,
   onCancel,
 }: {
   policy?: Policy
-  onSubmit: (policy: Policy) => void
+  context: LaravelContext
+  onSubmit: (policy: Policy, customFields: CustomFieldsPayload) => void
   onCancel: () => void
 }) {
   const [name, setName] = useState(policy?.name ?? '')
   const [code, setCode] = useState(policy?.code ?? '')
   const [status, setStatus] = useState(policy?.status ?? 'Draft')
   const [description, setDescription] = useState(policy?.description ?? '')
+  const custom = useCustomFields({
+    entity: 'department_policies',
+    surface: policy ? 'edit' : 'create',
+    recordId: policy ? Number(policy.id) : null,
+    enabled: true,
+  })
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
+    if (custom.loading || !custom.validate()) return
     onSubmit({
       id: policy?.id ?? `pol-${Date.now()}`,
       name: name.trim(),
@@ -209,7 +221,7 @@ function PolicyForm({
       lastUpdated: formatToday(),
       updatedBy: 'You',
       description: description.trim(),
-    })
+    }, custom.payload)
   }
 
   return (
@@ -264,15 +276,25 @@ function PolicyForm({
           value={description}
           onChange={(event) => setDescription(event.target.value)}
           placeholder="Brief summary of this policy"
-          rows={3}
-        />
+        rows={3}
+      />
       </div>
+
+      <CustomFieldsSection
+        entity="department_policies"
+        surface={policy ? 'edit' : 'create'}
+        recordId={policy ? Number(policy.id) : null}
+        fields={custom.fields}
+        values={custom.values}
+        onChange={custom.setValues}
+        errors={custom.errors}
+      />
 
       <div className="flex items-center justify-end gap-3 pt-2">
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!name.trim()}>
+        <Button type="submit" disabled={!name.trim() || custom.loading}>
           {policy ? 'Save Changes' : 'Create Policy'}
         </Button>
       </div>
@@ -365,12 +387,13 @@ export function PoliciesTab({
   const menuRefs = useRef<Record<string, HTMLDivElement | null>>({})
 
   /** Translate the tab's view-model into the API's column names. */
-  const toPayload = (policy: Policy) => ({
+  const toPayload = (policy: Policy, customFields: CustomFieldsPayload = {}) => ({
     department_id: Number(department.id),
     title: policy.name,
     code: policy.code,
     status: policy.status,
     description: policy.description ?? '',
+    ...(Object.keys(customFields).length > 0 ? { custom_fields: customFields } : {}),
   })
 
   async function persist(action: () => Promise<unknown>, failureMessage: string) {
@@ -405,17 +428,17 @@ export function PoliciesTab({
     setPendingDelete(null)
   }
 
-  const handleAdd = async (policy: Policy) => {
+  const handleAdd = async (policy: Policy, customFields: CustomFieldsPayload) => {
     const ok = await persist(
-      () => organizationService.saveDepartmentPolicy(context, toPayload(policy)),
+      () => organizationService.saveDepartmentPolicy(context, toPayload(policy, customFields)),
       'Failed to create policy.',
     )
     if (ok) goToList()
   }
 
-  const handleUpdate = async (updated: Policy) => {
+  const handleUpdate = async (updated: Policy, customFields: CustomFieldsPayload) => {
     const ok = await persist(
-      () => organizationService.saveDepartmentPolicy(context, toPayload(updated), updated.id),
+      () => organizationService.saveDepartmentPolicy(context, toPayload(updated, customFields), updated.id),
       'Failed to update policy.',
     )
     if (ok) goToList()
@@ -463,6 +486,7 @@ export function PoliciesTab({
         </div>
         <PolicyForm
           policy={isEdit ? selected ?? undefined : undefined}
+          context={context}
           onSubmit={isEdit ? handleUpdate : handleAdd}
           onCancel={goToList}
         />

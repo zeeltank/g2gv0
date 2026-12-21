@@ -48,6 +48,7 @@ import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { cn } from '@/lib/utils'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
+import { HrWorkflowsPanel } from './hr-workflows-panel'
 
 const token = (name: string) => `var(${name})`
 
@@ -673,6 +674,8 @@ export function HrDashboard() {
           </div>
         </Widget>
       </section>
+
+      <HrWorkflowsPanel />
     </div>
   )
 }
