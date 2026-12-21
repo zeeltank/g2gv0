@@ -11,6 +11,7 @@ import { rememberLastVisited } from '@/lib/last-visited'
 import { GtgSidebar } from '@/components/shell/gtg-sidebar'
 import { GtgHeader } from '@/components/shell/gtg-header'
 import { GroupBanner } from '@/components/shell/group-banner'
+import { OnboardingReturnBar } from '@/components/domain/onboarding-guide/return-bar'
 import { PlatformServicesSubheader } from '@/components/shell/platform-services-subheader'
 import PlatformServicesLauncher from '@/components/shell/gtg-platform-services-launcher'
 import { BreadcrumbItemsProvider, GtgBreadcrumbFromContext } from '@/components/shell/gtg-breadcrumb'
@@ -1261,6 +1262,7 @@ export function GtgAppShell({
           subheaderButtonRef={subheaderButtonRef}
         />
         <GroupBanner />
+        <OnboardingReturnBar />
         <div ref={subheaderPanelRef}>
           <PlatformServicesSubheader open={subheaderOpen} />
         </div>

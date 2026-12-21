@@ -23,7 +23,7 @@ import type { LaravelContext } from '@/lib/laravel-context'
 export type NextStep = {
   key: string
   title: string
-  /** The real numbers — "3 of 9 exist", "None of your 23 people have a manager". */
+  /** The onboarding engine's own sentence: what it found when it found something ("3 of 9 standard roles"), then why the step matters. */
   detail: string
   action: string
   link: string

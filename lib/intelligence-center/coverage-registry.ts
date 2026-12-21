@@ -200,7 +200,8 @@ export const COVERAGE_REGISTRY: readonly CoverageRow[] = [
   row('platform-services', 'P1', 'Hub and registry', '/platform-services'),
   row('platform-services', 'P2', 'Workflow (approval chains)', '/platform-services/workflow'),
   partial('platform-services', 'P3', 'Scheduler', '/platform-services/scheduler', 'platform.scheduler_reliability'),
-  partial('platform-services', 'P4', 'Integrations', '/platform-services/integration', 'platform.integration_status'),
+  // P4 was the Integrations page, removed on 21 Dec 2026. What the detector assesses (the saved mail, SMS and WhatsApp connections) is real and is fixed under Communication > Accounts, so the row stays and points there.
+  partial('platform-services', 'P4', 'Saved connections (Communication accounts)', '/platform-services/communication', 'platform.integration_status'),
   row('platform-services', 'P5', 'Communication', '/platform-services/communication'),
   partial('platform-services', 'P6', 'AI Stack', '/platform-services/ai-stack', 'platform.ai_usage'),
   row('platform-services', 'P7', 'Field settings', '/platform-services/fields-configuration'),

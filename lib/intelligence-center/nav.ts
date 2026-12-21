@@ -1,7 +1,7 @@
 /**
  * Where Intelligence is reached from the shell.
  *
- * It lives in the PLATFORM SERVICES bar (components/shell/platform-services-subheader.tsx), next to Workflows, Schedules, Integrations and the other
+ * It lives in the PLATFORM SERVICES bar (components/shell/platform-services-subheader.tsx), next to Workflows, Schedules, Communication and the other
  * platform consoles. It is NOT in the sidebar: the sidebar is exactly what the server sent, and nothing is added to it.
  */
 export const INTELLIGENCE_LINK = '/intelligence'

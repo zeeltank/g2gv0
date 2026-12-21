@@ -267,7 +267,7 @@ function SendReportDialogBody({
               </div>
               {smsUnavailable ? (
                 <p className="text-xs text-amber-700" role="alert">
-                  SMS is not set up for this organisation, so nothing can be sent by SMS. An administrator can add a gateway under Platform Services → Integrations. Use Email or WhatsApp meanwhile.
+                  SMS is not set up for this organisation, so nothing can be sent by SMS. An administrator can add a gateway under Platform Services → Communication → Accounts. Use Email or WhatsApp meanwhile.
                 </p>
               ) : blocked.length > 0 ? (
                 <p className="text-xs text-amber-700" role="alert">
@@ -280,7 +280,7 @@ function SendReportDialogBody({
                 </p>
               ) : channel === 'whatsapp' ? (
                 <p className="text-xs text-amber-700">
-                  WhatsApp Business is not connected for this organisation, so nothing is sent automatically. You get a link per person that opens your own WhatsApp with the message ready. An administrator can connect it under Platform Services → Integrations.
+                  WhatsApp Business is not connected for this organisation, so nothing is sent automatically. You get a link per person that opens your own WhatsApp with the message ready. An administrator can connect it under Platform Services → Communication → Accounts.
                 </p>
               ) : channel === 'both' ? (
                 <p className="text-xs text-muted-foreground">

@@ -265,7 +265,7 @@ const PLATFORM_AREAS: readonly AreaDef[] = [
     monitors: 'Integrations that are not configured or report an error. Credentials are never read.',
     feeds: [{ detector: 'platform.integration_status' }],
     surfaces: ['platform_integrations'],
-    modules: [L('Integrations', '/platform-services/integration')],
+    modules: [L('Communication accounts', '/platform-services/communication')],
     pending: true,
   },
   {
@@ -398,7 +398,7 @@ export const DOMAINS: readonly DomainDef[] = [
     icon: 'shield-check',
     accent: 'slate',
     areas: PLATFORM_AREAS,
-    modules: [L('Scheduler', '/platform-services/scheduler'), L('Integrations', '/platform-services/integration'), L('Event Bus', '/platform-services/event-bus'), L('AI usage and cost', '/ai/usage-cost')],
+    modules: [L('Scheduler', '/platform-services/scheduler'), L('Communication accounts', '/platform-services/communication'), L('Event Bus', '/platform-services/event-bus'), L('AI usage and cost', '/ai/usage-cost')],
     notConnected: false,
     covers: PLATFORM_COVERS,
   },

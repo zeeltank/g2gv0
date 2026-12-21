@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Check, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -31,6 +32,10 @@ import { nextStepsService, type NextStep } from '@/services/onboarding/next-step
  * this profile may actually open. Nothing here is authored in the frontend, so
  * this panel cannot tell somebody to create departments they already have, and
  * cannot link them to a screen that would refuse them.
+ *
+ * Since the Onboarding page was built the server answers from the onboarding
+ * engine (the same steps, the same proofs): this panel is the dashboard's short
+ * view of that page, and the one link in its header opens the whole list.
  *
  * ── DISMISSAL IS SERVER-SIDE, ON PURPOSE ────────────────────────────────────
  *
@@ -128,6 +133,13 @@ export function NextStepsPanel() {
         <span className="text-xs text-muted-foreground">
           {steps.length} {steps.length === 1 ? 'item' : 'items'}
         </span>
+        {/* The full list lives on the Onboarding page; this panel only shows the next few. One quiet link, no badge. */}
+        <Link
+          href="/platform-services/onboarding"
+          className="-my-2 ml-auto inline-flex min-h-10 items-center rounded-sm px-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          See all setup steps
+        </Link>
       </header>
 
       <ul className="flex flex-col gap-2">

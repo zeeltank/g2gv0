@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { GtgSidebar } from '@/components/shell/gtg-sidebar'
 import { GtgHeaderBase } from '@/components/shell/gtg-header-base'
 import { GroupBanner } from '@/components/shell/group-banner'
+import { OnboardingReturnBar } from '@/components/domain/onboarding-guide/return-bar'
 import PlatformServicesLauncher from '@/components/shell/gtg-platform-services-launcher'
 import { PlatformServicesSubheader } from '@/components/shell/platform-services-subheader'
 import { BreadcrumbItemsProvider } from '@/components/shell/gtg-breadcrumb'
@@ -155,7 +156,7 @@ export function GtgPageShell({ children, initialActive, breadcrumbItems }: GtgPa
      * A FULL NAVIGATION, SPECIFICALLY WHEN THE PATHNAME ISN'T CHANGING.
      *
      * The Platform Services pages (Workflow, Scheduler, Add Process, Fields
-     * Configuration, Integration) are reached from six different sidebar
+     * Configuration) are reached from six different sidebar
      * rows, one per module, all pointing at the SAME pathname with a
      * different `?module=`. `router.push()` to one of those from another —
      * same pathname, different search params — proved to be a silent no-op
@@ -210,6 +211,7 @@ export function GtgPageShell({ children, initialActive, breadcrumbItems }: GtgPa
           toolbarButtonRef={toolbarButtonRef}
         />
         <GroupBanner />
+        <OnboardingReturnBar />
         <div ref={subheaderPanelRef}>
           <PlatformServicesSubheader open={subheaderOpen} />
         </div>

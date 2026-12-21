@@ -202,7 +202,7 @@ export function editChannelOf(account: Pick<CommunicationAccount, 'channel' | 'd
   return account.channel === 'email' || account.channel === 'sms' || account.channel === 'whatsapp' ? account.channel : null
 }
 
-/** The status words of "Other connections" (the existing integrations list), in plain words. A status this list does not know is shown as it came. */
+/** The status words of "Other connections" (the platform's declared connections that are not mail, SMS or WhatsApp), in plain words. A status this list does not know is shown as it came. */
 export function connectionStatusWord(status: string): string {
   const words: Record<string, string> = {
     configured: 'Connected',
