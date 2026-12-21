@@ -337,6 +337,7 @@ export interface HolidayPayload {
   toDate?: string
   dayType?: 'full' | 'half'
   departmentIds?: string[]
+  customFields?: CustomFieldsPayload
 }
 
 export interface LeaveWeekday {
@@ -729,6 +730,7 @@ export const leaveService = {
       to_date: payload.toDate ?? payload.fromDate,
       day_type: payload.dayType ?? 'full',
       department: payload.departmentIds ?? [],
+      ...(payload.customFields && Object.keys(payload.customFields).length > 0 ? { custom_fields: payload.customFields } : {}),
     }
 
     return id

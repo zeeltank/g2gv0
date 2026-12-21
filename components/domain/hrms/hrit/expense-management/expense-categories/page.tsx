@@ -12,6 +12,10 @@ import { Label } from '@/components/ui/label'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Switch } from '@/components/ui/switch'
 import { GtgPageHeader } from '@/components/shell/gtg-page-header'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { answersNotice } from '@/lib/fields/answers-notice'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { cn } from '@/lib/utils'
 import { expenseService, type ExpenseCategory, type ExpenseCategoryInput } from '@/services/hrms/expenses'
@@ -46,6 +50,13 @@ export default function ExpenseCategoriesPage() {
   const [form, setForm] = React.useState<FormState>(EMPTY)
   const [saving, setSaving] = React.useState(false)
   const [formError, setFormError] = React.useState('')
+  // The organisation's own questions for this dialog (Platform Services > Field settings): loaded while the dialog is open, sent with the save, where the server checks every one.
+  const custom = useCustomFields({
+    entity: 'hrms_expense_categories',
+    surface: editing ? 'edit' : 'create',
+    recordId: editing?.id ?? null,
+    enabled: dialogOpen,
+  })
 
   const [deleting, setDeleting] = React.useState<ExpenseCategory | null>(null)
   const [deleteBusy, setDeleteBusy] = React.useState(false)
@@ -96,6 +107,7 @@ export default function ExpenseCategoriesPage() {
     setFormError('')
     if (!form.name.trim()) return setFormError('Give the category a name.')
     if (form.max_amount !== '' && !(Number(form.max_amount) >= 0)) return setFormError('The limit must be zero or more.')
+    if (!custom.validate()) return setFormError('Some custom fields need attention.')
 
     const payload: ExpenseCategoryInput = {
       name: form.name.trim(),
@@ -104,6 +116,7 @@ export default function ExpenseCategoriesPage() {
       max_amount: form.max_amount === '' ? null : Number(form.max_amount),
       requires_receipt: form.requires_receipt,
       status: form.active ? 1 : 0,
+      ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
     }
 
     setSaving(true)
@@ -113,8 +126,10 @@ export default function ExpenseCategoriesPage() {
         : await expenseService.createCategory(context, payload)
       setDialogOpen(false)
       await load()
-      setNotice(response?.message || 'Saved.')
+      // The category is saved; if its custom answers could not be written the reply says so and the notice must not hide it.
+      setNotice((response?.message || 'Saved.') + answersNotice(response))
     } catch (cause) {
+      custom.applyServerErrors(cause instanceof Error ? cause : null)
       setFormError(cause instanceof Error ? cause.message : 'Could not save the category.')
     } finally {
       setSaving(false)
@@ -291,6 +306,17 @@ export default function ExpenseCategoriesPage() {
                 <span className="block text-xs text-muted-foreground">Inactive categories are hidden from new claims; existing claims keep them.</span>
               </span>
             </label>
+
+            <CustomFieldsSection
+              entity="hrms_expense_categories"
+              surface={editing ? 'edit' : 'create'}
+              recordId={editing?.id ?? null}
+              fields={custom.fields}
+              values={custom.values}
+              onChange={custom.setValues}
+              errors={custom.errors}
+            />
+            {custom.canManage ? <ManageFieldsLink entity="hrms_expense_categories" surface={editing ? 'edit' : 'create'} /> : null}
 
             {formError && <p className="text-sm text-destructive">{formError}</p>}
 

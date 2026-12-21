@@ -15,6 +15,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export interface SessionApiResponse<T> {
   status: boolean
@@ -111,6 +112,8 @@ export interface SessionPayload {
    * accident.
    */
   course_id?: number | null
+  /** The organisation's own questions (Field settings), checked and saved by the server with the session. */
+  custom_fields?: CustomFieldsPayload
 }
 
 /**

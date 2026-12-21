@@ -1,4 +1,5 @@
 import type { KindedTaskSource } from '@/lib/task/task-kind'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export type TaskStatus = 'PENDING' | 'IN-PROGRESS' | 'ON HOLD' | 'COMPLETED'
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent'
@@ -673,6 +674,8 @@ export interface BacklogPayload {
   status?: BacklogStatus
   project_id?: string | null
   workstream_id?: string | null
+  /** The organisation's own questions (Field settings), checked and saved by the server with the item. */
+  custom_fields?: CustomFieldsPayload
 }
 
 export interface ProgressBasis {
