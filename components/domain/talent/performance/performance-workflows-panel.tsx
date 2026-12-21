@@ -7,5 +7,5 @@ import { AutomationsPanel } from '@/components/domain/automation/panel/Automatio
  * the panel is pinned to it: a recurring "review your team's goals" reminder is a schedule workflow of that module.
  */
 export function PerformanceWorkflowsPanel() {
-  return <AutomationsPanel module="talent" title="Performance workflows" />
+  return <AutomationsPanel module="talent" title="Performance workflows" quietWhenRefused />
 }

@@ -436,11 +436,11 @@ describe('across the whole form', () => {
     const m = await aFullForm()
     const tooSmall = m.k.all('input, select, textarea, button').filter((el) => {
       const type = (el as HTMLInputElement).type
-      if (el.className.includes('absolute right-4 top-4')) return false // the drawer's own close button, from the shared drawer
+      // The drawer's own Close button (shared `Sheet`) was the one known exception (a 16 px box, WS-081); it is now a 40 px box (`size-10`) like every other control.
       const wrapped = el.closest('label')?.className.includes('min-h-10') ?? false
       // A longer-text box is already 80 pixels tall: the shared Textarea sets `min-h-[80px]`.
       const tallBox = el.tagName === 'TEXTAREA' && el.className.includes('min-h-[80px]')
-      const target = el.className.includes('min-h-10') || wrapped || tallBox
+      const target = el.className.includes('min-h-10') || el.className.split(/\s+/).includes('size-10') || wrapped || tallBox
 
       return !target && type !== 'hidden'
     })

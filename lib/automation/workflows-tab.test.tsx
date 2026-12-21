@@ -27,8 +27,12 @@ const FAILED = automationRow({
   id: 6, name: 'Monthly report', needs_attention: true, last_run: { id: 77, status: 'failed', status_label: 'Failed', at: '2026-12-17T10:00:00Z' }, runs_7d: { done: 1, failed: 2, other: 0 },
 })
 
+// The fixtures' times (a next run on Mon 21 Dec 2026) are written against a fixed SERVER time, not against the machine's clock: on any later day the screen would rightly
+// say that run was due and has not started. A test that wants another time passes its own `clock`.
+const SERVER_NOW = Date.parse('2026-12-20T09:00:00Z')
+
 async function open(world: World, search = '', moduleKey: 'lms' | null = null, server: RealServerOptions = {}) {
-  const m = await mountWorld(realServer(world, server), search)
+  const m = await mountWorld(realServer(world, { clock: () => SERVER_NOW, ...server }), search)
   const { WorkflowsTab } = await import('../../app/platform-services/workflow/engine/WorkflowsTab')
   await m.k.render(m.router.wrap(m.k.h(WorkflowsTab, { moduleKey })))
   await m.k.tick(30)

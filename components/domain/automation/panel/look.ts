@@ -14,8 +14,8 @@ export { CHIP_BASE, NOTE_TONE }
 /** At least 40 px tall on a phone, where a thumb has to hit it, and the table's usual 32 px from the small breakpoint up. */
 export const TOUCH = 'min-h-10 sm:min-h-8'
 
-/** `Button` sets its height with `h-8`; this is the same override as `TOUCH` for a button, whose height class would otherwise win. */
-export const BUTTON_TOUCH = 'h-10 sm:h-8'
+/** `Button` sets its height in rems; use a pixel floor so the phone target is at least 40px even when the shell changes the root font size. */
+export const BUTTON_TOUCH = 'h-[40px] sm:h-8'
 
 /** The chip's class for a tone. Good, warning and bad get a coloured border; neutral stays on the plain one. */
 export function chipFor(tone: Tone): string {

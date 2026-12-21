@@ -47,6 +47,27 @@ describe('module screens embed the one workflow panel', () => {
     })
   }
 
+  for (const panel of PANELS) {
+    it(`${panel.name} draws nothing for a person the server refuses (403), where the central screen keeps its error`, async () => {
+      const refusal = { __status: 403, message: 'Your role does not have access to this screen.' }
+      const m = await mountWorld(realServer({ automations: [], answers: { 'GET /automations': refusal } }))
+      const mod = await import(panel.file)
+
+      await m.k.render(m.k.h(mod[panel.name], null))
+      for (let i = 0; i < 4; i += 1) await m.k.tick(30)
+
+      assert.equal(m.k.all('section').length, 0, 'no section, no heading, no tabs, no "Try again" that can never work')
+      assert.doesNotMatch(m.k.bodyText(), /could not be loaded|does not have access|Try again/)
+
+      // The same refusal on the central panel (no quiet mode) is still said in words: nobody is left to wonder why the screen is empty.
+      const central = await mountWorld(realServer({ automations: [], answers: { 'GET /automations': refusal } }))
+      const { AutomationsPanel } = await import('../../components/domain/automation/panel/AutomationsPanel')
+      await central.k.render(central.k.h(AutomationsPanel, { module: panel.module, title: 'Central' }))
+      for (let i = 0; i < 4; i += 1) await central.k.tick(30)
+      assert.match(central.k.bodyText(), /does not have access/)
+    })
+  }
+
   it('the Performance centre offers the panel as the Workflows tab and keeps saved views on the reviews list', () => {
     const source = readFileSync(new URL('../../components/domain/talent/performance/performance-center.tsx', import.meta.url), 'utf8')
     assert.match(source, /\{ id: 'workflows', label: 'Workflows' \}/)
