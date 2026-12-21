@@ -93,6 +93,14 @@ async function requestGeminiScreening(apiKey: string, prompt: string) {
 
 export async function POST(req: NextRequest) {
   try {
+    // API routes are excluded from proxy.ts so they can serve public-looking
+    // paths. Screening spends organisation-configured provider credit and is
+    // only used by the signed-in recruitment flow; keep an unauthenticated
+    // caller from reaching the provider at all.
+    if (!req.cookies.has('gtg-session')) {
+      return NextResponse.json({ error: 'Sign in is required for candidate screening' }, { status: 401 });
+    }
+
     const { resume, jdData } = await req.json();
 
     if (!resume || !jdData) {
@@ -187,7 +195,21 @@ Provide analysis in valid JSON format:
       }
     }
 
-    if (!analysis || typeof analysis !== 'object' || typeof analysis.competency_match !== 'number') {
+    const validCulturalFits = ['Low', 'Medium', 'High'];
+    const validPredictedSuccess = ['Unlikely', 'Possible', 'Likely', 'Highly Likely'];
+    const validRecommendations = ['Schedule Interview', 'Request Additional Info', 'Reject'];
+    const hasCompleteVerdict = analysis
+      && typeof analysis === 'object'
+      && typeof analysis.competency_match === 'number'
+      && analysis.competency_match >= 0
+      && analysis.competency_match <= 100
+      && validCulturalFits.includes(analysis.cultural_fit)
+      && validPredictedSuccess.includes(analysis.predicted_success)
+      && typeof analysis.summary === 'string'
+      && analysis.summary.trim() !== ''
+      && validRecommendations.includes(analysis.recommendation);
+
+    if (!hasCompleteVerdict) {
       console.error('Candidate screening: provider returned an unreadable result');
       return NextResponse.json(
         {
@@ -202,7 +224,7 @@ Provide analysis in valid JSON format:
       const skillLower = skill.toLowerCase();
       const resumeLower = resume.toLowerCase();
       const isPresent = resumeLower.includes(skillLower);
-      const requiredLevel = jdData.competency_level?.[skill] || 'Intermediate';
+      const requiredLevel = jdData.competency_level?.[skill] ?? null;
 
       return {
         skill,
@@ -214,13 +236,13 @@ Provide analysis in valid JSON format:
 
     return NextResponse.json({
       success: true,
-      competency_match: analysis.competency_match || 0,
-      cultural_fit: analysis.cultural_fit || 'Medium',
-      predicted_success: analysis.predicted_success || 'Possible',
-      summary: analysis.summary || 'Analysis complete',
+      competency_match: analysis.competency_match,
+      cultural_fit: analysis.cultural_fit,
+      predicted_success: analysis.predicted_success,
+      summary: analysis.summary,
       skill_gaps: analysis.skill_gaps || [],
       strengths: analysis.strengths || [],
-      recommendation: analysis.recommendation || 'Request Additional Info',
+      recommendation: analysis.recommendation,
       skill_match_details: skillMatchDetails,
       total_skills_required: jdData.core_skills?.length || 0,
       skills_matched: skillMatchDetails.filter((s: any) => s.present).length

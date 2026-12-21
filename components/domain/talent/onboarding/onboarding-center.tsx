@@ -14,7 +14,7 @@
  */
 
 import * as React from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   BookOpen,
   Calendar,
@@ -31,10 +31,7 @@ import {
   MoreHorizontal,
   Plus,
   Search,
-  Shield,
   User,
-  UserCheck,
-  Users,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -61,8 +58,10 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/hooks/use-auth'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
-import { EMPLOYEE_DIRECTORY_ACCESS_LINK } from '@/lib/gtg-navigation'
+import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
+import { EMPLOYEE_DIRECTORY_ACCESS_LINK, TALENT_RECRUITMENT_ACCESS_LINK } from '@/lib/gtg-navigation'
 import {
   useJourneyDetail,
   useLifecycleTimeline,
@@ -102,7 +101,11 @@ import {
   withAll,
   type TaskMoreFilters,
 } from './onboarding-sheets'
+import { MyOnboarding } from './my-onboarding'
 import { OnboardingSidebar } from './onboarding-sidebar'
+import { OFFER_ID_PARAM, consumeOfferParam, withoutOfferParam } from './onboarding-offer-param'
+import { useOrgReference } from './org-reference'
+import { ScreenLoadError, isPermissionRefusal } from './screen-access'
 import { JourneyTab, ProbationTab, TimelineTab, WorkstreamPanel, type WorkstreamKey } from './onboarding-tabs'
 import type {
   JourneyFilters,
@@ -132,21 +135,6 @@ const EMPTY_MORE_FILTERS: TaskMoreFilters = {
   overdue_only: false,
 }
 
-function kpiIcon(icon: OnbKpi['icon']) {
-  switch (icon) {
-    case 'user-check':
-      return <UserCheck className="size-5 text-primary" />
-    case 'calendar':
-      return <Calendar className="size-5 text-primary" />
-    case 'check-circle':
-      return <CheckCircle2 className="size-5 text-primary" />
-    case 'shield':
-      return <Shield className="size-5 text-primary" />
-    default:
-      return <Users className="size-5 text-primary" />
-  }
-}
-
 function workstreamIcon(icon: string) {
   switch (icon) {
     case 'it':
@@ -164,9 +152,21 @@ function workstreamIcon(icon: string) {
   }
 }
 
+/**
+ * The Onboarding screen. An ordinary employee gets "My onboarding" (their own journey, nobody else's); everybody who runs onboarding keeps the management
+ * center below, unchanged. The gate calls only useAuth(), so no hook of either screen is ever called conditionally.
+ */
 export function OnboardingCenter() {
+  const { user } = useAuth()
+  return isTalentEmployeeMode(user?.role) ? <MyOnboarding /> : <OnboardingManagementCenter />
+}
+
+export function OnboardingManagementCenter() {
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const { resolveAccessLink } = useSidebarNavigation()
+  const offerIdInUrl = searchParams.get(OFFER_ID_PARAM)
 
   /* -- Screen state -- */
   const [activeTab, setActiveTab] = React.useState<TabId>('preboarding')
@@ -247,11 +247,43 @@ export function OnboardingCenter() {
   const [journeySheetOpen, setJourneySheetOpen] = React.useState(false)
   const [editingJourney, setEditingJourney] = React.useState<OnbJourney | null>(null)
   const [offerDialogOpen, setOfferDialogOpen] = React.useState(false)
+  const consumedOfferId = React.useRef<string | null>(null)
+  // The id the address bar was last cleaned of, so the replace happens once per handoff.
+  const cleanedOfferId = React.useRef<string | null>(null)
+  // The offer a Recruitment handoff asked for. It is read from the address bar
+  // ONCE, the parameter is then removed from the URL, and this is cleared when
+  // the dialog closes - so reopening the dialog never re-selects a stale offer.
+  const [pendingOfferId, setPendingOfferId] = React.useState<string | null>(null)
   const [filtersSheetOpen, setFiltersSheetOpen] = React.useState(false)
   const [documentsOpen, setDocumentsOpen] = React.useState(false)
   const [contactsOpen, setContactsOpen] = React.useState(false)
   const [notesOpen, setNotesOpen] = React.useState(false)
   const [stageDialog, setStageDialog] = React.useState<OnbStage | null>(null)
+
+  React.useEffect(() => {
+    if (!offerIdInUrl) {
+      // Nothing in the address: the next handoff, even for the same offer, is a new one.
+      consumedOfferId.current = null
+      cleanedOfferId.current = null
+      return
+    }
+    if (optionsLoading) return
+    const step = consumeOfferParam(offerIdInUrl, consumedOfferId.current)
+    consumedOfferId.current = step.consumed
+    if (step.offerId) {
+      setPendingOfferId(step.offerId)
+      setOfferDialogOpen(true)
+    }
+    // Whether it was new or already handled, it does not belong in the address any more.
+    if (cleanedOfferId.current !== offerIdInUrl) {
+      cleanedOfferId.current = offerIdInUrl
+      const here = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/')
+      router.replace(withoutOfferParam(here, searchParams), { scroll: false })
+    }
+  }, [offerIdInUrl, optionsLoading, pathname, router, searchParams])
+
+  /* The organisation's own lists, fetched only when a form that needs them opens. */
+  const orgReference = useOrgReference(offerDialogOpen || journeySheetOpen)
   const [probationWindowRow, setProbationWindowRow] = React.useState<OnbProbation | null>(null)
   const [probationDecision, setProbationDecision] = React.useState<{
     row: OnbProbation
@@ -433,11 +465,30 @@ export function OnboardingCenter() {
     const open = tasks.filter((task) => task.status !== 'completed').map((task) => task.id)
 
     if (open.length === 0) {
-      setResult({ ok: false, message: 'There are no open tasks to remind about.' })
+      setResult({ ok: false, message: 'There are no open tasks with which to record reminder activity.' })
       return
     }
 
     await report(mutations.bulkTasks('remind', open))
+  }
+
+  /* A refused screen says so once, with nothing to press, instead of nine "Retry" strips. */
+  const refusal = [optionsError, kpisError, tasksError, detailError].find((message) => isPermissionRefusal(message))
+
+  if (refusal) {
+    return (
+      <div className="flex h-full flex-col bg-background">
+        <div className="mb-6 flex flex-col gap-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Onboarding & Employee Lifecycle Center
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Manage end-to-end employee onboarding and lifecycle milestones.
+          </p>
+        </div>
+        <ScreenLoadError screen="Onboarding" message={refusal} />
+      </div>
+    )
   }
 
   return (
@@ -507,7 +558,7 @@ export function OnboardingCenter() {
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={remindOpenTasks} disabled={mutations.saving}>
-                Send reminders for open tasks
+                Record reminder activity for open tasks
               </DropdownMenuItem>
               <DropdownMenuItem onClick={exportTasks}>Export tasks (CSV)</DropdownMenuItem>
             </DropdownMenuContent>
@@ -562,7 +613,6 @@ export function OnboardingCenter() {
                 Array.from({ length: 5 }).map((_, index) => (
                   <Card key={index} className="shadow-sm">
                     <CardContent className="flex flex-col gap-3 p-4">
-                      <Skeleton className="size-10 rounded-xl" />
                       <Skeleton className="h-3 w-24" />
                       <Skeleton className="h-7 w-12" />
                       <Skeleton className="h-3 w-16" />
@@ -586,18 +636,15 @@ export function OnboardingCenter() {
                 kpis.map((kpi) => (
                   <Card key={kpi.id} className="shadow-sm">
                     <CardContent className="flex h-full flex-col gap-2 p-4">
-                      <div className="flex items-center gap-3">
-                        <div className="rounded-xl bg-primary/10 p-2.5 text-primary">{kpiIcon(kpi.icon)}</div>
-                        <span className="text-sm font-semibold text-foreground/80">{kpi.title}</span>
-                      </div>
-                      <div className="mt-1 flex flex-col gap-2 pl-[52px]">
+                      <span className="text-sm font-semibold text-foreground/80">{kpi.title}</span>
+                      <div className="mt-1 flex flex-col gap-2">
                         <span className="text-3xl font-bold leading-none text-foreground">{kpi.value}</span>
                         {kpi.progress !== undefined && (
                           <Progress value={kpi.progress} className="mt-1 h-1.5 w-full bg-muted" />
                         )}
                         <span className="text-[11px] text-muted-foreground">{kpi.subtitle}</span>
                       </div>
-                      <div className="mt-auto pl-[52px] pt-4">
+                      <div className="mt-auto pt-4">
                         <button
                           type="button"
                           onClick={() => drillIntoKpi(kpi)}
@@ -686,7 +733,7 @@ export function OnboardingCenter() {
                                 setSelectedTaskIds([])
                               }}
                             >
-                              Send reminder
+                                Record reminder activity
                             </Button>
                             <Button
                               variant="ghost"
@@ -859,7 +906,7 @@ export function OnboardingCenter() {
                                           Edit Task
                                         </DropdownMenuItem>
                                         <DropdownMenuItem onClick={() => report(mutations.bulkTasks('remind', [task.id]))}>
-                                          Send Reminder
+                                          Record reminder activity
                                         </DropdownMenuItem>
                                         <DropdownMenuSeparator />
                                         <DropdownMenuItem
@@ -1239,6 +1286,7 @@ export function OnboardingCenter() {
         open={journeySheetOpen}
         journey={editingJourney}
         options={options}
+        orgReference={orgReference}
         saving={mutations.saving}
         onClose={() => setJourneySheetOpen(false)}
         onSubmit={async (payload) => {
@@ -1257,14 +1305,30 @@ export function OnboardingCenter() {
       <StartFromOfferDialog
         open={offerDialogOpen}
         options={options}
+        orgReference={orgReference}
+        initialOfferId={pendingOfferId}
         saving={mutations.saving}
-        onClose={() => setOfferDialogOpen(false)}
-        onSubmit={async (offerId) => {
-          const outcome = await report(mutations.createJourneyFromOffer(offerId))
-          if (!outcome.ok) return
+        onClose={() => {
           setOfferDialogOpen(false)
+          setPendingOfferId(null)
+        }}
+        onOpenRecruitment={() => {
+          setOfferDialogOpen(false)
+          setPendingOfferId(null)
+          router.push(resolveAccessLink(TALENT_RECRUITMENT_ACCESS_LINK))
+        }}
+        onSubmit={async (offerId) => {
+          // Not routed through report(): a refusal (422) belongs INSIDE the dialog,
+          // where the person is looking, not only in a banner behind the overlay.
+          const outcome = await mutations.createJourneyFromOffer(offerId)
+          if (!outcome.ok) return outcome
+          setResult(outcome)
+          bumpRefresh()
+          setOfferDialogOpen(false)
+          setPendingOfferId(null)
           if (outcome.id) selectJourney(outcome.id)
           else openJourneyList('Onboarding Journeys')
+          return outcome
         }}
       />
 

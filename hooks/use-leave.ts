@@ -725,13 +725,15 @@ export function useHolidays(calendarYear?: string) {
 
       try {
         const response = await action()
-        setActionMessage(response.message)
+        // A holiday saved together with its custom fields says so when the answers could not be written (`custom_fields.error` in the reply).
+        const message = response.message + answersNotice(response)
+        setActionMessage(message)
         await load()
-        return { ok: true as const, message: response.message }
+        return { ok: true as const, message }
       } catch (actionError) {
         const message = toMessage(actionError, fallback)
         setError(message)
-        return { ok: false as const, message }
+        return { ok: false as const, message, error: actionError }
       } finally {
         setProcessing(false)
       }

@@ -48,6 +48,10 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { answersNotice } from '@/lib/fields/answers-notice'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { formatServerDate } from '@/lib/task/server-time'
 import { taskService } from '@/services/task'
@@ -170,16 +174,17 @@ export function BacklogBoard({
   const openCount = items.filter((i) => i.status === 'OPEN').length
   useEffect(() => { countReporter.current?.(openCount) }, [openCount])
 
-  const run = async (action: () => Promise<{ message: string }>) => {
+  const run = async (action: () => Promise<{ message: string }>): Promise<{ ok: boolean; error?: unknown }> => {
     setSaving(true)
     try {
       const response = await action()
-      setMessage(response.message)
+      // An item saved together with its custom fields says so when the answers could not be written (`custom_fields.error` in the reply).
+      setMessage(response.message + answersNotice(response))
       await load()
-      return true
+      return { ok: true }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to save.')
-      return false
+      return { ok: false, error: reason }
     } finally {
       setSaving(false)
     }
@@ -188,10 +193,11 @@ export function BacklogBoard({
   const save = async (payload: BacklogPayload) => {
     const context = getLaravelContext()
     const editing = dialog.item
-    const done = await run(() => editing
+    const outcome = await run(() => editing
       ? taskService.updateBacklogItem(context, editing.id, payload)
       : taskService.createBacklogItem(context, { ...payload, project_id: projectId ?? payload.project_id ?? null }))
-    if (done) setDialog({ open: false, item: null })
+    if (outcome.ok) setDialog({ open: false, item: null })
+    return outcome
   }
 
   const remove = async (item: BacklogItem) => {
@@ -499,8 +505,15 @@ function BacklogDialog({
   workstreams: WorkstreamSummary[]
   saving: boolean
   onClose: () => void
-  onSave: (payload: BacklogPayload) => void
+  onSave: (payload: BacklogPayload) => Promise<{ ok: boolean; error?: unknown }>
 }) {
+  // The organisation's own questions for this dialog (Platform Services > Field settings): loaded while the dialog is open, sent with the save, where the server checks every one.
+  const custom = useCustomFields({
+    entity: 'task_management_backlog_items',
+    surface: item ? 'edit' : 'create',
+    recordId: item ? Number(item.id) : null,
+    enabled: open,
+  })
   const [form, setForm] = useState(() => empty())
   const seedKey = open ? (item?.id ?? 'new') : null
   const [lastSeed, setLastSeed] = useState<string | null>(null)
@@ -557,19 +570,35 @@ function BacklogDialog({
                   ...workstreams.map((w) => ({ value: w.id, label: w.name }))]} />
             </Field>
           )}
+
+          <CustomFieldsSection
+            entity="task_management_backlog_items"
+            surface={item ? 'edit' : 'create'}
+            recordId={item ? Number(item.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
+          {custom.canManage ? <ManageFieldsLink entity="task_management_backlog_items" surface={item ? 'edit' : 'create'} /> : null}
         </div>
 
         <DialogFooter className="shrink-0">
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button
-            disabled={saving || form.title.trim() === ''}
-            onClick={() => onSave({
-              title: form.title.trim(),
-              notes: form.notes.trim() || null,
-              type: form.type,
-              priority: form.priority,
-              workstream_id: form.workstream_id || null,
-            })}>
+            disabled={saving || custom.loading || form.title.trim() === ''}
+            onClick={async () => {
+              if (!custom.validate()) return
+              const outcome = await onSave({
+                title: form.title.trim(),
+                notes: form.notes.trim() || null,
+                type: form.type,
+                priority: form.priority,
+                workstream_id: form.workstream_id || null,
+                ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
+              })
+              if (!outcome.ok) custom.applyServerErrors(outcome.error instanceof Error ? outcome.error : null)
+            }}>
             {saving ? 'Saving…' : item ? 'Save changes' : 'Add to backlog'}
           </Button>
         </DialogFooter>

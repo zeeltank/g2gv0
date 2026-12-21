@@ -127,6 +127,12 @@ export interface EmployeeOption extends OffbFilterOption {
   employee_no: string | null
   department_id: string | null
   joined_date: string | null
+  /**
+   * The employee's own reporting manager, when the API sends it. Absent on a
+   * backend that does not: the Create form then leaves the manager blank and the
+   * server applies the employee's record.
+   */
+  manager_id?: string | null
 }
 
 export interface OffbFilterOptions {

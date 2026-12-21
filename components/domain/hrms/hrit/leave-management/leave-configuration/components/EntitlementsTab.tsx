@@ -10,7 +10,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/error-state'
 import { useAuth } from '@/hooks/use-auth'
+import { useLeaveEngineState } from '@/hooks/use-leave-engine-state'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { managedRefusal } from '@/lib/master-setup/leave-door'
+import { COPY } from '@/components/domain/master-setup/copy'
+import { Notice } from '@/components/domain/master-setup/notice'
 import { leaveService, type LeaveAllocationData, type LeaveAllocationPayload } from '@/services/hrms'
 
 /**
@@ -33,6 +37,7 @@ import { leaveService, type LeaveAllocationData, type LeaveAllocationPayload } f
  */
 export default function EntitlementsTab({
   onDirtyChange,
+  onOpenLeavePolicy,
 }: {
   /**
    * F-191. Reports whether this tab holds unsaved edits.
@@ -41,8 +46,22 @@ export default function EntitlementsTab({
    * the draft goes with it. The page uses this to confirm before discarding.
    */
   onDirtyChange?: (dirty: boolean) => void
+  /**
+   * Opens the Leave policy tab. Given only when the person may open it; without it the
+   * banner says where the days are set but offers no button.
+   */
+  onOpenLeavePolicy?: () => void
 } = {}) {
   const { user } = useAuth()
+
+  /*
+   * While the organisation's leave policy is on, the days each department gets are set in
+   * Leave policy and the server refuses a save of this grid (HTTP 409). The grid stays on
+   * screen, read-only, under one line that says where the days are set. A read that failed
+   * counts as "not on": the server still refuses the wrong save, so nothing slips through.
+   */
+  const engine = useLeaveEngineState()
+  const policyOwnsDays = engine.on
 
   const [data, setData] = useState<LeaveAllocationData | null>(null)
   const [year, setYear] = useState<number | null>(null)
@@ -97,7 +116,12 @@ export default function EntitlementsTab({
     }))
   }
 
-  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(baseline), [draft, baseline])
+  // While the leave policy is on the grid is read-only: what is shown is what the server holds, and there is nothing to lose by leaving.
+  const dirty = useMemo(
+    () => !policyOwnsDays && JSON.stringify(draft) !== JSON.stringify(baseline),
+    [policyOwnsDays, draft, baseline],
+  )
+  const shown = policyOwnsDays ? baseline : draft
 
   // F-191. Tell the page, so a tab switch can confirm before discarding.
   useEffect(() => {
@@ -116,7 +140,7 @@ export default function EntitlementsTab({
   const totals = useMemo(() => {
     let grants = 0
     let personDays = 0
-    Object.entries(draft).forEach(([departmentId, byType]) => {
+    Object.entries(shown).forEach(([departmentId, byType]) => {
       const headcount = Number(data?.headcount?.[departmentId] ?? 0)
       Object.values(byType).forEach((value) => {
         const days = Number(value)
@@ -127,7 +151,7 @@ export default function EntitlementsTab({
       })
     })
     return { grants, personDays }
-  }, [draft, data])
+  }, [shown, data])
 
   const handleSave = async () => {
     setSaving(true)
@@ -186,7 +210,13 @@ export default function EntitlementsTab({
       setMessage(response.message || 'Entitlements saved.')
       await load()
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Could not save entitlements.')
+      /*
+       * A race: someone turned the leave policy on while this tab was open, so the server refused (409). Its own sentence goes in this tab's error line, never a bare status,
+       * and the tab asks again, so the grid becomes read-only.
+       */
+      const refused = managedRefusal(saveError)
+      if (refused) engine.reload()
+      setError(refused ?? (saveError instanceof Error ? saveError.message : 'Could not save entitlements.'))
     } finally {
       setSaving(false)
     }
@@ -220,7 +250,19 @@ export default function EntitlementsTab({
         </Alert>
       )}
 
-      {data?.configured === 0 && (
+      {policyOwnsDays && (
+        <Notice tone="info">
+          <span className="min-w-0 break-words">{COPY.managedWhileOn}</span>
+          {onOpenLeavePolicy && (
+            <Button type="button" variant="outline" size="sm" className="h-10 sm:h-8" onClick={onOpenLeavePolicy}>
+              {COPY.openLeavePolicy}
+            </Button>
+          )}
+        </Notice>
+      )}
+
+      {/* While the leave policy is on, a balance is worked out from its rules, so "every balance reads zero" would not be true. */}
+      {!policyOwnsDays && data?.configured === 0 && (
         <Alert>
           <AlertDescription>
             <strong>No entitlements are set for {year}.</strong> Until they are, every leave balance in
@@ -246,10 +288,12 @@ export default function EntitlementsTab({
               onChange={(event) => setSearch(event.target.value)}
               className="w-56"
             />
-            <Button onClick={handleSave} disabled={!dirty || saving} className="gap-1.5 font-semibold">
-              <Save className="size-4" />
-              {saving ? 'Saving...' : 'Save'}
-            </Button>
+            {!policyOwnsDays && (
+              <Button onClick={handleSave} disabled={!dirty || saving} className="gap-1.5 font-semibold">
+                <Save className="size-4" />
+                {saving ? 'Saving...' : 'Save'}
+              </Button>
+            )}
           </div>
         </CardHeader>
 
@@ -313,7 +357,8 @@ export default function EntitlementsTab({
                             inputMode="decimal"
                             aria-label={`${type.label} days for ${department.label}`}
                             className="mx-auto h-8 w-20 text-center tabular-nums"
-                            value={draft[department.value]?.[type.value] ?? ''}
+                            value={shown[department.value]?.[type.value] ?? ''}
+                            disabled={policyOwnsDays}
                             onChange={(event) => setCell(department.value, type.value, event.target.value)}
                           />
                         </td>

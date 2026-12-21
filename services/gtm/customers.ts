@@ -5,6 +5,7 @@
  */
 
 import { apiClient } from '@/services/core'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 type Env<T> = { status: number; data: T; message?: string }
 
@@ -136,6 +137,7 @@ export interface RenewalInput {
   amount?: number | null
   currency?: string | null
   owner_user_id?: number | null
+  custom_fields?: CustomFieldsPayload
 }
 
 export interface DirectoryUser { id: number; name: string; department_id: number | null }

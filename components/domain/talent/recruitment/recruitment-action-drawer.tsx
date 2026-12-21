@@ -3,26 +3,37 @@
 import { useEffect, useRef, useState } from 'react'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { isOpenJobPosting, recruitmentService } from '@/services/talent'
 import { mapProfileNameToRole, readLaravelSession } from '@/lib/laravel-session'
 import { Badge } from '@/components/ui/badge'
 import { Pencil } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { canProgressCandidate, type Candidate, type JobOpening } from './recruitment-data'
 import type { InterviewApi, InterviewPanelApi, JobPostingApi, OfferTemplateApi, TalentOfferApi } from '@/types/recruitment'
 import { JobPostingForm } from './job-posting-form'
 import { CandidateApplicationForm } from './candidate-application-form'
 import { isHrAdmin } from '@/types/role'
 import { PosterMenu } from './poster-menu'
+import { POSTING_STATUS_LABELS, normalisePostingStatus } from '@/lib/recruitment-vocabulary'
+import {
+  UNKNOWN, digitsOnly, formatAmount, formatDay, resolvePerson, seedSalary, toDateKey, type PeopleById,
+} from './recruitment-format'
 
 export type RecruitmentAction = 'job' | 'job-edit' | 'job-view' | 'candidate' | 'interview' | 'interview-edit' | 'offer' | 'offer-view'
 
 interface Props {
   action: RecruitmentAction | null
   jobs: JobOpening[]
+  /** The full posting rows, for the one thing JobOpening leaves out: who the job's hire reports to. */
+  jobRecords?: JobPostingApi[]
   candidates: Candidate[]
+  /** Names by user id, from the screen's own data, so a report manager is shown as a person and never as a number. */
+  peopleById?: PeopleById
   selectedJob?: JobPostingApi | null
   selectedInterview?: InterviewApi | null
   selectedOffer?: TalentOfferApi | null
@@ -33,17 +44,30 @@ interface Props {
 }
 
 function DetailField({ label, value }: { label: string; value?: string | number | null }) {
-  return <div className="space-y-1"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p><p className="whitespace-pre-wrap text-sm font-medium text-foreground">{value == null || value === '' ? '—' : String(value)}</p></div>
+  return <div className="space-y-1"><p className="text-xs font-medium text-muted-foreground">{label}</p><p className="whitespace-pre-wrap text-sm font-medium text-foreground">{value == null || value === '' ? '—' : String(value)}</p></div>
 }
 
-function JobOpeningDetails({ job, canEdit, onEdit }: { job: JobPostingApi; canEdit: boolean; onEdit?: () => void }) {
+/** A form field with a label that stays on screen. A placeholder is not a label: it disappears the moment someone types, and says nothing to a screen reader. */
+function Field({ id, label, className, hint, children }: { id: string; label: string; className?: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className={cn('space-y-1.5', className)}>
+      <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">{label}</Label>
+      {children}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  )
+}
+
+function JobOpeningDetails({ job, departmentName, managerName, canEdit, onEdit }: { job: JobPostingApi; departmentName: string; managerName: string; canEdit: boolean; onEdit?: () => void }) {
   const status = isOpenJobPosting(job) ? 'Open' : 'Closed'
+  const stored = normalisePostingStatus(job.status)
   const closingDate = job.deadline ?? job.end_date
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-muted/20 p-4">
-      <div><h3 className="text-lg font-bold">{job.title}</h3><p className="mt-1 text-sm text-muted-foreground">{job.department_name ?? `Department ${job.department_id}`} · {job.location}</p></div>
+      <div><h3 className="text-lg font-bold">{job.title}</h3><p className="mt-1 text-sm text-muted-foreground">{departmentName} · {job.location}</p></div>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={status === 'Open' ? 'default' : 'secondary'}>{status}</Badge>
+        {stored && stored !== 'active' && <Badge variant="secondary">{POSTING_STATUS_LABELS[stored]}</Badge>}
         <Badge variant="outline">{job.employment_type}</Badge>
         {job.priority_level && <Badge variant="outline">{job.priority_level} priority</Badge>}
         {canEdit && onEdit && <Button size="sm" onClick={onEdit}><Pencil className="size-4" />Edit</Button>}
@@ -53,7 +77,7 @@ function JobOpeningDetails({ job, canEdit, onEdit }: { job: JobPostingApi; canEd
         <PosterMenu ids={[Number(job.id)]} published={status === 'Open'} />
       </div>
     </div>
-    <section className="rounded-xl border p-4"><h4 className="mb-4 font-semibold">Job Information</h4><div className="grid gap-5 sm:grid-cols-2"><DetailField label="Department" value={job.department_name ?? job.department_id} /><DetailField label="Location" value={job.location} /><DetailField label="Employment Type" value={job.employment_type} /><DetailField label="Number of Positions" value={job.positions} /><DetailField label="Experience" value={job.experience} /><DetailField label="Education" value={job.education} /></div></section>
+    <section className="rounded-xl border p-4"><h4 className="mb-4 font-semibold">Job Information</h4><div className="grid gap-5 sm:grid-cols-2"><DetailField label="Department" value={departmentName} /><DetailField label="Location" value={job.location} /><DetailField label="Employment Type" value={job.employment_type} /><DetailField label="Number of Positions" value={job.positions} /><DetailField label="Reporting manager" value={managerName} /><DetailField label="Experience" value={job.experience} /><DetailField label="Education" value={job.education} /></div></section>
     <section className="rounded-xl border p-4"><h4 className="mb-4 font-semibold">Requirements</h4><div className="grid gap-5 sm:grid-cols-2"><DetailField label="Skills" value={job.skills} /><DetailField label="Certifications" value={job.certifications} /><div className="sm:col-span-2"><DetailField label="Job Description" value={job.description} /></div></div></section>
     <section className="rounded-xl border p-4"><h4 className="mb-4 font-semibold">Salary & Benefits</h4><div className="grid gap-5 sm:grid-cols-2"><DetailField label="Minimum Salary" value={job.min_salary} /><DetailField label="Maximum Salary" value={job.max_salary} /><div className="sm:col-span-2"><DetailField label="Benefits" value={job.benefits} /></div></div></section>
     <section className="rounded-xl border p-4"><h4 className="mb-4 font-semibold">Application Details</h4><div className="grid gap-5 sm:grid-cols-2"><DetailField label="Opening Date" value={job.start_date} /><DetailField label="Closing Date" value={closingDate} /><DetailField label="Created On" value={job.created_at} /><DetailField label="Last Updated" value={job.updated_at} /></div></section>
@@ -74,11 +98,12 @@ function JobOpeningDetails({ job, canEdit, onEdit }: { job: JobPostingApi; canEd
  * behaviour worth protecting is not "some fields get filled" but the em-dash
  * guard below, which is invisible in a screenshot and wrong in the database.
  *
- * Everything it returns stays editable. `reportmanager` is deliberately NOT set:
- * `talent_job_postings` has no hiring-manager column, only `created_by` (which
- * the backend uses as the offer letter's SIGNER), and whoever raised the
- * requisition is not necessarily who the hire reports to. An empty field HR must
- * fill beats a plausible one they will not question.
+ * Everything it returns stays editable. `reportmanager` is deliberately NOT set
+ * here: the drawer fills it from the chosen JOB's hiring manager
+ * (talent_job_postings.hiring_manager_id, "Reporting manager" on the posting)
+ * when HR has not picked one, because only the job - not the candidate - knows
+ * who the hire reports to. `created_by` is not that person: it is whoever raised
+ * the requisition, and the backend uses it as the offer letter's SIGNER.
  */
 export function buildOfferDefaults(
   candidate: Candidate,
@@ -93,10 +118,11 @@ export function buildOfferDefaults(
   /*
    * `expectedCtc` is the STRING '—' when the candidate stated no expectation -
    * use-recruitment.ts maps null to that em dash for display. Seeding it blindly
-   * would put a dash in the salary field and post it as the offered salary.
+   * would put a dash in the salary field and post it as the offered salary. Older
+   * applications also hold free text ("₹80,000 - ₹100,000"): only one plain
+   * number is carried over, a range is left for HR to decide.
    */
-  const expected = candidate.expectedCtc
-  const salary = expected && expected !== '\u2014' ? expected : ''
+  const salary = seedSalary(candidate.expectedCtc)
 
   return {
     application_id: candidate.id,
@@ -104,16 +130,26 @@ export function buildOfferDefaults(
     salary,
     // A DEFAULT, not a claim: four weeks out is a normal notice period and HR
     // changes it. Editable precisely because it is a guess.
-    start_date: new Date(today.getTime() + 28 * 86_400_000).toISOString().slice(0, 10),
+    start_date: toDateKey(new Date(today.getTime() + 28 * 86_400_000)),
   }
 }
 
-export function RecruitmentActionDrawer({ action, jobs, candidates, selectedJob, selectedInterview, selectedOffer, preselectedCandidate, onClose, onSaved, onEditJob }: Props) {
+const DESCRIPTIONS: Partial<Record<RecruitmentAction, string>> = {
+  job: 'Describe the role and who it reports to. Only the job title is required.',
+  'job-edit': 'Change the posting. Only the job title is required.',
+  'job-view': 'The posting as it is published.',
+  candidate: 'Enter an applicant on their behalf. The details below are the applicant’s, not yours.',
+  interview: 'Pick the candidate, the day and the interview panel.',
+  'interview-edit': 'Change the day, time or panel. The interview keeps its current status.',
+  offer: 'Offers start as a draft. The candidate sees nothing until you send the link or the offer is approved.',
+  'offer-view': 'The offer as it was made.',
+}
+
+export function RecruitmentActionDrawer({ action, jobs, jobRecords = [], candidates, peopleById = {}, selectedJob, selectedInterview, selectedOffer, preselectedCandidate, onClose, onSaved, onEditJob }: Props) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
   const valuesRef = useRef<Record<string, string>>({})
-  const [resume, setResume] = useState<File | null>(null)
   const [panels, setPanels] = useState<InterviewPanelApi[]>([])
   const [templates, setTemplates] = useState<OfferTemplateApi[]>([])
   /**
@@ -124,6 +160,12 @@ export function RecruitmentActionDrawer({ action, jobs, candidates, selectedJob,
    */
   const [employees, setEmployees] = useState<{ label: string; value: string }[]>([])
   const [canEditJob, setCanEditJob] = useState(false)
+  // Said when an interview was made but its custom fields were not kept (the server says so in its reply): the drawer stays open on it rather than closing over the loss.
+  const [savedNotice, setSavedNotice] = useState<string | null>(null)
+
+  // The organisation's own questions on the interview branch only (Schedule interview / Reschedule interview); the other actions have their own records.
+  const isInterview = action === 'interview' || action === 'interview-edit'
+  const interviewId = action === 'interview-edit' && selectedInterview ? Number(selectedInterview.id) : null
 
   const set = (key: string, value: string) => {
     const next = { ...valuesRef.current, [key]: value }
@@ -134,6 +176,20 @@ export function RecruitmentActionDrawer({ action, jobs, candidates, selectedJob,
     valuesRef.current = next
     setValues(next)
   }
+
+  /**
+   * WHO THE HIRE REPORTS TO, from the job the offer is for.
+   *
+   * Used only while HR has not chosen: `values.reportmanager` is undefined until
+   * they touch the field, and an explicit "none" is '' (not undefined), so a choice
+   * - including choosing nobody - is never overwritten by the job's manager.
+   */
+  const offerJob = jobRecords.find((job) => String(job.id) === values.job_id)
+  const jobManagerId = offerJob?.hiring_manager_id == null ? '' : String(offerJob.hiring_manager_id)
+  const reportManager = values.reportmanager ?? jobManagerId
+  const managerOptions = reportManager && !employees.some((person) => person.value === reportManager) && peopleById[reportManager]
+    ? [{ label: peopleById[reportManager], value: reportManager }, ...employees]
+    : employees
 
   useEffect(() => {
     if (!action) return
@@ -151,6 +207,8 @@ export function RecruitmentActionDrawer({ action, jobs, candidates, selectedJob,
        * another form is indistinguishable from one we put there on purpose.
        */
       replaceValues({})
+      setSavedNotice(null)
+      setError(null)
 
       if (action === 'interview' || action === 'interview-edit') void recruitmentService.getPanels().then(setPanels)
       if (action === 'interview' && preselectedCandidate) {
@@ -183,63 +241,31 @@ export function RecruitmentActionDrawer({ action, jobs, candidates, selectedJob,
         }
       }
 
-      if ((action === 'job-edit' || action === 'job-view') && selectedJob) {
-        replaceValues(Object.fromEntries(Object.entries(selectedJob).map(([key, value]) => [key, value == null ? '' : String(value)])))
-      }
       if (action === 'interview-edit' && selectedInterview) {
         replaceValues(Object.fromEntries(Object.entries(selectedInterview).map(([key, value]) => [key, value == null ? '' : String(value)])))
       }
     })
-  }, [action, jobs, preselectedCandidate, selectedInterview, selectedJob])
+  }, [action, jobs, preselectedCandidate, selectedInterview])
 
   useEffect(() => {
     const role = mapProfileNameToRole(readLaravelSession()?.user_profile_name)
     queueMicrotask(() => setCanEditJob(isHrAdmin(role)))
   }, [])
 
+  /*
+   * ONLY THE TWO FORMS THIS DRAWER OWNS LIVE HERE.
+   *
+   * The job posting and the candidate application are their own components with
+   * their own Save buttons (the footer below is hidden for them); this function
+   * used to carry a second, unreachable copy of both, including a payload that
+   * hard-coded status 'active'. It is gone so there is one place each is saved.
+   */
   async function submit() {
     if (!action) return
     setSaving(true)
     setError(null)
     try {
-      if (action === 'job' || action === 'job-edit') {
-        if (!values.title?.trim() || !values.department_id || !values.location?.trim() || !values.employment_type || Number(values.positions) < 1) {
-          throw new Error('Title, department, location, employment type, and at least one position are required.')
-        }
-        const payload = {
-          title: values.title?.trim(),
-          department_id: Number(values.department_id),
-          location: values.location?.trim(),
-          employment_type: values.employment_type,
-          positions: Number(values.positions),
-          experience: values.experience || null,
-          education: values.education || null,
-          priority_level: values.priority_level || null,
-          min_salary: values.min_salary || null,
-          max_salary: values.max_salary || null,
-          start_date: values.start_date || null,
-          end_date: values.end_date || null,
-          skills: values.skills || null,
-          certifications: values.certifications || null,
-          benefits: values.benefits || null,
-          description: values.description || null,
-          status: 'active',
-        } as const
-        if (action === 'job-edit' && selectedJob) await recruitmentService.updateJob(selectedJob.id, payload)
-        else await recruitmentService.createJob(payload)
-      } else if (action === 'candidate') {
-        if (!resume) throw new Error('A PDF, DOC, or DOCX resume is required.')
-        if (!values.job_id || !values.first_name?.trim() || !values.last_name?.trim() || !values.email?.trim() || !values.mobile?.trim()) {
-          throw new Error('Job, first name, last name, email, and mobile are required.')
-        }
-        if (resume.size > 5 * 1024 * 1024) throw new Error('Resume size cannot exceed 5 MB.')
-        if (!/\.(pdf|doc|docx)$/i.test(resume.name)) throw new Error('Resume must be a PDF, DOC, or DOCX file.')
-        const data = new FormData()
-        Object.entries(values).forEach(([key, value]) => data.set(key, value))
-        data.set('resume_path', resume)
-        data.set('status', 'Pending Review')
-        await recruitmentService.createApplication(data)
-      } else if (action === 'interview' || action === 'interview-edit') {
+      if (action === 'interview' || action === 'interview-edit') {
         const formValues = valuesRef.current
         const applicantId = formValues.applicant_id || preselectedCandidate?.id || ''
         const jobId = formValues.job_id
@@ -259,6 +285,7 @@ export function RecruitmentActionDrawer({ action, jobs, candidates, selectedJob,
         if (missing.length) {
           throw new Error(`Please select or enter: ${missing.join(', ')}.`)
         }
+        if (!(Number(formValues.duration) > 0)) throw new Error('Duration must be a number of minutes, above zero.')
         const candidate = candidates.find((item) => item.id === applicantId)
         if (candidate && !canProgressCandidate(candidate)) {
           throw new Error('An interview cannot be scheduled after an offer has been sent or the candidate has been hired.')
@@ -279,14 +306,15 @@ export function RecruitmentActionDrawer({ action, jobs, candidates, selectedJob,
         const payload = {
           applicant_id: applicantId,
           job_id: jobId,
-          interview_date: formValues.interview_date,
+          interview_date: toDateKey(formValues.interview_date),
           time: formValues.time,
           duration: formValues.duration,
           location: formValues.location,
           panel_id: formValues.panel_id,
           interviewer_id: interviewerIds,
-          status: 'Scheduled',
-          additional_notes: formValues.notes,
+          // A new interview starts Scheduled. Rescheduling one must NOT reset it: a completed or cancelled interview moved to a new day stays what it was.
+          status: action === 'interview-edit' && selectedInterview?.status ? selectedInterview.status : 'Scheduled',
+          additional_notes: formValues.notes ?? formValues.additional_notes,
         }
         if (action === 'interview-edit' && selectedInterview) {
           await recruitmentService.updateInterview(selectedInterview.id, payload)
@@ -294,10 +322,11 @@ export function RecruitmentActionDrawer({ action, jobs, candidates, selectedJob,
           await recruitmentService.createInterview(payload)
           await recruitmentService.updateApplication(applicantId, { status: 'Interview Scheduled' })
         }
-      } else {
+      } else if (action === 'offer') {
         if (!values.application_id || !values.job_id || !values.salary || !values.start_date) {
           throw new Error('Candidate, job, salary, and joining date are required.')
         }
+        if (!(Number(values.salary) > 0)) throw new Error('Salary must be a number above zero, in rupees per year.')
         const candidate = candidates.find((item) => item.id === values.application_id)
         const job = jobs.find((item) => item.id === values.job_id)
         await recruitmentService.createOffer({
@@ -306,9 +335,9 @@ export function RecruitmentActionDrawer({ action, jobs, candidates, selectedJob,
           position: job?.title ?? '',
           candidateEmail: candidate?.email ?? '',
           salary: values.salary,
-          start_date: values.start_date,
+          start_date: toDateKey(values.start_date),
           template_id: values.template_id || null,
-          reportmanager: values.reportmanager,
+          reportmanager: reportManager,
           punchintime: values.punchintime,
           punchouttime: values.punchouttime,
           offerDetails: { responsibilities: values.responsibilities, benefits: values.benefits },
@@ -329,96 +358,152 @@ export function RecruitmentActionDrawer({ action, jobs, candidates, selectedJob,
   const title = action === 'job' ? 'Create New Job Posting' : action === 'job-edit' ? `Edit Job Posting${selectedJob?.title ? `: ${selectedJob.title}` : ''}` : action === 'job-view' ? 'Job opening details' : action === 'candidate' ? `Candidate Apply${selectedJob?.title ? `: ${selectedJob.title}` : ''}` : action === 'interview' ? 'Schedule interview' : action === 'interview-edit' ? 'Reschedule interview' : action === 'offer-view' ? 'Offer details' : 'Create offer'
   const readOnly = action === 'job-view' || action === 'offer-view'
 
+  // The names behind an offer's ids: the offer row may carry them, otherwise the lists this screen already holds do.
+  const offerCandidateName = selectedOffer
+    ? selectedOffer.candidate_name || candidates.find((item) => item.id === String(selectedOffer.application_id))?.name || UNKNOWN
+    : UNKNOWN
+  const offerJobTitle = selectedOffer
+    ? selectedOffer.position || jobs.find((item) => item.id === String(selectedOffer.job_id))?.title || UNKNOWN
+    : UNKNOWN
+  const viewedJobDepartment = selectedJob
+    ? selectedJob.department_name || jobs.find((item) => item.id === String(selectedJob.id))?.department || UNKNOWN
+    : UNKNOWN
+
   return (
     <Sheet open={Boolean(action)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" className="flex h-full w-full flex-col overflow-hidden p-0 sm:max-w-2xl">
         <SheetHeader className="border-b p-6 pr-12">
           <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>Fields and status values follow the Laravel recruitment contract.</SheetDescription>
+          <SheetDescription>{(action && DESCRIPTIONS[action]) ?? ''}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 overflow-y-auto p-6">
 
         {(action === 'job' || action === 'job-edit') && (
           <JobPostingForm editingJob={selectedJob} onClose={onClose} onSaved={onSaved} />
         )}
-        {action === 'job-view' && selectedJob && <JobOpeningDetails job={selectedJob} canEdit={canEditJob} onEdit={onEditJob} />}
+        {action === 'job-view' && selectedJob && (
+          <JobOpeningDetails
+            job={selectedJob}
+            departmentName={viewedJobDepartment}
+            managerName={resolvePerson(selectedJob.hiring_manager_id, peopleById)}
+            canEdit={canEditJob}
+            onEdit={onEditJob}
+          />
+        )}
 
         {action === 'candidate' && <CandidateApplicationForm selectedJob={selectedJob} onClose={onClose} onSaved={onSaved} />}
 
         {(action === 'interview' || action === 'interview-edit') && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select value={values.job_id ?? ''} onChange={(value) => set('job_id', value)} options={[
-              { label: 'Select job', value: '' }, ...jobs.map((job) => ({ label: job.title, value: job.id })),
-            ]} />
-            <Select value={values.applicant_id ?? ''} onChange={(value) => set('applicant_id', value)} options={[
-              { label: 'Select candidate', value: '' }, ...candidates.filter(canProgressCandidate).map((candidate) => ({ label: candidate.name, value: candidate.id })),
-            ]} />
-            <Input type="date" value={values.interview_date ?? ''} onChange={(event) => set('interview_date', event.target.value)} />
-            <Input type="time" value={values.time ?? ''} onChange={(event) => set('time', event.target.value)} />
-            <Input placeholder="Duration (minutes)" value={values.duration ?? ''} onChange={(event) => set('duration', event.target.value)} />
-            <Input className="sm:col-span-2" placeholder="Location or meeting link" value={values.location ?? ''} onChange={(event) => set('location', event.target.value)} />
-            <Select value={values.panel_id ?? ''} onChange={(value) => set('panel_id', value)} options={[
-              { label: 'Select panel', value: '' }, ...panels.filter((panel) => ['available', 'active'].includes(panel.status.toLowerCase())).map((panel) => ({ label: panel.panel_name, value: String(panel.id) })),
-            ]} />
-            <Textarea className="sm:col-span-2" placeholder="Notes" value={values.notes ?? ''} onChange={(event) => set('notes', event.target.value)} />
+            <Field id="iv-job" label="Job">
+              <Select id="iv-job" value={values.job_id ?? ''} onChange={(value) => set('job_id', value)} options={[
+                { label: 'Select job', value: '' }, ...jobs.map((job) => ({ label: job.title, value: job.id })),
+              ]} />
+            </Field>
+            <Field id="iv-candidate" label="Candidate">
+              <Select id="iv-candidate" value={values.applicant_id ?? ''} onChange={(value) => set('applicant_id', value)} options={[
+                { label: 'Select candidate', value: '' }, ...candidates.filter(canProgressCandidate).map((candidate) => ({ label: candidate.name, value: candidate.id })),
+              ]} />
+            </Field>
+            <Field id="iv-date" label="Date">
+              <DatePicker id="iv-date" value={toDateKey(values.interview_date) || undefined} onChange={(date) => set('interview_date', toDateKey(date as Date | string | undefined))} placeholder="Pick a date" />
+            </Field>
+            <Field id="iv-time" label="Time">
+              <Input id="iv-time" type="time" value={values.time ?? ''} onChange={(event) => set('time', event.target.value)} />
+            </Field>
+            <Field id="iv-duration" label="Duration (minutes)">
+              <Input id="iv-duration" inputMode="numeric" autoComplete="off" placeholder="e.g. 45" value={values.duration ?? ''} onChange={(event) => set('duration', digitsOnly(event.target.value))} />
+            </Field>
+            <Field id="iv-panel" label="Interview panel">
+              <Select id="iv-panel" value={values.panel_id ?? ''} onChange={(value) => set('panel_id', value)} options={[
+                { label: 'Select panel', value: '' }, ...panels.filter((panel) => ['available', 'active'].includes(panel.status.toLowerCase())).map((panel) => ({ label: panel.panel_name, value: String(panel.id) })),
+              ]} />
+            </Field>
+            <Field id="iv-location" label="Location or meeting link" className="sm:col-span-2">
+              <Input id="iv-location" placeholder="Room, address or video link" value={values.location ?? ''} onChange={(event) => set('location', event.target.value)} />
+            </Field>
+            <Field id="iv-notes" label="Notes" className="sm:col-span-2">
+              <Textarea id="iv-notes" value={values.notes ?? values.additional_notes ?? ''} onChange={(event) => set('notes', event.target.value)} />
+            </Field>
           </div>
         )}
 
         {action === 'offer' && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select value={values.application_id ?? ''} onChange={(value) => set('application_id', value)} options={[
-              { label: 'Select candidate', value: '' }, ...candidates.filter((candidate) => candidate.stage !== 'Rejected').map((candidate) => ({ label: candidate.name, value: candidate.id })),
-            ]} />
-            <Select value={values.job_id ?? ''} onChange={(value) => set('job_id', value)} options={[
-              { label: 'Select job', value: '' }, ...jobs.map((job) => ({ label: job.title, value: job.id })),
-            ]} />
-            <Input placeholder="Salary / CTC" value={values.salary ?? ''} onChange={(event) => set('salary', event.target.value)} />
-            <Input type="date" value={values.start_date ?? ''} onChange={(event) => set('start_date', event.target.value)} />
-            <Select value={values.template_id ?? ''} onChange={(value) => set('template_id', value)} options={[
-              { label: 'Select template', value: '' }, ...templates.map((template) => ({ label: template.title, value: String(template.id) })),
-            ]} />
-            {/* WAS a free-text "Report manager ID" box. Deliberately NOT
-                pre-filled: talent_job_postings has no hiring-manager column,
-                only created_by, which the backend already uses as the offer
-                letter's SIGNER - and whoever raised the requisition is not
-                necessarily who the hire reports to. Easier to fill, not filled
-                wrongly. */}
-            <Select
-              value={values.reportmanager ?? ''}
-              onChange={(value: string) => set('reportmanager', value)}
-              options={[{ label: 'Report manager (optional)', value: '' }, ...employees]}
-            />
-            <Input type="time" aria-label="Work start time" value={values.punchintime ?? ''} onChange={(event) => set('punchintime', event.target.value)} />
-            <Input type="time" aria-label="Work end time" value={values.punchouttime ?? ''} onChange={(event) => set('punchouttime', event.target.value)} />
-            <Textarea className="sm:col-span-2" placeholder="Responsibilities" value={values.responsibilities ?? ''} onChange={(event) => set('responsibilities', event.target.value)} />
-            <Textarea className="sm:col-span-2" placeholder="Benefits" value={values.benefits ?? ''} onChange={(event) => set('benefits', event.target.value)} />
-            <Textarea className="sm:col-span-2" placeholder="Offer notes" value={values.notes ?? ''} onChange={(event) => set('notes', event.target.value)} />
+            <Field id="of-candidate" label="Candidate">
+              <Select id="of-candidate" value={values.application_id ?? ''} onChange={(value) => set('application_id', value)} options={[
+                { label: 'Select candidate', value: '' }, ...candidates.filter((candidate) => candidate.stage !== 'Rejected').map((candidate) => ({ label: candidate.name, value: candidate.id })),
+              ]} />
+            </Field>
+            <Field id="of-job" label="Job">
+              <Select id="of-job" value={values.job_id ?? ''} onChange={(value) => set('job_id', value)} options={[
+                { label: 'Select job', value: '' }, ...jobs.map((job) => ({ label: job.title, value: job.id })),
+              ]} />
+            </Field>
+            <Field id="of-salary" label="Salary / CTC (₹ per year)" hint="Digits only.">
+              <Input id="of-salary" inputMode="numeric" autoComplete="off" placeholder="e.g. 800000" value={values.salary ?? ''} onChange={(event) => set('salary', digitsOnly(event.target.value))} />
+            </Field>
+            <Field id="of-start" label="Joining date">
+              <DatePicker id="of-start" value={toDateKey(values.start_date) || undefined} onChange={(date) => set('start_date', toDateKey(date as Date | string | undefined))} placeholder="Pick a date" />
+            </Field>
+            <Field id="of-template" label="Offer template">
+              <Select id="of-template" value={values.template_id ?? ''} onChange={(value) => set('template_id', value)} options={[
+                { label: 'Select template', value: '' }, ...templates.map((template) => ({ label: template.title, value: String(template.id) })),
+              ]} />
+            </Field>
+            {/* Starts as the chosen JOB's reporting manager (set on the posting), and
+                stays HR's to change - including to nobody. It is NOT the posting's
+                creator: whoever raised the requisition is not necessarily who the hire
+                reports to, and the backend uses created_by as the letter's signer. */}
+            <Field id="of-manager" label="Report manager" hint={!values.reportmanager && jobManagerId ? 'Taken from the job. Change it if this hire reports to someone else.' : undefined}>
+              <Select
+                id="of-manager"
+                value={reportManager}
+                onChange={(value: string) => set('reportmanager', value)}
+                options={[{ label: 'None selected', value: '' }, ...managerOptions]}
+              />
+            </Field>
+            <Field id="of-punch-in" label="Work start time">
+              <Input id="of-punch-in" type="time" value={values.punchintime ?? ''} onChange={(event) => set('punchintime', event.target.value)} />
+            </Field>
+            <Field id="of-punch-out" label="Work end time">
+              <Input id="of-punch-out" type="time" value={values.punchouttime ?? ''} onChange={(event) => set('punchouttime', event.target.value)} />
+            </Field>
+            <Field id="of-responsibilities" label="Responsibilities" className="sm:col-span-2">
+              <Textarea id="of-responsibilities" value={values.responsibilities ?? ''} onChange={(event) => set('responsibilities', event.target.value)} />
+            </Field>
+            <Field id="of-benefits" label="Benefits" className="sm:col-span-2">
+              <Textarea id="of-benefits" value={values.benefits ?? ''} onChange={(event) => set('benefits', event.target.value)} />
+            </Field>
+            <Field id="of-notes" label="Offer notes" className="sm:col-span-2">
+              <Textarea id="of-notes" value={values.notes ?? ''} onChange={(event) => set('notes', event.target.value)} />
+            </Field>
           </div>
         )}
 
         {action === 'offer-view' && selectedOffer && (
           <div className="space-y-3">
             {[
-              ['Offer ID', selectedOffer.id], ['Application ID', selectedOffer.application_id],
-              ['Job ID', selectedOffer.job_id], ['Position', selectedOffer.position],
-              ['Candidate email', selectedOffer.candidateEmail], ['Salary', selectedOffer.salary],
-              ['Joining date', selectedOffer.start_date], ['Report manager', selectedOffer.reportmanager],
+              ['Candidate', offerCandidateName], ['Job title', offerJobTitle],
+              ['Candidate email', selectedOffer.candidateEmail], ['Salary (₹ per year)', formatAmount(selectedOffer.salary)],
+              ['Joining date', formatDay(selectedOffer.start_date)], ['Report manager', resolvePerson(selectedOffer.reportmanager, peopleById)],
               ['Status', selectedOffer.status],
             ].map(([label, value]) => (
               <div key={String(label)} className="flex items-center justify-between gap-4 border-b py-2">
                 <span className="text-sm font-medium text-muted-foreground">{label}</span>
-                <span className="text-sm font-semibold text-right">{value == null ? '—' : String(value)}</span>
+                <span className="text-sm font-semibold text-right">{value == null || value === '' ? '—' : String(value)}</span>
               </div>
             ))}
             <Button variant="outline" className="w-full" onClick={() => window.open(recruitmentService.offerLetterUrl(selectedOffer.id), '_blank', 'noopener,noreferrer')}>Open offer letter</Button>
           </div>
         )}
 
-        {error && <p className="mt-4 text-sm font-medium text-destructive">{error}</p>}
+        {error && <p role="alert" className="mt-4 text-sm font-medium text-destructive">{error}</p>}
+        {savedNotice && <p role="alert" className="mt-4 text-sm font-medium text-destructive">{savedNotice}</p>}
         </div>
         {!['job', 'job-edit', 'job-view', 'candidate'].includes(action ?? '') && <SheetFooter className="border-t p-6">
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          {!readOnly && <Button disabled={saving} onClick={() => void submit()}>{saving ? 'Saving…' : title}</Button>}
+          <Button variant="outline" onClick={onClose}>{savedNotice ? 'Close' : 'Cancel'}</Button>
+          {!readOnly && !savedNotice && <Button disabled={saving} onClick={() => void submit()}>{saving ? 'Saving…' : title}</Button>}
         </SheetFooter>}
       </SheetContent>
     </Sheet>

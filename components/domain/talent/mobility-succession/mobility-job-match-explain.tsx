@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { Loader2, Sparkles } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { mobilityService, type MobilityJobMatchExplanation } from '@/services/talent/mobility'
 
@@ -23,23 +23,23 @@ export function MobilityJobMatchExplain({ jobId }: { jobId: number }) {
 
   useEffect(() => {
     let cancelled = false
-    setIsLoading(true)
-    setError(null)
-    setResult(null)
-
-    mobilityService
-      .explainJobMatch(jobId)
-      .then((res) => {
+    void (async () => {
+      await Promise.resolve()
+      if (cancelled) return
+      setIsLoading(true)
+      setError(null)
+      setResult(null)
+      try {
+        const res = await mobilityService.explainJobMatch(jobId)
         if (!cancelled) setResult(res?.data ?? null)
-      })
-      .catch((err) => {
+      } catch (err) {
         // A missing explanation (no AI configured, generation failed) is a
         // normal, silent state - only a real transport failure surfaces here.
         if (!cancelled) setError(err instanceof Error ? err.message : null)
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setIsLoading(false)
-      })
+      }
+    })()
 
     return () => {
       cancelled = true
@@ -108,8 +108,8 @@ export function MobilityJobMatchExplain({ jobId }: { jobId: number }) {
       {/* Missing is normal (no AI configured, nothing to explain) - never shown as an error. */}
       {result.explanation && (
         <div className="rounded-lg border border-border bg-primary/5 p-3">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
-            <Sparkles className="size-3.5" /> Why this order
+          <p className="text-xs font-semibold text-muted-foreground">
+            Why this order
           </p>
           <p className="mt-1.5 text-xs leading-relaxed text-foreground">{result.explanation}</p>
         </div>

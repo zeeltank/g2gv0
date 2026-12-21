@@ -7,8 +7,14 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { recruitmentService } from '@/services/talent'
 import { ApiError } from '@/services/core'
-import { readLaravelSession } from '@/lib/laravel-session'
+import {
+  CANDIDATE_EDUCATION_LEVELS,
+  EMPLOYMENT_TYPES,
+  EXPERIENCE_LEVELS,
+  asOptions,
+} from '@/lib/recruitment-vocabulary'
 import type { JobPostingApi } from '@/types/recruitment'
+import { digitsOnly } from './recruitment-format'
 
 interface ApplicationValues {
   job_id: string
@@ -67,21 +73,13 @@ export function CandidateApplicationForm({
     return () => { cancelled = true }
   }, [])
 
-  useEffect(() => {
-    const session = readLaravelSession()
-    if (!session) return
-    const sessionFields = session as typeof session & { email?: string; phone?: string; mobile?: string }
-    const nameParts = (session.user_name ?? '').trim().split(/\s+/).filter(Boolean)
-    queueMicrotask(() => {
-      setValues((current) => ({
-        ...current,
-        first_name: current.first_name || session.first_name || nameParts[0] || '',
-        last_name: current.last_name || session.last_name || nameParts.slice(1).join(' '),
-        email: current.email || session.user_email || sessionFields.email || '',
-        mobile: current.mobile || sessionFields.phone || sessionFields.mobile || '',
-      }))
-    })
-  }, [])
+  /*
+   * NOTHING IS PRE-FILLED FROM THE SIGNED-IN USER.
+   *
+   * This form is HR entering SOMEONE ELSE'S application. It used to start with the
+   * signed-in user's own name, email and phone, so a recruiter who typed only a
+   * resume and a job filed the application under themselves.
+   */
 
   const change = (field: keyof ApplicationValues, value: string) => {
     setValues((current) => ({ ...current, [field]: value }))
@@ -102,6 +100,8 @@ export function CandidateApplicationForm({
       }
     })
     if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) next.email = 'Please enter a valid email address.'
+    // The expectation is a yearly amount in rupees: it seeds the salary of an offer, so it has to be one number.
+    if (values.expected_salary.trim() && !(Number(values.expected_salary) > 0)) next.expected_salary = 'Enter the yearly amount in rupees, using digits only.'
     if (!resume) next.resume = 'Please upload your resume.'
     else if (!/\.(pdf|doc|docx)$/i.test(resume.name)) next.resume = 'Please upload a valid resume file (PDF, DOC, or DOCX).'
     else if (resume.size > 5 * 1024 * 1024) next.resume = 'Resume file size should be less than 5MB.'
@@ -120,13 +120,12 @@ export function CandidateApplicationForm({
     const skills = (job.skills ?? '').split(',').map((skill) => skill.trim()).filter(Boolean)
     const response = await fetch('/api/screenCandidate', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         resume: resumeText,
         jdData: {
           core_skills: skills,
-          behavioral_traits: ['Problem Solving', 'Teamwork', 'Communication'],
-          competency_level: Object.fromEntries(skills.map((skill) => [skill, 'Intermediate'])),
         },
         candidateEmail: values.email,
         candidateName: `${values.first_name} ${values.last_name}`,
@@ -134,20 +133,27 @@ export function CandidateApplicationForm({
     })
     if (!response.ok) throw new Error('Candidate screening failed')
     const result = await response.json() as Record<string, unknown>
+    const competencyMatch = Number(result.competency_match)
+    const culturalFit = typeof result.cultural_fit === 'string' ? result.cultural_fit : null
+    const predictedSuccess = typeof result.predicted_success === 'string' ? result.predicted_success : null
+    const recommendation = typeof result.recommendation === 'string' ? result.recommendation : null
+    if (!Number.isFinite(competencyMatch) || !culturalFit || !predictedSuccess || !recommendation) {
+      throw new Error('The screening provider returned an incomplete result. No screening was recorded.')
+    }
     await recruitmentService.storeScreeningResult({
       candidate_id: applicationId,
-      competency_match: Number(result.competency_match ?? 0),
-      cultural_fit: result.cultural_fit ?? 'Medium',
-      predicted_success: result.predicted_success ?? 'Possible',
-      overall_fit_score: Number(result.competency_match ?? 0),
-      ranking_score: Math.round(Number(result.competency_match ?? 0) * 0.95),
+      competency_match: competencyMatch,
+      cultural_fit: culturalFit,
+      predicted_success: predictedSuccess,
+      overall_fit_score: competencyMatch,
+      ranking_score: Math.round(competencyMatch * 0.95),
       skill_gaps: result.skill_gaps ?? [],
       strengths: result.strengths ?? [],
       skill_match_details: result.skill_match_details ?? [],
-      recommendation: result.recommendation ?? 'Request Additional Info',
+      recommendation,
       deepseek_analysis: {
-        summary: result.summary ?? 'Analysis completed',
-        reasoning: `Candidate shows ${Number(result.competency_match ?? 0)}% competency match with ${String(result.cultural_fit ?? 'Medium')} cultural fit.`,
+        summary: typeof result.summary === 'string' ? result.summary : null,
+        reasoning: `Candidate shows ${competencyMatch}% competency match with ${culturalFit} cultural fit.`,
       },
     })
   }
@@ -198,7 +204,7 @@ export function CandidateApplicationForm({
 
   const field = (key: keyof ApplicationValues | 'resume', label: string, node: React.ReactNode, className = '') => (
     <div className={`space-y-2 ${className}`}>
-      <label className="text-sm font-medium">{label}{key !== 'middle_name' && key !== 'certifications' ? ' *' : ''}</label>
+      <label htmlFor={'ca-' + key} className="text-sm font-medium">{label}{key !== 'middle_name' && key !== 'certifications' ? ' *' : ''}</label>
       {node}
       {errors[key] && <p className="text-sm font-medium text-destructive">{errors[key]}</p>}
     </div>
@@ -209,6 +215,7 @@ export function CandidateApplicationForm({
       {message && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{message}</div>}
       {field('job_id', 'Job Opening', <div className="space-y-2">
         <Select
+          id="ca-job_id"
           value={values.job_id}
           disabled={loadingJobs || Boolean(selectedJob) || (!loadingJobs && jobs.length === 0)}
           onChange={(value) => change('job_id', value)}
@@ -219,24 +226,24 @@ export function CandidateApplicationForm({
         {!loadingJobs && !jobsError && jobs.length === 0 && <p className="text-sm text-muted-foreground">No open job openings available</p>}
       </div>)}
       <div className="grid gap-4 md:grid-cols-3">
-        {field('first_name', 'First Name', <Input value={values.first_name} onChange={(event) => change('first_name', event.target.value)} placeholder="John" />)}
-        {field('middle_name', 'Middle Name', <Input value={values.middle_name} onChange={(event) => change('middle_name', event.target.value)} placeholder="Michael" />)}
-        {field('last_name', 'Last Name', <Input value={values.last_name} onChange={(event) => change('last_name', event.target.value)} placeholder="Doe" />)}
+        {field('first_name', 'First Name', <Input id="ca-first_name" value={values.first_name} onChange={(event) => change('first_name', event.target.value)} placeholder="John" />)}
+        {field('middle_name', 'Middle Name', <Input id="ca-middle_name" value={values.middle_name} onChange={(event) => change('middle_name', event.target.value)} placeholder="Michael" />)}
+        {field('last_name', 'Last Name', <Input id="ca-last_name" value={values.last_name} onChange={(event) => change('last_name', event.target.value)} placeholder="Doe" />)}
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        {field('email', 'Email', <Input type="email" value={values.email} onChange={(event) => change('email', event.target.value)} placeholder="john.doe@example.com" />)}
-        {field('mobile', 'Mobile', <Input value={values.mobile} onChange={(event) => change('mobile', event.target.value)} placeholder="+1 (555) 123-4567" />)}
+        {field('email', 'Email', <Input id="ca-email" type="email" value={values.email} onChange={(event) => change('email', event.target.value)} placeholder="john.doe@example.com" />)}
+        {field('mobile', 'Mobile', <Input id="ca-mobile" value={values.mobile} onChange={(event) => change('mobile', event.target.value)} placeholder="+1 (555) 123-4567" />)}
       </div>
-      {field('current_location', 'Preferred Location', <Input value={values.current_location} onChange={(event) => change('current_location', event.target.value)} placeholder="Surat, Mumbai" />)}
+      {field('current_location', 'Preferred Location', <Input id="ca-current_location" value={values.current_location} onChange={(event) => change('current_location', event.target.value)} placeholder="Surat, Mumbai" />)}
       <div className="grid gap-4 md:grid-cols-2">
-        {field('employment_type', 'Employment Type', <Select value={values.employment_type} onChange={(value) => change('employment_type', value)} placeholder="Select employment type" options={[{ label: 'Full Time', value: 'full-time' }, { label: 'Part Time', value: 'part-time' }, { label: 'Contract', value: 'contract' }, { label: 'Internship', value: 'internship' }]} />)}
-        {field('experience', 'Experience', <Select value={values.experience} onChange={(value) => change('experience', value)} placeholder="Select experience level" options={['Entry Level (0-2 years)', 'Mid Level (3-5 years)', 'Senior Level (6-10 years)', 'Lead Level (10+ years)'].map((value) => ({ label: value, value }))} />)}
+        {field('employment_type', 'Employment Type', <Select id="ca-employment_type" value={values.employment_type} onChange={(value) => change('employment_type', value)} placeholder="Select employment type" options={asOptions(EMPLOYMENT_TYPES)} />)}
+        {field('experience', 'Experience', <Select id="ca-experience" value={values.experience} onChange={(value) => change('experience', value)} placeholder="Select experience level" options={asOptions(EXPERIENCE_LEVELS)} />)}
       </div>
-      {field('education', 'Education', <Select value={values.education} onChange={(value) => change('education', value)} placeholder="Select education level" options={['High School Diploma', 'Associate Degree', "Bachelor's Degree", "Master's Degree", 'PhD', 'Not Required'].map((value) => ({ label: value, value }))} />)}
-      {field('expected_salary', 'Expected Salary', <Input value={values.expected_salary} onChange={(event) => change('expected_salary', event.target.value)} placeholder="₹80,000 - ₹100,000" />)}
-      {field('skills', 'Skills', <><Input value={values.skills} onChange={(event) => change('skills', event.target.value)} placeholder="JavaScript, React, Node.js, Python" /><p className="text-xs text-muted-foreground">List your key skills separated by commas</p></>)}
-      {field('certifications', 'Certifications', <><Input value={values.certifications} onChange={(event) => change('certifications', event.target.value)} placeholder="AWS Certified, PMP, Scrum Master" /><p className="text-xs text-muted-foreground">List any relevant certifications</p></>)}
-      {field('resume', 'Resume', <><div className="flex items-center gap-2"><Input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { setResume(event.target.files?.[0] ?? null); setErrors((current) => ({ ...current, resume: undefined })) }} /><Upload className="size-4" /></div><p className="text-xs text-muted-foreground">{resume ? `Selected: ${resume.name} (${(resume.size / 1024 / 1024).toFixed(2)} MB)` : 'Upload your resume (PDF, DOC, DOCX, max 5MB) *'}</p></>)}
+      {field('education', 'Education', <Select id="ca-education" value={values.education} onChange={(value) => change('education', value)} placeholder="Select education level" options={asOptions(CANDIDATE_EDUCATION_LEVELS)} />)}
+      {field('expected_salary', 'Expected salary (₹ per year)', <Input id="ca-expected_salary" inputMode="numeric" autoComplete="off" value={values.expected_salary} onChange={(event) => change('expected_salary', digitsOnly(event.target.value))} placeholder="e.g. 800000" />)}
+      {field('skills', 'Skills', <><Input id="ca-skills" value={values.skills} onChange={(event) => change('skills', event.target.value)} placeholder="JavaScript, React, Node.js, Python" /><p className="text-xs text-muted-foreground">List your key skills separated by commas</p></>)}
+      {field('certifications', 'Certifications', <><Input id="ca-certifications" value={values.certifications} onChange={(event) => change('certifications', event.target.value)} placeholder="AWS Certified, PMP, Scrum Master" /><p className="text-xs text-muted-foreground">List any relevant certifications</p></>)}
+      {field('resume', 'Resume', <><div className="flex items-center gap-2"><Input id="ca-resume" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { setResume(event.target.files?.[0] ?? null); setErrors((current) => ({ ...current, resume: undefined })) }} /><Upload className="size-4" /></div><p className="text-xs text-muted-foreground">{resume ? `Selected: ${resume.name} (${(resume.size / 1024 / 1024).toFixed(2)} MB)` : 'Upload your resume (PDF, DOC, DOCX, max 5MB) *'}</p></>)}
       <div className="flex justify-center gap-4 border-t pt-5">
         <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>Cancel</Button>
         <Button type="submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit'}</Button>

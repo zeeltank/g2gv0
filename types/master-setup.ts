@@ -1,0 +1,288 @@
+/**
+ * Master setup: the shapes the server sends and takes, exactly as the back-end contract writes them (docs/platform-services/master-setup, track 3).
+ *
+ * Base address `/api/platform/master-setup`. Nothing here is a guess except the two members marked "not in the contract yet" below: each is optional, so a server that does not
+ * send it changes nothing on screen.
+ */
+
+export type AreaStatus = 'not_set_up' | 'scheduled' | 'customised'
+
+/** Who a rule is written for. Names are the server's. */
+export type ScopeType = 'organisation' | 'department' | 'category' | 'employee'
+
+export interface ScopeRef {
+  scope_type: ScopeType
+  scope_id: number | string
+}
+
+/** One sentence the server wrote about a rule. `sentence` is the whole line, `short` the part that changes ("21 days a year"). */
+export interface PolicySentence {
+  key: string
+  label: string
+  sentence: string
+  short: string
+}
+
+export interface LiveState {
+  live: boolean
+  from: string | null
+}
+
+export interface AreaChange {
+  by: string | null
+  at: string | null
+  from: string
+}
+
+/** One point of the year strip: a month ("2027-04") and the balance at the end of it. */
+export interface StripPoint {
+  month: string
+  balance: number
+}
+
+export interface AreaSummary {
+  key: string
+  module: string
+  title: string
+  purpose: string
+  status: AreaStatus
+  scheduled_from: string | null
+  /** Null for an area that has no on / off. */
+  live: LiveState | null
+  headline: string | null
+  sentences: PolicySentence[]
+  more: number
+  overrides: number
+  changed: AreaChange | null
+  can_edit: boolean
+  /** Not in the contract yet: a typical person's year, for the small strip in the list row. Drawn only when the server sends it. */
+  strip?: StripPoint[] | null
+}
+
+export interface HubLink {
+  key: string
+  module: string
+  title: string
+  purpose: string
+  href: string
+}
+
+export interface AreasResponse {
+  today: string
+  areas: AreaSummary[]
+  hubs: HubLink[]
+}
+
+export interface SettingOption {
+  value: string
+  label: string
+}
+
+export interface AreaSetting {
+  key: string
+  label: string
+  type: string
+  unit: string | null
+  min: number | null
+  max: number | null
+  default: unknown
+  options: SettingOption[]
+  help: string | null
+}
+
+export interface AreaPickers {
+  months: Array<{ value: number | string; label: string }>
+  leave_types: Array<{ id: number | string; name: string }>
+  departments: Array<{ id: number | string; name: string }>
+  categories: Array<{ value: string; label: string }>
+  category_field: boolean
+}
+
+export interface LeaveTypeRules {
+  paid: boolean
+  arrives: 'yearly' | 'monthly'
+  amount: number
+  joiner_proration: 'none' | 'by_month' | 'by_day'
+  eligibility_after_months: number
+  unused: 'expire' | 'carry_cap' | 'keep_adding'
+  carry_cap: number
+  max_balance: number | null
+  carry_expiry_months: number | null
+  runs_out: 'block' | 'unpaid_extra' | 'allow_negative'
+  negative_limit: number
+  min_days: number | null
+  max_days: number | null
+  notice_days: number
+  half_day: boolean
+  backdate_days: number
+}
+
+export interface LeavePolicyPayload {
+  cycle_start_month: number
+  leave_types: Record<string, LeaveTypeRules>
+}
+
+/** What any versioned area stores. The leave form reads it as `LeavePolicyPayload`; another area reads its own. */
+export type PolicyPayload = Record<string, unknown>
+
+export interface PolicyPreset {
+  key: string
+  label: string
+  hint: string
+  rules: Record<string, unknown>
+}
+
+/** One saved change of a rule, as the area read returns the one in force and the one scheduled. */
+export interface SavedChange {
+  id: number
+  version: number
+  scope_type: ScopeType
+  scope_id: number | string
+  effective_from: string
+  state: 'set' | 'inherit'
+  payload: PolicyPayload | null
+  note: string | null
+  created_by: number | string | null
+  created_at: string
+  sentences: PolicySentence[]
+}
+
+export interface PolicyLevel {
+  scope_type: ScopeType
+  scope_id: number | string
+  /** "everyone", "the Sales department", "Contract staff", "Priya Shah". */
+  applies_to: string
+  status: 'in_force' | 'ended' | 'scheduled'
+  in_force: SavedChange | null
+  scheduled: SavedChange | null
+}
+
+export interface AreaDetail {
+  key: string
+  module: string
+  title: string
+  purpose: string
+  archetype: string
+  scopes: ScopeType[]
+  settings: AreaSetting[]
+  today: string
+  pickers: AreaPickers
+  presets: PolicyPreset[]
+  live: LiveState | null
+  levels: PolicyLevel[]
+  has_organisation_policy: boolean
+  can_edit: boolean
+}
+
+export interface HistoryEntry {
+  version: number
+  effective_from: string
+  state: 'set' | 'inherit'
+  payload: PolicyPayload | null
+  note: string | null
+  by: string | null
+  created_at: string
+  sentences: PolicySentence[]
+}
+
+export interface ImpactResult {
+  people: number
+  names: string[]
+  total_people: number
+  applies_to: string
+}
+
+export type ResolveSource = 'employee' | 'department' | 'category' | 'organisation' | 'none'
+
+export interface ResolveResult {
+  source: ResolveSource
+  has_policy: boolean
+  version: number | null
+  considered: Array<{ scope_type: ScopeType; scope_id: number | string; outcome: 'set' | 'inherit' | 'nothing' }>
+  applies_to: string | null
+  sentences: PolicySentence[]
+}
+
+export interface PreviewRequest {
+  payload: PolicyPayload
+  user_id?: number
+  as_of?: string
+}
+
+export interface PreviewLeaveType {
+  id: number | string
+  name: string
+  entitlement_to_date: number
+  used: number
+  balance: number
+  next_grant: { date: string; days: number } | null
+  year_end: { carry_days: number; expire_days: number }
+  series: StripPoint[]
+}
+
+export interface PreviewPerson {
+  id: number
+  name: string
+  joined: string | null
+}
+
+export interface PreviewResult {
+  payload: PolicyPayload
+  sentences: PolicySentence[]
+  person: {
+    leave_types: PreviewLeaveType[]
+    as_of: string
+    person: PreviewPerson | null
+    typical: boolean
+  }
+}
+
+export interface SaveRequest extends ScopeRef {
+  state: 'set' | 'inherit'
+  payload?: PolicyPayload
+  effective_from?: string
+  note?: string
+}
+
+export interface SaveResult {
+  version: number
+  sentences: PolicySentence[]
+  applies_to: string
+}
+
+export interface PersonHit {
+  id: number
+  name: string
+  department: string | null
+}
+
+/** How people start when an area is turned on: `legacy` = the days they have left now, `policy` = the new rules as if they had applied since the leave year began. */
+export type OpeningMode = 'legacy' | 'policy'
+
+/** One way to start, with the words the server gives it (shown as they arrive). */
+export interface OpeningChoice {
+  id: OpeningMode
+  label: string
+}
+
+/**
+ * What switching an area on would do. From the engine track: a 404 means this area has no on / off.
+ *
+ * `modes` are the ways people can start (an area with nothing to choose sends none) and `default_mode` the one to preselect. In each `opening` row `remaining` is what that person starts
+ * with in the `legacy` mode and `by_policy` what they start with in the `policy` mode.
+ */
+export interface LivePreview {
+  ready: boolean
+  blockers: string[]
+  people: number
+  modes: OpeningChoice[]
+  default_mode: OpeningMode | null
+  opening: Array<{ person: string; leave_type: string; remaining: number; by_policy: number }>
+  differences: Array<{ person: string; leave_type: string; old: number; new: number; reason: string }>
+}
+
+/** What turning an area on answers: where it stands now, and the way people started (null for an area with nothing to choose). */
+export interface TurnOnResult {
+  live: LiveState | null
+  opening_mode: OpeningMode | null
+}

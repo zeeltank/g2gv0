@@ -10,6 +10,7 @@ import {
   Search,
   Plus,
   ChevronDown,
+  ChevronLeft,
   MoreHorizontal,
   Star,
   LayoutGrid,
@@ -53,7 +54,7 @@ import {
   type Candidate,
   type CandidateStage,
 } from './recruitment-data'
-import { useRecruitment } from '@/hooks/use-recruitment'
+import { useRecruitment, useRequisitions } from '@/hooks/use-recruitment'
 import { KanbanColumn } from './candidate-kanban'
 import { CandidateDetailPanel } from './candidate-detail-panel'
 import { TalentProfileView } from '../profile/talent-profile-view'
@@ -61,9 +62,13 @@ import { RecruitmentActionDrawer, type RecruitmentAction } from './recruitment-a
 import { usePosterDownload } from './poster-menu'
 import { POSTER_FORMATS, POSTER_FORMAT_LABELS } from '@/lib/poster'
 import { recruitmentService } from '@/services/talent'
-import { canUseCandidateAssessments } from '@/services/talent/recruitment'
+import { RECRUITMENT_ACCESS_DENIED_MESSAGE, canUseCandidateAssessments } from '@/services/talent/recruitment'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { UNKNOWN } from './recruitment-format'
+import { isHrAdmin } from '@/types/role'
 import { InterviewToolsDrawer } from './interview-tools-drawer'
 import { RecruitmentSignalsTab } from './recruitment-signals-tab'
+import type { InterviewApi } from '@/types/recruitment'
 
 /**
  * The Candidate assessments tab: exam templates and the assessments sent to job candidates. It used to sit on the Competency Assessments screen, which is about
@@ -100,6 +105,106 @@ function KpiCard({
         <span className={cn('text-xs', subtitleColor || 'text-muted-foreground')}>{subtitle}</span>
       </CardContent>
     </Card>
+  )
+}
+
+function dateKey(value?: string | null) {
+  const match = value?.match(/^\d{4}-\d{2}-\d{2}/)
+  return match?.[0] ?? null
+}
+
+function CandidateCalendar({
+  records,
+  candidates,
+  onCandidateClick,
+}: {
+  records: InterviewApi[]
+  candidates: Candidate[]
+  onCandidateClick: (candidate: Candidate) => void
+}) {
+  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
+  const monthLabel = month.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+  const todayKey = dateKey(new Date().toISOString())
+  const events = useMemo(() => records.flatMap((record) => {
+    const key = dateKey(record.interview_date)
+    if (!key) return []
+    const candidate = candidates.find((item) => item.id === String(record.applicant_id))
+    return [{
+      key,
+      record,
+      candidate,
+      name: record.candidate_name
+        ?? ([record.first_name, record.last_name].filter(Boolean).join(' ')
+          || candidate?.name
+          || 'Candidate'),
+    }]
+  }), [candidates, records])
+  const eventsByDay = useMemo(() => {
+    const grouped = new Map<string, typeof events>()
+    events.forEach((event) => grouped.set(event.key, [...(grouped.get(event.key) ?? []), event]))
+    return grouped
+  }, [events])
+  const cells = useMemo(() => {
+    const leading = new Date(month.getFullYear(), month.getMonth(), 1).getDay()
+    const totalDays = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+    const cellCount = Math.ceil((leading + totalDays) / 7) * 7
+    return Array.from({ length: cellCount }, (_, index) => {
+      const day = index - leading + 1
+      return day > 0 && day <= totalDays ? day : null
+    })
+  }, [month])
+
+  return (
+    <div className="mt-4 rounded-lg border border-border bg-card p-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">Interview calendar</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Scheduled interviews from this organisation. Follow-up and onboarding dates are not part of this view.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="icon" className="size-8" aria-label="Previous month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() - 1, 1))}>
+            <ChevronLeft className="size-4" />
+          </Button>
+          <span className="min-w-32 text-center text-sm font-semibold">{monthLabel}</span>
+          <Button variant="outline" size="icon" className="size-8" aria-label="Next month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() + 1, 1))}>
+            <ChevronRight className="size-4" />
+          </Button>
+        </div>
+      </div>
+      <div className="grid grid-cols-7 border-b border-l border-border">
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+          <div key={day} className="border-r border-t border-border bg-muted/30 px-2 py-2 text-center text-[11px] font-semibold text-muted-foreground">{day}</div>
+        ))}
+        {cells.map((day, index) => {
+          const key = day == null ? null : `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+          const dayEvents = key ? eventsByDay.get(key) ?? [] : []
+          return (
+            <div key={`${key ?? 'empty'}-${index}`} className={cn('min-h-28 border-r border-t border-border p-2', !day && 'bg-muted/10')}>
+              {day && (
+                <div className={cn('mb-2 flex size-6 items-center justify-center rounded-full text-xs font-semibold', key === todayKey && 'bg-primary text-primary-foreground')}>
+                  {day}
+                </div>
+              )}
+              <div className="space-y-1">
+                {dayEvents.map(({ record, candidate, name }) => (
+                  <button
+                    key={String(record.id)}
+                    type="button"
+                    onClick={() => candidate && onCandidateClick(candidate)}
+                    disabled={!candidate}
+                    className={cn('w-full rounded border px-2 py-1 text-left text-[11px] transition-colors', record.status?.toLowerCase() === 'cancelled' ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-primary/20 bg-primary/5 text-foreground', candidate && 'hover:border-primary/50')}
+                  >
+                    <span className="block truncate font-semibold">{name}</span>
+                    <span className="block truncate text-muted-foreground">{record.time || 'Time not set'} · {record.status || 'Scheduled'}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      {!events.length && <p className="py-8 text-center text-sm text-muted-foreground">No interview dates have been recorded yet.</p>}
+    </div>
   )
 }
 
@@ -145,6 +250,45 @@ function readDeepLinkAction(value: string | null): RecruitmentAction | null {
   return DEEP_LINK_ACTIONS.includes(value as RecruitmentAction) ? (value as RecruitmentAction) : null
 }
 
+const REQUISITION_PAGE_SIZE = 10
+
+/** What a message dialog shows: a plain sentence, optionally a link HR has to pass on, optionally one thing to do next. */
+interface Notice {
+  title: string
+  message: string
+  /** A link that exists only here (an invitation, a candidate's answer link): shown to be copied, never navigated. */
+  link?: { label: string; url: string; hint: string }
+  next?: { label: string; run: () => void }
+}
+
+/** A question before something happens. `run` may hand back a Notice to show once it has happened. */
+interface Confirmation {
+  title: string
+  description: string
+  /** What the button says, and whether it looks like it destroys something. Reject and delete do; approve, accept and move do not. */
+  confirmLabel: string
+  tone: 'default' | 'destructive'
+  failureTitle: string
+  run: () => Promise<Notice | void>
+}
+
+function errorText(cause: unknown, fallback: string) {
+  return cause instanceof Error && cause.message ? cause.message : fallback
+}
+
+/** "AK" for "Asha Kapoor"; the dash for a person who could not be named. */
+function initialsOf(name: string) {
+  if (!name || name === UNKNOWN) return UNKNOWN
+  return name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
+}
+
+/** Up to five page numbers around the current one, so the page you are on is always one of the buttons. */
+function pageWindow(page: number, total: number) {
+  const size = Math.min(5, total)
+  const start = Math.max(1, Math.min(page - Math.floor(size / 2), total - size + 1))
+  return Array.from({ length: size }, (_, index) => start + index)
+}
+
 // -------------------------------------------------------------------
 // Main Component
 // -------------------------------------------------------------------
@@ -159,19 +303,27 @@ export function RecruitmentCenter() {
     interviewRecords,
     offers,
     offerRecords,
-    requisitions,
-    teamOverview,
+    peopleById,
     pendingFeedbackCount,
     loading,
     error,
+    forbidden,
     refresh,
     moveCandidate,
     stageCounts: backendStageCounts,
   } = useRecruitment()
+  /*
+   * REQUISITIONS PAGE ON THEIR OWN. They were fetched once as the first 50 with no way
+   * to reach the rest, and the KPI above counted whatever came back. The list is now
+   * one server page at a time and the KPI is the server's own total.
+   */
+  const [requisitionPage, setRequisitionPage] = useState(1)
+  const { requisitions, total: requisitionTotal, loading: requisitionsLoading, fetching: requisitionsFetching, error: requisitionsError, forbidden: requisitionsForbidden } = useRequisitions(requisitionPage, REQUISITION_PAGE_SIZE, peopleById)
   const searchParams = useSearchParams()
   const { user } = useAuth()
   // The server answers the Candidate assessments routes to four roles only (services/talent/recruitment.ts); the tab is not drawn for the others, and a link to it opens Candidates instead.
   const showCandidateAssessments = canUseCandidateAssessments(user?.role)
+  const canStartOnboarding = isHrAdmin(user?.role)
   // State
   const [activeTab, setActiveTab] = useState<MainTab>(() => {
     const linked = readDeepLinkTab(searchParams.get('tab'))
@@ -226,7 +378,10 @@ export function RecruitmentCenter() {
   const [selectedJobRecord, setSelectedJobRecord] = useState<(typeof jobRecords)[number] | null>(null)
   const [selectedInterviewRecord, setSelectedInterviewRecord] = useState<(typeof interviewRecords)[number] | null>(null)
   const [selectedOfferRecord, setSelectedOfferRecord] = useState<(typeof offerRecords)[number] | null>(null)
-  const [confirmation, setConfirmation] = useState<{ title: string; description: string; run: () => Promise<unknown> } | null>(null)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
+  /** Every outcome the person has to read: a failure, "not here, go there", or a link to hand over. */
+  const [notice, setNotice] = useState<Notice | null>(null)
 
   /*
    * The hiring poster download, shared with the job drawer's own menu so the
@@ -240,14 +395,6 @@ export function RecruitmentCenter() {
   const { slug: posterSlug, busy: posterBusy, download: downloadPoster } = usePosterDownload(
     (notice) => setPosterNotice(notice),
   )
-  /**
-   * The candidate's accept/decline link, after HR issues it.
-   *
-   * Shown rather than assumed: outbound mail is gated per organisation, so the
-   * recruiter is told plainly whether it was emailed and can copy it either way.
-   */
-  const [candidateLink, setCandidateLink] = useState<{ url: string; emailSent: boolean; message: string } | null>(null)
-
   /*
    * Rows per page is state, not a constant, because the settings button beside
    * the paginator now changes it. It was a fixed 25 and that button did nothing.
@@ -258,6 +405,22 @@ export function RecruitmentCenter() {
   const activeFilterCount = [
     searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation,
   ].filter(Boolean).length
+
+  /*
+   * A CHANGED FILTER GOES BACK TO PAGE 1 AND DROPS THE TICKED ROWS.
+   *
+   * Page 4 of 25-a-page does not exist once a filter leaves 30 people, so the table
+   * showed "76-30 of 30" and an empty body; and a ticked row that the new filter had
+   * hidden stayed in `selectedIds`, so "Move stage" would still move someone nobody
+   * could see.
+   */
+  const afterFilterChange = () => { setCurrentPage(1); setSelectedIds([]) }
+  const changeSearch = (value: string) => { setSearchQuery(value); afterFilterChange() }
+  const changeJob = (value: string) => { setSelectedJob(value); afterFilterChange() }
+  const changeStage = (value: string) => { setSelectedStage(value); afterFilterChange() }
+  const changeSource = (value: string) => { setSelectedSource(value); afterFilterChange() }
+  const changeRecruiter = (value: string) => { setSelectedRecruiter(value); afterFilterChange() }
+  const changeLocation = (value: string) => { setSelectedLocation(value); afterFilterChange() }
 
   const tabs: { id: MainTab; label: string }[] = [
     { id: 'requisitions', label: 'Requisitions' },
@@ -318,9 +481,11 @@ export function RecruitmentCenter() {
     [jobs],
   )
 
-  // Pagination
-  const totalPages = Math.ceil(filteredCandidates.length / pageSize)
-  const paginatedCandidates = filteredCandidates.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  // Pagination. `page` is never past the last page, whatever happened to the list underneath it (a refresh, a move).
+  const totalPages = Math.max(1, Math.ceil(filteredCandidates.length / pageSize))
+  const page = Math.min(currentPage, totalPages)
+  const paginatedCandidates = filteredCandidates.slice((page - 1) * pageSize, page * pageSize)
+  const requisitionPages = Math.max(1, Math.ceil(requisitionTotal / REQUISITION_PAGE_SIZE))
 
   const handleSelectAll = () => {
     if (selectedIds.length === paginatedCandidates.length) {
@@ -336,6 +501,129 @@ export function RecruitmentCenter() {
     )
   }
 
+  /** Runs the confirmed action. A refusal from the server is SHOWN - these used to be fire-and-forget, so a rejected accept or a 422 on an offer awaiting approval simply did nothing. */
+  async function runConfirmation() {
+    const current = confirmation
+    if (!current) return
+    setConfirmBusy(true)
+    try {
+      const outcome = await current.run()
+      setConfirmation(null)
+      if (outcome) setNotice(outcome)
+    } catch (cause) {
+      setConfirmation(null)
+      setNotice({ title: current.failureTitle, message: errorText(cause, 'The change could not be saved. Nothing was changed.') })
+    } finally {
+      setConfirmBusy(false)
+    }
+  }
+
+  /**
+   * A card or a stage menu asked for a new stage.
+   *
+   * 'Offer' and 'Hired' are not places a card can be put: they are the RESULT of an
+   * offer being made and of an offer being accepted. Setting the status alone left a
+   * candidate in Offer with no offer, or Hired with no employee record and no
+   * onboarding, and the board looked finished. Those two say where to go instead.
+   * Every other move is saved, and if the server refuses it the card goes back and
+   * the person is told (it used to snap back with no word).
+   */
+  async function requestMove(candidateId: string, stage: CandidateStage) {
+    const candidate = candidates.find((item) => item.id === candidateId)
+    if (!candidate || candidate.stage === stage) return
+    if (stage === 'Offer') {
+      setNotice({
+        title: 'An offer is made, not dragged',
+        message: `Moving a card does not create an offer. Create an offer for ${candidate.name}; the candidate moves to Offer once it exists.`,
+        next: { label: 'Create offer', run: () => { setInterviewCandidate(candidate); setActiveAction('offer') } },
+      })
+      return
+    }
+    if (stage === 'Hired') {
+      setNotice({
+        title: 'A hire follows an accepted offer',
+        message: `${candidate.name} becomes hired when their offer is accepted. Use Accept offer on the Offers tab: it also creates the employee record.`,
+        next: { label: 'Go to Offers', run: () => setActiveTab('offers') },
+      })
+      return
+    }
+    try {
+      await moveCandidate(candidateId, stage as Candidate['stage'])
+    } catch (cause) {
+      setNotice({ title: `${candidate.name} was not moved`, message: errorText(cause, 'The change could not be saved, so the candidate stays where they were.') })
+    }
+  }
+
+  /** Mint (or re-issue) the candidate's accept/decline link. Mail is gated per organisation, so the link is always shown to be copied; a refusal (an offer still awaiting internal approval answers 422) is shown in the server's own words. */
+  async function issueCandidateLink(offerId: string) {
+    try {
+      const res = await recruitmentService.candidateLink(offerId)
+      const url = res?.data?.url
+      if (!url) throw new Error(res?.message || 'The link could not be created.')
+      void navigator.clipboard?.writeText(url).catch(() => undefined)
+      setNotice({
+        title: 'Candidate link',
+        message: res?.message ?? '',
+        link: {
+          label: res?.data?.email_sent ? 'Emailed to the candidate' : 'Copy this link and send it to the candidate',
+          url,
+          hint: 'Copied to your clipboard. The link works once and replaces any earlier one.',
+        },
+      })
+    } catch (cause) {
+      setNotice({ title: 'The candidate link was not created', message: errorText(cause, 'The link could not be created.') })
+    }
+  }
+
+  const askToShortlist = (candidate: Candidate) => setConfirmation({
+    title: `Shortlist ${candidate.name}?`,
+    description: 'The application moves to Shortlisted. Nothing is sent to the candidate.',
+    confirmLabel: 'Shortlist',
+    tone: 'default',
+    failureTitle: `${candidate.name} was not shortlisted`,
+    run: async () => { await recruitmentService.updateApplication(candidate.id, { status: 'Shortlisted' }); await refresh() },
+  })
+
+  const askToReject = (candidate: Candidate) => setConfirmation({
+    title: `Reject ${candidate.name}?`,
+    description: 'The application is marked Rejected and leaves the hiring board. Nothing is sent to the candidate.',
+    confirmLabel: 'Reject candidate',
+    tone: 'destructive',
+    failureTitle: `${candidate.name} was not rejected`,
+    run: async () => { await recruitmentService.updateApplication(candidate.id, { status: 'Rejected' }); await refresh() },
+  })
+
+  /** Accepting is what turns a candidate into an employee. When the invitation email did not go out, the link in the reply is the ONLY way the new hire can set a password, so it is shown to be handed over. */
+  const askToAcceptOffer = (offer: { id: string; candidateName: string }) => setConfirmation({
+    title: 'Accept this offer?',
+    description: 'The candidate becomes an employee: a record is created in the Employee Directory and linked to this offer. Accepting again will not create a second employee.',
+    confirmLabel: 'Accept offer',
+    tone: 'default',
+    failureTitle: 'The offer was not accepted',
+    run: async () => {
+      const result = await recruitmentService.acceptOffer(offer.id)
+      await refresh()
+      const data = result?.data
+      if (data?.invite_link) {
+        return {
+          title: 'Offer accepted: hand over the sign-in link',
+          message: `${offer.candidateName} is now an employee. The invitation email was not delivered, so this link is the only way they can set a password. Send it to them yourself.`,
+          link: {
+            label: 'Sign-in link for the new employee',
+            url: data.invite_link,
+            hint: data.invite_expires_hours ? `It works for ${data.invite_expires_hours} hours.` : 'It expires, so send it soon.',
+          },
+        }
+      }
+      return {
+        title: 'Offer accepted',
+        message: data?.invite_delivered === false
+          ? `${offer.candidateName} is now an employee, but the invitation email was not delivered and no sign-in link came back. Ask an administrator to send them a new invitation.`
+          : `${offer.candidateName} is now an employee and has been emailed an invitation to set a password.`,
+      }
+    },
+  })
+
   if (viewingProfileFor) {
     return (
       <TalentProfileView 
@@ -347,6 +635,22 @@ export function RecruitmentCenter() {
 
   if (loading) {
     return <div className="flex min-h-[360px] items-center justify-center text-sm font-medium text-muted-foreground">Loading recruitment data…</div>
+  }
+
+  /*
+   * A REFUSAL IS NOT A FAILURE TO RETRY. The server said no (403): pressing Try again
+   * only repeats the refusal, so the screen says what is missing and who can grant it,
+   * with no button. A network error or a 500 keeps Try again.
+   */
+  if (forbidden) {
+    return (
+      <Card className="m-6 border-border">
+        <CardContent className="flex flex-col items-center gap-2 p-8 text-center" role="alert">
+          <p className="font-semibold text-foreground">Recruitment is not available to you</p>
+          <p className="max-w-xl text-sm text-muted-foreground">{RECRUITMENT_ACCESS_DENIED_MESSAGE}</p>
+        </CardContent>
+      </Card>
+    )
   }
 
   if (error) {
@@ -404,13 +708,20 @@ export function RecruitmentCenter() {
         <div className="mb-4 flex items-center gap-2">
           <div className="relative w-full max-w-sm">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder={`Search ${tabs.find((tab) => tab.id === activeTab)?.label.toLowerCase()}…`} className="pl-9" />
+            <Input
+              value={searchQuery}
+              onChange={(event) => changeSearch(event.target.value)}
+              aria-label={`Search ${tabs.find((tab) => tab.id === activeTab)?.label.toLowerCase()}`}
+              // Requisitions come a page at a time, so this narrows the page on screen, and says so.
+              placeholder={activeTab === 'requisitions' ? 'Search requisitions on this page…' : `Search ${tabs.find((tab) => tab.id === activeTab)?.label.toLowerCase()}…`}
+              className="pl-9"
+            />
           </div>
           {(activeTab === 'offers' || activeTab === 'interviews' || activeTab === 'job-openings') && (
-            <Select value={tableStatus} onChange={setTableStatus} className="w-40" options={[
+            <Select value={tableStatus} onChange={setTableStatus} aria-label="Filter by status" className="w-40" options={[
               { label: 'All statuses', value: '' },
               ...(activeTab === 'offers'
-                ? ['Draft', 'Sent', 'Accepted', 'Declined']
+                ? ['Draft', 'Sent', 'Accepted', 'Declined', 'Expired']
                 : activeTab === 'interviews'
                   ? ['Scheduled', 'Completed', 'Cancelled']
                   : ['Open', 'Closed']).map((status) => ({ label: status, value: status })),
@@ -421,7 +732,8 @@ export function RecruitmentCenter() {
 
       {/* KPI Row (the Signals and Candidate assessments tabs carry their own figures, so the hiring KPIs are not repeated above them) */}
       <div className={cn('grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6', (activeTab === 'signals' || activeTab === 'candidate-assessments') && 'hidden')}>
-        <KpiCard label="Open Requisitions" value={requisitions.filter((item) => item.status === 'Open').length} subtitle={`${requisitions.length} total`} />
+        {/* The server's own count of every requisition that is open or awaiting approval - not the length of the page on screen. */}
+        <KpiCard label="Open Requisitions" value={requisitionsLoading ? '—' : requisitionTotal} subtitle="open or awaiting approval" />
         <KpiCard label="Open Positions" value={jobs.filter((item) => item.status === 'Open').length} subtitle={`${jobs.length} job postings`} />
         <KpiCard label="Applications" value={candidates.length} subtitle={`${stageCounts.Applied} newly applied`} subtitleColor="text-success" />
         <KpiCard label="In Pipeline" value={candidates.filter((item) => !['Hired', 'Rejected'].includes(item.stage)).length} subtitle={`${stageCounts.Interview} interviewing`} subtitleColor="text-primary" />
@@ -456,7 +768,8 @@ export function RecruitmentCenter() {
               <div className="min-w-fit flex-shrink-0">
                 <Select
                   value={selectedJob}
-                  onChange={setSelectedJob}
+                  onChange={changeJob}
+                  aria-label="Filter by job"
                   options={[{ label: 'All Jobs', value: '' }, ...uniqueJobs.map((j) => ({ label: j, value: j }))]}
                   className="w-28"
                   size="sm"
@@ -467,14 +780,16 @@ export function RecruitmentCenter() {
                 <Input
                   placeholder="Search candidates..."
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => changeSearch(e.target.value)}
+                  aria-label="Search candidates"
                   className="pl-8 h-7 text-xs w-full"
                 />
               </div>
               <div className="min-w-fit flex-shrink-0">
                 <Select
                   value={selectedStage}
-                  onChange={setSelectedStage}
+                  onChange={changeStage}
+                  aria-label="Filter by stage"
                   /*
                    * PIPELINE_STAGES PLUS REJECTED.
                    *
@@ -497,7 +812,8 @@ export function RecruitmentCenter() {
               <div className="min-w-fit flex-shrink-0">
                 <Select
                   value={selectedSource}
-                  onChange={setSelectedSource}
+                  onChange={changeSource}
+                  aria-label="Filter by source"
                   options={[{ label: 'Source', value: '' }, ...uniqueSources.map((s) => ({ label: s, value: s }))]}
                   className="w-24"
                   size="sm"
@@ -506,7 +822,8 @@ export function RecruitmentCenter() {
               <div className="min-w-fit flex-shrink-0">
                 <Select
                   value={selectedRecruiter}
-                  onChange={setSelectedRecruiter}
+                  onChange={changeRecruiter}
+                  aria-label="Filter by recruiter"
                   options={[{ label: 'Recruiter', value: '' }, ...uniqueRecruiters.map((r) => ({ label: r, value: r }))]}
                   className="w-28"
                   size="sm"
@@ -515,7 +832,8 @@ export function RecruitmentCenter() {
               <div className="min-w-fit flex-shrink-0">
                 <Select
                   value={selectedLocation}
-                  onChange={setSelectedLocation}
+                  onChange={changeLocation}
+                  aria-label="Filter by location"
                   options={[{ label: 'Location', value: '' }, ...uniqueLocations.map((l) => ({ label: l, value: l }))]}
                   className="w-28"
                   size="sm"
@@ -539,7 +857,7 @@ export function RecruitmentCenter() {
                   setSelectedSource('')
                   setSelectedRecruiter('')
                   setSelectedLocation('')
-                  setCurrentPage(1)
+                  afterFilterChange()
                 }}
               >
                 <Filter className="size-3.5" />
@@ -581,7 +899,7 @@ export function RecruitmentCenter() {
                       count={stageCounts[stage.id]}
                       onCandidateClick={(c) => setSelectedCandidate(c)}
                       onCandidateApply={() => setActiveAction('candidate')}
-                      onCandidateMove={(candidateId, stage) => void moveCandidate(candidateId, stage)}
+                      onCandidateMove={(candidateId, stage) => void requestMove(candidateId, stage)}
                     />
                   ))}
                 </div>
@@ -607,60 +925,66 @@ export function RecruitmentCenter() {
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
-                    {PIPELINE_STAGES.map((stage) => (
-                      <DropdownMenuItem
-                        key={stage.id}
-                        onSelect={() =>
-                          setConfirmation({
-                            title: `Move ${selectedIds.length} candidate(s) to ${stage.label}?`,
-                            description:
-                              'Each application moves to that stage. Anything the stage triggers — '
-                              + 'an assessment invite, for example — is not sent automatically here.',
-                            run: async () => {
-                              /*
-                               * Sequential, not Promise.all. Each move is a PUT that
-                               * the optimistic cache update in useRecruitment rolls
-                               * back on failure; firing 25 at once would interleave
-                               * those rollbacks and leave the board showing a state
-                               * that never existed.
-                               */
-                              for (const id of selectedIds) {
-                                await moveCandidate(id, stage.id as Candidate['stage'])
-                              }
-                              setSelectedIds([])
-                            },
-                          })
-                        }
-                      >
-                        {stage.label}
-                      </DropdownMenuItem>
-                    ))}
+                    {PIPELINE_STAGES.map((stage) => {
+                      /* Offer and Hired are results (an offer made, an offer accepted), not places to move people to: see requestMove(). */
+                      const reachable = stage.id !== 'Offer' && stage.id !== 'Hired'
+                      return (
+                        <DropdownMenuItem
+                          key={stage.id}
+                          disabled={selectedIds.length === 0 || !reachable}
+                          onSelect={() =>
+                            setConfirmation({
+                              title: `Move ${selectedIds.length} candidate${selectedIds.length === 1 ? '' : 's'} to ${stage.label}?`,
+                              description:
+                                'Each application moves to that stage. Anything the stage triggers — '
+                                + 'an assessment invite, for example — is not sent automatically here.',
+                              confirmLabel: 'Move',
+                              tone: 'default',
+                              failureTitle: 'Some candidates were not moved',
+                              run: async () => {
+                                /*
+                                 * Sequential, not Promise.all. Each move is a PUT that
+                                 * the optimistic cache update in useRecruitment rolls
+                                 * back on failure; firing 25 at once would interleave
+                                 * those rollbacks and leave the board showing a state
+                                 * that never existed.
+                                 */
+                                for (const id of selectedIds) {
+                                  await moveCandidate(id, stage.id as Candidate['stage'])
+                                }
+                                setSelectedIds([])
+                              },
+                            })
+                          }
+                        >
+                          {reachable ? stage.label : `${stage.label} (made by an offer)`}
+                        </DropdownMenuItem>
+                      )
+                    })}
                   </DropdownMenuContent>
                 </DropdownMenu>
 
-                {/* ASSIGN RECRUITER, SEND EMAIL, ADD TAG — DELIBERATELY DISABLED.
-                    There is no endpoint for any of them: no recruiter-assignment
-                    column on talent_job_applications, no bulk-mail route, and no
-                    tag table. A button that opens a dialog which cannot save is
-                    worse than one that says it is not available yet, so each
-                    states the reason on hover instead of failing silently. */}
+                {/* ASSIGN RECRUITER, SEND EMAIL, ADD TAG — DELIBERATELY DISABLED, AND SAY WHY.
+                    The system cannot do any of the three yet, and a button that opens a dialog
+                    which cannot save is worse than one that says so. The reason is in plain
+                    words, on hover and for a screen reader. */}
                 <button
                   disabled
-                  title="Not available yet — applications have no recruiter-assignment field."
+                  title="Not available yet: candidates cannot be assigned to a recruiter in this system."
                   className="flex items-center gap-1 text-xs font-semibold text-muted-foreground/40 cursor-not-allowed"
                 >
                   <UserPlus className="size-3.5" /> Assign Recruiter
                 </button>
                 <button
                   disabled
-                  title="Not available yet — there is no bulk email endpoint. Use the candidate drawer to email one person."
+                  title="Not available yet: emails cannot be sent to several candidates at once. Open a candidate to email one person."
                   className="flex items-center gap-1 text-xs font-semibold text-muted-foreground/40 cursor-not-allowed"
                 >
                   <Mail className="size-3.5" /> Send Email
                 </button>
                 <button
                   disabled
-                  title="Not available yet — candidates have no tags."
+                  title="Not available yet: candidates cannot be tagged in this system."
                   className="flex items-center gap-1 text-xs font-semibold text-muted-foreground/40 cursor-not-allowed"
                 >
                   <Tag className="size-3.5" /> Add Tag
@@ -688,30 +1012,26 @@ export function RecruitmentCenter() {
                 {/* Pagination */}
                 <div className="flex items-center gap-2 ml-auto">
                   <span className="text-xs text-muted-foreground font-medium tabular-nums">
-                    {(currentPage - 1) * pageSize + 1}-{Math.min(currentPage * pageSize, filteredCandidates.length)} of {filteredCandidates.length}
+                    {filteredCandidates.length === 0 ? '0 of 0' : `${(page - 1) * pageSize + 1}-${Math.min(page * pageSize, filteredCandidates.length)} of ${filteredCandidates.length}`}
                   </span>
                   <div className="flex items-center gap-1">
-                    <Button variant="outline" size="sm" className="size-7 p-0" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage <= 1}>
+                    <Button variant="outline" size="sm" className="size-7 p-0" aria-label="Previous page" onClick={() => setCurrentPage(Math.max(1, page - 1))} disabled={page <= 1}>
                       <ChevronRight className="size-3.5 rotate-180" />
                     </Button>
-                    {Array.from({ length: Math.min(totalPages, 4) }, (_, i) => i + 1).map((p) => (
+                    {pageWindow(page, totalPages).map((p) => (
                       <Button
                         key={p}
-                        variant={currentPage === p ? 'default' : 'outline'}
+                        variant={page === p ? 'default' : 'outline'}
                         size="sm"
                         className="size-7 p-0 text-xs font-bold"
+                        aria-label={`Page ${p}`}
+                        aria-current={page === p ? 'page' : undefined}
                         onClick={() => setCurrentPage(p)}
                       >
                         {p}
                       </Button>
                     ))}
-                    {totalPages > 4 && <span className="text-xs text-muted-foreground">...</span>}
-                    {totalPages > 4 && (
-                      <Button variant="outline" size="sm" className="size-7 p-0 text-xs font-bold" onClick={() => setCurrentPage(totalPages)}>
-                        {totalPages}
-                      </Button>
-                    )}
-                    <Button variant="outline" size="sm" className="size-7 p-0" onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage >= totalPages}>
+                    <Button variant="outline" size="sm" className="size-7 p-0" aria-label="Next page" onClick={() => setCurrentPage(Math.min(totalPages, page + 1))} disabled={page >= totalPages}>
                       <ChevronRight className="size-3.5" />
                     </Button>
                   </div>
@@ -817,7 +1137,7 @@ export function RecruitmentCenter() {
                             <DropdownMenuContent>
                               <DropdownMenuItem onClick={() => setSelectedCandidate(candidate)}>View application</DropdownMenuItem>
                               {candidate.resume && <DropdownMenuItem onClick={() => window.open(candidate.resume, '_blank', 'noopener,noreferrer')}>Open resume</DropdownMenuItem>}
-                              {canProgressCandidate(candidate) && <DropdownMenuItem onClick={() => void recruitmentService.updateApplication(candidate.id, { status: 'Shortlisted' }).then(refresh)}>Shortlist</DropdownMenuItem>}
+                              {canProgressCandidate(candidate) && candidate.stage !== 'Rejected' && <DropdownMenuItem onClick={() => askToShortlist(candidate)}>Shortlist</DropdownMenuItem>}
                               {canProgressCandidate(candidate) && <DropdownMenuItem onClick={() => { setInterviewCandidate(candidate); setActiveAction('interview') }}>Schedule interview</DropdownMenuItem>}
                               {/* THE MISSING ENTRY POINT. Creating an offer was only
                                   reachable from a global "Create Offer" menu with no
@@ -827,8 +1147,9 @@ export function RecruitmentCenter() {
                                   drawer's preselected candidate - the prop it already
                                   accepts - is what lets the offer form pre-fill. */}
                               {canProgressCandidate(candidate) && <DropdownMenuItem onClick={() => { setInterviewCandidate(candidate); setActiveAction('offer') }}>Create offer</DropdownMenuItem>}
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => void recruitmentService.updateApplication(candidate.id, { status: 'Rejected' }).then(refresh)}>Reject</DropdownMenuItem>
+                              {/* No Reject for someone already Hired (a hire is undone by the offer, not by rejecting) or already Rejected. */}
+                              {candidate.stage !== 'Hired' && candidate.stage !== 'Rejected' && <DropdownMenuSeparator />}
+                              {candidate.stage !== 'Hired' && candidate.stage !== 'Rejected' && <DropdownMenuItem onClick={() => askToReject(candidate)}>Reject</DropdownMenuItem>}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>
@@ -840,22 +1161,26 @@ export function RecruitmentCenter() {
             </div>
             )}
 
-            {/* Calendar View Placeholder */}
+            {/* Calendar View: the only dates currently available on the
+                recruitment records are interviews, so the UI names that
+                boundary instead of implying a broader hiring timeline. */}
             {candidateView === 'calendar' && (
-              <div className="flex flex-col items-center justify-center py-16 text-center rounded-lg border border-dashed border-border/60 bg-card mt-4">
-                <CalendarDays className="size-10 text-muted-foreground/40 mb-3" />
-                <h3 className="text-sm font-semibold text-foreground mb-1">Calendar View</h3>
-                <p className="text-xs text-muted-foreground max-w-xs">
-                  View interview schedules, follow-up dates, and onboarding timelines in a calendar format.
-                </p>
-              </div>
+              <CandidateCalendar records={interviewRecords} candidates={candidates} onCandidateClick={setSelectedCandidate} />
             )}
           </div>
 
           {/* Right Panel — Candidate Detail (Renders as Sheet Overlay) */}
           {selectedCandidate && (
             <CandidateDetailPanel
-              candidate={selectedCandidate}
+              key={selectedCandidate.id}
+              // The live row, so the stage shown follows a move (the stored copy was a snapshot from when the card was clicked).
+              candidate={candidates.find((item) => item.id === selectedCandidate.id) ?? selectedCandidate}
+              interviewRecords={interviewRecords}
+              onMoveStage={(candidate, stage) => {
+                // Offer and Hired lead somewhere else, so the panel gets out of the way of that.
+                if (stage === 'Offer' || stage === 'Hired') setSelectedCandidate(null)
+                return requestMove(candidate.id, stage)
+              }}
               onSaved={() => void refresh()}
               onSchedule={(candidate) => {
                 setInterviewCandidate(candidate)
@@ -879,6 +1204,10 @@ export function RecruitmentCenter() {
 
       {/* TAB: Requisitions */}
       {activeTab === 'requisitions' && (
+        <>
+        {/* The list pages on the server; a refusal or a failure of THIS list is said here, in words, instead of leaving an empty table that looks like "no requisitions". */}
+        {requisitionsForbidden && <p role="alert" className="mb-3 text-sm text-muted-foreground">{RECRUITMENT_ACCESS_DENIED_MESSAGE}</p>}
+        {!requisitionsForbidden && requisitionsError && <p role="alert" className="mb-3 text-sm text-destructive">Requisitions could not be loaded: {requisitionsError}</p>}
         <div className="rounded-lg border border-border overflow-x-auto">
           <Table className="w-full [&_td]:p-3 [&_th]:p-3">
             <TableHeader className="bg-surface-muted">
@@ -890,8 +1219,8 @@ export function RecruitmentCenter() {
                 <TableHead className="font-semibold">Headcount</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
                 <TableHead className="font-semibold">Priority</TableHead>
-                <TableHead className="font-semibold">Created By</TableHead>
-                <TableHead className="font-semibold">Created On</TableHead>
+                <TableHead className="font-semibold">Created by</TableHead>
+                <TableHead className="font-semibold">Created on</TableHead>
                 <TableHead className="w-10" />
               </TableRow>
             </TableHeader>
@@ -964,6 +1293,9 @@ export function RecruitmentCenter() {
                           <DropdownMenuItem onSelect={() => setConfirmation({
                             title: 'Approve this requisition?',
                             description: `Awaiting ${req.approval?.step_name || req.approval?.approver_role || 'approval'} (step ${req.approval?.step} of ${req.approval?.of}). Approving the final step publishes the posting.`,
+                            confirmLabel: 'Approve',
+                            tone: 'default',
+                            failureTitle: 'The requisition was not approved',
                             run: async () => { await recruitmentService.decideRequisition(req.id, 'approve'); await refresh() },
                           })}>
                             Approve requisition
@@ -973,6 +1305,9 @@ export function RecruitmentCenter() {
                           <DropdownMenuItem onSelect={() => setConfirmation({
                             title: 'Reject this requisition?',
                             description: 'The posting will not be published.',
+                            confirmLabel: 'Reject requisition',
+                            tone: 'destructive',
+                            failureTitle: 'The requisition was not rejected',
                             run: async () => { await recruitmentService.decideRequisition(req.id, 'reject'); await refresh() },
                           })}>
                             Reject requisition
@@ -983,9 +1318,29 @@ export function RecruitmentCenter() {
                   </TableCell>
                 </TableRow>
               ))}
+              {!requisitionsLoading && !requisitionsError && requisitions.length === 0 && (
+                <TableRow><TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">No requisitions are open or awaiting approval.</TableCell></TableRow>
+              )}
             </TableBody>
           </Table>
         </div>
+        {requisitionTotal > 0 && (
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-xs font-medium tabular-nums text-muted-foreground" aria-live="polite">
+              {`${(requisitionPage - 1) * REQUISITION_PAGE_SIZE + 1}-${Math.min(requisitionPage * REQUISITION_PAGE_SIZE, requisitionTotal)} of ${requisitionTotal}`}{requisitionsFetching ? ' · loading…' : ''}
+            </span>
+            <div className="flex items-center gap-1">
+              <Button variant="outline" size="sm" className="size-7 p-0" aria-label="Previous page of requisitions" onClick={() => setRequisitionPage((value) => Math.max(1, value - 1))} disabled={requisitionPage <= 1}>
+                <ChevronLeft className="size-3.5" />
+              </Button>
+              <span className="px-2 text-xs font-medium tabular-nums text-muted-foreground">Page {requisitionPage} of {requisitionPages}</span>
+              <Button variant="outline" size="sm" className="size-7 p-0" aria-label="Next page of requisitions" onClick={() => setRequisitionPage((value) => Math.min(requisitionPages, value + 1))} disabled={requisitionPage >= requisitionPages}>
+                <ChevronRight className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        )}
+        </>
       )}
 
       {/* TAB: Job Openings */}
@@ -998,7 +1353,7 @@ export function RecruitmentCenter() {
                 <TableHead className="font-semibold">Title</TableHead>
                 <TableHead className="font-semibold">Department</TableHead>
                 <TableHead className="font-semibold">Location</TableHead>
-                <TableHead className="font-semibold">Type</TableHead>
+                <TableHead className="font-semibold">Employment type</TableHead>
                 <TableHead className="font-semibold">Applications</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
                 <TableHead className="font-semibold">Posted On</TableHead>
@@ -1014,7 +1369,7 @@ export function RecruitmentCenter() {
                   <TableCell><span className="text-sm text-foreground">{job.department}</span></TableCell>
                   <TableCell><span className="text-sm text-foreground">{job.location}</span></TableCell>
                   <TableCell>
-                    <Badge variant="secondary" className="text-xs font-semibold">{job.type}</Badge>
+                    <Badge variant="secondary" className="text-xs font-semibold">{job.employmentType}</Badge>
                   </TableCell>
                   <TableCell><span className="text-sm font-bold text-foreground">{job.applications}</span></TableCell>
                   <TableCell>
@@ -1036,7 +1391,10 @@ export function RecruitmentCenter() {
                         <DropdownMenuItem onClick={() => { setSelectedJobRecord(jobRecords.find((record) => String(record.id) === job.id) ?? null); setActiveAction('job-edit') }}>Edit job</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => setConfirmation({
                           title: 'Delete job opening?',
-                          description: 'Laravel will soft-delete the job and its related applications, interviews, feedback, and offers.',
+                          description: 'The job opening is removed together with everything attached to it: its applications, interviews, feedback and offers.',
+                          confirmLabel: 'Delete job',
+                          tone: 'destructive',
+                          failureTitle: 'The job opening was not deleted',
                           run: async () => { await recruitmentService.deleteJob(job.id); await refresh() },
                         })}>Delete job</DropdownMenuItem>
 
@@ -1087,8 +1445,8 @@ export function RecruitmentCenter() {
                 <TableHead className="font-semibold">Candidate</TableHead>
                 <TableHead className="font-semibold">Job Title</TableHead>
                 <TableHead className="font-semibold">Round</TableHead>
-                <TableHead className="font-semibold">Type</TableHead>
-                <TableHead className="font-semibold">Scheduled At</TableHead>
+                <TableHead className="font-semibold">Location</TableHead>
+                <TableHead className="font-semibold">Scheduled at</TableHead>
                 <TableHead className="font-semibold">Duration</TableHead>
                 <TableHead className="font-semibold">Interviewers</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
@@ -1101,20 +1459,24 @@ export function RecruitmentCenter() {
                   <TableCell><span className="text-sm font-semibold text-primary">{interview.id}</span></TableCell>
                   <TableCell><span className="text-sm font-semibold text-foreground">{interview.candidateName}</span></TableCell>
                   <TableCell><span className="text-sm text-foreground">{interview.jobTitle}</span></TableCell>
-                  <TableCell><span className="text-sm font-bold text-foreground">Round {(interview as { round?: number }).round ?? '—'}</span></TableCell>
-                  <TableCell>
-                    <Badge variant="secondary" className="text-xs font-semibold">{interview.type}</Badge>
-                  </TableCell>
+                  <TableCell><span className="text-sm font-bold text-foreground">{interview.round == null ? '—' : `Round ${interview.round}`}</span></TableCell>
+                  <TableCell><span className="text-sm text-foreground">{interview.location}</span></TableCell>
                   <TableCell><span className="text-sm text-foreground">{interview.scheduledAt}</span></TableCell>
                   <TableCell><span className="text-sm text-muted-foreground">{interview.duration}</span></TableCell>
                   <TableCell>
-                    <div className="flex -space-x-1">
-                      {interview.interviewers.map((name, i) => (
-                        <div key={i} className="size-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold border-2 border-card" title={name}>
-                          {name.split(' ').map((n) => n[0]).join('')}
-                        </div>
-                      ))}
-                    </div>
+                    {/* Names, never user ids: an interviewer who cannot be named shows as a dash. */}
+                    {interview.interviewers.length === 0 ? (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    ) : (
+                      <div className="flex -space-x-1" title={interview.interviewers.join(', ')}>
+                        {interview.interviewers.map((name, i) => (
+                          <div key={i} className="size-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold border-2 border-card" aria-hidden="true">
+                            {initialsOf(name)}
+                          </div>
+                        ))}
+                        <span className="sr-only">{interview.interviewers.join(', ')}</span>
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>
                     <StatusBadge
@@ -1157,7 +1519,7 @@ export function RecruitmentCenter() {
                 <TableHead className="font-semibold">Job Title</TableHead>
                 <TableHead className="font-semibold">CTC</TableHead>
                 <TableHead className="font-semibold">Joining Date</TableHead>
-                <TableHead className="font-semibold">Approved By</TableHead>
+                <TableHead className="font-semibold">Reports to</TableHead>
                 <TableHead className="font-semibold">Sent On</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
                 <TableHead className="w-10" />
@@ -1171,7 +1533,7 @@ export function RecruitmentCenter() {
                   <TableCell><span className="text-sm text-foreground">{offer.jobTitle}</span></TableCell>
                   <TableCell><span className="text-sm font-bold text-foreground">{offer.ctc}</span></TableCell>
                   <TableCell><span className="text-sm text-foreground">{offer.joiningDate}</span></TableCell>
-                  <TableCell><span className="text-sm text-foreground">{offer.approvedBy}</span></TableCell>
+                  <TableCell><span className="text-sm text-foreground">{offer.reportsTo}</span></TableCell>
                   <TableCell><span className="text-sm text-muted-foreground">{offer.sentOn}</span></TableCell>
                   <TableCell>
                     <StatusBadge
@@ -1193,13 +1555,8 @@ export function RecruitmentCenter() {
                       <DropdownMenuContent>
                         <DropdownMenuItem onClick={() => { setSelectedOfferRecord(offerRecords.find((record) => String(record.id) === offer.id) ?? null); setActiveAction('offer-view') }}>View details</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => window.open(recruitmentService.offerLetterUrl(offer.id), '_blank', 'noopener,noreferrer')}>View offer letter</DropdownMenuItem>
-                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && (
-                          <DropdownMenuItem onClick={() => void recruitmentService.candidateLink(offer.id).then((res) => {
-                            const url = res?.data?.url
-                            if (!url) return
-                            void navigator.clipboard?.writeText(url).catch(() => undefined)
-                            setCandidateLink({ url, emailSent: Boolean(res?.data?.email_sent), message: res?.message ?? '' })
-                          }).catch((cause) => setCandidateLink({ url: '', emailSent: false, message: cause instanceof Error ? cause.message : 'The link could not be created.' }))}>
+                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && offer.status !== 'Expired' && (
+                          <DropdownMenuItem onClick={() => void issueCandidateLink(offer.id)}>
                             Send / copy candidate link
                           </DropdownMenuItem>
                         )}
@@ -1208,15 +1565,14 @@ export function RecruitmentCenter() {
                             single most important link in the hiring lifecycle
                             pushed a URL that resolved to nothing and left the
                             user on Recruitment. */}
-                        {offer.status === 'Accepted' && <DropdownMenuItem onClick={() => router.push(resolveAccessLink(TALENT_ONBOARDING_ACCESS_LINK))}>Start onboarding</DropdownMenuItem>}
-                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && <DropdownMenuItem onClick={() => setConfirmation({
-                          title: 'Accept this offer?',
-                          description: 'The candidate becomes an employee: a record is created in the Employee Directory and linked to this offer. Accepting again will not create a second employee.',
-                          run: async () => { await recruitmentService.acceptOffer(offer.id); await refresh() },
-                        })}>Accept offer</DropdownMenuItem>}
-                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && <DropdownMenuItem onClick={() => setConfirmation({
+                         {offer.status === 'Accepted' && canStartOnboarding && <DropdownMenuItem onClick={() => router.push(`${resolveAccessLink(TALENT_ONBOARDING_ACCESS_LINK)}?offerId=${encodeURIComponent(offer.id)}`)}>Start onboarding</DropdownMenuItem>}
+                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && offer.status !== 'Expired' && <DropdownMenuItem onClick={() => askToAcceptOffer(offer)}>Accept offer</DropdownMenuItem>}
+                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && offer.status !== 'Expired' && <DropdownMenuItem onClick={() => setConfirmation({
                           title: 'Reject this offer?',
-                          description: 'The offer status will be changed to rejected.',
+                          description: 'The offer is marked Declined and the candidate cannot accept it any more.',
+                          confirmLabel: 'Reject offer',
+                          tone: 'destructive',
+                          failureTitle: 'The offer was not rejected',
                           run: async () => { await recruitmentService.rejectOffer(offer.id); await refresh() },
                         })}>Reject offer</DropdownMenuItem>}
                         {/* The internal sign-off talent.recruitment.offer declares - distinct
@@ -1226,11 +1582,17 @@ export function RecruitmentCenter() {
                         {offer.approval?.pending && <DropdownMenuItem onClick={() => setConfirmation({
                           title: 'Approve this offer internally?',
                           description: `Awaiting ${offer.approval?.step_name || offer.approval?.approver_role || 'approval'} (step ${offer.approval?.step} of ${offer.approval?.of}). Approving the final step sends the offer letter to the candidate.`,
+                          confirmLabel: 'Approve',
+                          tone: 'default',
+                          failureTitle: 'The offer was not approved',
                           run: async () => { await recruitmentService.decideOffer(offer.id, 'approve'); await refresh() },
                         })}>Approve internally</DropdownMenuItem>}
                         {offer.approval?.pending && <DropdownMenuItem onClick={() => setConfirmation({
                           title: 'Reject this offer internally?',
                           description: 'The offer will not be sent to the candidate.',
+                          confirmLabel: 'Reject offer',
+                          tone: 'destructive',
+                          failureTitle: 'The offer was not rejected',
                           run: async () => { await recruitmentService.decideOffer(offer.id, 'reject'); await refresh() },
                         })}>Reject internally</DropdownMenuItem>}
                       </DropdownMenuContent>
@@ -1244,24 +1606,19 @@ export function RecruitmentCenter() {
       )}
       </div>
 
-      <RecruitmentActionDrawer action={activeAction} jobs={jobs} candidates={candidates} selectedJob={selectedJobRecord} selectedInterview={selectedInterviewRecord} selectedOffer={selectedOfferRecord} preselectedCandidate={interviewCandidate} onClose={() => { setActiveAction(null); setSelectedJobRecord(null); setSelectedInterviewRecord(null); setSelectedOfferRecord(null); setInterviewCandidate(null) }} onSaved={refresh} onEditJob={() => setActiveAction('job-edit')} />
+      <RecruitmentActionDrawer action={activeAction} jobs={jobs} jobRecords={jobRecords} peopleById={peopleById} candidates={candidates} selectedJob={selectedJobRecord} selectedInterview={selectedInterviewRecord} selectedOffer={selectedOfferRecord} preselectedCandidate={interviewCandidate} onClose={() => { setActiveAction(null); setSelectedJobRecord(null); setSelectedInterviewRecord(null); setSelectedOfferRecord(null); setInterviewCandidate(null) }} onSaved={refresh} onEditJob={() => setActiveAction('job-edit')} />
       <InterviewToolsDrawer open={Boolean(interviewTool)} mode={interviewTool ?? 'panels'} interviewId={decisionInterviewId} jobs={jobs} candidates={candidates} onClose={() => { setInterviewTool(null); setDecisionInterviewId(null) }} onSaved={refresh} />
-      <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => !open && setConfirmation(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmation?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmation?.description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <Button variant="outline" onClick={() => setConfirmation(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={() => {
-              const action = confirmation?.run
-              setConfirmation(null)
-              if (action) void action()
-            }}>Confirm</Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* The button says what it does and looks like it: Reject and Delete are red, Approve, Accept and Move are not. It stays disabled while the request runs. */}
+      <ConfirmDialog
+        open={Boolean(confirmation)}
+        onOpenChange={(open) => { if (!open && !confirmBusy) setConfirmation(null) }}
+        title={confirmation?.title ?? ''}
+        description={confirmation?.description ?? ''}
+        confirmLabel={confirmation?.confirmLabel ?? 'Confirm'}
+        tone={confirmation?.tone ?? 'default'}
+        busy={confirmBusy}
+        onConfirm={() => void runConfirmation()}
+      />
 
       {/*
         Shown AFTER the file has saved, never instead of it. The usual case is
@@ -1284,27 +1641,27 @@ export function RecruitmentCenter() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={Boolean(candidateLink)} onOpenChange={(open) => !open && setCandidateLink(null)}>
+      {/* Everything the person has to READ: a refusal in the server's own words, "an offer is made, not dragged", or a link to pass on. */}
+      <AlertDialog open={Boolean(notice)} onOpenChange={(open) => !open && setNotice(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Candidate link</AlertDialogTitle>
-            <AlertDialogDescription>{candidateLink?.message}</AlertDialogDescription>
+            <AlertDialogTitle>{notice?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{notice?.message}</AlertDialogDescription>
           </AlertDialogHeader>
-          {candidateLink?.url ? (
+          {notice?.link ? (
             <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                {candidateLink.emailSent ? 'Emailed to the candidate' : 'Copy this to the candidate'}
-              </span>
-              <p className="break-all rounded-lg border bg-muted/40 px-3 py-2 font-mono text-xs text-foreground">
-                {candidateLink.url}
+              <span className="text-xs font-medium text-muted-foreground">{notice.link.label}</span>
+              <p className="break-all rounded-lg border bg-muted/40 px-3 py-2 font-mono text-xs text-foreground select-all">
+                {notice.link.url}
               </p>
-              <p className="text-xs text-muted-foreground">
-                Copied to your clipboard. The link works once and invalidates any earlier one.
-              </p>
+              <p className="text-xs text-muted-foreground">{notice.link.hint}</p>
             </div>
           ) : null}
           <AlertDialogFooter>
-            <Button variant="outline" onClick={() => setCandidateLink(null)}>Close</Button>
+            <Button variant="outline" onClick={() => setNotice(null)}>Close</Button>
+            {notice?.next ? (
+              <Button onClick={() => { const next = notice.next; setNotice(null); next?.run() }}>{notice.next.label}</Button>
+            ) : null}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

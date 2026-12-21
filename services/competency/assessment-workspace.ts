@@ -1,6 +1,7 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 import type { CompetencyApiResponse } from './command-center'
 
 export interface AssessmentCycleMetrics {
@@ -171,7 +172,7 @@ export const assessmentWorkspaceService = {
       withLaravelParams(context)
     ),
 
-  createCampaign: (context: LaravelContext, payload: { name: string; type?: string; framework_id?: number; start_date?: string; end_date?: string }) =>
+  createCampaign: (context: LaravelContext, payload: { name: string; type?: string; framework_id?: number; start_date?: string; end_date?: string; custom_fields?: CustomFieldsPayload }) =>
     apiClient.post<CompetencyApiResponse<{ id: number }>>(
       '/competency/assessment-cycles',
       {

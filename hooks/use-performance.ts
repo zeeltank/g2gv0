@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import {
   performanceService,
   type AppraisalPayload,
@@ -62,6 +63,8 @@ function useLaravelContext() {
 export interface MutationResult {
   ok: boolean
   message: string
+  /** What the server refused with, so a form can put its `custom_fields.<id>` sentences beside their fields. */
+  error?: Error
 }
 
 const EMPTY_PAGINATION: PerfPagination = { page: 1, per_page: 25, total: 0, last_page: 1 }
@@ -721,9 +724,10 @@ export function usePerformanceMutations() {
       setSaving(true)
       try {
         const response = await operation()
-        return { ok: true, message: response?.message || fallback }
+        // A record can be saved while its custom answers could not be written: the reply says so, and so does the message.
+        return { ok: true, message: (response?.message || fallback) + answersNotice(response) }
       } catch (error) {
-        return { ok: false, message: toMessage(error, `${fallback} failed.`) }
+        return { ok: false, message: toMessage(error, `${fallback} failed.`), error: error instanceof Error ? error : undefined }
       } finally {
         setSaving(false)
       }

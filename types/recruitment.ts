@@ -30,7 +30,16 @@ export interface JobPostingApi {
   certifications?: string | null
   benefits?: string | null
   description?: string | null
-  status: 'active' | 'inactive' | 'draft'
+  /**
+   * The column is ENUM('Active','Draft','Closed','Inactive','Requested') and the
+   * server returns it CAPITALISED, while the write rule accepts only the lowercase
+   * active|inactive|draft|closed. Read it case-insensitively (see
+   * lib/recruitment-vocabulary.ts: normalisePostingStatus). 'Requested' is set only
+   * by the approval chain and is never sent by a client.
+   */
+  status: string
+  /** A tbluser id, nullable: who the hire will report to. Sent as hiring_manager_id on write. */
+  hiring_manager_id?: number | string | null
   created_at?: string | null
   updated_at?: string | null
   created_by?: LaravelId | null
@@ -162,11 +171,25 @@ export interface TalentOfferApi {
   salary?: string | number | null
   start_date?: string | null
   status: string
+  /** The report manager: a tbluser id (sometimes a name). Never show it raw. */
   reportmanager?: string | LaravelId | null
   created_at?: string | null
   updated_at?: string | null
   offer_letter_url?: string | null
   approval?: ApprovalStepStatus | null
+}
+
+/**
+ * What HR gets back from accepting an offer. `invite_link` is set when the new
+ * hire's invitation email did not go out (or mail is gated): it is then the ONLY
+ * way the person can set a password, so HR must be shown it to hand it over.
+ */
+export interface OfferAcceptResultApi {
+  employee_id?: number
+  created?: boolean
+  invite_delivered?: boolean
+  invite_link?: string | null
+  invite_expires_hours?: number | null
 }
 
 export interface RequisitionApi {
@@ -176,9 +199,13 @@ export interface RequisitionApi {
   department?: string | null
   location?: string | null
   positions?: number | null
+  /** What the endpoint actually sends: `hires` is the filled count and `job_level` the priority. `filled` and `priority_level` below are kept only as a fallback. */
+  hires?: number | null
+  job_level?: string | null
   filled?: number | null
   status?: string | null
   priority_level?: string | null
+  /** A numeric user id, not a name. Resolve it against the people the screen already loads. */
   created_by?: string | number | null
   created_at?: string | null
   approval?: ApprovalStepStatus | null
@@ -235,9 +262,9 @@ export interface CandidateScreeningResponse {
     competency_scoring?: {
       overallFitScore?: number
       rankingScore?: number
-      culturalFitIndex?: number
-      matchedCompetencies?: number
-      totalRequired?: number
+      culturalFitIndex?: number | null
+      matchedCompetencies?: number | null
+      totalRequired?: number | null
     }
     deepseek_validation?: {
       competency_match?: number

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import {
   competencyStudioService,
   type Framework,
@@ -28,6 +29,11 @@ function toMessage(error: unknown, fallback: string) {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
+/** The framework's own sentence, with what the server said about the custom fields that went with it: the record can exist while its answers could not be written. */
+function withAnswersNotice<T extends { message: string }>(response: T): T {
+  return { ...response, message: response.message + answersNotice(response) }
+}
+
 /** The Laravel context is rebuilt per call - it reads live storage, not React state. */
 function useLaravelContext() {
   const { user } = useAuth()
@@ -37,6 +43,8 @@ function useLaravelContext() {
 export interface MutationResult {
   ok: boolean
   message: string
+  /** What the server refused with, so a form can put its `custom_fields.<id>` sentences beside their fields. */
+  error?: Error
 }
 
 export interface UseCompetencyStudioState {
@@ -295,7 +303,7 @@ export function useCompetencyStudio(structureSearch = ''): UseCompetencyStudioSt
       } catch (mutationError) {
         const message = toMessage(mutationError, fallback)
         setActionError(message)
-        return { ok: false, message }
+        return { ok: false, message, error: mutationError instanceof Error ? mutationError : undefined }
       } finally {
         setSaving(false)
       }
@@ -334,7 +342,7 @@ export function useCompetencyStudio(structureSearch = ''): UseCompetencyStudioSt
   const createFramework = useCallback(
     (payload: FrameworkPayload) =>
       runMutation(
-        () => competencyStudioService.createFramework(resolveContext(), payload),
+        () => competencyStudioService.createFramework(resolveContext(), payload).then(withAnswersNotice),
         'Failed to create the framework.',
         load,
       ),
@@ -344,7 +352,7 @@ export function useCompetencyStudio(structureSearch = ''): UseCompetencyStudioSt
   const updateFramework = useCallback(
     (id: number, payload: FrameworkPayload) =>
       runMutation(
-        () => competencyStudioService.updateFramework(resolveContext(), id, payload),
+        () => competencyStudioService.updateFramework(resolveContext(), id, payload).then(withAnswersNotice),
         'Failed to update the framework.',
         load,
       ),

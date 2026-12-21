@@ -23,6 +23,9 @@ import {
   type TrainingSession,
 } from '@/services/lms'
 import { useAuth } from '@/hooks/use-auth'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 
 interface FormState {
@@ -121,9 +124,16 @@ export function SessionFormSheet({
   onOpenChange: (open: boolean) => void
   session: TrainingSession | null
   saving: boolean
-  onSubmit: (payload: SessionPayload, id?: number) => Promise<{ ok: boolean; message: string }>
+  onSubmit: (payload: SessionPayload, id?: number) => Promise<{ ok: boolean; message: string; error?: unknown }>
 }) {
   const { user } = useAuth()
+  // The organisation's own questions for this sheet (Platform Services > Field settings): loaded while the sheet is open, sent with the save, where the server checks every one.
+  const custom = useCustomFields({
+    entity: 'lms_virtual_classroom',
+    surface: session ? 'edit' : 'create',
+    recordId: session?.id ?? null,
+    enabled: open,
+  })
   const [form, setForm] = useState<FormState>(EMPTY)
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
   const [courses, setCourses] = useState<{ label: string; value: string }[]>([])
@@ -225,7 +235,9 @@ export function SessionFormSheet({
   }
 
   const handleSubmit = async () => {
-    if (!validate()) return
+    const formOk = validate()
+    // Both are checked so every problem shows at once, the custom answers as well as the built-in boxes.
+    if (!custom.validate() || !formOk) return
 
     const result = await onSubmit(
       {
@@ -248,11 +260,13 @@ export function SessionFormSheet({
         to_time: form.to_time,
         description: form.description.trim() || null,
         notes: form.notes.trim() || null,
+        ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
       },
       session?.id,
     )
 
     if (result.ok) onOpenChange(false)
+    else custom.applyServerErrors(result.error instanceof Error ? result.error : null)
   }
 
   const isVirtual = form.session_type === 'virtual'
@@ -460,6 +474,17 @@ export function SessionFormSheet({
               placeholder="Shown to registered learners"
             />
           </div>
+
+          <CustomFieldsSection
+            entity="lms_virtual_classroom"
+            surface={session ? 'edit' : 'create'}
+            recordId={session?.id ?? null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
+          {custom.canManage ? <ManageFieldsLink entity="lms_virtual_classroom" surface={session ? 'edit' : 'create'} /> : null}
         </div>
 
         <SheetFooter className="border-t border-border/60 p-6">

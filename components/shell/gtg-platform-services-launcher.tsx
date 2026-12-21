@@ -39,7 +39,7 @@ import { platformServiceIcon } from '@/lib/platform/icons'
 import { SIGNALS_TABS } from '@/lib/signals-nav'
 import { usePlatformDestination } from '@/hooks/use-platform-destination'
 import { useCapabilityDestination } from '@/hooks/use-capability-destination'
-import { usePlatformServicesAccess } from '@/hooks/use-platform-services-access'
+import { usePlatformServicesAccess, type PlatformServicesAccessResult } from '@/hooks/use-platform-services-access'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import {
   AG_AGENT_DASHBOARD_ACCESS_LINK,
@@ -75,7 +75,7 @@ import type { AiCapability } from '@shared/ai-intelligence-core'
  *
  * No role check gates these: each is resolved per-screen against the
  * signed-in profile's own rights on its (pre-existing) tblmenumaster_g2g
- * row, exactly like RBAC/Onboarding/Mobile App Rights already are below. An
+ * row, exactly like RBAC/Mobile App Rights already are below. An
  * employee who was never granted view rights on these rows won't see them
  * here either — nothing new was seeded for this, so visibility is exactly
  * whatever it already was when these screens lived in the sidebar.
@@ -108,45 +108,63 @@ const KNOWLEDGE_GRAPH_SCREENS = [
   { id: 'knowledge-graph.health', label: 'Graph Health', href: '/ai/graph-health' },
 ] as const
 
+/**
+ * Whether a platform service gets a tile in the panel, for the person whose access is `access`.
+ *
+ * Pulled out of `useMenuSections` so the rule can be tested without the shell. It is the same switch as before, with one case moved: Onboarding.
+ */
+export function isPlatformServiceVisible(
+  service: PlatformService,
+  access: Pick<
+    PlatformServicesAccessResult,
+    'anyModule' | 'processBuilder' | 'documentLibrary' | 'eventBus' | 'audit' | 'platformAdministration' | 'whatsComing'
+  >,
+  resolveService: (service: PlatformService) => { isRealScreen: boolean },
+): boolean {
+  switch (service.slug) {
+    case 'rbac':
+    case 'mobile-app-rights':
+      // Ride real, never-hidden menu rows (Role & Permissions) — already
+      // correctly rights-gated, no change needed.
+      return resolveService(service).isRealScreen
+    case 'onboarding':
+      // The getting-started guide is an own route, which `isRealScreen` reports as false (it is the service's own page, not another screen), so it cannot ride the
+      // case above. It needs no right: each step is filtered on the server by what this person may open, and a person with nothing to do sees a plain sentence.
+      return true
+    case 'workflow':
+    case 'scheduler':
+    // Communication (accounts, wording, the record of every message, the rules) is what "Integrations" was for the four ways a message leaves. The Integrations service and its page
+    // were removed on 21 Dec 2026 (owner decision); the connections that are not messages (Gemini, n8n, calendar, partners) are listed read-only on Communication > Accounts.
+    case 'communication':
+    case 'fields-configuration':
+    case 'master-setup':
+    case 'decentralized-knowledge-graph':
+      return access.anyModule
+    case 'add-process':
+      // The module rows say who may work on a module's processes; the Process builder's own row says who may open the screen, so a holder of that row alone finds the tile too.
+      return access.anyModule || access.processBuilder
+    case 'document-library':
+      return access.documentLibrary
+    case 'event-bus':
+      return access.eventBus
+    case 'audit':
+      return access.audit
+    case 'platform-administration':
+      return access.platformAdministration
+    case 'whats-coming':
+      return access.whatsComing
+    default:
+      return false
+  }
+}
+
 function useMenuSections(): MenuSection[] {
   const resolveService = usePlatformDestination()
   const resolveCapability = useCapabilityDestination()
   const access = usePlatformServicesAccess()
   const { resolveAccessLink, signalsTabs } = useSidebarNavigation()
 
-  const isServiceVisible = (service: PlatformService): boolean => {
-    switch (service.slug) {
-      case 'rbac':
-      case 'mobile-app-rights':
-      case 'onboarding':
-        // Ride real, never-hidden menu rows (Role & Permissions / Talent
-        // Onboarding) — already correctly rights-gated, no change needed.
-        return resolveService(service).isRealScreen
-      case 'workflow':
-      case 'scheduler':
-      // Communication (accounts, wording, the record of every message, the rules) is what "Integrations" was for the four ways a message leaves. The old Integrations tile is no longer
-      // offered here: it falls to the default below, and its page stays reachable by address until the owner decides where its five non-communication tiles go.
-      case 'communication':
-      case 'fields-configuration':
-      case 'decentralized-knowledge-graph':
-        return access.anyModule
-      case 'add-process':
-        // The module rows say who may work on a module's processes; the Process builder's own row says who may open the screen, so a holder of that row alone finds the tile too.
-        return access.anyModule || access.processBuilder
-      case 'document-library':
-        return access.documentLibrary
-      case 'event-bus':
-        return access.eventBus
-      case 'audit':
-        return access.audit
-      case 'platform-administration':
-        return access.platformAdministration
-      case 'whats-coming':
-        return access.whatsComing
-      default:
-        return false
-    }
-  }
+  const isServiceVisible = (service: PlatformService): boolean => isPlatformServiceVisible(service, access, resolveService)
 
   // ai.agents has no case here — it's filtered out of the input list before
   // this runs (see the capabilityRows block below) and resolved separately via

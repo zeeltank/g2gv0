@@ -31,6 +31,8 @@ async function waitFor(k: Awaited<ReturnType<typeof screenKit>>['k'], ok: () => 
   }
 }
 
+// The second test of this file drove the central Platform Services Integrations form (app/platform-services/integration/page.tsx, CredentialForm). That page was removed on
+// 21 Dec 2026, and with it the test; the Delivery SMS modal below is the surviving host of the vault's custom fields.
 describe('integration custom fields', () => {
   it('shows the required field, blocks an empty SMS save, and sends the answer', async () => {
     const saves: Record<string, unknown>[] = []
@@ -73,45 +75,5 @@ describe('integration custom fields', () => {
     await screen.k.click(save()!)
     await waitFor(screen.k, () => saves.length === 1, 'the SMS request')
     assert.deepEqual((saves[0] as { custom_fields?: unknown }).custom_fields, { '71': 'Gateway owner note' })
-  })
-
-  it('shows the required field in the central credential form and sends it with the vault save', async () => {
-    const saves: Record<string, unknown>[] = []
-    const screen = await screenKit({
-      pathname: '/platform-services/integration',
-      respond: (call) => {
-        if (call.path.endsWith('/field-settings/resolve/g2g_integration_credentials/create')) {
-          return { success: true, message: 'ok', data: { entity: 'g2g_integration_credentials', surface: 'create', can_manage: false, fields: [FIELD] } }
-        }
-        if (call.path.endsWith('/platform/integrations/smtp') && call.method === 'POST') {
-          saves.push(call.body as Record<string, unknown>)
-          return { success: true, message: 'Saved.', data: { provider: { id: 91 } } }
-        }
-        return { success: true, message: 'ok', data: { providers: [] } }
-      },
-    })
-    const { CredentialForm } = await import('../../app/platform-services/integration/page')
-
-    await screen.mount(screen.k.h(CredentialForm, {
-      provider: { key: 'smtp', label: 'SMTP email', description: 'Test', module: 'events', kind: 'credential', status: 'not_configured', fields: [] },
-      onChanged: () => undefined,
-    } as never))
-    await waitFor(screen.k, () => screen.k.bodyText().includes(FIELD.label), 'the central custom field')
-
-    const save = () => screen.k.all('button').find((button) => textOf(button) === 'Save')
-    assert.ok(save(), 'central Save is drawn')
-    await screen.k.click(save()!)
-    await screen.k.tick(40)
-    assert.equal(saves.length, 0, 'an empty required answer blocks the central host request')
-    assert.match(screen.k.bodyText(), /This field is required\./)
-
-    const label = screen.k.all('label').find((node) => textOf(node).replace(/\s*\*\s*$/, '').trim() === FIELD.label)
-    const customId = label?.getAttribute('for')
-    const custom = customId ? screen.k.w.document.getElementById(customId) : null
-    assert.ok(custom, 'the central custom answer input is drawn')
-    await typeInto(screen.k, custom!, 'Central owner note')
-    await screen.k.click(save()!)
-    await waitFor(screen.k, () => saves.length === 1, 'the central integration request')
-    assert.deepEqual((saves[0] as { custom_fields?: unknown }).custom_fields, { '71': 'Central owner note' })
   })
 })

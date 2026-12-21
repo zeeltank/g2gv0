@@ -38,7 +38,7 @@ const REPORT = {
 }
 const BLUEPRINT = { id: 9, department_id: null, jobrole_id: 7, jobrole: 'Data analyst', department_name: null, title: 'Aptitude round', test_types: ['aptitude'], question_count: 10, total_marks: 100, qualification_marks: 40, time_limit_minutes: 45, is_active: true }
 
-async function mountRecruitment(search: string, role = 'administrator') {
+async function mountRecruitment(search: string, role = 'administrator', interviewRows: unknown[] = []) {
   const t = await harness({
     pathname: RECRUITMENT,
     configure: (server) => { server.state.menu = [menuRow(1, 'Home', '/dashboard'), menuRow(2, 'Talent Management', '/module/talent-management', [menuRow(3, 'Recruitment', RECRUITMENT)])] },
@@ -50,7 +50,8 @@ async function mountRecruitment(search: string, role = 'administrator') {
 
   const calls = { report: 0, blueprints: 0, removed: [] as number[] }
   const empty = async () => []
-  for (const name of ['getJobs', 'getApplications', 'getInterviewers', 'getInterviews', 'getOffers', 'getPendingFeedback'] as const) mock.method(recruitmentService, name, empty as never)
+  for (const name of ['getJobs', 'getApplications', 'getInterviewers', 'getOffers', 'getPendingFeedback'] as const) mock.method(recruitmentService, name, empty as never)
+  mock.method(recruitmentService, 'getInterviews', (async () => interviewRows) as never)
   mock.method(recruitmentService, 'getCandidateKanban', (async () => ({ data: [] })) as never)
   mock.method(recruitmentService, 'getRequisitions', (async () => ({ data: [] })) as never)
   mock.method(recruitmentService, 'getTeamOverview', (async () => ({ data: {} })) as never)
@@ -188,5 +189,18 @@ describe('the Candidate assessments tab on the Recruitment screen', () => {
     await t.k.click(Array.from(t.k.one('[role="alertdialog"]')!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Remove template')!)
     await t.k.tick(30)
     assert.deepEqual(t.calls.removed, [9], 'only the destructive button removes it')
+  })
+
+  it('renders the candidate calendar from real interview records and states its scope honestly', async () => {
+    const t = await mountRecruitment('', 'administrator', [{
+      id: 8, job_id: 3, applicant_id: 5, interview_date: '2026-12-19', time: '10:00', status: 'Scheduled', candidate_name: 'Meera Shah',
+    }])
+    await t.k.click(t.k.all('button').find((button) => button.textContent?.trim() === 'Calendar')!)
+    await t.k.tick(30)
+
+    assert.ok(t.text().includes('Interview calendar'))
+    assert.ok(t.text().includes('Meera Shah'))
+    assert.ok(t.text().includes('Follow-up and onboarding dates are not part of this view.'))
+    assert.ok(!t.text().includes('View interview schedules, follow-up dates, and onboarding timelines in a calendar format.'))
   })
 })

@@ -16,7 +16,7 @@
  *   has been misled by a true sentence.
  *
  *   For a service that IS built and simply lives elsewhere, it is false. Onboarding,
- *   RBAC, Integration and Mobile App Rights all work; their pages exist to point at the
+ *   RBAC and Mobile App Rights all work; their pages exist to point at the
  *   screen, not to apologise for it.
  *
  * So every page renders what the registry actually knows: what the service is for, why

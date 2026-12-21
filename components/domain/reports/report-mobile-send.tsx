@@ -161,7 +161,7 @@ export function ReportMobileSend({ report }: { report: ReportDetail }) {
       </div>
 
       {smsBlocked ? (
-        <p className="text-xs text-amber-700" role="alert">SMS is not set up for this organisation, so nothing can be sent by SMS. An administrator can add a gateway under Platform Services → Integration.</p>
+        <p className="text-xs text-amber-700" role="alert">SMS is not set up for this organisation, so nothing can be sent by SMS. An administrator can add a gateway under Platform Services → Communication → Accounts.</p>
       ) : lacking.length > 0 ? (
         <p className="text-xs text-amber-700" role="alert">{lacking.map((person) => person.name).join(', ')} {lacking.length === 1 ? 'has' : 'have'} no mobile number on record. Deselect them to send.</p>
       ) : channel === 'both' ? (

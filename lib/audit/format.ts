@@ -374,6 +374,8 @@ export function describeAuditError(
 export const EMPTY_FILTERS: AuditFilters = {
   from: '',
   to: '',
+  scope: '',
+  section: '',
   module: '',
   action: '',
   person: null,
@@ -386,14 +388,24 @@ export function hasActiveFilters(filters: AuditFilters): boolean {
   return activeFilterChips(filters).length > 0
 }
 
-/** The filters as the query string of `/events`, `/mine` and `/history`: only what is set, trimmed. */
+/**
+ * The filters as the query string of `/events`, `/mine` and `/history`: only what is set, trimmed.
+ *
+ * A module view sends `scope=<module>` and, for one section of it, `module=<section>`: the server ANDs the two. Without a `scope`, `module` is the central log's own module
+ * filter, as it always was, and a `section` means nothing.
+ */
 export function filtersToParams(filters: AuditFilters): AuditQueryParams {
   const params: AuditQueryParams = {}
   const q = filters.q.trim()
 
   if (filters.from) params.from = filters.from
   if (filters.to) params.to = filters.to
-  if (filters.module) params.module = filters.module
+  if (filters.scope) {
+    params.scope = filters.scope
+    if (filters.section) params.module = filters.section
+  } else if (filters.module) {
+    params.module = filters.module
+  }
   if (filters.action) params.action = filters.action
   if (filters.person) params.person_id = String(filters.person.id)
   if (filters.mode) params.mode = filters.mode
@@ -413,6 +425,8 @@ export interface FilterChip {
 export interface FilterNames {
   modules?: readonly { key: string; name: string }[]
   actions?: readonly { type: string; label: string }[]
+  /** The sections of the module view in force, by the server's own names. */
+  sections?: readonly { key: string; name: string }[]
 }
 
 /** The chips under the filter bar, one per thing that is filtered. The two dates share one chip. */
@@ -427,7 +441,13 @@ export function activeFilterChips(filters: AuditFilters, names: FilterNames = {}
     chips.push({ id: 'dates', label: `Until ${formatDay(filters.to)}`, clears: ['to'] })
   }
 
-  if (filters.module) {
+  // In a module view the scope itself is shown as the chip beside the filters (with its "All modules"); what is left to filter by is the section.
+  if (filters.scope) {
+    if (filters.section) {
+      const name = names.sections?.find((section) => section.key === filters.section)?.name ?? filters.section
+      chips.push({ id: 'section', label: `Section: ${name}`, clears: ['section', 'action'] })
+    }
+  } else if (filters.module) {
     const name = names.modules?.find((module) => module.key === filters.module)?.name ?? filters.module
     chips.push({ id: 'module', label: `Module: ${name}`, clears: ['module', 'action'] })
   }

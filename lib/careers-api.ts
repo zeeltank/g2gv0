@@ -4,7 +4,7 @@ import { resolveApiBaseUrl } from '@/lib/api-config'
  * The candidate's API client. Deliberately separate from services/talent/*.
  *
  * Every method in services/talent/* begins with contextParams(), which throws
- * "Your Laravel session is unavailable. Please sign in again." when there is no
+ * "Your session has expired. Please sign in again." when there is no
  * token. A candidate has no token and never will - they are not a user of this
  * product - so those services cannot be reused here at all.
  *

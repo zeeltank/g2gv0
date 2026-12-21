@@ -22,11 +22,13 @@
  * room would be the "two labels, one destination" problem `gtg-user-menu.tsx` records
  * having already fixed once.
  *
- * SIX OF THESE ARE ALREADY LIVE, and that was not obvious. Onboarding, Integration and
- * Mobile App Rights all have working screens reached through the module tree — the first
- * draft of this file had them as unbuilt until `lib/gtg-navigation.ts` and
- * `hooks/content-map-m4.ts` proved otherwise. Marking a working feature "coming soon" is
- * the same defect as the reverse, just in the direction nobody checks.
+ * SIX OF THESE ARE ALREADY LIVE, and that was not obvious. Mobile App Rights has a
+ * working screen reached through the module tree (Integration and Onboarding did too:
+ * Integration until it was removed on 21 Dec 2026, Onboarding while it meant the Talent
+ * hiring screen) — the first draft of this file had them as
+ * unbuilt until `lib/gtg-navigation.ts` and `hooks/content-map-m4.ts` proved otherwise.
+ * Marking a working feature "coming soon" is the same defect as the reverse, just in the
+ * direction nobody checks.
  */
 
 import type { PlatformService } from './types'
@@ -39,7 +41,6 @@ import type { PlatformService } from './types'
  * is a type error there rather than a dead menu entry here.
  */
 const ROLE_PERMISSIONS = '/module/organizational-management/user-management/role-and-permissions'
-const TALENT_ONBOARDING = '/module/talent-management/onboarding'
 
 /**
  * The six modules with a real branch in `tblmenumaster_g2g` — `events` (the platform's
@@ -118,23 +119,6 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     phase: 2,
   },
   {
-    id: 'platform.integration',
-    slug: 'integration',
-    name: 'Integrations',
-    section: 'services',
-    icon: 'Plug',
-    purpose: 'Connect and monitor the third-party services the platform talks to.',
-    whyCentral:
-      'Credentials and connection state are the same problem for every provider, and a per-module answer means a per-module place to leak one.',
-    todayInG2g:
-      'One console over every declared provider: real env-backed status for Gemini/n8n/FCM, the honest Google OAuth stub, a summary of and link to LMS Administration & Governance (which still owns lms_integrations), and configurable providers — SMTP email, outbound webhook, SMS gateway and WhatsApp Business (Cloud API) — backed by g2g_integration_credentials, an encrypted vault. "Test connection" makes a real SMTP handshake, signed HTTP POST, SMS reachability check or Meta Graph API validation; there is no provider here that fakes a result.',
-    toBuild: [],
-    status: 'live',
-    destination: { kind: 'own-route', href: '/platform-services/integration' },
-    decentralizedModules: DECENTRALIZED_MODULES,
-    phase: 3,
-  },
-  {
     id: 'platform.communication',
     slug: 'communication',
     name: 'Communication',
@@ -185,6 +169,8 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     toBuild: [],
     status: 'live',
     destination: { kind: 'own-route', href: '/platform-services/audit-log' },
+    // Opened from a module's bar it is the same screen asked a narrower question (?module=<key>, plus &section=<audit module> from a page inside one): so it is scoped to all seven.
+    decentralizedModules: DECENTRALIZED_MODULES,
     phase: 1,
   },
   {
@@ -225,20 +211,26 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
   // ── Setup & configuration ─────────────────────────────────────────────────
 
   {
+    /*
+     * The product's own getting-started guide: which setup steps and first tasks are left for the signed-in person, proved from the organisation's real records.
+     * It replaces the Talent hiring tile that used to carry this name here. That screen (Talent Management > Onboarding), its sidebar row and its rights are untouched; it
+     * is reached from the Talent sidebar, not from this menu.
+     */
     id: 'platform.onboarding',
     slug: 'onboarding',
     name: 'Onboarding',
     section: 'setup',
-    icon: 'UserPlus',
-    purpose: 'Run a new joiner through their journey, tasks and documents.',
+    icon: 'ListChecks',
+    purpose: 'See which setup steps and first tasks are left for you, and open each one.',
     whyCentral:
-      'Onboarding touches talent, learning and access at once, so it cannot belong to any one of them.',
+      'Setup and first use cut across every module. A checklist kept inside each module would be a second list that drifts from the first, so there is one list, and a module shows its own part of it.',
     todayInG2g:
-      'Talent Management > Onboarding is live, backed by eight Api/Onboarding controllers over the talent_onboarding tables. The product first-run checklist is a separate thing, at /api/onboarding/next-steps.',
+      'One page at /platform-services/onboarding, and the same page with ?module= from each module’s strip. It reads /api/platform/onboarding (overview, journeys, steps, seen, people). A step is done only when the organisation’s own records prove it; a step appears only when the person’s role may open the screen it points to. The People tab is for those given the Onboarding row in Role & Permissions.',
     toBuild: [],
     status: 'live',
-    destination: { kind: 'existing-screen', accessLink: TALENT_ONBOARDING },
-    phase: 1,
+    destination: { kind: 'own-route', href: '/platform-services/onboarding' },
+    decentralizedModules: DECENTRALIZED_MODULES,
+    phase: 3,
   },
   {
     id: 'platform.add-process',
@@ -275,6 +267,24 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     status: 'live',
     destination: { kind: 'own-route', href: '/platform-services/fields-configuration' },
     decentralizedModules: DECENTRALIZED_MODULES,
+    phase: 3,
+  },
+  {
+    id: 'platform.master-setup',
+    slug: 'master-setup',
+    name: 'Master setup',
+    section: 'setup',
+    icon: 'BookOpenCheck',
+    purpose: 'Set how this organisation works, in plain words: leave, and then the other policies each module follows. See who a change reaches before you save it.',
+    whyCentral:
+      'Every organisation runs on its own rules. A rule typed into code, or into a table nobody can see, cannot be changed by the person who owns it, and cannot be checked by the people it affects.',
+    todayInG2g:
+      'One policy store (/api/platform/master-setup) with a version for every change, so history is never rewritten, and one resolver that says which policy applies to which person on which date. The same page opens centrally here and, with ?module=, from each module\'s own strip. Leave types, holidays and approval steps stay in their own editors and are linked from here, never copied.',
+    toBuild: [],
+    status: 'live',
+    destination: { kind: 'own-route', href: '/platform-services/master-setup' },
+    // Only the modules that have a finished area: a chip that opens an empty page is a placeholder. Add a module here when its first area is whole (reader, screen, test).
+    decentralizedModules: ['hrms'],
     phase: 3,
   },
   {

@@ -14,6 +14,10 @@ import {
   type CustomerRow, type DirectoryUser, type Renewal, type RenewalBucket, type RenewalList, type RenewalStatus,
 } from '@/services/gtm/customers'
 import { MeasuredTag, errMsg, fmtDate, useGtmCanWrite, useGtmReady } from './gtm-shared'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { answersNotice } from '@/lib/fields/answers-notice'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 
 const SELECT = 'h-9 rounded-md border border-input bg-background px-2 text-sm'
 const OPEN: RenewalStatus[] = ['upcoming', 'in_progress']
@@ -54,6 +58,7 @@ export function RenewalsTab({ customers, onChanged, version }: { customers: Cust
   const [editing, setEditing] = useState<Renewal | 'new' | null>(null)
   const [closing, setClosing] = useState<Renewal | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [savedNotice, setSavedNotice] = useState<string | null>(null)
   const users = useDirectory(ready)
 
   const load = useCallback(async () => {
@@ -107,6 +112,7 @@ export function RenewalsTab({ customers, onChanged, version }: { customers: Cust
         {canWrite && <Button size="sm" className="ml-auto" onClick={() => setEditing('new')}><Plus className="mr-1 size-3.5" />Record renewal</Button>}
       </div>
       {actionError && <p className="mb-2 text-sm text-destructive">{actionError}</p>}
+      {savedNotice && <p role="status" className="mb-2 text-sm text-destructive">{savedNotice}</p>}
 
       {error ? <ErrorState title="Could not load renewals" description={error} retry={load} /> : !data ? <Skeleton className="h-40" /> : data.items.length === 0 ? (
         <EmptyState title="No renewals recorded" description="Nothing is inferred: a customer with no renewal row simply has none recorded. Record a renewal against a customer account." />
@@ -143,14 +149,14 @@ export function RenewalsTab({ customers, onChanged, version }: { customers: Cust
         </div>
       )}
 
-      <RenewalFormDialog target={editing} customers={customers} users={users} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh() }} />
+      <RenewalFormDialog target={editing} customers={customers} users={users} onClose={() => setEditing(null)} onSaved={(notice) => { setEditing(null); setSavedNotice(notice || null); refresh() }} />
       <CloseRenewalDialog key={closing?.id ?? 'none'} renewal={closing} onClose={() => setClosing(null)} onDone={() => { setClosing(null); refresh() }} />
     </div>
   )
 }
 
 function RenewalFormDialog({ target, customers, users, onClose, onSaved }: {
-  target: Renewal | 'new' | null; customers: CustomerRow[]; users: DirectoryUser[]; onClose: () => void; onSaved: () => void
+  target: Renewal | 'new' | null; customers: CustomerRow[]; users: DirectoryUser[]; onClose: () => void; onSaved: (notice: string) => void
 }) {
   return (
     <Dialog open={target !== null} onOpenChange={(o) => !o && onClose()}>
@@ -162,9 +168,11 @@ function RenewalFormDialog({ target, customers, users, onClose, onSaved }: {
 }
 
 function RenewalForm({ target, customers, users, onClose, onSaved }: {
-  target: Renewal | 'new'; customers: CustomerRow[]; users: DirectoryUser[]; onClose: () => void; onSaved: () => void
+  target: Renewal | 'new'; customers: CustomerRow[]; users: DirectoryUser[]; onClose: () => void; onSaved: (notice: string) => void
 }) {
   const existing = target === 'new' ? null : target
+  // The organisation's own questions for this form (Platform Services > Field settings), sent with the save: the server checks every one before the renewal is written.
+  const custom = useCustomFields({ entity: 'gtm_renewals', surface: existing ? 'edit' : 'create', recordId: existing?.id ?? null, enabled: true })
   const [f, setF] = useState({
     account_id: existing ? String(existing.account_id) : '', name: existing?.name ?? '', renewal_date: existing?.renewal_date?.slice(0, 10) ?? '',
     amount: existing?.amount ?? '', currency: existing?.currency ?? '', owner_user_id: existing?.owner_user_id ? String(existing.owner_user_id) : '',
@@ -173,18 +181,20 @@ function RenewalForm({ target, customers, users, onClose, onSaved }: {
   const [error, setError] = useState<string | null>(null)
 
   const save = async () => {
+    if (custom.loading || !custom.validate()) return
     setSaving(true)
     setError(null)
     const base = {
       name: f.name.trim(), renewal_date: f.renewal_date,
       amount: f.amount !== '' ? Number(f.amount) : null, currency: f.amount !== '' ? f.currency.trim().toUpperCase() : null,
       owner_user_id: f.owner_user_id ? Number(f.owner_user_id) : null,
+      ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
     }
     try {
-      if (existing) await renewalService.update(existing.id, base)
-      else await renewalService.create({ ...base, account_id: Number(f.account_id) })
-      onSaved()
+      const response = existing ? await renewalService.update(existing.id, base) : await renewalService.create({ ...base, account_id: Number(f.account_id) })
+      onSaved(answersNotice(response).trim())
     } catch (e) {
+      custom.applyServerErrors(e instanceof Error ? e : null)
       setError(errMsg(e))
     } finally {
       setSaving(false)
@@ -214,10 +224,12 @@ function RenewalForm({ target, customers, users, onClose, onSaved }: {
           <option value="">No owner</option>
           {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
+        <CustomFieldsSection entity="gtm_renewals" surface={existing ? 'edit' : 'create'} recordId={existing?.id ?? null} fields={custom.fields} values={custom.values} onChange={custom.setValues} errors={custom.errors} />
+        {custom.canManage ? <ManageFieldsLink entity="gtm_renewals" surface={existing ? 'edit' : 'create'} /> : null}
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={saving || !f.name.trim() || !f.renewal_date || (!existing && !f.account_id) || (f.amount !== '' && f.currency.length !== 3)} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
+          <Button disabled={saving || custom.loading || !f.name.trim() || !f.renewal_date || (!existing && !f.account_id) || (f.amount !== '' && f.currency.length !== 3)} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
         </div>
       </div>
     </>

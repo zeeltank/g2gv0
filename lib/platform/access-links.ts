@@ -5,7 +5,7 @@
  * WHY THIS FILE IS NOT POINTLESS
  * ═══════════════════════════════════════════════════════════════════════════
  *
- * `packages/platform-services-core` restates three access links as string literals
+ * `packages/platform-services-core` restates its access links as string literals
  * because it must not import from `@/lib/gtg-navigation` — the whole reason it lives in
  * `packages/` is that it depends on no product's `app/`. That restating is a second copy
  * of a value, and a second copy drifts.
@@ -23,7 +23,7 @@
  * ever gains a constant, point this at the constant instead.
  */
 
-import { ROLE_PERMISSIONS_ACCESS_LINK, TALENT_ONBOARDING_ACCESS_LINK } from '@/lib/gtg-navigation'
+import { ROLE_PERMISSIONS_ACCESS_LINK } from '@/lib/gtg-navigation'
 import { DECENTRALIZED_MODULES } from '@shared/platform-services-core'
 
 /** Fails to compile when the two strings are not identical. */
@@ -39,24 +39,10 @@ type _RbacMatches = AssertSame<
   typeof ROLE_PERMISSIONS_ACCESS_LINK
 >
 
-type _OnboardingMatches = AssertSame<
-  '/module/talent-management/onboarding',
-  typeof TALENT_ONBOARDING_ACCESS_LINK
->
-
-/**
- * The LMS Administration & Governance screen, which Integration points at.
- *
- * Declared here rather than left implicit so `hooks/content-map-m4.ts` has something to
- * be compared against once somebody gives it a constant.
+/*
+ * There is no Onboarding line here any more: the registry's Onboarding entry is now the product's own getting-started page (an own route), and the Talent hiring screen
+ * it used to point at (`TALENT_ONBOARDING_ACCESS_LINK`, still used by the Talent dashboard and Recruitment) is reached from the Talent sidebar, not from the registry.
  */
-export const LMS_GOVERNANCE_ACCESS_LINK =
-  '/module/lms/administration/administration-and-governance'
-
-type _IntegrationMatches = AssertSame<
-  '/module/lms/administration/administration-and-governance',
-  typeof LMS_GOVERNANCE_ACCESS_LINK
->
 
 /**
  * The one real type for "a module key decentralized navigation knows about" — derived

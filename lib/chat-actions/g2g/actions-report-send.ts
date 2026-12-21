@@ -252,7 +252,7 @@ export function sendReportAction(deps: SendReportDeps, channel: SendChannel = 'e
             ok: false,
             message: `Nothing was sent: this organisation has no WhatsApp Business account connected, so the server only prepared ${prepared.length} click-to-chat link${prepared.length === 1 ? '' : 's'} (${prepared
               .map((row) => `${row.name}: ${row.link ?? 'no link'}`)
-              .join(' | ')}). An administrator connects it under Platform Services → Integration.`,
+              .join(' | ')}). An administrator connects it under Platform Services → Communication → Accounts.`,
           }
         }
 
