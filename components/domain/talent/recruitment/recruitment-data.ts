@@ -2,7 +2,7 @@ export type CandidateStage = 'Applied' | 'Screened' | 'Assessment' | 'Interview'
 export type RequisitionStatus = 'Open' | 'Pending' | 'Closed'
 export type JobStatus = 'Open' | 'Closed'
 export type InterviewStatus = 'Scheduled' | 'Completed' | 'Cancelled'
-export type OfferStatus = 'Draft' | 'Sent' | 'Accepted' | 'Declined'
+export type OfferStatus = 'Draft' | 'Sent' | 'Accepted' | 'Declined' | 'Expired'
 
 export interface Candidate {
   id: string

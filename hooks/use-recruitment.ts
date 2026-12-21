@@ -128,7 +128,7 @@ export function mapOffer(offer: TalentOfferApi, candidates: Map<string, Candidat
     jobTitle: offer.position ?? jobs.get(String(offer.job_id))?.title ?? 'Position',
     ctc: offer.salary ? String(offer.salary) : '—',
     joiningDate: formatDate(offer.start_date),
-    status: status === 'accepted' ? 'Accepted' : status === 'rejected' ? 'Declined' : status === 'sent' ? 'Sent' : 'Draft',
+    status: status === 'accepted' ? 'Accepted' : status === 'rejected' ? 'Declined' : status === 'sent' ? 'Sent' : status === 'expired' ? 'Expired' : 'Draft',
     // reportmanager is a user id. It is the person the hire will REPORT TO, not
     // whoever approved the offer, and it is shown by name or not at all.
     reportsTo: resolvePerson(offer.reportmanager, people),

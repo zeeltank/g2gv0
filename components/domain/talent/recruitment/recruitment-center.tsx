@@ -721,7 +721,7 @@ export function RecruitmentCenter() {
             <Select value={tableStatus} onChange={setTableStatus} aria-label="Filter by status" className="w-40" options={[
               { label: 'All statuses', value: '' },
               ...(activeTab === 'offers'
-                ? ['Draft', 'Sent', 'Accepted', 'Declined']
+                ? ['Draft', 'Sent', 'Accepted', 'Declined', 'Expired']
                 : activeTab === 'interviews'
                   ? ['Scheduled', 'Completed', 'Cancelled']
                   : ['Open', 'Closed']).map((status) => ({ label: status, value: status })),
@@ -1555,7 +1555,7 @@ export function RecruitmentCenter() {
                       <DropdownMenuContent>
                         <DropdownMenuItem onClick={() => { setSelectedOfferRecord(offerRecords.find((record) => String(record.id) === offer.id) ?? null); setActiveAction('offer-view') }}>View details</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => window.open(recruitmentService.offerLetterUrl(offer.id), '_blank', 'noopener,noreferrer')}>View offer letter</DropdownMenuItem>
-                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && (
+                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && offer.status !== 'Expired' && (
                           <DropdownMenuItem onClick={() => void issueCandidateLink(offer.id)}>
                             Send / copy candidate link
                           </DropdownMenuItem>
@@ -1566,8 +1566,8 @@ export function RecruitmentCenter() {
                             pushed a URL that resolved to nothing and left the
                             user on Recruitment. */}
                          {offer.status === 'Accepted' && canStartOnboarding && <DropdownMenuItem onClick={() => router.push(`${resolveAccessLink(TALENT_ONBOARDING_ACCESS_LINK)}?offerId=${encodeURIComponent(offer.id)}`)}>Start onboarding</DropdownMenuItem>}
-                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && <DropdownMenuItem onClick={() => askToAcceptOffer(offer)}>Accept offer</DropdownMenuItem>}
-                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && <DropdownMenuItem onClick={() => setConfirmation({
+                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && offer.status !== 'Expired' && <DropdownMenuItem onClick={() => askToAcceptOffer(offer)}>Accept offer</DropdownMenuItem>}
+                        {offer.status !== 'Accepted' && offer.status !== 'Declined' && offer.status !== 'Expired' && <DropdownMenuItem onClick={() => setConfirmation({
                           title: 'Reject this offer?',
                           description: 'The offer is marked Declined and the candidate cannot accept it any more.',
                           confirmLabel: 'Reject offer',
