@@ -21,6 +21,8 @@
  */
 import { apiClient } from '@/services/core'
 import { getLaravelContext, withLaravelParams } from '@/lib/laravel-context'
+import { answersNotice } from '@/lib/fields/answers-notice'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 function contextParams(extra?: Record<string, string>) {
   const context = getLaravelContext()
@@ -85,7 +87,12 @@ export interface HiringTeamPayload {
   role: HiringTeamRole
   department_id?: number | null
   active?: boolean
+  /** The organisation's own answers (Field settings): the server's guard checks them first and stores them with the member. */
+  custom_fields?: CustomFieldsPayload
 }
+
+/** What `add` hands back: the new member, and the sentence to show when the member was made but its custom fields were not saved ('' when there is nothing to say). */
+export type HiringTeamAdded = HiringTeamMember & { answers_notice: string }
 
 export interface ResumeScreening {
   id: number
@@ -138,11 +145,11 @@ export const hiringTeamService = {
   // Context goes in the body on writes, matching every other talent service
   // here. The controller still takes the tenant and the actor from the token -
   // `user_id` riding along in the payload is ignored, deliberately.
-  async add(payload: HiringTeamPayload): Promise<HiringTeamMember> {
+  async add(payload: HiringTeamPayload): Promise<HiringTeamAdded> {
     const res = await apiClient.post<Envelope<HiringTeamMember>>('/talent/hiring-team', {
       ...payload, ...contextParams(),
     })
-    return res.data
+    return { ...res.data, answers_notice: answersNotice(res) }
   },
 
   async update(id: number, payload: Partial<HiringTeamPayload>): Promise<HiringTeamMember> {

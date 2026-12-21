@@ -37,6 +37,9 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import {
   hiringTeamService,
   HIRING_TEAM_ROLES,
@@ -75,6 +78,8 @@ export function HiringTeamPanel() {
 
   const [isAddOpen, setIsAddOpen] = React.useState(false)
   const [pendingId, setPendingId] = React.useState<number | null>(null)
+  // Said after an add whose member was saved but whose custom fields were not (the server says so in its reply); null otherwise.
+  const [addedNotice, setAddedNotice] = React.useState<string | null>(null)
 
   const [reloadToken, setReloadToken] = React.useState(0)
 
@@ -216,6 +221,13 @@ export function HiringTeamPanel() {
           </div>
         )}
 
+        {addedNotice && (
+          <div role="alert" className="flex items-start gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-3">
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+            <p className="text-xs text-destructive">{addedNotice}</p>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex h-48 items-center justify-center">
             <Loader2 className="size-6 animate-spin text-primary" />
@@ -321,7 +333,8 @@ export function HiringTeamPanel() {
         open={isAddOpen}
         onOpenChange={setIsAddOpen}
         data={data}
-        onAdded={() => {
+        onAdded={(answersNotice) => {
+          setAddedNotice(answersNotice ? `Added to the hiring team.${answersNotice}` : null)
           setIsAddOpen(false)
           refresh()
         }}
@@ -341,13 +354,14 @@ function AddMemberDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   data: HiringTeamResponse
-  onAdded: () => void
+  onAdded: (answersNotice: string) => void
 }) {
   const [userId, setUserId] = React.useState('')
   const [role, setRole] = React.useState<HiringTeamRole>('Recruiter')
   const [departmentId, setDepartmentId] = React.useState('')
   const [error, setError] = React.useState<string | null>(null)
   const [isSaving, setIsSaving] = React.useState(false)
+  const custom = useCustomFields({ entity: 'talent_team_members', surface: 'create', recordId: null, enabled: open })
 
   // Picking a person defaults the department to theirs — the common case, still
   // editable for somebody who recruits for a department other than their own.
@@ -362,17 +376,24 @@ function AddMemberDialog({
       setError('Choose which employee to add.')
       return
     }
+    if (custom.loading) return
+    if (!custom.validate()) {
+      setError('Some additional details need attention.')
+      return
+    }
 
     setIsSaving(true)
     setError(null)
     try {
-      await hiringTeamService.add({
+      const added = await hiringTeamService.add({
         user_id: Number(userId),
         role,
         department_id: departmentId ? Number(departmentId) : null,
+        ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
       })
-      onAdded()
+      onAdded(added.answers_notice)
     } catch (err) {
+      custom.applyServerErrors(err instanceof Error ? err : null)
       // Inside the dialog, above the fields — a validation failure belongs where
       // the fields that caused it are, not in a toast that outlives the form.
       setError(err instanceof Error ? err.message : 'That person could not be added.')
@@ -439,13 +460,24 @@ function AddMemberDialog({
               Also shown when this department is deleted or merged.
             </p>
           </div>
+
+          <CustomFieldsSection
+            entity="talent_team_members"
+            surface="create"
+            recordId={null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
+          {custom.canManage ? <ManageFieldsLink entity="talent_team_members" surface="create" /> : null}
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>
             Cancel
           </Button>
-          <Button onClick={() => void submit()} disabled={isSaving || !userId} className="gap-1.5">
+          <Button onClick={() => void submit()} disabled={isSaving || !userId || custom.loading} className="gap-1.5">
             {isSaving && <Loader2 className="size-4 animate-spin" />}
             Add member
           </Button>
