@@ -35,8 +35,7 @@ import {
   CheckCircle2,
   XCircle,
   UserPlus,
-  Pencil,
-  Sparkles
+  Pencil
 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -70,6 +69,13 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFo
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/hooks/use-auth'
+import { DatePicker } from '@/components/ui/date-picker'
+import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
+import { useOrgReference } from '../onboarding/org-reference'
+import { WorkLocationField } from '../onboarding/work-location-field'
+import { toIsoDate } from '../onboarding/date-value'
+import { ChoiceField } from './mobility-fields'
 
 import {
   mobilityService,
@@ -186,7 +192,7 @@ export function MobilityCenter() {
    * application for an internal move, and nothing on this screen puts one back.
    */
   const [confirmation, setConfirmation] = useState<
-    { title: string; description: string; run: () => void } | null
+    { title: string; description: string; confirmLabel: string; destructive?: boolean; run: () => void } | null
   >(null)
   const [isCreatePoolOpen, setIsCreatePoolOpen] = useState(false)
   const [isPoolMembersOpen, setIsPoolMembersOpen] = useState(false)
@@ -238,7 +244,10 @@ export function MobilityCenter() {
   })
 
   const [applyForm, setApplyForm] = useState({
-    remarks: ''
+    remarks: '',
+    // Who the application is for. Only used by the people who maintain employee
+    // records, who file on someone's behalf; everyone else applies as themselves.
+    user_id: ''
   })
 
   const [successorForm, setSuccessorForm] = useState({
@@ -281,6 +290,23 @@ export function MobilityCenter() {
     user_id: ''
   })
 
+  /*
+   * Who may file an application FOR someone else: the same tier the server
+   * allows (administrator, hr_manager, hr_executive). Executives and auditors
+   * read the organisation and change nothing, so they get no selector.
+   */
+  const { user: signedInUser } = useAuth()
+  const canApplyOnBehalf = ['administrator', 'hr_manager', 'hr_executive'].includes(signedInUser?.role ?? '')
+
+  // The organisation's own work centres, read only once a form that needs them opens.
+  const orgReference = useOrgReference(isCreateJobOpen || isEditJobOpen)
+
+  /** A problem with the dialog's own input, shown IN the dialog rather than in the page banner behind it. */
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const roleOptions = filters?.jobroles ?? []
+  const gradeOptions = filters?.grades ?? []
+
   // Fetch Filters and Overview on mount
   const loadFiltersAndOverview = useCallback(async () => {
     try {
@@ -296,7 +322,10 @@ export function MobilityCenter() {
   }, [])
 
   useEffect(() => {
-    loadFiltersAndOverview()
+    void (async () => {
+      await Promise.resolve()
+      await loadFiltersAndOverview()
+    })()
   }, [loadFiltersAndOverview])
 
   // Load applicants for selected job
@@ -316,7 +345,10 @@ export function MobilityCenter() {
 
   useEffect(() => {
     if (selectedJob && sidebarTab === 'Applicants') {
-      fetchSelectedJobApplicants(selectedJob.id)
+      void (async () => {
+        await Promise.resolve()
+        await fetchSelectedJobApplicants(selectedJob.id)
+      })()
     }
   }, [selectedJob, sidebarTab, fetchSelectedJobApplicants])
 
@@ -392,7 +424,10 @@ export function MobilityCenter() {
   }, [activeTab, page, search, filterDept, filterLoc, filterGrade, filterJobType, filterStatus, selectedJob])
 
   useEffect(() => {
-    fetchListData()
+    void (async () => {
+      await Promise.resolve()
+      await fetchListData()
+    })()
   }, [fetchListData])
 
   const handleTabChange = (tabName: string) => {
@@ -409,6 +444,11 @@ export function MobilityCenter() {
   // Job creation handler
   const handleCreateJobSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!jobForm.title.trim()) {
+      setFormError('Choose or enter the job title.')
+      return
+    }
+    setFormError(null)
     try {
       const res = await mobilityService.createJob({
         ...jobForm,
@@ -467,6 +507,11 @@ export function MobilityCenter() {
   const handleUpdateJobSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedJob) return
+    if (!jobForm.title.trim()) {
+      setFormError('Choose or enter the job title.')
+      return
+    }
+    setFormError(null)
     try {
       const res = await mobilityService.updateJob(selectedJob.id, {
         ...jobForm,
@@ -488,8 +533,18 @@ export function MobilityCenter() {
   }
 
   // Close Job handler
-  const handleCloseJob = async (jobId: number) => {
-    if (!window.confirm('Are you sure you want to close this job posting?')) return
+  const handleCloseJob = (jobId: number) => {
+    const job = jobs.find((item) => item.id === jobId) ?? (selectedJob?.id === jobId ? selectedJob : null)
+    setConfirmation({
+      title: 'Close this job posting?',
+      description: `${job?.title ?? 'The posting'} stops taking internal applications. Existing applications stay as they are.`,
+      confirmLabel: 'Close posting',
+      destructive: true,
+      run: () => { void closeJob(jobId) },
+    })
+  }
+
+  const closeJob = async (jobId: number) => {
     try {
       const res = await mobilityService.updateJob(jobId, { status: 'Closed' })
       if (res.status === 1) {
@@ -511,23 +566,30 @@ export function MobilityCenter() {
   const handleApplySubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedJob) return
+    if (canApplyOnBehalf && !applyForm.user_id) {
+      setFormError('Choose the employee this application is for.')
+      return
+    }
+    setFormError(null)
     try {
       const res = await mobilityService.createApplication({
         job_posting_id: selectedJob.id,
-        remarks: applyForm.remarks
+        remarks: applyForm.remarks,
+        // Only sent when HR chose someone; the server ignores it for everyone else.
+        ...(canApplyOnBehalf && applyForm.user_id ? { user_id: Number(applyForm.user_id) } : {}),
       })
       if (res.status === 1) {
         setIsApplyJobOpen(false)
-        setApplyForm({ remarks: '' })
+        setApplyForm({ remarks: '', user_id: '' })
         fetchListData()
         loadFiltersAndOverview()
         setActionFeedback({ kind: 'success', message: 'Application submitted.' })
       } else {
-        // A refused save (status 0) used to do nothing at all here.
-        setActionFeedback({ kind: 'error', message: (res as any)?.message || 'That could not be saved.' })
+        setFormError((res as any)?.message || 'That could not be saved.')
       }
     } catch (err: any) {
-      setActionFeedback({ kind: 'error', message: err?.message || 'Failed to submit application.' })
+      // Inside the dialog: the page banner sits behind its overlay.
+      setFormError(err?.message || 'Failed to submit application.')
     }
   }
 
@@ -621,8 +683,18 @@ export function MobilityCenter() {
   }
 
   // Delete Succession nomination
-  const handleDeleteSuccession = async (id: number) => {
-    if (!window.confirm('Are you sure you want to delete this successor nomination?')) return
+  const handleDeleteSuccession = (id: number) => {
+    const item = successions.find((plan) => plan.id === id)
+    setConfirmation({
+      title: 'Remove this successor nomination?',
+      description: `${item?.successor?.name ?? 'This person'} is taken off the succession slate${item ? ` for ${item.critical_jobrole_name}` : ''}.`,
+      confirmLabel: 'Remove nomination',
+      destructive: true,
+      run: () => { void deleteSuccession(id) },
+    })
+  }
+
+  const deleteSuccession = async (id: number) => {
     try {
       const res = await mobilityService.deleteSuccession(id)
       if (res.status === 1) {
@@ -640,6 +712,11 @@ export function MobilityCenter() {
   // Record Transfer Submit
   const handleRecordTransferSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!transferForm.user_id) return setFormError('Choose the employee being transferred.')
+    if (!transferForm.to_department_id) return setFormError('Choose the department they move to.')
+    if (!transferForm.to_jobrole.trim()) return setFormError('Choose or enter the role they move to.')
+    if (!transferForm.effective_date) return setFormError('Choose the effective date.')
+    setFormError(null)
     try {
       const res = await mobilityService.createTransfer({
         user_id: Number(transferForm.user_id),
@@ -648,7 +725,10 @@ export function MobilityCenter() {
         from_jobrole: transferForm.from_jobrole,
         to_jobrole: transferForm.to_jobrole,
         effective_date: transferForm.effective_date,
-        status: transferForm.status as any,
+        // A new transfer is always PROPOSED. Completing it is a decision made from
+        // the list afterwards (and, where a chain is configured, by its approver),
+        // so the create sheet no longer offers to record one as already Completed.
+        status: 'Pending',
         remarks: transferForm.remarks
       })
       if (res.status === 1) {
@@ -666,11 +746,10 @@ export function MobilityCenter() {
           remarks: ''
         })
       } else {
-        // A refused save (status 0) used to do nothing at all here.
-        setActionFeedback({ kind: 'error', message: (res as any)?.message || 'That could not be saved.' })
+        setFormError((res as any)?.message || 'That could not be saved.')
       }
     } catch (err: any) {
-      setActionFeedback({ kind: 'error', message: err?.message || 'Failed to record transfer.' })
+      setFormError(err?.message || 'Failed to record transfer.')
     }
   }
 
@@ -713,6 +792,11 @@ export function MobilityCenter() {
   // Record Promotion Submit
   const handleRecordPromotionSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!promotionForm.user_id) return setFormError('Choose the employee being promoted.')
+    if (!promotionForm.proposed_grade.trim()) return setFormError('Choose or add the proposed grade.')
+    if (!promotionForm.proposed_designation.trim()) return setFormError('Choose or enter the proposed designation.')
+    if (!promotionForm.effective_date) return setFormError('Choose the effective date.')
+    setFormError(null)
     try {
       const res = await mobilityService.createPromotion({
         user_id: Number(promotionForm.user_id),
@@ -721,7 +805,8 @@ export function MobilityCenter() {
         current_designation: promotionForm.current_designation,
         proposed_designation: promotionForm.proposed_designation,
         effective_date: promotionForm.effective_date,
-        status: promotionForm.status as any,
+        // Proposed, never recorded as already Completed (see the transfer form).
+        status: 'Pending',
         remarks: promotionForm.remarks
       })
       if (res.status === 1) {
@@ -739,11 +824,10 @@ export function MobilityCenter() {
           remarks: ''
         })
       } else {
-        // A refused save (status 0) used to do nothing at all here.
-        setActionFeedback({ kind: 'error', message: (res as any)?.message || 'That could not be saved.' })
+        setFormError((res as any)?.message || 'That could not be saved.')
       }
     } catch (err: any) {
-      setActionFeedback({ kind: 'error', message: err?.message || 'Failed to record promotion.' })
+      setFormError(err?.message || 'Failed to record promotion.')
     }
   }
 
@@ -819,9 +903,20 @@ export function MobilityCenter() {
   }
 
   // Remove Pool member
-  const handleRemovePoolMember = async (userId: number) => {
+  const handleRemovePoolMember = (userId: number) => {
     if (!selectedPool) return
-    if (!window.confirm('Are you sure you want to remove this member from the talent pool?')) return
+    const member = poolMembers.find((entry) => entry.user_id === userId)
+    setConfirmation({
+      title: 'Remove this member from the talent pool?',
+      description: `${member?.user_details?.name ?? 'This person'} leaves ${selectedPool.name}.`,
+      confirmLabel: 'Remove member',
+      destructive: true,
+      run: () => { void removePoolMember(userId) },
+    })
+  }
+
+  const removePoolMember = async (userId: number) => {
+    if (!selectedPool) return
     try {
       const res = await mobilityService.removePoolMember(selectedPool.id, userId)
       if (res.status === 1) {
@@ -850,18 +945,6 @@ export function MobilityCenter() {
       case 'In Review': return 'primary'
       case 'Closed': return 'default'
       default: return 'default'
-    }
-  }
-
-  const getKpiIcon = (title: string) => {
-    switch (title) {
-      case 'Open Internal Jobs': return <Briefcase className="size-5" />
-      case 'Applications Received': return <Users className="size-5" />
-      case 'Applications In Review': return <FileText className="size-5" />
-      case 'Transfers in Progress': return <ArrowLeftRight className="size-5" />
-      case 'Promotions in Progress': return <TrendingUp className="size-5" />
-      case 'Critical Roles Coverage': return <Shield className="size-5" />
-      default: return <Briefcase className="size-5" />
     }
   }
 
@@ -917,6 +1000,21 @@ export function MobilityCenter() {
 
   const isJobsTab = activeTab === 'Overview' || activeTab === 'Internal Jobs'
 
+  // A refused screen shows the refusal once and nothing to press (T-A41).
+  if (error && isPermissionRefusal(error)) {
+    return (
+      <div className="flex h-full flex-col bg-background">
+        <div className="mb-4">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Internal Mobility & Succession Center</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage internal job opportunities, talent movement and build future leadership pipelines.
+          </p>
+        </div>
+        <ScreenLoadError screen="Mobility & Succession" message={error} />
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col h-full overflow-hidden bg-background">
       <div className="flex-1 overflow-y-auto pb-8 pr-2 custom-scrollbar">
@@ -926,7 +1024,6 @@ export function MobilityCenter() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Internal Mobility & Succession Center</h1>
-              <Info className="size-4 text-muted-foreground" />
             </div>
             <p className="text-sm text-muted-foreground mt-1">
               Manage internal job opportunities, talent movement and build future leadership pipelines.
@@ -1002,12 +1099,7 @@ export function MobilityCenter() {
         </div>
 
         {error && (
-          <ErrorState
-            title="Unable to load mobility data"
-            description={error}
-            retry={fetchListData}
-            className="mb-6"
-          />
+          <ScreenLoadError screen="Mobility & Succession" message={error} onRetry={fetchListData} className="mb-6" />
         )}
 
         {/* The outcome of the last write. Dismissible, and never offers a
@@ -1055,18 +1147,13 @@ export function MobilityCenter() {
             ].map((kpi, idx) => (
               <Card key={idx} className="shadow-sm min-w-[200px] flex-1">
                 <CardContent className="p-4 flex flex-col h-full gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-muted/50 text-muted-foreground border">
-                      {getKpiIcon(kpi.title)}
-                    </div>
-                    <span className="text-sm font-semibold text-foreground/80 leading-tight">{kpi.title}</span>
-                  </div>
+                  <span className="text-sm font-semibold text-foreground/80 leading-tight">{kpi.title}</span>
                   
-                  <div className="flex items-end justify-between pl-[52px]">
+                  <div className="flex items-end justify-between">
                     <span className="text-3xl font-bold text-foreground leading-none">{kpi.value}</span>
                   </div>
                   
-                  <div className="pl-[52px] mt-auto">
+                  <div className="mt-auto">
                     {kpi.isAction && (
                       <button
                         className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 mt-1"
@@ -1372,7 +1459,7 @@ export function MobilityCenter() {
                             }, {}),
                         ).map(([month, group]) => (
                           <div key={month} className="flex flex-col gap-2">
-                            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{month}</h4>
+                            <h4 className="text-xs font-semibold text-muted-foreground">{month}</h4>
                             <div className="flex flex-col gap-2 border-l border-border pl-4">
                               {group.map((job) => (
                                 <button
@@ -1652,15 +1739,17 @@ export function MobilityCenter() {
                       </div>
                     </CardHeader>
                     <CardContent className="p-4 pt-3 flex flex-col justify-center gap-2.5 h-[120px]">
-                      {overview.charts.top_departments.map((row) => (
+                      {overview.charts.top_departments.length ? overview.charts.top_departments.map((row) => (
                         <div key={row.department} className="flex items-center justify-between gap-3 text-[10px]">
                           <span className="text-muted-foreground font-medium w-[60px] truncate">{row.department}</span>
                           <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                            <div className="h-full bg-primary rounded-full" style={{ width: `${(row.count / 15) * 100}%` }}></div>
+                            <div className="h-full bg-primary rounded-full" style={{ width: `${(row.count / Math.max(1, overview.charts.top_departments[0]?.count ?? 1)) * 100}%` }}></div>
                           </div>
                           <span className="font-semibold text-foreground w-[12px] text-right">{row.count}</span>
                         </div>
-                      ))}
+                      )) : (
+                        <p className="text-[11px] text-muted-foreground">No completed mobility activity recorded yet.</p>
+                      )}
                     </CardContent>
                   </Card>
 
@@ -1767,7 +1856,7 @@ export function MobilityCenter() {
                                   </StatusBadge>
                                 </div>
                                 <span className="text-[10px] text-muted-foreground">Applied: {app.applied_on ? String(app.applied_on).slice(0, 10) : ''}</span>
-                                {app.remarks && <p className="text-[10px] text-foreground/80 italic">"{app.remarks}"</p>}
+                                 {app.remarks && <p className="text-[10px] text-foreground/80 italic">&quot;{app.remarks}&quot;</p>}
                                 {['Applied', 'Screening', 'Interviewing'].includes(app.status) && (
                                   <div className="flex items-center gap-1 mt-1 justify-end">
                                     <Button size="icon" variant="outline" className="h-5 w-5" onClick={() => handleUpdateApplicationStatus(app.id, 'Screening')} title="Screen">
@@ -1782,7 +1871,9 @@ export function MobilityCenter() {
                                     </Button>
                                     <Button size="icon" variant="ghost" className="h-5 w-5 text-destructive" onClick={() => setConfirmation({
                                       title: 'Reject this application?',
-                                      description: `${app.applicant ?? 'This applicant'}'s application for this internal role is marked Rejected. Nothing here reverses it.`,
+                                      description: `${app.applicant?.name ?? 'This applicant'}'s application for this internal role is marked Rejected. Nothing here reverses it.`,
+                                      confirmLabel: 'Reject application',
+                                      destructive: true,
                                       run: () => handleUpdateApplicationStatus(app.id, 'Rejected'),
                                     })} title="Reject">
                                       <X className="size-3" />
@@ -1811,7 +1902,7 @@ export function MobilityCenter() {
                     {sidebarTab === 'Match Explain' && (
                       <div className="flex flex-col gap-3">
                         <h4 className="flex items-center gap-1.5 font-bold text-foreground">
-                          <Sparkles className="size-3.5 text-primary" /> Why this candidate order
+                          <Info className="size-3.5 text-muted-foreground" /> Why this candidate order
                         </h4>
                         <MobilityJobMatchExplain jobId={selectedJob.id} />
                       </div>
@@ -1846,7 +1937,7 @@ export function MobilityCenter() {
                           <div className="flex items-center gap-2 rounded-lg border border-border/60 p-3">
                             <UserCircle className="size-4 shrink-0 text-muted-foreground" />
                             <div className="flex min-w-0 flex-col">
-                              <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                              <span className="text-[11px] font-semibold text-muted-foreground">
                                 Hiring manager
                               </span>
                               <span className="truncate text-sm font-semibold text-foreground">
@@ -1908,6 +1999,16 @@ export function MobilityCenter() {
                   <div className="p-4 border-t border-border bg-card mt-auto">
                     <h4 className="text-[11px] font-semibold text-foreground mb-2">Quick Actions</h4>
                     <div className="flex flex-wrap gap-2">
+                      {String(selectedJob.status).toLowerCase() === 'open' && (
+                        <Button
+                          variant="default"
+                          size="sm"
+                          className="h-8 text-[11px] flex-1"
+                          onClick={() => setIsApplyJobOpen(true)}
+                        >
+                          <UserPlus className="size-3.5 mr-1" /> Apply Internally
+                        </Button>
+                      )}
                       <Button variant="outline" size="sm" className="h-8 text-[11px] flex-1" onClick={() => setSidebarTab('Applicants')}>
                         <Users className="size-3.5 mr-1" /> View Applicants
                       </Button>
@@ -2018,7 +2119,9 @@ export function MobilityCenter() {
                                 className="h-7 text-[10px] text-destructive px-2"
                                 onClick={() => setConfirmation({
                                   title: 'Reject this application?',
-                                  description: `${app.applicant ?? 'This applicant'}'s application for this internal role is marked Rejected. Nothing here reverses it.`,
+                                  description: `${app.applicant?.name ?? 'This applicant'}'s application for this internal role is marked Rejected. Nothing here reverses it.`,
+                                  confirmLabel: 'Reject application',
+                                  destructive: true,
                                   run: () => handleUpdateApplicationStatus(app.id, 'Rejected'),
                                 })}
                               >
@@ -2310,7 +2413,7 @@ export function MobilityCenter() {
                               onClick={() => setExplainSuccession(item)}
                               title="Why this order? (graph-grounded explanation)"
                             >
-                              <Sparkles className="size-4" />
+                              <Info className="size-4" />
                             </Button>
                             <Button
                               variant="ghost"
@@ -2391,16 +2494,16 @@ export function MobilityCenter() {
             <SheetDescription>Provide details to announce an internal job posting for employees.</SheetDescription>
           </SheetHeader>
           <form onSubmit={handleCreateJobSubmit} className="space-y-4 text-xs">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="job-title">Job Title <span className="text-destructive">*</span></Label>
-              <Input
-                id="job-title"
-                required
-                value={jobForm.title}
-                onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })}
-                placeholder="e.g. Senior Software Architect"
-              />
-            </div>
+            <ChoiceField
+              label="Job title"
+              required
+              value={jobForm.title}
+              onChange={(title) => setJobForm({ ...jobForm, title })}
+              options={roleOptions}
+              emptyLabel="Select a job role"
+              typePlaceholder="Type the job title"
+              noneConfiguredNote="No job roles are configured for this organisation, so the title is typed."
+            />
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
@@ -2412,33 +2515,25 @@ export function MobilityCenter() {
                   placeholder="Select Department"
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Grade / Level</Label>
-                <Select
-                  value={jobForm.grade}
-                  onChange={(val: string) => setJobForm({ ...jobForm, grade: val })}
-                  options={[
-                    { label: 'G4', value: 'G4' },
-                    { label: 'G5', value: 'G5' },
-                    { label: 'G6', value: 'G6' },
-                    { label: 'G7', value: 'G7' },
-                    { label: 'G8', value: 'G8' }
-                  ]}
-                  placeholder="Select Grade"
-                />
-              </div>
+              <ChoiceField
+                label="Grade / level"
+                value={jobForm.grade}
+                onChange={(grade) => setJobForm({ ...jobForm, grade })}
+                options={gradeOptions}
+                emptyLabel="Not set"
+                addLabel="Add a new grade…"
+                typePlaceholder="Type the grade, e.g. G4"
+                noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="job-loc">Location</Label>
-                <Input
-                  id="job-loc"
-                  value={jobForm.location}
-                  onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })}
-                  placeholder="e.g. Bengaluru"
-                />
-              </div>
+              <WorkLocationField
+                label="Location"
+                value={jobForm.location}
+                reference={orgReference}
+                onChange={(location) => setJobForm({ ...jobForm, location })}
+              />
               <div className="flex flex-col gap-1.5">
                 <Label>Job Type</Label>
                 <Select
@@ -2480,12 +2575,10 @@ export function MobilityCenter() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="job-deadline">Application Deadline</Label>
-                <Input
-                  id="job-deadline"
-                  type="date"
-                  value={jobForm.deadline}
-                  onChange={(e) => setJobForm({ ...jobForm, deadline: e.target.value })}
+                <Label>Application deadline</Label>
+                <DatePicker
+                  value={jobForm.deadline || undefined}
+                  onChange={(value) => setJobForm({ ...jobForm, deadline: toIsoDate(value) })}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -2524,6 +2617,11 @@ export function MobilityCenter() {
               <Button type="button" variant="outline" onClick={() => setIsCreateJobOpen(false)}>Cancel</Button>
               <Button type="submit">Create Vacancy</Button>
             </div>
+            {formError && isCreateJobOpen && (
+              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {formError}
+              </p>
+            )}
           </form>
         </SheetContent>
       </Sheet>
@@ -2536,15 +2634,16 @@ export function MobilityCenter() {
             <SheetDescription>Update job details and vacancy criteria.</SheetDescription>
           </SheetHeader>
           <form onSubmit={handleUpdateJobSubmit} className="space-y-4 text-xs">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="edit-job-title">Job Title</Label>
-              <Input
-                id="edit-job-title"
-                required
-                value={jobForm.title}
-                onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })}
-              />
-            </div>
+            <ChoiceField
+              label="Job title"
+              required
+              value={jobForm.title}
+              onChange={(title) => setJobForm({ ...jobForm, title })}
+              options={roleOptions}
+              emptyLabel="Select a job role"
+              typePlaceholder="Type the job title"
+              noneConfiguredNote="No job roles are configured for this organisation, so the title is typed."
+            />
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
@@ -2555,32 +2654,25 @@ export function MobilityCenter() {
                   options={filters?.departments || []}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Grade</Label>
-                <Select
-                  value={jobForm.grade}
-                  onChange={(val: string) => setJobForm({ ...jobForm, grade: val })}
-                  options={[
-                    { label: 'G4', value: 'G4' },
-                    { label: 'G5', value: 'G5' },
-                    { label: 'G6', value: 'G6' },
-                    { label: 'G7', value: 'G7' },
-                    { label: 'G8', value: 'G8' }
-                  ]}
-                />
-              </div>
+              <ChoiceField
+                label="Grade"
+                value={jobForm.grade}
+                onChange={(grade) => setJobForm({ ...jobForm, grade })}
+                options={gradeOptions}
+                emptyLabel="Not set"
+                addLabel="Add a new grade…"
+                typePlaceholder="Type the grade, e.g. G4"
+                noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-job-loc">Location</Label>
-                <Input
-                  id="edit-job-loc"
-                  required
-                  value={jobForm.location}
-                  onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })}
-                />
-              </div>
+              <WorkLocationField
+                label="Location"
+                value={jobForm.location}
+                reference={orgReference}
+                onChange={(location) => setJobForm({ ...jobForm, location })}
+              />
               <div className="flex flex-col gap-1.5">
                 <Label>Job Type</Label>
                 <Select
@@ -2623,12 +2715,10 @@ export function MobilityCenter() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="edit-job-deadline">Application Deadline</Label>
-                <Input
-                  id="edit-job-deadline"
-                  type="date"
-                  value={jobForm.deadline}
-                  onChange={(e) => setJobForm({ ...jobForm, deadline: e.target.value })}
+                <Label>Application deadline</Label>
+                <DatePicker
+                  value={jobForm.deadline || undefined}
+                  onChange={(value) => setJobForm({ ...jobForm, deadline: toIsoDate(value) })}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -2664,12 +2754,23 @@ export function MobilityCenter() {
               <Button type="button" variant="outline" onClick={() => setIsEditJobOpen(false)}>Cancel</Button>
               <Button type="submit">Save Changes</Button>
             </div>
+            {formError && isEditJobOpen && (
+              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {formError}
+              </p>
+            )}
           </form>
         </SheetContent>
       </Sheet>
 
       {/* MODAL: Apply Internally */}
-      <Dialog open={isApplyJobOpen} onOpenChange={setIsApplyJobOpen}>
+      <Dialog
+        open={isApplyJobOpen}
+        onOpenChange={(open) => {
+          setIsApplyJobOpen(open)
+          setFormError(null)
+        }}
+      >
         <DialogContent className="sm:max-w-[400px]">
           <DialogHeader>
             <DialogTitle>Apply Internally</DialogTitle>
@@ -2678,16 +2779,35 @@ export function MobilityCenter() {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleApplySubmit} className="space-y-4 text-xs">
+            {canApplyOnBehalf && (
+              <div className="flex flex-col gap-1.5">
+                <Label>Applicant</Label>
+                <Select
+                  value={applyForm.user_id}
+                  onChange={(val: string) => setApplyForm({ ...applyForm, user_id: val })}
+                  options={filters?.employees || []}
+                  placeholder="Select the employee applying"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  You are filing this application on the employee&apos;s behalf.
+                </p>
+              </div>
+            )}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="apply-remarks">Cover Note / Remarks</Label>
               <Textarea
                 id="apply-remarks"
                 rows={4}
                 value={applyForm.remarks}
-                onChange={(e) => setApplyForm({ remarks: e.target.value })}
+                onChange={(e) => setApplyForm({ ...applyForm, remarks: e.target.value })}
                 placeholder="Mention why you are interested in this lateral/vertical move..."
               />
             </div>
+            {formError && (
+              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {formError}
+              </p>
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsApplyJobOpen(false)}>Cancel</Button>
               <Button type="submit">Submit Application</Button>
@@ -2705,7 +2825,7 @@ export function MobilityCenter() {
           <AlertDialogFooter>
             <Button variant="outline" onClick={() => setConfirmation(null)}>Cancel</Button>
             <Button
-              variant="destructive"
+              variant={confirmation?.destructive ? 'destructive' : 'default'}
               onClick={() => {
                 const action = confirmation?.run
                 // Closed first, so a slow call cannot be confirmed twice.
@@ -2713,7 +2833,7 @@ export function MobilityCenter() {
                 if (action) action()
               }}
             >
-              Reject
+              {confirmation?.confirmLabel ?? 'Confirm'}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2815,7 +2935,13 @@ export function MobilityCenter() {
       </Dialog>
 
       {/* MODAL: Record Transfer */}
-      <Dialog open={isRecordTransferOpen} onOpenChange={setIsRecordTransferOpen}>
+      <Dialog
+        open={isRecordTransferOpen}
+        onOpenChange={(open) => {
+          setIsRecordTransferOpen(open)
+          setFormError(null)
+        }}
+      >
         <DialogContent className="sm:max-w-[450px]">
           <DialogHeader>
             <DialogTitle>Record Lateral Transfer</DialogTitle>
@@ -2854,50 +2980,36 @@ export function MobilityCenter() {
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="trans-from-role">From Role</Label>
-                <Input
-                  id="trans-from-role"
-                  value={transferForm.from_jobrole}
-                  onChange={(e) => setTransferForm({ ...transferForm, from_jobrole: e.target.value })}
-                  placeholder="e.g. Associate Engineer"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="trans-to-role">To Role</Label>
-                <Input
-                  id="trans-to-role"
-                  required
-                  value={transferForm.to_jobrole}
-                  onChange={(e) => setTransferForm({ ...transferForm, to_jobrole: e.target.value })}
-                  placeholder="e.g. QA Specialist"
-                />
-              </div>
+              <ChoiceField
+                label="From role"
+                value={transferForm.from_jobrole}
+                onChange={(from_jobrole) => setTransferForm({ ...transferForm, from_jobrole })}
+                options={roleOptions}
+                emptyLabel="Not set"
+                typePlaceholder="Type the current role"
+                noneConfiguredNote="No job roles are configured for this organisation, so the role is typed."
+              />
+              <ChoiceField
+                label="To role"
+                required
+                value={transferForm.to_jobrole}
+                onChange={(to_jobrole) => setTransferForm({ ...transferForm, to_jobrole })}
+                options={roleOptions}
+                emptyLabel="Select a job role"
+                typePlaceholder="Type the new role"
+                noneConfiguredNote="No job roles are configured for this organisation, so the role is typed."
+              />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="trans-date">Effective Date</Label>
-                <Input
-                  id="trans-date"
-                  type="date"
-                  required
-                  value={transferForm.effective_date}
-                  onChange={(e) => setTransferForm({ ...transferForm, effective_date: e.target.value })}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Status</Label>
-                <Select
-                  value={transferForm.status}
-                  onChange={(val: string) => setTransferForm({ ...transferForm, status: val })}
-                  options={[
-                    { label: 'Pending', value: 'Pending' },
-                    { label: 'Approved', value: 'Approved' },
-                    { label: 'Completed', value: 'Completed' }
-                  ]}
-                />
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Effective date</Label>
+              <DatePicker
+                value={transferForm.effective_date || undefined}
+                onChange={(value) => setTransferForm({ ...transferForm, effective_date: toIsoDate(value) })}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                The transfer is recorded as Pending. It is completed from the Transfers list once it is approved.
+              </p>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -2910,6 +3022,11 @@ export function MobilityCenter() {
               />
             </div>
 
+            {formError && (
+              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {formError}
+              </p>
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsRecordTransferOpen(false)}>Cancel</Button>
               <Button type="submit">Submit</Button>
@@ -2919,7 +3036,13 @@ export function MobilityCenter() {
       </Dialog>
 
       {/* MODAL: Record Promotion */}
-      <Dialog open={isRecordPromotionOpen} onOpenChange={setIsRecordPromotionOpen}>
+      <Dialog
+        open={isRecordPromotionOpen}
+        onOpenChange={(open) => {
+          setIsRecordPromotionOpen(open)
+          setFormError(null)
+        }}
+      >
         <DialogContent className="sm:max-w-[450px]">
           <DialogHeader>
             <DialogTitle>Record Promotion</DialogTitle>
@@ -2937,72 +3060,60 @@ export function MobilityCenter() {
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="promo-curr-grade">Current Grade</Label>
-                <Input
-                  id="promo-curr-grade"
-                  value={promotionForm.current_grade}
-                  onChange={(e) => setPromotionForm({ ...promotionForm, current_grade: e.target.value })}
-                  placeholder="e.g. G4"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="promo-prop-grade">Proposed Grade</Label>
-                <Input
-                  id="promo-prop-grade"
-                  required
-                  value={promotionForm.proposed_grade}
-                  onChange={(e) => setPromotionForm({ ...promotionForm, proposed_grade: e.target.value })}
-                  placeholder="e.g. G5"
-                />
-              </div>
+              <ChoiceField
+                label="Current grade"
+                value={promotionForm.current_grade}
+                onChange={(current_grade) => setPromotionForm({ ...promotionForm, current_grade })}
+                options={gradeOptions}
+                emptyLabel="Not set"
+                addLabel="Add a new grade…"
+                typePlaceholder="Type the grade, e.g. G4"
+                noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
+              />
+              <ChoiceField
+                label="Proposed grade"
+                required
+                value={promotionForm.proposed_grade}
+                onChange={(proposed_grade) => setPromotionForm({ ...promotionForm, proposed_grade })}
+                options={gradeOptions}
+                emptyLabel="Select a grade"
+                addLabel="Add a new grade…"
+                typePlaceholder="Type the grade, e.g. G5"
+                noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="promo-curr-desig">Current Designation</Label>
-                <Input
-                  id="promo-curr-desig"
-                  value={promotionForm.current_designation}
-                  onChange={(e) => setPromotionForm({ ...promotionForm, current_designation: e.target.value })}
-                  placeholder="e.g. Junior Engineer"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="promo-prop-desig">Proposed Designation</Label>
-                <Input
-                  id="promo-prop-desig"
-                  required
-                  value={promotionForm.proposed_designation}
-                  onChange={(e) => setPromotionForm({ ...promotionForm, proposed_designation: e.target.value })}
-                  placeholder="e.g. Software Engineer"
-                />
-              </div>
+              <ChoiceField
+                label="Current designation"
+                value={promotionForm.current_designation}
+                onChange={(current_designation) => setPromotionForm({ ...promotionForm, current_designation })}
+                options={roleOptions}
+                emptyLabel="Not set"
+                typePlaceholder="Type the current designation"
+                noneConfiguredNote="No job roles are configured for this organisation, so the designation is typed."
+              />
+              <ChoiceField
+                label="Proposed designation"
+                required
+                value={promotionForm.proposed_designation}
+                onChange={(proposed_designation) => setPromotionForm({ ...promotionForm, proposed_designation })}
+                options={roleOptions}
+                emptyLabel="Select a job role"
+                typePlaceholder="Type the new designation"
+                noneConfiguredNote="No job roles are configured for this organisation, so the designation is typed."
+              />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="promo-date">Effective Date</Label>
-                <Input
-                  id="promo-date"
-                  type="date"
-                  required
-                  value={promotionForm.effective_date}
-                  onChange={(e) => setPromotionForm({ ...promotionForm, effective_date: e.target.value })}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Status</Label>
-                <Select
-                  value={promotionForm.status}
-                  onChange={(val: string) => setPromotionForm({ ...promotionForm, status: val })}
-                  options={[
-                    { label: 'Pending', value: 'Pending' },
-                    { label: 'Approved', value: 'Approved' },
-                    { label: 'Completed', value: 'Completed' }
-                  ]}
-                />
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Effective date</Label>
+              <DatePicker
+                value={promotionForm.effective_date || undefined}
+                onChange={(value) => setPromotionForm({ ...promotionForm, effective_date: toIsoDate(value) })}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                The promotion is recorded as Pending. It is completed from the Promotions list once it is approved.
+              </p>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -3015,6 +3126,11 @@ export function MobilityCenter() {
               />
             </div>
 
+            {formError && (
+              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {formError}
+              </p>
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsRecordPromotionOpen(false)}>Cancel</Button>
               <Button type="submit">Submit</Button>
@@ -3148,7 +3264,7 @@ export function MobilityCenter() {
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-1.5">
-              <Sparkles className="size-4 text-primary" /> Why this order
+              <Info className="size-4 text-muted-foreground" /> Why this order
             </DialogTitle>
             <DialogDescription>
               {explainSuccession?.critical_jobrole_name} - graph-grounded explanation of the succession slate.

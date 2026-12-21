@@ -1,10 +1,11 @@
 'use client'
 
 /**
- * The hiring team roster — Talent → Administration → Permissions.
+ * The hiring team roster — Talent → Administration → Hiring team.
  *
- * That tab rendered "Module Under Construction" until now, alongside four others
- * that still do. This one is real: `talent_team_members` had 0 rows and no code
+ * The tab was labelled "Permissions", which it is not: it lists who recruits,
+ * screens and interviews and grants nobody anything. It rendered "Module Under
+ * Construction" before that. It is real now: `talent_team_members` had 0 rows and no code
  * path anywhere, and audit F-59 had it down for deletion. It is kept instead,
  * tenant-scoped, and this is the screen that makes it worth keeping.
  *
@@ -29,6 +30,14 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { StatusBadge } from '@/components/ui/status-badge'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import {
   Dialog,
   DialogContent,
@@ -78,6 +87,9 @@ export function HiringTeamPanel() {
 
   const [isAddOpen, setIsAddOpen] = React.useState(false)
   const [pendingId, setPendingId] = React.useState<number | null>(null)
+  // Who is about to be removed. Removing is asked about first: it takes the person
+  // off every screen that lists the team, and nothing here puts them back.
+  const [confirmRemoval, setConfirmRemoval] = React.useState<HiringTeamMember | null>(null)
   // Said after an add whose member was saved but whose custom fields were not (the server says so in its reply); null otherwise.
   const [addedNotice, setAddedNotice] = React.useState<string | null>(null)
 
@@ -162,7 +174,7 @@ export function HiringTeamPanel() {
           shape as people are added and removed. */}
       <div className="grid grid-cols-1 gap-4 @2xl/roster:grid-cols-4">
         <Card className="p-4 shadow-sm border-border/60">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">On the team</span>
+          <span className="text-[11px] font-semibold text-muted-foreground">On the team</span>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-bold text-foreground tabular-nums">{data.summary.total}</span>
             <span className="text-xs text-muted-foreground tabular-nums">{data.summary.active} active</span>
@@ -170,7 +182,7 @@ export function HiringTeamPanel() {
         </Card>
         {HIRING_TEAM_ROLES.map((role) => (
           <Card key={role} className="p-4 shadow-sm border-border/60">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{role}</span>
+            <span className="text-[11px] font-semibold text-muted-foreground">{role}</span>
             <div className="mt-1 text-2xl font-bold text-foreground tabular-nums">
               {data.summary.by_role[role] ?? 0}
             </div>
@@ -181,7 +193,7 @@ export function HiringTeamPanel() {
       <Card className="shadow-sm overflow-hidden border-border/60">
         <div className="p-4 border-b border-border flex flex-col gap-3 bg-surface @2xl/roster:flex-row @2xl/roster:items-center @2xl/roster:justify-between">
           <div className="flex flex-col">
-            <h2 className="text-base font-bold text-foreground">Hiring Team</h2>
+            <h2 className="text-base font-bold text-foreground">Hiring team</h2>
             <p className="text-xs text-muted-foreground">
               Who in this institute recruits, screens and interviews.
             </p>
@@ -260,11 +272,11 @@ export function HiringTeamPanel() {
             <Table>
               <TableHeader>
                 <TableRow className="border-b-border bg-surface hover:bg-surface">
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider">Member</TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider">Role</TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider">Department</TableHead>
-                  <TableHead className="text-[11px] font-bold uppercase tracking-wider">Status</TableHead>
-                  <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider">Actions</TableHead>
+                  <TableHead className="text-[11px] font-semibold">Member</TableHead>
+                  <TableHead className="text-[11px] font-semibold">Role</TableHead>
+                  <TableHead className="text-[11px] font-semibold">Department</TableHead>
+                  <TableHead className="text-[11px] font-semibold">Status</TableHead>
+                  <TableHead className="text-right text-[11px] font-semibold">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -311,7 +323,7 @@ export function HiringTeamPanel() {
                           className="size-7 text-destructive"
                           title={`Remove ${member.name} from the hiring team`}
                           disabled={pendingId === member.id}
-                          onClick={() => void remove(member)}
+                          onClick={() => setConfirmRemoval(member)}
                         >
                           <Trash2 className="size-3.5" />
                         </Button>
@@ -324,6 +336,32 @@ export function HiringTeamPanel() {
           </div>
         )}
       </Card>
+
+      <AlertDialog open={confirmRemoval !== null} onOpenChange={(open) => !open && setConfirmRemoval(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {confirmRemoval?.name ?? 'this person'} from the hiring team?</AlertDialogTitle>
+            <AlertDialogDescription>
+              They stop appearing as {confirmRemoval?.role ? `a ${confirmRemoval.role.toLowerCase()}` : 'a team member'} on
+              the screens that list the team. Their employee record is not touched, and they can be added again later.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant="outline" onClick={() => setConfirmRemoval(null)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                const member = confirmRemoval
+                // Closed before the call, so a slow request cannot be confirmed twice.
+                setConfirmRemoval(null)
+                if (member) void remove(member)
+              }}
+            >
+              Remove from team
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Keyed on open, so the form starts empty every time it is opened. That
           is React's own way of resetting state - an effect that clears the

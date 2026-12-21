@@ -1,12 +1,13 @@
 import { apiClient } from '@/services/core'
 import { buildApiUrl } from '@/services/core/api-client'
+import { employeeDirectoryService, type ReferenceData } from '@/services/organization/employee-directory'
 import { getLaravelContext, withLaravelParams } from '@/lib/laravel-context'
 import { collectAllPages, type EmployeeOptionsPage } from '@/services/competency/employee-options'
 import type { Role } from '@/types/role'
 import type {
   CandidateKanbanResponse, CandidateProfileApi, CandidateScreeningResponse, FeedbackApi, FeedbackPayload, FunnelResponse, InterviewApi, InterviewerApi, InterviewPanelApi,
   JobApplicationApi, JobPostingApi, LaravelId, RequisitionPage,
-  OfferTemplateApi, ScreeningResultApi, TalentItemResponse, TalentListResponse, TalentOfferApi,
+  OfferAcceptResultApi, OfferTemplateApi, ScreeningResultApi, TalentItemResponse, TalentListResponse, TalentOfferApi,
   TeamOverviewApi,
   AssessmentBlueprintApi, AssessmentBlueprintPayload, AssessmentInviteApi, AssessmentJobRoleApi,
   CandidateAssessmentResultApi, EmployeeOptionApi,
@@ -16,14 +17,14 @@ import type {
 function contextParams(extra?: Record<string, string>) {
   const context = getLaravelContext()
   if (!context.token || !context.subInstituteId) {
-    throw new Error('Your Laravel session is unavailable. Please sign in again.')
+    throw new Error('Your session has expired. Please sign in again.')
   }
   return withLaravelParams(context, extra)
 }
 
 function bearerHeaders() {
   const { token } = getLaravelContext()
-  if (!token) throw new Error('Your Laravel session is unavailable. Please sign in again.')
+  if (!token) throw new Error('Your session has expired. Please sign in again.')
   return { Authorization: `Bearer ${token}` }
 }
 
@@ -45,6 +46,25 @@ export function isOpenJobPosting(job: JobPostingApi) {
     ? localDateKey(new Date()) <= closingDateKey
     : new Date() <= new Date(closingDate)
 }
+
+/**
+ * THE SERVER SAID NO (HTTP 403), as opposed to "it broke" (network, 500).
+ *
+ * A refusal is not retryable: pressing Try again on it only repeats the refusal,
+ * so the screens show the permission message and no retry button. Anything else
+ * keeps its Try again.
+ */
+export function isAccessDenied(cause: unknown): boolean {
+  return Boolean(cause) && typeof cause === 'object' && (cause as { status?: unknown }).status === 403
+}
+
+/** The same test for a caller that only kept the message text (useTalentDashboard exposes just that). */
+export function isAccessDeniedMessage(message: string | null | undefined): boolean {
+  return /does not have permission|do not have permission|not have permission|forbidden|not authori[sz]ed|\b403\b/i.test(message ?? '')
+}
+
+export const RECRUITMENT_ACCESS_DENIED_MESSAGE =
+  'You do not have access to Recruitment. Ask an administrator for the Recruitment permission.'
 
 /**
  * Who the server answers on the Candidate assessments routes (`/talent/assessment/*` and `/talent/applications/{id}/assessment*` carry `profile:admin,hr,recruiter`
@@ -85,28 +105,6 @@ export const recruitmentService = {
     const context = getLaravelContext()
     data.set('updated_by', String(context.userId ?? '1'))
     return apiClient.putForm<TalentItemResponse<JobPostingApi>>(`/job-postings/${id}`, data)
-  },
-  analyzeJobDescription(jd: string) {
-    const context = getLaravelContext()
-    return apiClient.post<Record<string, unknown>>('/gemini/analyze-jd', {
-      jd, sub_institute_id: context.subInstituteId,
-    })
-  },
-  async sendJobPostingWebhook(
-    form: object,
-    job: JobPostingApi,
-    analysis: Record<string, unknown>,
-  ) {
-    try {
-      const params = new URLSearchParams(Object.entries(form).map(([key, value]) => [key, String(value)]))
-      params.set('jobPostingId', String(job?.id ?? ''))
-      params.set('jobPostingCreatedAt', job?.created_at ?? '')
-      params.set('jdAnalysis', JSON.stringify(analysis ?? {}))
-      params.set('timestamp', new Date().toISOString())
-      await fetch(`https://n8n.triz.co.in/ff441ace-87f3-4cb5-9d26-838653929aa7?${params}`, { method: 'GET' })
-    } catch (cause) {
-      console.error('Job posting webhook failed:', cause)
-    }
   },
   deleteJob(id: LaravelId) {
     return apiClient.delete<{ message: string }>(`/job-postings/${id}`, contextParams())
@@ -180,7 +178,7 @@ export const recruitmentService = {
    * Employee Directory. Idempotent: accepting twice returns the same employee.
    */
   acceptOffer(id: LaravelId) {
-    return apiClient.post<TalentItemResponse<TalentOfferApi> & { data?: { employee_id?: number; created?: boolean } }>(
+    return apiClient.post<Omit<TalentItemResponse<TalentOfferApi>, 'data'> & { data?: OfferAcceptResultApi }>(
       `/talent-offers/${id}/accept`,
       contextParams(),
     )
@@ -225,6 +223,21 @@ export const recruitmentService = {
   },
   async getPanels() {
     return (await apiClient.get<{ status: boolean; data: InterviewPanelApi[] }>('/interview-panel/list', contextParams())).data ?? []
+  },
+  /**
+   * The organisation's people and departments, from the Employee Directory's own
+   * reference-data call. It is the one place names for a user id come from on
+   * this screen - recruitment has no list of its own - so a requisition's
+   * creator, an offer's report manager and an interviewer can be shown by name.
+   * Never throws: a missing list degrades to em dashes, not to a broken screen.
+   */
+  async getReferenceData(): Promise<Pick<ReferenceData, 'managers' | 'departments'>> {
+    try {
+      const response = await employeeDirectoryService.referenceData(getLaravelContext())
+      return { managers: response?.data?.managers ?? [], departments: response?.data?.departments ?? [] }
+    } catch {
+      return { managers: [], departments: [] }
+    }
   },
   async getInterviewers() {
     return (await apiClient.get<{ status: boolean; data: InterviewerApi[] }>('/interview-panel/users', contextParams())).data ?? []

@@ -5,6 +5,7 @@ import { AlertCircle, Loader2, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { nineBoxService, type NineBox } from '@/services/competency/nine-box'
+import { ScreenLoadError } from '../onboarding/screen-access'
 
 /**
  * PERFORMANCE x CAPABILITY, and the capability axis is the capability chain.
@@ -43,7 +44,7 @@ const BOX_LABELS: Record<string, string> = {
   'low:low':       'Needs attention',
 }
 
-export function NineBoxGrid() {
+export function NineBoxGrid({ names = {} }: { names?: Record<string, string> } = {}) {
   const [data, setData] = React.useState<NineBox | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
@@ -76,15 +77,8 @@ export function NineBoxGrid() {
   }
 
   if (error) {
-    return (
-      <div className="flex items-start gap-3 rounded-xl border border-border bg-muted/20 p-6">
-        <AlertCircle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div>
-          <p className="text-sm font-semibold text-foreground">The 9-box grid is unavailable</p>
-          <p className="mt-1 text-xs text-muted-foreground">{error}</p>
-        </div>
-      </div>
-    )
+    // A refusal reads as one ("You do not have access to the 9-box grid..."), not as a fault.
+    return <ScreenLoadError screen="the 9-box grid" message={error} />
   }
 
   if (!data) return null
@@ -122,7 +116,7 @@ export function NineBoxGrid() {
       <div className="flex gap-3">
         {/* Axis label, rotated, so the grid itself stays uncluttered. */}
         <div className="flex w-6 shrink-0 items-center justify-center">
-          <span className="whitespace-nowrap text-[10px] font-bold uppercase tracking-wider text-muted-foreground [writing-mode:vertical-rl] rotate-180">
+          <span className="whitespace-nowrap text-[10px] font-semibold text-muted-foreground [writing-mode:vertical-rl] rotate-180">
             Capability →
           </span>
         </div>
@@ -174,7 +168,7 @@ export function NineBoxGrid() {
 
           <div className="mt-2 grid min-w-[420px] grid-cols-3 gap-2">
             {PERFORMANCE_COLS.map((p) => (
-              <p key={p} className="text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              <p key={p} className="text-center text-[10px] font-semibold text-muted-foreground">
                 {p} performance
               </p>
             ))}
@@ -203,7 +197,7 @@ export function NineBoxGrid() {
       {/* NOT PLACEABLE — rendered, never dropped. */}
       {unplacedEmployees.length > 0 && (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-          <p className="text-xs font-bold uppercase text-amber-600">
+          <p className="text-xs font-semibold text-amber-600">
             {unplacedEmployees.length} employee{unplacedEmployees.length === 1 ? '' : 's'} cannot be placed
           </p>
           <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
@@ -215,7 +209,7 @@ export function NineBoxGrid() {
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
             {unplacedEmployees.slice(0, 12).map((e) => (
               <li key={e.user_id} className="text-[11px] text-foreground/80">
-                Employee #{e.user_id}
+                {names[String(e.user_id)] ?? `Employee ${e.user_id}`}
                 <span className="text-muted-foreground">
                   {' '}— performance {e.performance},{' '}
                   {e.competencies_required === 0 ? 'no competencies set for their role' : 'no competency assessed'}

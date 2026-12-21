@@ -24,6 +24,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -47,6 +48,7 @@ import {
   stageStatusVariant,
 } from './onboarding-shared'
 import { withAll } from './onboarding-sheets'
+import { toIsoDate } from './date-value'
 import type {
   OnbAssetPayload,
   OnbBenefitPayload,
@@ -423,7 +425,7 @@ function SummaryTile({ label, value, icon }: { label: string; value?: number; ic
       <CardContent className="flex items-center gap-3 p-3">
         <div className="rounded-lg bg-primary/10 p-2 text-primary">{icon}</div>
         <div className="flex flex-col">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</span>
+          <span className="text-[10px] font-semibold text-muted-foreground">{label}</span>
           {value === undefined ? (
             <Skeleton className="mt-1 h-5 w-8" />
           ) : (
@@ -775,11 +777,9 @@ function AssetsPanel({
           />
         </Field>
         <Field label="Issued on">
-          <Input
-            type="date"
-            className="h-8 text-xs"
-            value={issuedOn}
-            onChange={(event) => setIssuedOn(event.target.value)}
+          <DatePicker
+            value={issuedOn || undefined}
+            onChange={(value) => setIssuedOn(toIsoDate(value))}
           />
         </Field>
         <div className="flex items-end">
@@ -890,11 +890,9 @@ function BenefitsPanel({
           />
         </Field>
         <Field label="Effective from">
-          <Input
-            type="date"
-            className="h-8 text-xs"
-            value={effectiveFrom}
-            onChange={(event) => setEffectiveFrom(event.target.value)}
+          <DatePicker
+            value={effectiveFrom || undefined}
+            onChange={(value) => setEffectiveFrom(toIsoDate(value))}
           />
         </Field>
         <Field label="Nominee">

@@ -498,7 +498,7 @@ function OverviewTab({
             onClick={onSendReminder}
             disabled={saving}
           >
-            <Send className="size-3" /> Send Reminder
+            <Send className="size-3" /> Record reminder activity
           </Button>
           <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={onViewReview}>
             <Eye className="size-3" /> View Review
@@ -891,7 +891,7 @@ function RatingEditor({
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3">
-      <span className="text-[11px] font-bold uppercase tracking-wider text-foreground">
+      <span className="text-[11px] font-semibold text-foreground">
         Record ratings
       </span>
 

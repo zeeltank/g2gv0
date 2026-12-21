@@ -39,9 +39,11 @@ export interface Requisition {
   headcount: number
   filled: number
   status: RequisitionStatus
+  /** The creator's NAME, or an em dash when the id could not be resolved. */
   createdBy: string
   createdOn: string
-  priority: 'Critical' | 'High' | 'Medium' | 'Low'
+  /** 'Not set' when the posting states no priority: an unstated priority is not Medium. */
+  priority: 'Critical' | 'High' | 'Medium' | 'Low' | 'Not set'
   /** The internal sign-off, when talent.recruitment.requisition has an active chain. */
   approval?: { pending: boolean; step_name: string | null; approver_role: string | null; step: number | null; of: number | null } | null
 }
@@ -51,7 +53,8 @@ export interface JobOpening {
   title: string
   department: string
   location: string
-  type: 'Internal' | 'External' | 'Both'
+  /** The posting's own employment type (Full-Time, Contract...), not a constant. */
+  employmentType: string
   status: JobStatus
   applications: number
   postedOn: string
@@ -62,12 +65,15 @@ export interface Interview {
   id: string
   candidateName: string
   jobTitle: string
+  /** Interviewer NAMES (an em dash where an id could not be resolved), never user ids. */
   interviewers: string[]
   scheduledAt: string
   duration: string
-  type: 'Phone' | 'Video' | 'In-Person' | 'Panel'
+  /** Where it happens: the room, address or meeting link that was entered. */
+  location: string
   status: InterviewStatus
-  round: number
+  /** From the schedule's own round_no; null when the row carries none. */
+  round: number | null
 }
 
 export interface Offer {
@@ -77,7 +83,8 @@ export interface Offer {
   ctc: string
   joiningDate: string
   status: OfferStatus
-  approvedBy: string
+  /** The report manager's NAME (an em dash when unknown). It is NOT the approver. */
+  reportsTo: string
   sentOn: string
   /** The internal sign-off, when talent.recruitment.offer has an active chain. */
   approval?: { pending: boolean; step_name: string | null; approver_role: string | null; step: number | null; of: number | null } | null

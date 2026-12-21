@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import {
   ArrowLeft, Briefcase, MapPin, Mail, Phone, User, GraduationCap, Calendar,
-  FileText, Download, Eye, Sparkles, TrendingUp, AlertTriangle, IndianRupee,
+  FileText, Download, Eye, TrendingUp, AlertTriangle, IndianRupee,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -67,7 +67,7 @@ function Field({
 }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="text-[10px] font-semibold text-muted-foreground">{label}</span>
       <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
         {Icon && <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
         {value?.toString().trim() ? value : <span className="font-normal text-muted-foreground">Not recorded</span>}
@@ -275,7 +275,7 @@ export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps)
                 <h3 className="text-sm font-bold">Skills &amp; certifications</h3>
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-col gap-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Skills</span>
+                    <span className="text-[10px] font-semibold text-muted-foreground">Skills</span>
                     {skills.length ? (
                       <div className="flex flex-wrap gap-1.5">
                         {skills.map((s) => (
@@ -287,7 +287,7 @@ export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps)
                     )}
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Certifications</span>
+                    <span className="text-[10px] font-semibold text-muted-foreground">Certifications</span>
                     {certifications.length ? (
                       <div className="flex flex-wrap gap-1.5">
                         {certifications.map((c) => (
@@ -307,10 +307,7 @@ export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps)
         {activeTab === 'screening' && (
           <Card className="shadow-sm">
             <CardContent className="flex flex-col gap-5 p-5">
-              <h3 className="flex items-center gap-1.5 text-sm font-bold">
-                <Sparkles className="size-4 text-muted-foreground" aria-hidden="true" />
-                AI screening
-              </h3>
+              <h3 className="text-sm font-bold">AI-assisted screening</h3>
 
               {!screening ? (
                 <p className="text-sm text-muted-foreground">
@@ -327,13 +324,17 @@ export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps)
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
-                    <Field icon={TrendingUp} label="Predicted success" value={screening.predicted_success?.toString()} />
+                    <Field icon={TrendingUp} label="Model estimate · review required" value={screening.predicted_success?.toString()} />
                     <Field label="Ranking score" value={screening.ranking_score ? `${screening.ranking_score}/100` : null} />
                   </div>
 
+                  <p className="text-xs text-muted-foreground">
+                    This analysis uses recorded application fields and a configured provider. It supports recruiter review; it is not a hiring decision.
+                  </p>
+
                   {!!screening.strengths?.length && (
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Strengths</span>
+                      <span className="text-[10px] font-semibold text-muted-foreground">Strengths</span>
                       <div className="flex flex-wrap gap-1.5">
                         {screening.strengths.map((s, i) => (
                           <Badge key={`${s}-${i}`} className="text-[10px]">{s}</Badge>
@@ -344,7 +345,7 @@ export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps)
 
                   {!!screening.skill_gaps?.length && (
                     <div className="flex flex-col gap-1.5">
-                      <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <span className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
                         <AlertTriangle className="size-3" aria-hidden="true" /> Skill gaps
                       </span>
                       <div className="flex flex-wrap gap-1.5">

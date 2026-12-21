@@ -44,6 +44,7 @@ import {
   TALENT_RECRUITMENT_ACCESS_LINK,
 } from '@/lib/gtg-navigation'
 import { useTalentDashboard, toDateParam } from '@/hooks/use-talent-dashboard'
+import { isAccessDeniedMessage } from '@/services/talent/recruitment'
 import type {
   TalentActionItem,
   TalentActivityEntry,
@@ -140,7 +141,7 @@ const DonutChart = ({
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span className="text-xl font-bold text-foreground">{percentage}%</span>
-        <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">{label}</span>
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
       </div>
     </div>
   )
@@ -164,7 +165,6 @@ function LegendRow({ swatch, label, value, total }: { swatch: string; label: str
 /* ── KPI card ─────────────────────────────────────────────────────────────── */
 
 interface KpiCardProps {
-  icon: React.ReactNode
   title: string
   value: number
   footer: string
@@ -172,7 +172,7 @@ interface KpiCardProps {
   onClick: () => void
 }
 
-function KpiCard({ icon, title, value, footer, footerTone, onClick }: KpiCardProps) {
+function KpiCard({ title, value, footer, footerTone, onClick }: KpiCardProps) {
   return (
     <Card className="shadow-sm">
       <CardContent className="p-0">
@@ -181,10 +181,7 @@ function KpiCard({ icon, title, value, footer, footerTone, onClick }: KpiCardPro
           onClick={onClick}
           className="flex w-full flex-col p-5 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xl cursor-pointer"
         >
-          <div className="flex items-center gap-2 text-muted-foreground mb-3">
-            {icon}
-            <span className="text-xs font-bold uppercase tracking-wider">{title}</span>
-          </div>
+          <span className="mb-3 text-sm font-medium text-muted-foreground">{title}</span>
           <div className="text-3xl font-bold text-foreground mb-3">{formatCount(value)}</div>
           <div className={cn('flex items-center justify-between text-xs font-bold', footerTone)}>
             <span>{footer}</span>
@@ -253,6 +250,22 @@ const TARGET: Record<string, string> = {
   performance: TALENT_PERFORMANCE_ACCESS_LINK,
   'mobility-succession': TALENT_MOBILITY_ACCESS_LINK,
   offboarding: TALENT_OFFBOARDING_ACCESS_LINK,
+}
+
+/**
+ * Which tab of Recruitment a My Action Items row belongs on. Without it every row
+ * opened the default tab (Candidates), whatever the row was about: "Offer Approvals"
+ * landed on candidates. Rows for other modules need no tab.
+ */
+const RECRUITMENT_ACTION_TAB: Record<string, string> = {
+  requisitions: 'job-openings', // "Job Openings Closing This Week"
+  interviews: 'interviews', // "Interview Feedback Pending"
+  offers: 'offers', // "Offer Approvals"
+}
+
+function actionQuery(item: TalentActionItem) {
+  const tab = item.menu === 'recruitment' ? RECRUITMENT_ACTION_TAB[item.key] : undefined
+  return tab ? `tab=${tab}` : undefined
 }
 
 export function TalentDashboard() {
@@ -329,13 +342,28 @@ export function TalentDashboard() {
     return (
       <ErrorState
         title="Session unavailable"
-        description="Your Laravel session has expired. Sign in again to load the talent dashboard."
+        description="Your session has expired. Sign in again to load the talent dashboard."
       />
     )
   }
 
   if (loading) {
     return <DashboardSkeleton />
+  }
+
+  /*
+   * A REFUSAL (403) IS NOT SOMETHING TO RETRY. The server said no; pressing Retry only
+   * repeats it. Say what is missing and who can grant it, and offer no button. A network
+   * error or a 500 keeps Retry. (The hook exposes only the message text, so the refusal
+   * is recognised from it.)
+   */
+  if (isAccessDeniedMessage(error)) {
+    return (
+      <ErrorState
+        title="The Talent Dashboard is not available to you"
+        description="You do not have access to the Talent Dashboard. Ask an administrator for the Talent Management permission."
+      />
+    )
   }
 
   if (error || !data) {
@@ -367,7 +395,7 @@ export function TalentDashboard() {
 
   /** Funnel bar widths, proportional to real stage values. */
   const stageWidth = (stage: TalentPipelineStage) =>
-    pipelineTotal > 0 ? `${(stage.value / pipelineTotal) * 100}%` : '20%'
+    pipelineTotal > 0 ? `${(stage.value / pipelineTotal) * 100}%` : '0%'
 
   return (
     <div className="flex flex-col w-full bg-background pb-12">
@@ -379,28 +407,13 @@ export function TalentDashboard() {
             {fetching && <RefreshCw className="size-4 animate-spin text-muted-foreground" aria-label="Refreshing" />}
           </h1>
           <p className="text-sm text-muted-foreground mt-1 font-medium">
-            Real-time overview of your talent lifecycle and key workforce activities.
+            Hiring, onboarding, performance, mobility and exits in one place.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {/* There used to be a Business Unit select here, permanently disabled on "Not configured": no business unit master exists in this schema, so it could never do anything. It returns when there is one to filter by. */}
           <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Business Unit</span>
-            {/*
-              Disabled on purpose: no business unit master exists in this
-              schema, and the API says so explicitly rather than the UI
-              guessing. Populating it from departments would be a lie.
-            */}
-            <Select
-              options={[{ label: 'Not configured', value: 'all' }]}
-              value="all"
-              onChange={() => {}}
-              disabled
-              aria-label="Business Unit (not available in this workspace)"
-              className="w-32 h-9"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Department</span>
+            <span className="text-xs font-medium text-muted-foreground">Department</span>
             <Select
               options={departmentOptions}
               value={filters.departmentId}
@@ -411,7 +424,7 @@ export function TalentDashboard() {
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Location</span>
+            <span className="text-xs font-medium text-muted-foreground">Location</span>
             <Select
               options={locationOptions}
               value={filters.location}
@@ -422,7 +435,7 @@ export function TalentDashboard() {
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground invisible">Date</span>
+            <span className="invisible text-xs font-medium" aria-hidden="true">Date</span>
             <div className="flex items-center">
               <Popover>
                 <PopoverTrigger asChild>
@@ -433,20 +446,28 @@ export function TalentDashboard() {
                 <PopoverContent className="w-auto p-4" align="end">
                   <div className="flex flex-col gap-3">
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">From</span>
+                      <span className="text-xs font-medium text-muted-foreground">From</span>
                       <DatePicker
                         value={filters.from}
                         onChange={(date) => {
-                          if (date instanceof Date) setRange(toDateParam(date), filters.to)
+                          // A range cannot run backwards: moving From past To carries To along with it.
+                          if (date instanceof Date) {
+                            const from = toDateParam(date)
+                            setRange(from, from > filters.to ? from : filters.to)
+                          }
                         }}
                       />
                     </div>
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">To</span>
+                      <span className="text-xs font-medium text-muted-foreground">To</span>
                       <DatePicker
                         value={filters.to}
                         onChange={(date) => {
-                          if (date instanceof Date) setRange(filters.from, toDateParam(date))
+                          // ...and moving To before From carries From along with it.
+                          if (date instanceof Date) {
+                            const to = toDateParam(date)
+                            setRange(to < filters.from ? to : filters.from, to)
+                          }
                         }}
                       />
                     </div>
@@ -476,23 +497,20 @@ export function TalentDashboard() {
       {/* Top KPI Cards Row */}
       <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
         <KpiCard
-          icon={<Briefcase className="size-4" />}
-          title="Open Positions"
+          title="Open positions"
           value={kpis.open_positions}
           footer={`${formatCount(kpis.critical_positions)} Critical`}
           footerTone="text-destructive"
           onClick={() => go('recruitment', 'tab=job-openings')}
         />
         <KpiCard
-          icon={<Users className="size-4" />}
-          title="Candidate Pipeline"
+          title="Candidate pipeline"
           value={kpis.candidates}
           footer={trendLabel}
           footerTone={trendTone}
           onClick={() => go('recruitment', 'tab=candidates')}
         />
         <KpiCard
-          icon={<UserPlus className="size-4" />}
           title="Onboarding"
           value={kpis.onboarding}
           footer={`${formatCount(kpis.preboarding)} Preboarding`}
@@ -500,7 +518,6 @@ export function TalentDashboard() {
           onClick={() => go('onboarding')}
         />
         <KpiCard
-          icon={<TrendingUp className="size-4" />}
           title="Performance"
           value={kpis.performance}
           footer={`${formatCount(kpis.pending_reviews)} Pending Reviews`}
@@ -508,7 +525,6 @@ export function TalentDashboard() {
           onClick={() => go('performance')}
         />
         <KpiCard
-          icon={<ArrowRightLeft className="size-4" />}
           title="Mobility"
           value={kpis.mobility}
           footer={`${formatCount(kpis.mobility_applications)} Applications`}
@@ -516,7 +532,6 @@ export function TalentDashboard() {
           onClick={() => go('mobility-succession')}
         />
         <KpiCard
-          icon={<LogOut className="size-4" />}
           title="Offboarding"
           value={kpis.offboarding}
           footer={`${formatCount(kpis.clearances_pending)} Clearances Pending`}
@@ -547,7 +562,7 @@ export function TalentDashboard() {
               <div className="flex items-end justify-between px-2 mb-3">
                 {pipeline.stages.map((stage) => (
                   <div key={stage.key} className="flex flex-col items-center gap-2">
-                    <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{stage.label}</span>
+                    <span className="text-xs font-medium text-muted-foreground">{stage.label}</span>
                     <span className="text-xl font-bold text-foreground">{numberFormat.format(stage.value)}</span>
                   </div>
                 ))}
@@ -565,13 +580,13 @@ export function TalentDashboard() {
             </div>
             <div className="flex items-center justify-between border-t border-border/40 pt-4 mt-auto">
               <div className="flex flex-col">
-                <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Average Time to Hire</span>
+                <span className="text-xs font-medium text-muted-foreground">Average time to hire</span>
                 <span className="text-sm font-bold text-foreground mt-1">
                   {pipeline.avg_time_to_hire_days === null ? 'No hires yet' : `${pipeline.avg_time_to_hire_days} Days`}
                 </span>
               </div>
               <div className="flex flex-col items-end">
-                <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Offer Acceptance Rate</span>
+                <span className="text-xs font-medium text-muted-foreground">Offer acceptance rate</span>
                 <span className={cn('text-sm font-bold mt-1', pipeline.offer_acceptance_rate === null ? 'text-muted-foreground' : 'text-success')}>
                   {pipeline.offer_acceptance_rate === null ? 'No offers extended' : `${pipeline.offer_acceptance_rate}%`}
                 </span>
@@ -656,8 +671,8 @@ export function TalentDashboard() {
               </div>
             )}
             <div className="flex items-center justify-between border-t border-border/40 pt-4 mt-6">
-              <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                Average Onboarding Completion Time
+              <span className="text-xs font-medium text-muted-foreground">
+                Average onboarding completion time
               </span>
               <span className={cn('text-sm font-bold mt-1', onboarding.avg_completion_days === null ? 'text-muted-foreground' : 'text-success')}>
                 {onboarding.avg_completion_days === null ? 'No data' : `${onboarding.avg_completion_days} Days`}
@@ -690,7 +705,7 @@ export function TalentDashboard() {
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => go(item.menu)}
+                  onClick={() => go(item.menu, actionQuery(item))}
                   className="flex items-center justify-between p-4 hover:bg-muted/30 transition-colors cursor-pointer group text-left w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   <div className="flex items-center gap-3">
@@ -736,14 +751,7 @@ export function TalentDashboard() {
             ) : (
               activity.map((entry: TalentActivityEntry) => (
                 <div key={entry.id} className="flex gap-4">
-                  <div
-                    className={cn(
-                      'size-8 rounded-full flex items-center justify-center shrink-0 border',
-                      entry.tone === 'success' && 'bg-success/10 border-success/20',
-                      entry.tone === 'danger' && 'bg-destructive/10 border-destructive/20',
-                      (entry.tone === 'neutral' || entry.tone === 'primary' || entry.tone === 'warning') && 'bg-muted border-border/60',
-                    )}
-                  >
+                  <div className="mt-0.5 shrink-0">
                     <ActivityIcon entry={entry} />
                   </div>
                   <div className="flex flex-col gap-0.5 min-w-0">
@@ -776,9 +784,7 @@ export function TalentDashboard() {
                   onClick={link.run}
                   className="h-12 justify-start gap-3 shadow-sm hover:border-primary/40 font-medium"
                 >
-                  <div className="size-6 rounded-md bg-muted flex items-center justify-center border border-border/60">
-                    {link.icon}
-                  </div>
+                  {link.icon}
                   {link.label}
                 </Button>
               ))}

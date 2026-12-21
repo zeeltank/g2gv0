@@ -64,6 +64,17 @@ import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { offboardingService } from '@/services/talent/offboarding'
 import type { ExitCase, ClearanceTask, DocumentItem, CaseComment, ActivityLogItem, OffbOverview, OffbFilterOptions } from '@/services/talent/offboarding'
 import { DatePicker } from '@/components/ui/date-picker'
+import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
+import { useOrgReference } from '../onboarding/org-reference'
+import { WorkLocationField } from '../onboarding/work-location-field'
+import { toIsoDate } from '../onboarding/date-value'
+import {
+  blankExitCaseForm,
+  lastDayError,
+  managerForEmployee,
+  validateExitCaseForm,
+  type ExitCaseForm,
+} from './offboarding-form'
 import {
   Dialog,
   DialogContent,
@@ -76,6 +87,9 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+
+/** One style for every form label: sentence case, no tracked capitals. */
+const FIELD_LABEL = 'text-xs font-semibold text-muted-foreground'
 
 export function OffboardingCenter() {
   const { user } = useAuth()
@@ -126,16 +140,22 @@ export function OffboardingCenter() {
   const [submitting, setSubmitting] = useState(false)
   
   // Forms states
-  const [newCase, setNewCase] = useState({
-    employee_id: '',
-    exit_type: 'voluntary' as 'voluntary' | 'involuntary',
-    exit_reason: 'Better Opportunity',
-    notice_date: new Date().toISOString().split('T')[0],
-    last_working_day: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    manager_id: '',
-    location: ''
-  })
-  
+  const [newCase, setNewCase] = useState<ExitCaseForm>(() => blankExitCaseForm())
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [extendError, setExtendError] = useState<string | null>(null)
+  // The organisation's own work centres, read only once the form is opened.
+  const orgReference = useOrgReference(createOpen)
+
+  /** Opening the form re-dates it: "today" is today, not the day this page loaded. */
+  const openCreateCase = () => {
+    setNewCase(blankExitCaseForm())
+    setCreateError(null)
+    setCreateOpen(true)
+  }
+
+  // A failed load is told apart from an empty list; a refusal gets its own screen (T-A41).
+  const [loadFailure, setLoadFailure] = useState<string | null>(null)
+
   const [extendDate, setExtendDate] = useState('')
   const [assigneeId, setAssigneeId] = useState('')
   const [newComment, setNewComment] = useState('')
@@ -147,7 +167,7 @@ export function OffboardingCenter() {
     notes: ''
   })
 
-  // Document Upload Mock State
+  // Document upload state
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null)
   /*
    * A REAL FILE.
@@ -189,76 +209,103 @@ export function OffboardingCenter() {
 
   // Load dropdown/filter options
   useEffect(() => {
-    if (!isContextReady) return
-    setLoadingFilters(true)
-    offboardingService.getFilters(context)
-      .then(res => setFiltersOptions(res.data))
-      .catch(err => console.error(err))
-      .finally(() => setLoadingFilters(false))
-  }, [isContextReady, refreshTrigger])
+    void (async () => {
+      await Promise.resolve()
+      if (!isContextReady) return
+      setLoadingFilters(true)
+      try {
+        const res = await offboardingService.getFilters(context)
+        setFiltersOptions(res.data)
+      } catch (err) {
+        console.error(err)
+        if (isPermissionRefusal(err)) setLoadFailure(err instanceof Error ? err.message : 'Permission refused')
+      } finally {
+        setLoadingFilters(false)
+      }
+    })()
+  }, [context, isContextReady, refreshTrigger])
 
   // Load KPI overview
   useEffect(() => {
-    if (!isContextReady) return
-    setLoadingOverview(true)
-    offboardingService.getOverview(context, departmentFilter || undefined)
-      .then(res => setOverview(res.data))
-      .catch(err => console.error(err))
-      .finally(() => setLoadingOverview(false))
-  }, [isContextReady, departmentFilter, refreshTrigger])
+    void (async () => {
+      await Promise.resolve()
+      if (!isContextReady) return
+      setLoadingOverview(true)
+      try {
+        const res = await offboardingService.getOverview(context, departmentFilter || undefined)
+        setOverview(res.data)
+      } catch (err) {
+        console.error(err)
+        if (isPermissionRefusal(err)) setLoadFailure(err instanceof Error ? err.message : 'Permission refused')
+      } finally {
+        setLoadingOverview(false)
+      }
+    })()
+  }, [context, isContextReady, departmentFilter, refreshTrigger])
 
   // Load cases list
   useEffect(() => {
-    if (!isContextReady) return
-    setLoadingCases(true)
-    offboardingService.getCases(context, {
-      search: searchQuery || undefined,
-      department_id: departmentFilter || undefined,
-      exit_reason: reasonFilter || undefined,
-      status: statusFilter === 'All' ? undefined : statusFilter,
-      exit_type: exitTypeFilter || undefined,
-      page,
-      per_page: perPage,
-      sort_by: sortBy,
-      sort_dir: sortDir
-    })
-      .then(res => {
+    void (async () => {
+      await Promise.resolve()
+      if (!isContextReady) return
+      setLoadingCases(true)
+      setLoadFailure(null)
+      try {
+        const res = await offboardingService.getCases(context, {
+          search: searchQuery || undefined,
+          department_id: departmentFilter || undefined,
+          exit_reason: reasonFilter || undefined,
+          status: statusFilter === 'All' ? undefined : statusFilter,
+          exit_type: exitTypeFilter || undefined,
+          page,
+          per_page: perPage,
+          sort_by: sortBy,
+          sort_dir: sortDir
+        })
         setCases(res.data)
         setTotalCases(res.pagination.total)
-      })
-      .catch(err => {
+      } catch (err) {
         console.error(err)
-        showBanner('error', 'Failed to load exit cases')
-      })
-      .finally(() => setLoadingCases(false))
-  }, [isContextReady, searchQuery, departmentFilter, reasonFilter, statusFilter, exitTypeFilter, page, perPage, sortBy, sortDir, refreshTrigger])
+        setCases([])
+        setLoadFailure(err instanceof Error && err.message ? err.message : 'Exit cases could not be loaded.')
+      } finally {
+        setLoadingCases(false)
+      }
+    })()
+  }, [context, isContextReady, searchQuery, departmentFilter, reasonFilter, statusFilter, exitTypeFilter, page, perPage, sortBy, sortDir, refreshTrigger])
 
   // Load selected case details
   useEffect(() => {
-    if (!isContextReady || !activeCaseId) {
-      setActiveCaseDetails(null)
-      return
-    }
-    setLoadingDetails(true)
-    offboardingService.getCase(context, activeCaseId)
-      .then(res => {
+    void (async () => {
+      await Promise.resolve()
+      if (!isContextReady || !activeCaseId) {
+        setActiveCaseDetails(null)
+        return
+      }
+      setLoadingDetails(true)
+      try {
+        const res = await offboardingService.getCase(context, activeCaseId)
         setActiveCaseDetails(res.data)
         setInterviewForm({
           done: res.data.exit_interview_done || false,
           date: res.data.exit_interview_date || '',
           notes: res.data.exit_interview_notes || ''
         })
-      })
-      .catch(err => {
+      } catch (err) {
         console.error(err)
         showBanner('error', 'Failed to load case details')
-      })
-      .finally(() => setLoadingDetails(false))
-  }, [isContextReady, activeCaseId, refreshTrigger])
+      } finally {
+        setLoadingDetails(false)
+      }
+    })()
+  }, [context, isContextReady, activeCaseId, refreshTrigger])
 
   // Reset page when filters change
   useEffect(() => {
-    setPage(1)
+    void (async () => {
+      await Promise.resolve()
+      setPage(1)
+    })()
   }, [searchQuery, departmentFilter, reasonFilter, statusFilter, exitTypeFilter])
 
   const toggleCase = (id: string) => {
@@ -266,18 +313,6 @@ export function OffboardingCenter() {
       const arr = prev || []
       return arr.includes(id) ? arr.filter(e => e !== id) : [...arr, id]
     })
-  }
-
-  const getKpiIcon = (iconName: string) => {
-    switch (iconName) {
-      case 'door-open': return <DoorOpen className="size-5" />
-      case 'log-out': return <LogOut className="size-5" />
-      case 'calendar': return <Calendar className="size-5" />
-      case 'shield': return <Shield className="size-5" />
-      case 'users': return <Users className="size-5" />
-      case 'check-circle': return <CheckCircle2 className="size-5" />
-      default: return <DoorOpen className="size-5" />
-    }
   }
 
   const getStatusVariant = (status: string) => {
@@ -295,35 +330,34 @@ export function OffboardingCenter() {
   // Action handlers
   const handleCreateCase = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newCase.employee_id || submitting) return
-    
+    if (submitting) return
+
+    const problem = validateExitCaseForm(newCase)
+    if (problem) {
+      setCreateError(problem)
+      return
+    }
+
     setSubmitting(true)
+    setCreateError(null)
     try {
       await offboardingService.createCase(context, {
         employee_id: parseInt(newCase.employee_id),
-        exit_type: newCase.exit_type,
+        exit_type: newCase.exit_type as 'voluntary' | 'involuntary',
         exit_reason: newCase.exit_reason,
         notice_date: newCase.notice_date,
         last_working_day: newCase.last_working_day,
         manager_id: newCase.manager_id ? parseInt(newCase.manager_id) : undefined,
-        location: newCase.location || undefined
+        location: newCase.location.trim() || undefined
       })
       showBanner('success', 'Exit case registered successfully')
       setCreateOpen(false)
       bumpRefresh()
-      // reset form
-      setNewCase({
-        employee_id: '',
-        exit_type: 'voluntary',
-        exit_reason: 'Better Opportunity',
-        notice_date: new Date().toISOString().split('T')[0],
-        last_working_day: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        manager_id: '',
-        location: ''
-      })
-    } catch (err: any) {
+      setNewCase(blankExitCaseForm())
+    } catch (err: unknown) {
       console.error(err)
-      showBanner('error', err.message || 'Failed to create exit case')
+      // Inside the dialog: a banner behind the overlay is where nobody is looking.
+      setCreateError(err instanceof Error && err.message ? err.message : 'The exit case could not be created.')
     } finally {
       setSubmitting(false)
     }
@@ -331,8 +365,15 @@ export function OffboardingCenter() {
 
   const handleExtendNotice = async () => {
     if (!activeCaseId || !extendDate || submitting) return
-    
+
+    const problem = lastDayError(activeCaseDetails?.noticeDate ?? '', extendDate)
+    if (problem) {
+      setExtendError(problem)
+      return
+    }
+
     setSubmitting(true)
+    setExtendError(null)
     try {
       await offboardingService.updateCase(context, activeCaseId, {
         last_working_day: extendDate
@@ -340,9 +381,9 @@ export function OffboardingCenter() {
       showBanner('success', 'Notice period extended successfully')
       setExtendOpen(false)
       bumpRefresh()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showBanner('error', 'Failed to extend notice period')
+      setExtendError(err instanceof Error && err.message ? err.message : 'Failed to extend notice period')
     } finally {
       setSubmitting(false)
     }
@@ -393,7 +434,7 @@ export function OffboardingCenter() {
    * and ended the case on one click. Nothing on this screen reopens one.
    */
   const [confirmation, setConfirmation] = useState<
-    { title: string; description: string; run: () => Promise<unknown> } | null
+    { title: string; description: string; confirmLabel: string; destructive?: boolean; run: () => Promise<unknown> } | null
   >(null)
 
   const handleStatusTransition = async (newStatus: string) => {
@@ -654,6 +695,20 @@ export function OffboardingCenter() {
     document.body.removeChild(link)
   }
 
+  if (loadFailure && isPermissionRefusal(loadFailure)) {
+    return (
+      <div className="flex h-full flex-col bg-background">
+        <div className="mb-4 mt-2">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Offboarding Center</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage employee exits from resignation submission to final clearance and closure.
+          </p>
+        </div>
+        <ScreenLoadError screen="Offboarding" message={loadFailure} />
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col h-full overflow-hidden bg-background">
       <div className="flex-1 overflow-y-auto pb-8 pr-2 custom-scrollbar">
@@ -674,7 +729,6 @@ export function OffboardingCenter() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Offboarding Center</h1>
-              <Info className="size-4 text-muted-foreground" />
             </div>
             <p className="text-sm text-muted-foreground mt-1">
               Manage employee exits from resignation submission to final clearance and closure.
@@ -691,9 +745,9 @@ export function OffboardingCenter() {
             </Button>
             <Button 
               className="flex items-center gap-2 h-9"
-              onClick={() => setCreateOpen(true)}
+              onClick={openCreateCase}
             >
-              <Plus className="size-4" /> Create Exit Case
+              <Plus className="size-4" /> Create exit case
             </Button>
           </div>
         </div>
@@ -760,18 +814,10 @@ export function OffboardingCenter() {
                 }}
               >
                 <CardContent className="p-4 flex flex-col h-full gap-2 relative">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-muted-foreground">{kpi.title}</span>
-                    <Info className="size-3.5 text-muted-foreground/50" />
-                  </div>
-                  <div className="flex items-center gap-4 mt-1">
-                    <div className="p-2 rounded-xl bg-muted/50 text-muted-foreground border">
-                      {getKpiIcon(kpi.icon)}
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="text-2xl font-bold text-foreground leading-none">{kpi.value}</span>
-                      <span className="text-[10px] text-muted-foreground mt-1">{kpi.subtitle}</span>
-                    </div>
+                  <span className="text-sm font-medium text-muted-foreground">{kpi.title}</span>
+                  <div className="flex flex-col mt-1">
+                    <span className="text-2xl font-bold text-foreground leading-none">{kpi.value}</span>
+                    <span className="text-xs text-muted-foreground mt-1">{kpi.subtitle}</span>
                   </div>
                 </CardContent>
               </Card>
@@ -976,6 +1022,12 @@ export function OffboardingCenter() {
                           Loading cases...
                         </TableCell>
                       </TableRow>
+                    ) : loadFailure ? (
+                      <TableRow>
+                        <TableCell colSpan={10} className="text-center py-8">
+                          <ScreenLoadError screen="the exit cases" message={loadFailure} onRetry={bumpRefresh} compact />
+                        </TableCell>
+                      </TableRow>
                     ) : cases.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
@@ -1089,8 +1141,9 @@ export function OffboardingCenter() {
         )}
 
         {activeMainTab === 'Exit Cases' && viewLayout === 'kanban' && (
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4 overflow-x-auto pb-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4 overflow-x-auto pb-4">
             {[
+              { title: 'Resignation Submitted', status: 'Resignation Submitted' },
               { title: 'Notice Period', status: 'Notice Period' },
               { title: 'Clearance', status: 'Clearance' },
               { title: 'Exit Interview', status: 'Exit Interview' },
@@ -1181,7 +1234,7 @@ export function OffboardingCenter() {
                       }, {}),
                   ).map(([month, group]) => (
                     <div key={month} className="flex flex-col gap-2">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{month}</h4>
+                      <h4 className="text-xs font-semibold text-muted-foreground">{month}</h4>
                       <div className="flex flex-col gap-2 border-l border-border pl-4">
                         {group.map((c) => (
                           <button
@@ -1405,7 +1458,7 @@ export function OffboardingCenter() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <Card className="p-4 border-border/60">
               <CardHeader className="p-0 pb-3 border-b flex flex-row items-center gap-2">
-                <DoorOpen className="size-4 text-primary" />
+                <DoorOpen className="size-4 text-muted-foreground" />
                 <CardTitle className="text-sm font-semibold text-foreground">Exit Type Analysis</CardTitle>
               </CardHeader>
               <CardContent className="pt-4 px-0 flex flex-col gap-4">
@@ -1428,7 +1481,7 @@ export function OffboardingCenter() {
 
             <Card className="p-4 border-border/60">
               <CardHeader className="p-0 pb-3 border-b flex flex-row items-center gap-2">
-                <UserX className="size-4 text-warning" />
+                <UserX className="size-4 text-muted-foreground" />
                 <CardTitle className="text-sm font-semibold text-foreground">Key Attrition Drivers</CardTitle>
               </CardHeader>
               <CardContent className="pt-4 px-0 flex flex-col gap-3">
@@ -1469,7 +1522,7 @@ export function OffboardingCenter() {
 
             <Card className="p-4 border-border/60">
               <CardHeader className="p-0 pb-3 border-b flex flex-row items-center gap-2">
-                <Building className="size-4 text-success" />
+                <Building className="size-4 text-muted-foreground" />
                 <CardTitle className="text-sm font-semibold text-foreground">Departmental Breakdown</CardTitle>
               </CardHeader>
               <CardContent className="pt-4 px-0 flex flex-col gap-3">
@@ -1669,7 +1722,7 @@ export function OffboardingCenter() {
                             </div>
                             <div className="flex flex-col gap-4 bg-card p-4 rounded-lg border border-border shadow-sm">
                               <div className="flex flex-col gap-2">
-                                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Case Owner</span>
+                                <span className={FIELD_LABEL}>Case owner</span>
                                 {/* THE CASE OWNER, from the record. This was the
                                     invented "Priya Sharma / HR Business Partner" on
                                     every case in every organisation, while
@@ -1686,7 +1739,7 @@ export function OffboardingCenter() {
                               </div>
 
                               <div className="flex flex-col gap-2">
-                                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Final Approval</span>
+                                <span className={FIELD_LABEL}>Final approval</span>
                                 <div className="flex items-center gap-3">
                                   <div className="size-8 rounded-full bg-muted flex items-center justify-center font-bold text-muted-foreground text-xs shrink-0 border">
                                     <User className="size-4 text-muted-foreground" />
@@ -1860,9 +1913,10 @@ export function OffboardingCenter() {
                         <Button 
                           variant="outline" 
                           className="w-full justify-start text-[11px] h-10 gap-3 font-medium bg-card border-border hover:bg-muted/10 shadow-sm"
+                          title="Moves the case to Awaiting F&F. The settlement amount is not calculated on this screen."
                           onClick={() => handleStatusTransition('Awaiting F&F')}
                         >
-                          <Receipt className="size-4 text-muted-foreground" /> Generate F&F
+                          <Receipt className="size-4 text-muted-foreground" /> Mark settlement prepared
                         </Button>
 
                         {activeCaseDetails.approval?.pending ? (
@@ -1879,10 +1933,11 @@ export function OffboardingCenter() {
                               onClick={() => setConfirmation({
                                 title: 'Approve closing this exit case?',
                                 description: 'The case moves to Closed once this is the final approval step.',
+                                confirmLabel: 'Approve closure',
                                 run: () => handleDecideClosure('approve'),
                               })}
                             >
-                              <CheckCircle2 className="size-4 text-muted-foreground" /> Approve Closure
+                              <CheckCircle2 className="size-4 text-muted-foreground" /> Approve closure
                             </Button>
                             <Button
                               variant="outline"
@@ -1890,10 +1945,12 @@ export function OffboardingCenter() {
                               onClick={() => setConfirmation({
                                 title: 'Reject closing this exit case?',
                                 description: 'The case remains open at its current status.',
+                                confirmLabel: 'Reject closure',
+                                destructive: true,
                                 run: () => handleDecideClosure('reject'),
                               })}
                             >
-                              <Trash2 className="size-4 text-destructive" /> Reject Closure
+                              <Trash2 className="size-4 text-destructive" /> Reject closure
                             </Button>
                           </div>
                         ) : (
@@ -1904,10 +1961,12 @@ export function OffboardingCenter() {
                               title: 'Close this exit case?',
                               description: 'The case moves to Closed. Nothing on this screen reopens one, '
                                 + 'and any clearance still outstanding stays outstanding.',
+                              confirmLabel: 'Close exit case',
+                              destructive: true,
                               run: () => handleStatusTransition('Closed'),
                             })}
                           >
-                            <CheckCircle2 className="size-4 text-muted-foreground" /> Close Exit Case
+                            <CheckCircle2 className="size-4 text-muted-foreground" /> Close exit case
                           </Button>
                         )}
                       </div>
@@ -1918,7 +1977,7 @@ export function OffboardingCenter() {
                           className="w-full justify-start text-[11px] h-10 gap-3 font-semibold text-destructive hover:bg-destructive/5 border-destructive/30 hover:border-destructive bg-card"
                           onClick={() => setWithdrawOpen(true)}
                         >
-                          <Trash2 className="size-4 text-destructive" /> Withdraw Resignation
+                          <Trash2 className="size-4 text-destructive" /> Withdraw resignation
                         </Button>
                       </div>
                     </div>
@@ -1939,7 +1998,7 @@ export function OffboardingCenter() {
                         <div key={task.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/5">
                           <div className="flex flex-col gap-0.5">
                             <span className="text-xs font-semibold text-foreground">{task.item}</span>
-                            <span className="text-[10px] font-medium text-muted-foreground uppercase">{task.department} Department</span>
+                            <span className="text-[11px] font-medium text-muted-foreground">{task.department} department</span>
                           </div>
                           <div className="flex items-center gap-2">
                             {(['Pending', 'Cleared', 'N/A'] as const).map((st) => (
@@ -2039,17 +2098,15 @@ export function OffboardingCenter() {
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">Interview Date</label>
-                      <Input 
-                        type="date"
-                        value={interviewForm.date}
-                        onChange={(e) => setInterviewForm(prev => ({ ...prev, date: e.target.value }))}
-                        className="w-full h-9"
+                      <label className={FIELD_LABEL}>Interview date</label>
+                      <DatePicker
+                        value={interviewForm.date || undefined}
+                        onChange={(value) => setInterviewForm(prev => ({ ...prev, date: toIsoDate(value) }))}
                       />
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-[10px] font-bold text-muted-foreground uppercase">Feedback & Exit Notes Summary</label>
+                      <label className={FIELD_LABEL}>Feedback and exit notes summary</label>
                       <Textarea 
                         placeholder="Compile key insights, reason for exit, handover checklist confirmation, feedback on culture, salary, management..."
                         value={interviewForm.notes}
@@ -2136,12 +2193,12 @@ export function OffboardingCenter() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Register New Exit Case</DialogTitle>
-            <DialogDescription>Submit resignation details on behalf of an employee to start the offboarding lifecycle.</DialogDescription>
+            <DialogTitle>Register an exit case</DialogTitle>
+            <DialogDescription>Record a resignation or termination on behalf of an employee to start the offboarding lifecycle.</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateCase} className="flex flex-col gap-4 mt-2">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase">Employee</label>
+              <label className={FIELD_LABEL}>Employee</label>
               {/* `loadingFilters` was tracked and never read, so this form
                   rendered nothing at all while the employee list was in flight -
                   a blank space that looks like a broken dialog rather than one
@@ -2150,15 +2207,18 @@ export function OffboardingCenter() {
                 <div className="h-10 animate-pulse rounded-md bg-muted/50" />
               )}
               {filtersOptions && (
-                <Select 
+                <Select
                   value={newCase.employee_id}
                   onChange={(val) => {
                     const emp = filtersOptions.employees.find(e => e.value === val)
                     setNewCase(prev => ({
                       ...prev,
                       employee_id: val,
-                      department_id: emp?.department_id || '',
-                      manager_id: filtersOptions.employees.find(e => e.department_id === emp?.department_id && e.value !== val)?.value || ''
+                      // The employee's OWN reporting manager, or nobody: when the
+                      // option does not carry one the field stays blank and the
+                      // server applies the employee's record. Never a colleague
+                      // picked because they share a department.
+                      manager_id: managerForEmployee(emp),
                     }))
                   }}
                   placeholder="Select employee..."
@@ -2169,78 +2229,80 @@ export function OffboardingCenter() {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase">Exit Type</label>
-                <Select 
+                <label className={FIELD_LABEL}>Exit type</label>
+                <Select
                   value={newCase.exit_type}
-                  onChange={(val) => setNewCase(prev => ({ ...prev, exit_type: val as 'voluntary' | 'involuntary' }))}
-                  options={[
-                    { label: 'Voluntary (Resigned)', value: 'voluntary' },
-                    { label: 'Involuntary (Terminated)', value: 'involuntary' }
-                  ]}
+                  onChange={(val) => setNewCase(prev => ({ ...prev, exit_type: val }))}
+                  placeholder="Select type..."
+                  options={filtersOptions?.exit_types ?? []}
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase">Reason</label>
-                <Select 
+                <label className={FIELD_LABEL}>Reason</label>
+                <Select
                   value={newCase.exit_reason}
                   onChange={(val) => setNewCase(prev => ({ ...prev, exit_reason: val }))}
-                  options={[
-                    { label: 'Better Opportunity', value: 'Better Opportunity' },
-                    { label: 'Career Change', value: 'Career Change' },
-                    { label: 'Personal Reasons', value: 'Personal Reasons' },
-                    { label: 'Relocation', value: 'Relocation' },
-                    { label: 'Health Issues', value: 'Health Issues' },
-                    { label: 'Termination', value: 'Involuntary/Termination' }
-                  ]}
+                  placeholder="Select reason..."
+                  options={filtersOptions?.reasons ?? []}
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase">Notice Date</label>
-                <Input 
-                  type="date"
-                  value={newCase.notice_date}
-                  onChange={(e) => setNewCase(prev => ({ ...prev, notice_date: e.target.value }))}
+                <label className={FIELD_LABEL}>Notice date</label>
+                <DatePicker
+                  value={newCase.notice_date || undefined}
+                  onChange={(value) => setNewCase(prev => ({ ...prev, notice_date: toIsoDate(value) }))}
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold text-muted-foreground uppercase">Last Working Day</label>
-                <Input 
-                  type="date"
-                  value={newCase.last_working_day}
-                  onChange={(e) => setNewCase(prev => ({ ...prev, last_working_day: e.target.value }))}
+                <label className={FIELD_LABEL}>Last working day</label>
+                <DatePicker
+                  value={newCase.last_working_day || undefined}
+                  onChange={(value) => {
+                    setNewCase(prev => ({ ...prev, last_working_day: toIsoDate(value) }))
+                    setCreateError(null)
+                  }}
                 />
               </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase">Reporting Manager (Handover)</label>
+              <label className={FIELD_LABEL}>Reporting manager (handover)</label>
               {filtersOptions && (
-                <Select 
+                <Select
                   value={newCase.manager_id}
                   onChange={(val) => setNewCase(prev => ({ ...prev, manager_id: val }))}
-                  placeholder="Select manager..."
-                  options={filtersOptions.employees.map(e => ({ label: e.label, value: e.value }))}
+                  placeholder="The employee's own reporting manager"
+                  options={[
+                    { label: "The employee's own reporting manager", value: '' },
+                    ...filtersOptions.employees.map(e => ({ label: e.label, value: e.value })),
+                  ]}
                 />
               )}
+              <p className="text-[11px] text-muted-foreground">Leave this as it is to use the manager on the employee&apos;s record.</p>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase">Campus / Work Location</label>
-              <Input 
-                placeholder="e.g. Pune Campus, Delhi HQ"
-                value={newCase.location}
-                onChange={(e) => setNewCase(prev => ({ ...prev, location: e.target.value }))}
-              />
-            </div>
+            <WorkLocationField
+              label="Work location"
+              notSetLabel="The employee's own centre"
+              value={newCase.location}
+              reference={orgReference}
+              onChange={(location) => setNewCase(prev => ({ ...prev, location }))}
+            />
+
+            {createError && (
+              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {createError}
+              </p>
+            )}
 
             <DialogFooter className="mt-4">
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-              <Button type="submit">Register Exit</Button>
+              <Button type="submit" disabled={submitting}>Register exit</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -2250,21 +2312,28 @@ export function OffboardingCenter() {
       <Dialog open={extendOpen} onOpenChange={setExtendOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Extend Notice Period</DialogTitle>
+            <DialogTitle>Extend the notice period</DialogTitle>
             <DialogDescription>Modify the last working day of the employee.</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4 mt-2">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase">New Last Working Day</label>
-              <Input 
-                type="date" 
-                value={extendDate}
-                onChange={(e) => setExtendDate(e.target.value)}
+              <label className={FIELD_LABEL}>New last working day</label>
+              <DatePicker
+                value={extendDate || undefined}
+                onChange={(value) => {
+                  setExtendDate(toIsoDate(value))
+                  setExtendError(null)
+                }}
               />
             </div>
+            {extendError && (
+              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {extendError}
+              </p>
+            )}
             <DialogFooter>
               <Button variant="outline" onClick={() => setExtendOpen(false)}>Cancel</Button>
-              <Button onClick={handleExtendNotice}>Save Date Extension</Button>
+              <Button onClick={handleExtendNotice} disabled={!extendDate || submitting}>Save new date</Button>
             </DialogFooter>
           </div>
         </DialogContent>
@@ -2279,7 +2348,7 @@ export function OffboardingCenter() {
           </DialogHeader>
           <div className="flex flex-col gap-4 mt-2">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase">Select Handover Lead</label>
+              <label className={FIELD_LABEL}>Handover lead</label>
               {filtersOptions && (
                 <Select 
                   value={assigneeId}
@@ -2301,12 +2370,12 @@ export function OffboardingCenter() {
       <Dialog open={withdrawOpen} onOpenChange={setWithdrawOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Withdraw Resignation Case</DialogTitle>
-            <DialogDescription>Are you sure you want to withdraw this resignation? This exit case will be deleted.</DialogDescription>
+            <DialogTitle>Withdraw this resignation?</DialogTitle>
+            <DialogDescription>The exit case is removed from the list, with its clearance and documents. This cannot be undone from this screen.</DialogDescription>
           </DialogHeader>
           <DialogFooter className="mt-4">
             <Button variant="outline" onClick={() => setWithdrawOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleWithdrawCase}>Withdraw & Delete</Button>
+            <Button variant="destructive" onClick={handleWithdrawCase}>Withdraw resignation</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -2320,6 +2389,7 @@ export function OffboardingCenter() {
           <AlertDialogFooter>
             <Button variant="outline" onClick={() => setConfirmation(null)}>Cancel</Button>
             <Button
+              variant={confirmation?.destructive ? 'destructive' : 'default'}
               onClick={() => {
                 const action = confirmation?.run
                 // Closed before running, so a slow call cannot be confirmed twice.
@@ -2327,7 +2397,7 @@ export function OffboardingCenter() {
                 if (action) void action()
               }}
             >
-              Close the case
+              {confirmation?.confirmLabel ?? 'Confirm'}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2408,7 +2478,7 @@ export function OffboardingCenter() {
           
           <div className="flex flex-col gap-5 flex-1">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase">Department</label>
+              <label className={FIELD_LABEL}>Department</label>
               {filtersOptions && (
                 <Select 
                   value={departmentFilter}
@@ -2420,7 +2490,7 @@ export function OffboardingCenter() {
             </div>
             
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase">Exit Reason</label>
+              <label className={FIELD_LABEL}>Exit reason</label>
               {filtersOptions && (
                 <Select 
                   value={reasonFilter}
@@ -2432,16 +2502,12 @@ export function OffboardingCenter() {
             </div>
             
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-bold text-muted-foreground uppercase">Exit Type</label>
+              <label className={FIELD_LABEL}>Exit type</label>
               <Select 
                 value={exitTypeFilter}
                 onChange={(val) => setExitTypeFilter(val)}
                 placeholder="All Types"
-                options={[
-                  { label: 'All Types', value: '' },
-                  { label: 'Voluntary', value: 'voluntary' },
-                  { label: 'Involuntary', value: 'involuntary' }
-                ]}
+                options={[{ label: 'All Types', value: '' }, ...(filtersOptions?.exit_types ?? [])]}
               />
             </div>
           </div>

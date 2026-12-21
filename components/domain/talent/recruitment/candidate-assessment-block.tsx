@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  ClipboardCheck, Copy, Check, Loader2, Send, AlertTriangle, Sparkles,
+  ClipboardCheck, Copy, Check, Loader2, Send, AlertTriangle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -146,7 +146,7 @@ export function CandidateAssessmentBlock({
           Assessment
         </p>
         {result?.status && (
-          <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
             {result.status}
           </span>
         )}
@@ -271,13 +271,12 @@ export function CandidateAssessmentBlock({
                     </p>
                   )}
                   {a.ai_feedback && (
-                    <p className="mt-1.5 flex items-start gap-1 text-[11px] italic text-muted-foreground">
-                      <Sparkles className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                    <p className="mt-1.5 text-xs italic text-muted-foreground">
                       {a.ai_feedback}
                     </p>
                   )}
                   {a.scored_by && (
-                    <p className="mt-1 text-[10px] uppercase tracking-wide text-muted-foreground/70">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       marked by {a.scored_by}
                     </p>
                   )}

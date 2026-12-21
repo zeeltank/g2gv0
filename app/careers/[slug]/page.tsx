@@ -4,17 +4,14 @@ import { useEffect, useMemo, useState, use } from 'react'
 import Link from 'next/link'
 import {
   ArrowRight,
-  Briefcase,
   Building2,
   CalendarClock,
   Clock,
   Globe,
   Inbox,
-  Laptop,
   MapPin,
   Search,
   SlidersHorizontal,
-  Sparkles,
   Users,
 } from 'lucide-react'
 
@@ -43,15 +40,15 @@ import {
  *
  * The product's own tokens - card, muted, primary, success - not a second
  * palette invented for the public side. A candidate who is later hired should
- * recognise the software they applied through. The one place this page spends
- * anything extra is the masthead, which carries a soft primary wash because it
- * is the only moment that has to say "this is a real company, hiring".
+ * recognise the software they applied through. The masthead is a plain card: no
+ * gradient wash, no blur, no decorative icons - the company's name and what it is
+ * hiring for are what a candidate came to read.
  *
  * ── EVERY BADGE ON THIS PAGE IS A FACT ──────────────────────────────────────
  *
- * "Closing soon" appears at 7 days or fewer, "New" at 14 days or less since
+ * "Closing soon" appears at 7 days or fewer, "Posted ... ago" within 14 days of
  * posting, "Remote" only when the posting says so. None of them is decoration:
- * a candidate scanning ten roles is looking for exactly these three signals, and
+ * a candidate scanning ten roles is looking for exactly these signals, and
  * a badge that fires on nothing teaches them to ignore all badges.
  *
  * Layout is keyed to @container/careers rather than viewport breakpoints, so the
@@ -97,6 +94,14 @@ function closingLabel(deadline: string | null) {
     day: 'numeric',
     month: 'short',
   })
+}
+
+/** When it was posted, as a fact: replaces the "New" badge with its sparkle. */
+function postedLabel(age: number) {
+  const days = Math.abs(age)
+  if (days === 0) return 'Posted today'
+  if (days === 1) return 'Posted yesterday'
+  return `Posted ${days} days ago`
 }
 
 export default function CareersPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -171,10 +176,7 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
     <div className="@container/careers min-h-screen bg-muted/30">
       <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 @3xl/careers:px-6 @3xl/careers:py-12">
 
-        {/* ── Masthead ───────────────────────────────────────────────────
-            The one place this page spends anything: a soft wash off the
-            product's own primary, so it reads as the company's front door
-            rather than as another table. */}
+        {/* ── Masthead: a plain card with the company's name. ─────────────── */}
         {loading && !org ? (
           <Card className="shadow-sm">
             <CardContent className="flex flex-col gap-3 p-6">
@@ -184,17 +186,14 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
             </CardContent>
           </Card>
         ) : org ? (
-          <Card className="overflow-hidden border-primary/15 shadow-sm">
-            <div className="bg-gradient-to-br from-primary/10 via-primary/5 to-transparent">
+          <Card className="overflow-hidden shadow-sm">
+            <div>
               <CardContent className="flex flex-col gap-6 p-6 @2xl/careers:p-8">
                 <div className="flex flex-wrap items-start gap-4">
-                  <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary text-xl font-bold text-primary-foreground shadow-sm">
+                  <div className="flex size-16 shrink-0 items-center justify-center rounded-lg bg-muted text-xl font-bold text-foreground" aria-hidden="true">
                     {initials(org.name)}
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
-                      We&rsquo;re hiring
-                    </span>
                     <h1 className="text-2xl font-bold leading-tight tracking-tight text-foreground @2xl/careers:text-4xl">
                       {org.name}
                     </h1>
@@ -230,21 +229,18 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
                 {!loading && (
                   <div className="grid grid-cols-2 gap-3 @xl/careers:grid-cols-4">
                     {([
-                      ['Open roles', postings.length, Briefcase],
-                      ['Teams', departments.length, Users],
-                      ['Locations', locations.length, MapPin],
-                      ['Remote roles', remoteCount, Laptop],
+                      ['Open roles', postings.length],
+                      ['Teams', departments.length],
+                      ['Locations', locations.length],
+                      ['Remote roles', remoteCount],
                     ] as const)
                       .filter(([, value]) => value > 0)
-                      .map(([label, value, Icon]) => (
+                      .map(([label, value]) => (
                         <div
                           key={label}
-                          className="flex flex-col gap-0.5 rounded-xl border border-border/60 bg-card/80 px-4 py-3 backdrop-blur-sm"
+                          className="flex flex-col gap-0.5 rounded-lg border border-border/60 bg-card px-4 py-3"
                         >
-                          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                            <Icon className="size-3.5" aria-hidden="true" />
-                            {label}
-                          </span>
+                          <span className="text-xs font-medium text-muted-foreground">{label}</span>
                           <span className="text-2xl font-bold tabular-nums text-foreground">{value}</span>
                         </div>
                       ))}
@@ -269,7 +265,7 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
         {/* ── Filters. Every dropdown is built from the postings themselves,
                so nothing is ever offered that would return an empty list. ── */}
         {showFilters && (
-          <div className="sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-b border-border/60 bg-muted/80 px-4 py-3 backdrop-blur @3xl/careers:-mx-6 @3xl/careers:px-6">
+          <div className="sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-b border-border/60 bg-muted px-4 py-3 @3xl/careers:-mx-6 @3xl/careers:px-6">
             <div className="relative min-w-[200px] flex-1">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -286,6 +282,7 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
             {departments.length > 1 && (
               <div className="w-[170px]">
                 <Select
+                  aria-label="Filter by team"
                   value={department}
                   onChange={setDepartment}
                   options={[{ value: ALL, label: 'All teams' }, ...departments.map((v) => ({ value: v, label: v }))]}
@@ -295,6 +292,7 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
             {locations.length > 1 && (
               <div className="w-[160px]">
                 <Select
+                  aria-label="Filter by location"
                   value={location}
                   onChange={setLocation}
                   options={[{ value: ALL, label: 'All locations' }, ...locations.map((v) => ({ value: v, label: v }))]}
@@ -304,6 +302,7 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
             {employments.length > 1 && (
               <div className="w-[150px]">
                 <Select
+                  aria-label="Filter by employment type"
                   value={employment}
                   onChange={setEmployment}
                   options={[{ value: ALL, label: 'Any type' }, ...employments.map((v) => ({ value: v, label: v }))]}
@@ -313,6 +312,7 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
             {workModes.length > 1 && (
               <div className="w-[150px]">
                 <Select
+                  aria-label="Filter by work mode"
                   value={workMode}
                   onChange={setWorkMode}
                   options={[{ value: ALL, label: 'Anywhere' }, ...workModes.map((v) => ({ value: v, label: v }))]}
@@ -340,7 +340,7 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
         {/* ── The roles ──────────────────────────────────────────────────── */}
         <div className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+            <h2 className="text-sm font-semibold text-foreground">
               {filtered ? 'Matching roles' : 'Open roles'}
             </h2>
             {!loading && (
@@ -408,15 +408,8 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
                           <h3 className="text-base font-bold text-foreground transition-colors group-hover:text-primary">
                             {posting.title}
                           </h3>
-                          {isNew && (
-                            <Badge className="gap-1 px-1.5 py-0 text-[10px]">
-                              <Sparkles className="size-2.5" aria-hidden="true" />
-                              New
-                            </Badge>
-                          )}
                           {posting.work_mode === 'Remote' && (
-                            <Badge variant="secondary" className="gap-1 px-1.5 py-0 text-[10px]">
-                              <Laptop className="size-2.5" aria-hidden="true" />
+                            <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
                               Remote
                             </Badge>
                           )}
@@ -448,6 +441,8 @@ export default function CareersPage({ params }: { params: Promise<{ slug: string
                               {posting.positions} openings
                             </span>
                           )}
+                          {/* Said as a fact (when it was posted), not as a "New" badge with a sparkle. */}
+                          {isNew && age !== null && <span>{postedLabel(age)}</span>}
                         </div>
                       </div>
 
