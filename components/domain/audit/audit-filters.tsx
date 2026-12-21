@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { DatePicker } from '@/components/ui/date-picker'
 import { SearchInput } from '@/components/ui/search-input'
 import { Select } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import {
   EMPTY_FILTERS,
@@ -16,8 +17,28 @@ import {
   dateToDayString,
   setDateFilter,
 } from '@/lib/audit/format'
+import { actionsForView, type ModuleView } from '@/lib/audit/module-view'
 import type { AuditFacets, AuditFilters } from '@/services/audit'
 import { AuditPersonFilter } from './audit-person-filter'
+
+const CENTRAL_VIEW: ModuleView = { state: 'none' }
+
+/** The module the list is about, with the one way out of it. Beside it the list is that module's records only; "All modules" is the whole log again. */
+function ModuleChip({ name, onClear }: { name: string; onClear: () => void }) {
+  return (
+    // 32px tall like every control beside it (Filters, Reset, Refresh); the accent is the one that marks a selection, and it is the only one on the bar.
+    <div role="group" aria-label="Module view" className="inline-flex h-8 max-w-full items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 pl-3 pr-1 text-sm font-medium text-foreground">
+      <span className="min-w-0 truncate">{name}</span>
+      <button
+        type="button"
+        onClick={onClear}
+        className="inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-normal text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        All modules
+      </button>
+    </div>
+  )
+}
 
 /** A date picker hands back a Date; the query wants `YYYY-MM-DD`, the day the person clicked. */
 function dayOf(picked: Date | string | undefined): string {
@@ -52,6 +73,8 @@ export interface AuditFilterBarProps {
   showPerson?: boolean
   /** Controls that sit at the right end of the toolbar (refresh, export). */
   actions?: ReactNode
+  /** The module view the list is in. Absent or `none`: the central log, with the module list as before. */
+  view?: ModuleView
   /** Makes the control ids unique when two bars are on one page. */
   idPrefix: string
 }
@@ -69,24 +92,33 @@ export function AuditFilterBar({
   showModuleAndAction = true,
   showPerson = true,
   actions,
+  view = CENTRAL_VIEW,
   idPrefix,
 }: AuditFilterBarProps) {
   const [open, setOpen] = useState(false)
-  const chips = useMemo(() => activeFilterChips(filters, { modules: facets?.modules, actions: facets?.actions }), [filters, facets])
+  const scope = view.state === 'ready' ? view.scope : null
+  const chips = useMemo(
+    () => activeFilterChips(filters, { modules: facets?.modules, actions: facets?.actions, sections: scope?.sections }),
+    [filters, facets, scope],
+  )
 
   const moduleOptions = useMemo(
     () => [{ value: '', label: 'All modules' }, ...(facets?.modules ?? []).map((module) => ({ value: module.key, label: module.name }))],
     [facets],
   )
 
+  // Inside a module view the list's own parts replace the central module list, and only a module with more than one part has anything to choose.
+  const sectionOptions = useMemo(
+    () => [{ value: '', label: 'All sections' }, ...(scope?.sections ?? []).map((section) => ({ value: section.key, label: section.name }))],
+    [scope],
+  )
+
   const actionOptions = useMemo(
     () => [
       { value: '', label: 'All actions' },
-      ...(facets?.actions ?? [])
-        .filter((action) => !filters.module || action.module === filters.module)
-        .map((action) => ({ value: action.type, label: action.label })),
+      ...actionsForView(facets?.actions ?? [], filters, view).map((action) => ({ value: action.type, label: action.label })),
     ],
-    [facets, filters.module],
+    [facets, filters, view],
   )
 
   const panelId = `${idPrefix}-filters`
@@ -106,9 +138,13 @@ export function AuditFilterBar({
           Filters{chips.length > 0 ? ` (${chips.length})` : ''}
         </Button>
 
+        {scope && <ModuleChip name={scope.name} onClear={() => onChange({ ...filters, scope: '', section: '' })} />}
+        {view.state === 'resolving' && <Skeleton role="status" aria-label="Loading the module" className="h-8 w-40 rounded-lg" />}
+
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {chips.length > 0 && (
-            <Button type="button" variant="ghost" onClick={() => onChange(EMPTY_FILTERS)}>
+            // Reset clears what was chosen here; the module the person is working in stays until "All modules".
+            <Button type="button" variant="ghost" onClick={() => onChange({ ...EMPTY_FILTERS, scope: filters.scope })}>
               Reset
             </Button>
           )}
@@ -141,19 +177,38 @@ export function AuditFilterBar({
 
         {showModuleAndAction && (
           <>
-            <Field label="Module">
-              <Select
-                aria-label="Module"
-                value={filters.module}
-                options={moduleOptions}
-                disabled={!facets}
-                onChange={(module) => {
-                  // An action belongs to one module: keep it only if it still does.
-                  const keep = facets?.actions.find((action) => action.type === filters.action)?.module === module
-                  onChange({ ...filters, module, action: keep ? filters.action : '' })
-                }}
-              />
-            </Field>
+            {scope ? (
+              scope.sections.length > 1 && (
+                <Field label="Section">
+                  <Select
+                    aria-label="Section"
+                    value={filters.section}
+                    options={sectionOptions}
+                    onChange={(section) => {
+                      // An action belongs to one section: keep it only if it is still on offer.
+                      const stays = actionsForView(facets?.actions ?? [], { module: '', section }, view).some((action) => action.type === filters.action)
+                      onChange({ ...filters, section, action: stays ? filters.action : '' })
+                    }}
+                  />
+                </Field>
+              )
+            ) : (
+              view.state !== 'resolving' && (
+                <Field label="Module">
+                  <Select
+                    aria-label="Module"
+                    value={filters.module}
+                    options={moduleOptions}
+                    disabled={!facets}
+                    onChange={(module) => {
+                      // An action belongs to one module: keep it only if it still does.
+                      const keep = facets?.actions.find((action) => action.type === filters.action)?.module === module
+                      onChange({ ...filters, module, action: keep ? filters.action : '' })
+                    }}
+                  />
+                </Field>
+              )
+            )}
 
             <Field label="Action">
               <Select

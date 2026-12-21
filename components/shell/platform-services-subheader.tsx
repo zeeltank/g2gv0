@@ -77,8 +77,9 @@ import { PlatformServiceIcon } from '@/lib/platform/icons'
 import { MODULE_LABEL } from '@/lib/platform/access-links'
 import { useCurrentPlatformModule } from '@/hooks/use-current-platform-module'
 import { useActiveModule } from '@/hooks/use-active-module'
+import { usePlatformServicesAccess } from '@/hooks/use-platform-services-access'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
-import { moduleIdForPlatformKey } from '@/lib/platform/module-scope'
+import { auditLogHref, isStripServiceVisible, moduleIdForPlatformKey } from '@/lib/platform/module-scope'
 import { OWN_ROUTE_SERVICES } from '@/components/shell/platform-shell'
 import { cn } from '@/lib/utils'
 
@@ -118,6 +119,7 @@ function PlatformServicesSubheaderContent({ inert }: { inert: boolean }) {
    */
   const { moduleId, platformKey, navModule } = useActiveModule()
   const { modules } = useSidebarNavigation()
+  const access = usePlatformServicesAccess()
   const moduleKey = scopedByQuery ?? platformKey
   const activeMenuSlug = /^\/module\/([^/?#]+)/.exec(navModule?.accessLink ?? '')?.[1]
   const moduleRouteKey = /^\/intelligence\/module\/([^/?#]+)/.exec(pathname ?? '')?.[1]
@@ -130,9 +132,11 @@ function PlatformServicesSubheaderContent({ inert }: { inert: boolean }) {
     moduleIntelligenceByKey(moduleRouteKey ? decodeSegment(moduleRouteKey) : '')?.key ??
     null
 
-  const items = moduleKey
+  const scopedItems = moduleKey
     ? DECENTRALIZABLE_SERVICES.filter((service) => service.decentralizedModules?.includes(moduleKey))
     : DECENTRALIZABLE_SERVICES
+  // The Audit Log answers 403 to anyone without the Audit right, so the bar offers it only to a person who holds it: the right the central screen and the launcher ask for.
+  const items = scopedItems.filter((service) => isStripServiceVisible(service, access))
 
   // On a `/platform-services/*?module=crm` page the URL names the module but carries no menu id: take it from the live tree,
   // so AI Stack opens the module's own page instead of a "choose a module" picker.
@@ -162,11 +166,14 @@ function PlatformServicesSubheaderContent({ inert }: { inert: boolean }) {
             mechanism all five of them already read.
           */
           const isModuleAiStack = service.slug === 'ai-stack' && moduleAiStackHref !== null
+          // The Audit Log opens the module's own view of the log, and the section too when this page is inside one.
           const href = isModuleAiStack
             ? moduleAiStackHref
-            : moduleKey
-              ? `${service.destination.href}?module=${moduleKey}`
-              : service.destination.href
+            : service.slug === 'audit'
+              ? auditLogHref(service.destination.href, moduleKey, pathname)
+              : moduleKey
+                ? `${service.destination.href}?module=${moduleKey}`
+                : service.destination.href
           const isActive = isModuleAiStack
             ? pathname === moduleAiStackHref
             : pathname === service.destination.href

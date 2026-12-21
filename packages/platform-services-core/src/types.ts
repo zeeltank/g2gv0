@@ -90,7 +90,12 @@ export interface PlatformService {
    * navigation also carries a scoped tab into this service, reached as
    * `{destination.href}?module={key}` — the decentralized path, alongside this same
    * service's central, unscoped one. Absent or empty for a service no module scopes
-   * (RBAC, Audit, Event Bus and the rest are platform-wide, not one module's).
+   * (RBAC, Event Bus and the rest are platform-wide, not one module's).
+   *
+   * The Audit Log is scoped too, on purpose (21 Dec 2026): opened from a module's bar it
+   * is the same screen asked a narrower question, `?module={key}` (plus `&section=` from a
+   * page inside one of the module's parts). It is still ONE log and ONE screen, and it
+   * shows only to a person who holds the Audit right.
    */
   decentralizedModules?: readonly string[]
   /**

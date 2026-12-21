@@ -169,6 +169,8 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     toBuild: [],
     status: 'live',
     destination: { kind: 'own-route', href: '/platform-services/audit-log' },
+    // Opened from a module's bar it is the same screen asked a narrower question (?module=<key>, plus &section=<audit module> from a page inside one): so it is scoped to all seven.
+    decentralizedModules: DECENTRALIZED_MODULES,
     phase: 1,
   },
   {

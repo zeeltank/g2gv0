@@ -302,6 +302,41 @@ describe('filters', () => {
     assert.deepEqual(filtersToParams(filters({ q: '   ' })), {})
   })
 
+  it('sends a module view as scope, and its section as module: the server ANDs the two', () => {
+    assert.deepEqual(filtersToParams(filters({ scope: 'talent' })), { scope: 'talent' })
+    assert.deepEqual(filtersToParams(filters({ scope: 'talent', section: 'recruitment' })), { scope: 'talent', module: 'recruitment' })
+    assert.deepEqual(
+      filtersToParams(filters({ scope: 'hrms', section: 'leave', action: 'leave.decided', outcome: 'failure', from: '2026-12-01' })),
+      { scope: 'hrms', module: 'leave', action: 'leave.decided', outcome: 'failure', from: '2026-12-01' },
+    )
+  })
+
+  it('sends no scope when none is set, and a section alone means nothing: the central module filter is untouched', () => {
+    assert.deepEqual(filtersToParams(filters({ module: 'rbac' })), { module: 'rbac' })
+    assert.deepEqual(filtersToParams(filters({ section: 'recruitment' })), {})
+    assert.deepEqual(filtersToParams(filters({ module: 'rbac', section: 'recruitment' })), { module: 'rbac' })
+  })
+
+  it('inside a module view the central module is not sent beside the section, so the two never both narrow one request', () => {
+    assert.deepEqual(filtersToParams(filters({ scope: 'talent', module: 'rbac' })), { scope: 'talent' })
+    assert.deepEqual(filtersToParams(filters({ scope: 'talent', section: 'mobility', module: 'rbac' })), { scope: 'talent', module: 'mobility' })
+  })
+
+  it('names the section chip by the server\'s own name, falls back to its key, and leaves the module itself to the chip beside the bar', () => {
+    const sections = [{ key: 'recruitment', name: 'Recruitment' }]
+
+    assert.deepEqual(activeFilterChips(filters({ scope: 'talent' }), { sections }), [])
+    assert.equal(hasActiveFilters(filters({ scope: 'talent' })), false)
+    assert.deepEqual(
+      activeFilterChips(filters({ scope: 'talent', section: 'recruitment', action: 'job.posted' }), { sections, actions: [{ type: 'job.posted', label: 'Job posted' }] }).map((chip) => chip.label),
+      ['Section: Recruitment', 'Action: Job posted'],
+    )
+    assert.equal(activeFilterChips(filters({ scope: 'talent', section: 'mobility' }))[0].label, 'Section: mobility')
+
+    const chip = activeFilterChips(filters({ scope: 'talent', section: 'recruitment', action: 'job.posted' }), { sections })[0]
+    assert.deepEqual(clearFilters(filters({ scope: 'talent', section: 'recruitment', action: 'job.posted' }), chip.clears), filters({ scope: 'talent' }))
+  })
+
   it('makes one chip per filter, with the names the person sees', () => {
     const chips = activeFilterChips(
       filters({ from: '2026-12-01', to: '2026-12-14', module: 'rbac', action: 'role.assigned', person: { id: 77, name: 'Asha Patel' }, mode: 'automatic', outcome: 'denied', q: 'asha' }),

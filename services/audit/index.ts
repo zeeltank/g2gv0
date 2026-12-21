@@ -8,6 +8,7 @@
 
 import { ApiError, apiClient, buildApiUrl } from '@/services/core'
 import { readLaravelSession } from '@/lib/laravel-session'
+import { normaliseScopes } from '@/lib/audit/module-view'
 import type {
   AuditEntryDetail,
   AuditFacets,
@@ -108,6 +109,7 @@ export const auditService = {
       outcomes: data.outcomes,
       tiers: data.tiers,
       can_export: data.can_export,
+      scopes: normaliseScopes(data.scopes),
     }
   },
 

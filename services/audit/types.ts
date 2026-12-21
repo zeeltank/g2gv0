@@ -117,6 +117,22 @@ export interface AuditPage {
   as_of?: string | null
 }
 
+/** One section of a module view: an audit module key and the name it has INSIDE that module (`recruitment` -> "Recruitment"). */
+export interface AuditScopeSection {
+  key: string
+  name: string
+}
+
+/**
+ * A module view the server offers (`facets.scopes`, CONTRACT-MODULE-VIEWS section 1): the platform module a person works in, and the audit modules that make it up.
+ * The server is the only source of these names and of which section belongs to which module; the screen never keeps a copy.
+ */
+export interface AuditScope {
+  key: string
+  name: string
+  sections: AuditScopeSection[]
+}
+
 export interface AuditFacets {
   modules: { key: string; name: string }[]
   actions: { type: string; label: string; module: string | null }[]
@@ -124,6 +140,8 @@ export interface AuditFacets {
   tiers?: string[]
   /** True for the full tier. The screen shows Export only when this is exactly true. */
   can_export?: boolean
+  /** The module views this server knows. Absent on a server that has not been deployed with them: only a key listed here may be asked for as `scope`. */
+  scopes?: AuditScope[]
 }
 
 export interface AuditHealth {
@@ -153,10 +171,17 @@ export interface AuditPerson {
   name: string
 }
 
-/** What the filter bar holds. Dates are `YYYY-MM-DD` days in the display zone. `''` means "not filtered". */
+/**
+ * What the filter bar holds. Dates are `YYYY-MM-DD` days in the display zone. `''` means "not filtered".
+ *
+ * `scope` is the module view (`talent`) and `section` the part of it (`recruitment`); they travel as `scope` and `module`. With a `scope` set the filter bar offers
+ * the section and not the central `module` list, so the two never both narrow one request.
+ */
 export interface AuditFilters {
   from: string
   to: string
+  scope: string
+  section: string
   module: string
   action: string
   person: AuditPerson | null
