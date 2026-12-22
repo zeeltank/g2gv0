@@ -29,6 +29,14 @@ export interface Candidate {
   skills?: string
   status?: string
   department?: string
+  /**
+   * The recruiter assigned to this application (Assign recruiter on the Candidates table): their user id and their NAME, both null when nobody is. This is not
+   * `recruiter` above, which is what the screen prints: on a server that has no assignment yet, that falls back to the job's creator.
+   */
+  recruiterId: string | null
+  recruiterName: string | null
+  /** The tags put on this application (Add tag on the Candidates table); an empty list when there are none. */
+  tags: string[]
 }
 
 export interface Requisition {

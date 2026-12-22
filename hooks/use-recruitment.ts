@@ -14,6 +14,47 @@ import type { TeamOverviewApi } from '@/types/recruitment'
 /** One shared empty lookup, so the "nobody loaded yet" value is the same object on every render. */
 const NO_PEOPLE: PeopleById = {}
 
+/**
+ * What an application row says about who is assigned to it and what it is tagged with (hp_erp Docs/talent-management/BULK-ACTIONS-CONTRACT.md).
+ *
+ * `known` is true when a row carries a `recruiter_id` KEY, even a null one: the server has the column, and null means nobody is assigned. A server that has not
+ * been given the column leaves the key out, `known` is false, and the screen keeps its older guess (the job's creator) for the recruiter it prints. A missing
+ * `tags` is an empty list, never a crash.
+ */
+export interface Assignment {
+  known: boolean
+  recruiterId: string | null
+  recruiterName: string | null
+  tags: string[]
+}
+
+function tagsOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const tags: string[] = []
+  for (const item of value) {
+    const tag = typeof item === 'string' ? item.trim() : ''
+    if (tag === '' || seen.has(tag.toLowerCase())) continue
+    seen.add(tag.toLowerCase())
+    tags.push(tag)
+  }
+  return tags
+}
+
+/** Reads the assignment from the first row that has the field: the application list first, then the kanban row. */
+export function readAssignment(...rows: Array<object | null | undefined>): Assignment {
+  const withRecruiter = rows.find((row) => row != null && 'recruiter_id' in row) as Record<string, unknown> | undefined
+  const withTags = rows.find((row) => row != null && 'tags' in row) as Record<string, unknown> | undefined
+  const rawId = withRecruiter?.recruiter_id
+  const recruiterId = rawId === null || rawId === undefined || rawId === '' || Number(rawId) === 0 ? null : String(rawId)
+  const rawName = withRecruiter?.recruiter_name
+  const recruiterName = recruiterId !== null && typeof rawName === 'string' && rawName.trim() !== '' ? rawName.trim() : null
+  return { known: withRecruiter !== undefined, recruiterId, recruiterName, tags: tagsOf(withTags?.tags) }
+}
+
+/** A candidate row as the screen builds it: the kanban row with the application's fields, and what it says about the assignment. */
+type CandidateRow = CandidateKanbanApi & { assignment?: Assignment }
+
 function uniqueById<T extends { id: string | number }>(rows: T[]) {
   return Array.from(new Map(rows.map((row) => [String(row.id), row])).values())
 }
@@ -60,7 +101,7 @@ function normalizeKanbanStage(application: CandidateKanbanApi): Candidate['stage
   )
 }
 
-function mapKanbanCandidate(application: CandidateKanbanApi): Candidate {
+function mapKanbanCandidate(application: CandidateRow): Candidate {
   const recruiter = application.recruiter_name?.trim() || '—'
   const candidateName =
     [application.first_name, application.middle_name, application.last_name].filter(Boolean).join(' ').trim()
@@ -102,6 +143,9 @@ function mapKanbanCandidate(application: CandidateKanbanApi): Candidate {
     skills: application.skills ?? undefined,
     status: application.status,
     department: application.department_name ?? undefined,
+    recruiterId: application.assignment?.recruiterId ?? null,
+    recruiterName: application.assignment?.recruiterName ?? null,
+    tags: application.assignment?.tags ?? [],
   }
 }
 
@@ -222,10 +266,14 @@ export function useRecruitment() {
               const application = applicationsById.get(String(candidate.candidate_id ?? candidate.id))
               const jobId = application?.job_id ?? candidate.job_id ?? candidate.position_id
               const job = jobId == null ? undefined : jobsById.get(String(jobId))
-              const recruiterId = application?.recruiter_id
-                ?? candidate.recruiter_id
-                ?? job?.created_by
-                ?? application?.created_by
+              // A server that holds real assignments answers for itself, a null included: the job's creator is only a guess for a server that does not.
+              const assignment = readAssignment(application, candidate)
+              const recruiterId = assignment.known
+                ? assignment.recruiterId
+                : application?.recruiter_id
+                  ?? candidate.recruiter_id
+                  ?? job?.created_by
+                  ?? application?.created_by
               return {
                 ...application,
                 ...candidate,
@@ -234,10 +282,13 @@ export function useRecruitment() {
                 current_location: candidate.current_location ?? application?.current_location ?? job?.location,
                 source: candidate.source ?? application?.source,
                 recruiter_id: recruiterId,
-                recruiter_name: candidate.recruiter_name
-                  ?? application?.recruiter_name
-                  ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null),
-              } as CandidateKanbanApi
+                recruiter_name: assignment.known
+                  ? (assignment.recruiterName ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null))
+                  : candidate.recruiter_name
+                    ?? application?.recruiter_name
+                    ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null),
+                assignment,
+              } as CandidateRow
             })(),
           ]),
         ).values(),
@@ -246,7 +297,8 @@ export function useRecruitment() {
       applicationRows.forEach((application: JobApplicationApi) => {
         if (candidateRowIds.has(String(application.id))) return
         const job = jobsById.get(String(application.job_id))
-        const recruiterId = application.recruiter_id ?? job?.created_by ?? application.created_by
+        const assignment = readAssignment(application)
+        const recruiterId = assignment.known ? assignment.recruiterId : application.recruiter_id ?? job?.created_by ?? application.created_by
         candidateRows.push({
           ...application,
           candidate_id: application.id,
@@ -254,9 +306,12 @@ export function useRecruitment() {
           job_title: job?.title,
           stage: candidateStage(application.status),
           recruiter_id: recruiterId,
-          recruiter_name: application.recruiter_name
-            ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null),
-        } as CandidateKanbanApi)
+          recruiter_name: assignment.known
+            ? (assignment.recruiterName ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null))
+            : application.recruiter_name
+              ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null),
+          assignment,
+        } as CandidateRow)
       })
       const counts = new Map<string, number>()
       candidateRows.forEach((row) => {

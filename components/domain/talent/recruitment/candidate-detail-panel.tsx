@@ -35,6 +35,7 @@ import { formatAmount, formatDay } from './recruitment-format'
 import { useCandidateScreeningResult } from '@/hooks/use-recruitment'
 import { ResumeReviewBlock } from './resume-review-block'
 import { CandidateAssessmentBlock } from './candidate-assessment-block'
+import { CandidateTags } from './bulk-tag-chips'
 
 interface CandidateDetailPanelProps {
   candidate: Candidate | null
@@ -128,6 +129,7 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
   const detailRows = [
     { label: 'Current Stage', value: candidate.stage, isStage: true },
     { label: 'Recruiter', value: candidate.recruiter },
+    { label: 'Tags', value: '', isTags: true },
     { label: 'Source', value: candidate.source },
     { label: 'Location', value: application?.current_location ?? candidate.location },
     { label: 'Experience', value: application?.experience ?? candidate.experience },
@@ -244,6 +246,8 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
                   />
                   {moveError && <span role="alert" className="max-w-[180px] text-right text-[11px] text-destructive">{moveError}</span>}
                 </div>
+              ) : 'isTags' in row && row.isTags ? (
+                <CandidateTags tags={candidate.tags} max={6} className="max-w-[220px] justify-end" />
               ) : 'isResume' in row && row.isResume ? (
                 <div className="flex items-center gap-2">
                   {/* The file name, not the storage path it lives under. */}
