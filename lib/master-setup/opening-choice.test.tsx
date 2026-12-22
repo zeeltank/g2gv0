@@ -64,7 +64,7 @@ describe('the turn-on step: how should people start?', () => {
     assert.deepEqual(usedHeadings(e), ['Left now Used'])
     assert.deepEqual(usedValues(e), ['12', '9'])
     assert.equal((textOf(dialog(e).querySelector('table')).match(/\bUsed\b/g) ?? []).length, 1, 'the word is there once, on one column')
-    assert.match(textOf(dialog(e)), /Priya Shah Casual leave 12 21 Ravi Menon Casual leave 9 11/, 'both numbers are on every row')
+    assert.match(textOf(dialog(e)), /Priya Shah Casual leave 12 21 Ravi Menon ?Changes from 9 days to 11 days\. The new rule counts his joining month Casual leave 9 11/, 'both numbers are on every row, and the changed balance is said under its person')
   })
 
   it('moves the word “Used” to the other column when the other way is chosen, and back', async () => {

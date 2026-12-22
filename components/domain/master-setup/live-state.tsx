@@ -97,6 +97,14 @@ function Rows<T>({ rows, head, row, label }: { rows: readonly T[]; head: ReactNo
   )
 }
 
+/** One row of either table: a person and a leave type. */
+const rowKey = (item: { person: string; leave_type: string }) => `${item.person}\u0000${item.leave_type}`
+
+/** The quiet sentence under a person's name, when there is one. */
+function RowNote({ text }: { text: string | undefined }) {
+  return text ? <span className="block text-xs text-muted-foreground">{text}</span> : null
+}
+
 /** The word that marks the column that will be used, under its heading. */
 function UsedWord() {
   return <span className="block text-xs font-medium text-foreground">{COPY.openingUsed}</span>
@@ -125,6 +133,13 @@ export function TurnOnDrawer({ open, onClose, client, areaKey, areaTitle, today,
 
   const data = preview.value
   const people = data?.people ?? 0
+  // A person who is in both tables gets one sentence under their name in the first, so the same people and numbers are not listed twice. A long first table is cut at "Show all", so then the
+  // changes stay in their own table where none can hide.
+  const opening = data?.opening ?? []
+  const merge = opening.length > 0 && opening.length <= ROWS_SHOWN
+  const rowKeys = new Set(opening.map(rowKey))
+  const noteOf = new Map((merge ? data?.differences ?? [] : []).filter((item) => rowKeys.has(rowKey(item))).map((item) => [rowKey(item), COPY.differenceNote(item.old, item.new, item.reason)] as const))
+  const alone = (data?.differences ?? []).filter((item) => !noteOf.has(rowKey(item)))
   const ready = data !== null && data.ready && !busy
 
   const modes = data?.modes ?? []
@@ -255,7 +270,10 @@ export function TurnOnDrawer({ open, onClose, client, areaKey, areaTitle, today,
                   }
                   row={(item, index) => (
                     <tr key={`${item.person}-${item.leave_type}-${index}`}>
-                      <th scope="row" className="py-2 pr-3 font-normal text-foreground">{item.person}</th>
+                      <th scope="row" className="py-2 pr-3 font-normal text-foreground">
+                        {item.person}
+                        <RowNote text={noteOf.get(rowKey(item))} />
+                      </th>
                       <td className="py-2 pr-3 text-muted-foreground">{item.leave_type}</td>
                       <td data-used={mode === 'legacy' ? 'true' : undefined} className={cn('py-2 text-right tabular-nums', mode === 'legacy' ? 'font-medium text-foreground' : hasChoice ? 'text-muted-foreground' : 'text-foreground')}>
                         {item.remaining}
@@ -271,14 +289,14 @@ export function TurnOnDrawer({ open, onClose, client, areaKey, areaTitle, today,
               </section>
             )}
 
-            {data.differences.length > 0 && (
+            {alone.length > 0 && (
               <section aria-labelledby="turn-on-differences" className="space-y-2">
                 <div>
                   <h3 id="turn-on-differences" className="text-sm font-medium text-foreground">{COPY.differencesTitle}</h3>
                   <p className="text-sm text-muted-foreground">{COPY.differencesIntro}</p>
                 </div>
                 <Rows
-                  rows={data.differences}
+                  rows={alone}
                   label={COPY.differencesTitle}
                   head={
                     <tr>

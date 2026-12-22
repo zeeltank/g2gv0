@@ -185,6 +185,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
   const day = whenDay(effective, today, nextDay)
   const whenProblem = day !== null && !isTodayOrLater(day, today) ? COPY.dateNotBefore : saveFailure?.fields.effective_from
   const dayText = day ? formatDay(day, today) : ''
+  // The phone's header names the day the SAVED rule started; only a draft in progress shows the day of the change.
 
   // ── turning on ────────────────────────────────────────────────────────────────────────────────────────────────────
   const liveCapable = detail.live !== null
@@ -349,7 +350,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
           </div>
 
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <AppliesToChip who={who} people={headerImpact.value?.people ?? null} from={dayText} onOpen={() => setDrawer('applies')} />
+            <AppliesToChip who={who} people={headerImpact.value?.people ?? null} from={dayText} level={target.isNew ? null : level} dirty={dirty} today={today} onOpen={() => setDrawer('applies')} />
             <Button type="button" variant="outline" size="sm" className="hidden h-10 sm:inline-flex sm:h-8" onClick={() => setDrawer('history')}>
               {COPY.history}
             </Button>

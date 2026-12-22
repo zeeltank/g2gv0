@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { disposeAll } from '../scaffolds/dom-test-kit'
 import { choose, openArea, textOf, typeInto, type Opened } from './kit'
-import { detailFixture, levelFixture, previewFor, refusal } from './fake-client'
+import { detailFixture, levelFixture, livePreviewFixture, previewFor, refusal } from './fake-client'
 import type { PreviewResult } from '@/types/master-setup'
 
 /**
@@ -550,7 +550,10 @@ describe('the area screen: who the rule applies to', () => {
 
   it('on a phone says it in one line, with the day, and puts the day’s choice in the sheet', async () => {
     const e = await openArea({ phone: true })
-    assert.equal(textOf(e.root().querySelector('[data-applies-chip-phone]')), 'Everyone (124) · from 1 Apr 2027')
+    assert.equal(textOf(e.root().querySelector('[data-applies-chip-phone]')), 'Everyone (124) · from 1 Apr', 'nothing drafted: the day the saved rule started, not the day of a change nobody is making')
+    await e.typeDays('leave_types.12.amount', '22')
+    await e.quiet(100)
+    assert.equal(textOf(e.root().querySelector('[data-applies-chip-phone]')), 'Everyone (124) · change from 1 Apr 2027', 'a draft: its own day, called a change')
     await e.k.click(e.root().querySelector('[data-applies-chip-phone]') as HTMLElement)
     await e.quiet()
     assert.match(textOf(dialog(e)), /From when/)
@@ -631,14 +634,21 @@ describe('the area screen: turning on', () => {
     const e = await openArea()
     await e.press('Turn on')
     assert.match(textOf(dialog(e)), /Turn on Leave policy/)
-    assert.match(textOf(dialog(e)), /What people start with Person Leave Left now Used By the new rules Priya Shah Casual leave 12 21 Ravi Menon Casual leave 9 11/)
-    assert.match(textOf(dialog(e)), /Balances that change .* Ravi Menon Casual leave 9 days → 11 days ?The new rule counts his joining month/)
+    assert.match(textOf(dialog(e)), /What people start with Person Leave Left now Used By the new rules Priya Shah Casual leave 12 21 Ravi Menon ?Changes from 9 days to 11 days\. The new rule counts his joining month ?Casual leave 9 11/)
+    assert.doesNotMatch(textOf(dialog(e)), /Balances that change/, 'a person who is in the first table is not listed again in a second one')
     assert.equal(e.fake.callsTo('turnOn').length, 0)
 
     await e.press('Turn on for 124 people', dialog(e)!)
     assert.deepEqual(e.fake.callsTo('turnOn')[0].args, ['leave.policy', '2026-12-21', 'legacy'], 'the way people start is the one the server preselected')
     assert.match(e.text(), /Leave policy is on for 124 people from 21 Dec\./)
     assert.ok(dialog(e) === null)
+  })
+
+  it('keeps "Balances that change" for a change that has no row in the first table', async () => {
+    const e = await openArea({ handlers: { getLivePreview: async () => livePreviewFixture({ differences: [{ person: 'Meera Joshi', leave_type: 'Sick leave', old: 3, new: 5, reason: 'She joined in the middle of the year' }] }) } })
+    await e.press('Turn on')
+    assert.match(textOf(dialog(e)), /Balances that change .* Meera Joshi Sick leave 3 days → 5 days ?She joined in the middle of the year/)
+    assert.doesNotMatch(textOf(dialog(e)), /Changes from/, 'nobody in the first table has a changed balance, so no row carries a sentence')
   })
 
   it('cannot be confirmed while the server lists a reason, and says the reason in words', async () => {

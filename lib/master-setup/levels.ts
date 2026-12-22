@@ -50,6 +50,25 @@ export function basePayload(level: PolicyLevel | null): PolicyPayload | null {
   return current && current.state === 'set' && current.payload ? current.payload : null
 }
 
+/** The day the rule the form starts from (the one `basePayload` reads) begins, or null when nothing is saved for the level. */
+export function savedStart(level: PolicyLevel | null): string | null {
+  const scheduled = level?.scheduled
+  if (scheduled && scheduled.state === 'set' && scheduled.payload) return scheduled.effective_from
+
+  const current = level?.in_force
+  return current && current.state === 'set' && current.payload ? current.effective_from : null
+}
+
+/**
+ * What the phone's header says about the day, from `savedStart` of the level: the day the SAVED rule started (`saved`), unless a draft is open, when it is the draft's day as a CHANGE (`saved` null, `change` true). With nothing
+ * saved there is no rule to name, so it is the draft's own day and not a change.
+ */
+export function headerDay(start: string | null, dirty: boolean): { saved: string | null; change: boolean } {
+  if (start === null) return { saved: null, change: false }
+
+  return dirty ? { saved: null, change: true } : { saved: start, change: false }
+}
+
 /** The rule in force today for a level, to put next to the one being written. */
 export function inForcePayload(level: PolicyLevel | null): PolicyPayload | null {
   const current = level?.in_force
