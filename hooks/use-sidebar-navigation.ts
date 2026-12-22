@@ -13,6 +13,7 @@ import {
   type ActiveNav,
 } from '@/lib/gtg-navigation'
 import { collapseSignalsNav } from '@/lib/signals-nav'
+import { withoutHiddenScreens } from '@/lib/sidebar-hidden-screens'
 import { resolveLegacyModulePath } from '@/lib/legacy-module-route'
 
 type FlatNode = {
@@ -244,8 +245,9 @@ export function useSidebarNavigation(): SidebarNavigationResult {
   }, [query.data])
   const modules = collapsed.modules
 
+  // The modules kept out of the list, then the screens kept out of every module (lib/sidebar-hidden-screens.ts). `modules`, the full tree, is untouched.
   const sidebarModules = useMemo(
-    () => modules.filter((module) => !SIDEBAR_HIDDEN_ACCESS_LINKS.has(module.accessLink ?? '')),
+    () => withoutHiddenScreens(modules.filter((module) => !SIDEBAR_HIDDEN_ACCESS_LINKS.has(module.accessLink ?? ''))),
     [modules],
   )
 

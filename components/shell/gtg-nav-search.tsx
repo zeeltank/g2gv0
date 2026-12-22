@@ -6,6 +6,7 @@ import { CornerDownLeft, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import type { NavNode } from '@/lib/gtg-navigation'
+import { withoutHiddenScreens } from '@/lib/sidebar-hidden-screens'
 
 /**
  * FIND A SCREEN BY NAME.
@@ -82,7 +83,8 @@ export function GtgNavSearch({ className }: { className?: string }) {
   const [highlighted, setHighlighted] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const all = useMemo(() => flatten(modules), [modules])
+  // The screens the sidebar no longer draws are not offered here either (lib/sidebar-hidden-screens.ts); their addresses still open.
+  const all = useMemo(() => flatten(withoutHiddenScreens(modules)), [modules])
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase()
