@@ -34,14 +34,24 @@ export default function GraphQuarantinePage() {
   )
 }
 
+/**
+ * `source_type`/`source_name` are not top-level fields on a quarantine item — they live
+ * nested under `item.provenance` (see hpbrain_backend's ProvenanceRecord::toArray()). This
+ * reads that object defensively, the same spirit as the rest of this file's field access.
+ */
+function provenanceOf(item: QuarantineItem): Record<string, unknown> {
+  const provenance = item.provenance
+  return provenance && typeof provenance === 'object' ? (provenance as Record<string, unknown>) : {}
+}
+
 /** What the engine extracted is whatever real fields the connector/document gave it — there is no fixed per-source shape, so these are read defensively, same spirit as `GraphNode.attributes` elsewhere in this app. */
 function quarantineLabel(item: QuarantineItem): string {
-  const name = item.source_name ?? item.candidate_label ?? item.entity_name ?? item.title
+  const name = provenanceOf(item).source_name ?? item.candidate_label ?? item.entity_name ?? item.title
   return typeof name === 'string' && name.trim() ? name : `Quarantined entry #${item.id}`
 }
 
 function quarantineSubtitle(item: QuarantineItem): string {
-  return [item.source_type, item.status]
+  return [provenanceOf(item).source_type, item.status]
     .filter((value): value is string => typeof value === 'string' && value.length > 0)
     .join(' · ')
 }
