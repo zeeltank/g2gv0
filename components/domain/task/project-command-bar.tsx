@@ -29,9 +29,10 @@
  */
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  AlertTriangle, ArrowLeft, Briefcase, Building2, ChevronDown, Layers, MoreVertical, Pencil, Users,
+  AlertTriangle, ArrowLeft, Briefcase, Building2, ChevronDown, Layers, Link2, MoreVertical, Pencil, Plus, Users,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -45,19 +46,25 @@ import {
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { cn } from '@/lib/utils'
 import { PriorityBadge } from './priority-badge'
+import { customerOf, isImplementation, isPrimaryDepartment, parentOf } from './project-form-model'
+import { isPlainClick, projectHref } from './project-link'
 import { projectStatusVariant } from './workstream-health'
 import type { ProjectRecord } from '@/types/task-management'
 
 interface RiskLoad { regulated: number; high: number; open: number }
 
 export function ProjectCommandBar({
-  project, workstreamCount, riskLoad, onBack, onEdit,
+  project, workstreamCount, riskLoad, onBack, onEdit, onStartImplementation, onOpenProject,
 }: {
   project: ProjectRecord
   workstreamCount: number
   riskLoad: RiskLoad
   onBack: () => void
   onEdit?: () => void
+  /** Starts a customer implementation that is part of this project (offered in the actions menu). */
+  onStartImplementation?: () => void
+  /** Opens another project (the main project this one is part of) in the same screen; without it the name is a plain link to that project's address. */
+  onOpenProject?: (id: string) => void
 }) {
   const [factsOpen, setFactsOpen] = useState(false)
 
@@ -86,6 +93,7 @@ export function ProjectCommandBar({
           {project.description && (
             <p className="mt-0.5 max-w-3xl text-sm text-muted-foreground">{project.description}</p>
           )}
+          <CustomerAndParent project={project} onOpenProject={onOpenProject} />
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -96,6 +104,9 @@ export function ProjectCommandBar({
             {project.status}
           </StatusBadge>
           {project.archived_at && <StatusBadge status="Archived" size="sm">Archived</StatusBadge>}
+          {isImplementation(project) && (
+            <span className="inline-flex h-6 items-center rounded-md border border-border bg-muted px-2 text-xs text-muted-foreground">Customer implementation</span>
+          )}
 
           {/* Wide: a popover that costs no layout. Narrow: the same content in
               a sheet, because a popover at 400px is a modal that lies. */}
@@ -119,7 +130,7 @@ export function ProjectCommandBar({
               cosmetic — this menu can open a Dialog, and two modal Radix
               layers overlapping their teardowns writes pointer-events:none
               back onto <body>. Same reason projects-list-view carries it. */}
-          {onEdit && (
+          {(onEdit || onStartImplementation) && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="Project actions">
@@ -127,9 +138,16 @@ export function ProjectCommandBar({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={onEdit}>
-                  <Pencil className="mr-2 size-3.5" /> Edit project
-                </DropdownMenuItem>
+                {onEdit && (
+                  <DropdownMenuItem onClick={onEdit}>
+                    <Pencil className="mr-2 size-3.5" /> Edit project
+                  </DropdownMenuItem>
+                )}
+                {onStartImplementation && (
+                  <DropdownMenuItem onClick={onStartImplementation}>
+                    <Plus className="mr-2 size-3.5" /> New customer implementation
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -273,9 +291,9 @@ export function ProjectFacts({ project }: { project: ProjectRecord }) {
             {project.departments!.map((d) => (
               <span key={d.id} className={cn(
                 'rounded-full border px-2.5 py-0.5 text-xs',
-                d.is_primary ? 'border-primary/30 bg-primary/10 font-medium text-primary' : 'bg-muted/40',
+                isPrimaryDepartment(d) ? 'border-primary/30 bg-primary/10 font-medium text-primary' : 'bg-muted/40',
               )}>
-                {d.name ?? 'Unnamed'}{d.is_primary && ' · primary'}
+                {d.name ?? 'Unnamed'}{isPrimaryDepartment(d) && ' · primary'}
               </span>
             ))}
           </div>
@@ -295,6 +313,45 @@ export function ProjectFacts({ project }: { project: ProjectRecord }) {
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * Who the project is for, and which main project it is part of: one quiet line under the description, drawn only when there is something to say. The customer opens that organisation's page,
+ * the same way the Client row of the details does; the main project opens in this same screen on a plain click, and at its own address (a new tab, a copied link) on any other.
+ */
+function CustomerAndParent({ project, onOpenProject }: { project: ProjectRecord; onOpenProject?: (id: string) => void }) {
+  const { resolveAccessLink } = useSidebarNavigation()
+  const customer = customerOf(project)
+  const parent = parentOf(project)
+  if (!customer && !parent) return null
+
+  const linkClass = 'rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+  return (
+    <p className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+      {customer && (
+        <span className="inline-flex items-center gap-1.5">
+          <Building2 className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+          <span className="text-muted-foreground">Customer</span>
+          <Link href={`${resolveAccessLink('/module/crm/marketing/organizations')}/${customer.id}`} className={linkClass}>
+            {customer.name || 'View organization'}
+          </Link>
+        </span>
+      )}
+      {parent && (
+        <span className="inline-flex items-center gap-1.5">
+          <Link2 className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+          <span className="text-muted-foreground">Part of</span>
+          <Link
+            href={projectHref(parent.id)}
+            className={linkClass}
+            onClick={onOpenProject ? (event) => { if (isPlainClick(event)) { event.preventDefault(); onOpenProject(parent.id) } } : undefined}
+          >
+            {parent.name || 'Main project'}
+          </Link>
+        </span>
+      )}
+    </p>
   )
 }
 

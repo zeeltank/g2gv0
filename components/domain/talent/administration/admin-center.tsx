@@ -42,6 +42,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { AdminService, type AdminAuditEvent, type AdminSummary, type AdminWorkflowsResponse } from '@/services/talent/admin-service'
 import { HiringTeamPanel } from './hiring-team-panel'
+import { OfferTemplatesPanel } from './offer-templates-panel'
 import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
 
 import {
@@ -323,7 +324,8 @@ export function AdminCenter() {
 
         {/* Counts only. These were four cards with "View all" links that went to
             the tab strip a few pixels below them; what is worth keeping is the
-            number. "Templates" is not counted: that tab is not built. */}
+            number. "Templates" is not counted here: its own tab lists every
+            template and how many offers use it. */}
         <dl className="mt-1 flex flex-wrap gap-x-8 gap-y-2" aria-label="Administration summary">
           {([
             { title: 'Active workflows', value: summary?.active_workflows },
@@ -682,20 +684,20 @@ export function AdminCenter() {
           /* The hiring team roster. It was labelled "Permissions" and is not one:
              it lists who recruits, screens and interviews, and grants nothing. */
           <HiringTeamPanel />
+        ) : activeTab === 'templates' ? (
+          /* The offer letter templates: what a candidate's offer letter is written from. */
+          <OfferTemplatesPanel />
         ) : (
           /*
-           * Templates, Integrations and Configuration have NO backend: there is no
-           * integrations or configuration endpoint under /talent/admin, and the one
-           * templates table (talent_offer_templates) is empty on every tenant with
-           * only a read endpoint. So each says so in one line and nothing more - no
-           * card, no illustration, no promise.
+           * Integrations and Configuration have NO backend: there is no
+           * integrations or configuration endpoint under /talent/admin. So each
+           * says so in one line and nothing more - no card, no illustration,
+           * no promise.
            */
           <p className="max-w-[1400px] text-sm text-muted-foreground">
-            {activeTab === 'templates'
-              ? 'Templates: not available yet. An offer letter is chosen when the offer is drafted in Recruitment.'
-              : activeTab === 'integrations'
-                ? 'Integrations: not available yet. Talent Management does not read or write integration settings.'
-                : 'Configuration: not available yet. Organisation-wide settings live in Settings.'}
+            {activeTab === 'integrations'
+              ? 'Integrations: not available yet. Talent Management does not read or write integration settings.'
+              : 'Configuration: not available yet. Organisation-wide settings live in Settings.'}
           </p>
         )}
       </div>

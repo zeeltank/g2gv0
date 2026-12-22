@@ -27,7 +27,7 @@
  */
 
 import type { DependencyType } from '@/types/task-management'
-import type { DayString, GanttEdgeState, ScheduleBatchBody, ScheduleBatchMove, ScheduleExpected } from '@/types/support-projects'
+import type { DayString, GanttEdgeState, ScheduleBatchBody, ScheduleBatchMove, ScheduleExpected } from '@/types/gantt'
 import { diffDays, formatDay, formatShort, parseDay, type Day } from './dates'
 import type { Anchors, GanttLayout } from './layout'
 import { moveability, taskOf, windowOf, type DateWindow, type GanttEdge, type GanttFeed, type RowKey, type TaskId } from './model'

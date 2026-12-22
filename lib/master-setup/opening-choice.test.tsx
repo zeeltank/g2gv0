@@ -146,7 +146,10 @@ describe('the turn-on step: how should people start?', () => {
     // The words of this file are the ones that are new here; the server's labels carry the word "rules", never "policy".
     const own = sentencesOf(COPY)
     assert.ok(own.length > 150)
+    // The four lines of the door in Leave Configuration name the screen they point to, and that screen is called "Leave policy": they are the only place the word is allowed.
+    const doorWords = new Set<string>([COPY.leavePolicyTab, COPY.managedInPolicy, COPY.managedWhileOn, COPY.openLeavePolicy])
     for (const sentence of own) {
+      if (doorWords.has(sentence)) continue
       assert.doesNotMatch(sentence, /\bpolic(y|ies)\b/i, `copy.ts says "policy": ${sentence}`)
       assert.doesNotMatch(sentence, /\b(replay|replayed|replays)\b/i, sentence)
     }

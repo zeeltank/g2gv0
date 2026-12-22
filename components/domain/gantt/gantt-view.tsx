@@ -8,24 +8,25 @@ import { barKeyAction, BAR_KEY_HELP, describePlan, liveMessage, treeKeyAction } 
 import { ancestorKeys, visibleKeys, type LayoutRow } from '@/lib/gantt/layout'
 import { moveability, taskOf, windowOf, type RowKey, type TaskId } from '@/lib/gantt/model'
 import { deltaDaysFromPx, type GanttScale, type Timeline } from '@/lib/gantt/scale'
-import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { cn } from '@/lib/utils'
-import { taskService } from '@/services/task'
-import type { GanttFeedParams } from '@/types/support-projects'
+import type { GanttFeedParams } from '@/types/gantt'
 import { buildChartModel, chartRange, type ChartModel } from './chart-model'
 import type { DragPart } from './drag'
-import { mergeFilters, type GanttFilters } from './filters'
+import type { FilterNames } from './filter-chips'
+import { activeFilterCount, listOf, mergeFilters, type GanttFilters } from './filters'
 import { GanttChart, type GanttChartHandle } from './gantt-chart'
 import { GanttController, type MoveOutcome } from './gantt-controller'
-import { GanttDatePopover, GanttMilestonePopover, type DatesTask, type Measurable, type SaveDates } from './gantt-date-popover'
+import { GanttDatePopover, GanttEventPopover, GanttMilestonePopover, type DatesTask, type Measurable, type SaveDates } from './gantt-date-popover'
+import type { GanttFilterFeatures } from './gantt-filters-popover'
 import { GanttLegend } from './gantt-legend'
 import { MoveDependents } from './gantt-move-dependents'
 import { ConflictBanner, FailureBanner, NoticeBanner, ReadOnlyBanner, SkippedNote, ViolationStrip } from './gantt-notices'
 import type { RowHandlers } from './gantt-row'
-import { GanttEmpty, GanttError, GanttSkeleton } from './gantt-states'
-import { GanttToolbar, type DepartmentOption } from './gantt-toolbar'
+import { GanttEmpty, GanttError, GanttSkeleton, GanttTooMany } from './gantt-states'
+import { GanttToolbar } from './gantt-toolbar'
 import { GanttTray } from './gantt-tray'
-import { rowTitle, savingText } from './text'
+import { dueText, rowTitle, savingText } from './text'
+import { useFilterOptions } from './use-filter-options'
 import { usePointerDrag } from './use-pointer-drag'
 
 /**
@@ -49,6 +50,7 @@ import { usePointerDrag } from './use-pointer-drag'
  */
 
 export { NO_GANTT_FILTERS, type GanttFilters } from './filters'
+export type { GanttFilterFeatures } from './gantt-filters-popover'
 
 export interface GanttViewProps {
   /** What to draw: the feed query of lib/gantt/feed-query.ts (project(s), includeChildren, from / to, include). A change refetches. */
@@ -59,6 +61,8 @@ export interface GanttViewProps {
   /** Controlled for the same reason. */
   filters: GanttFilters
   onFiltersChange: (filters: GanttFilters) => void
+  /** Which filters beyond Assignee, Status and Department the toolbar offers. Left out: those three only, as before the merge. */
+  filterFeatures?: GanttFilterFeatures
   /** The host opens its own task editor; the Gantt never edits a task's text itself. */
   onOpenTask: (taskId: string) => void
   /** Host buttons for the toolbar's right end ("+ Task", "Link ticket"). */
@@ -82,7 +86,7 @@ interface BarContext {
   timeline: Timeline
 }
 
-type PopoverState = { kind: 'dates'; taskId: TaskId; key: RowKey | null } | { kind: 'milestone'; key: RowKey }
+type PopoverState = { kind: 'dates'; taskId: TaskId; key: RowKey | null } | { kind: 'milestone'; key: RowKey } | { kind: 'event'; key: RowKey }
 
 function intentFor(part: DragPart, deltaDays: number): DragIntent {
   switch (part) {
@@ -102,7 +106,7 @@ function partOf(event: PointerEvent<HTMLElement>): DragPart {
   return found === 'resize-start' || found === 'resize-end' || found === 'add-start' ? found : 'move'
 }
 
-export function GanttView({ params, scale, onScaleChange, filters, onFiltersChange, onOpenTask, actions, empty, readOnlyReason, className }: GanttViewProps) {
+export function GanttView({ params, scale, onScaleChange, filters, onFiltersChange, filterFeatures, onOpenTask, actions, empty, readOnlyReason, className }: GanttViewProps) {
   const [controller] = useState(() => new GanttController())
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const chart = useRef<GanttChartHandle>(null)
@@ -129,11 +133,9 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
   const [selectedKey, setSelectedKey] = useState<RowKey | null>(null)
   const [trayOpen, setTrayOpen] = useState(true)
   const [edges, setEdges] = useState({ left: false, right: false })
-  const [departments, setDepartments] = useState<readonly DepartmentOption[] | null>(null)
   const [drag, setDrag] = useState<{ taskId: TaskId; outcome: MoveOutcome } | null>(null)
   const [dropDay, setDropDay] = useState<number | null>(null)
   const [popover, setPopover] = useState<PopoverState | null>(null)
-  const departmentsAsked = useRef(false)
   const anchorRef = useRef<Measurable | null>(null)
   const originRef = useRef<HTMLElement | null>(null)
   const closedTask = useRef<TaskId | null>(null)
@@ -142,6 +144,43 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
   const refusedOnce = useRef(false)
 
   const { feed, shown } = snapshot
+  const { options, ensure: ensureOptions, searchProjects } = useFilterOptions({ wantProjects: filterFeatures?.projects === true })
+  // A choice that arrived in the address has to be named on its chip before anyone opens the popover.
+  const hasChoice = filters.assigneeIds.length > 0 || filters.departmentId !== null || listOf(filters.projectIds).length > 0
+  useEffect(() => {
+    if (hasChoice) ensureOptions()
+  }, [hasChoice, ensureOptions])
+  // On a timeline that is a portfolio the person may be chosen from everybody; on one project, from the people who have work on it.
+  const people = useMemo(() => {
+    const known = new Map<string, string>()
+    if (filterFeatures?.projects === true) for (const user of options.users) known.set(user.id, user.name)
+    for (const person of snapshot.people) known.set(person.id, person.name)
+    return [...known].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  }, [filterFeatures?.projects, options.users, snapshot.people])
+  const projectsKnown = useMemo(() => {
+    const known = new Map<string, { id: string; name: string; projectId: string | null }>()
+    for (const project of snapshot.projects) known.set(project.id, project)
+    for (const project of options.projects) known.set(project.id, project)
+    return [...known.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }, [snapshot.projects, options.projects])
+  const chipNames = useMemo<FilterNames>(
+    () => ({
+      projects: new Map(projectsKnown.map((project) => [project.id, project.name])),
+      workstreams: new Map(snapshot.workstreams.map((workstream) => [workstream.id, workstream.name])),
+      people: new Map(people.map((person) => [person.id, person.name])),
+      departments: new Map((options.departments ?? []).map((department) => [department.id, department.name])),
+    }),
+    [projectsKnown, snapshot.workstreams, people, options.departments],
+  )
+  const appliedRange = feed?.meta.range ?? null
+  // The chart is read again when a filter changes, and that is an update nobody sees happen: say how many filters are on, but not for the filters the page opened with.
+  const filterCount = activeFilterCount(filters)
+  const announcedCount = useRef(filterCount)
+  useEffect(() => {
+    if (announcedCount.current === filterCount) return
+    announcedCount.current = filterCount
+    controller.announce(filterCount === 0 ? 'Filters cleared' : filterCount === 1 ? '1 filter applied' : `${filterCount} filters applied`)
+  }, [controller, filterCount])
   const referenceYear = feed ? civilFromDays(feed.meta.today).year : new Date().getFullYear()
 
   const overlay = useMemo(() => (drag && drag.outcome.ok ? new Map([[drag.taskId, drag.outcome.target]]) : undefined), [drag])
@@ -173,6 +212,8 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
   /* ── what a task may do, and what a popover shows of it ──────────────── */
 
   const blockedFor = (item: LayoutRow): string | null => {
+    // An event has no task to move and says why: its days belong to the Task Calendar.
+    if (item.row.kind === 'event') return item.moveability?.reason ?? null
     if (item.taskId === null) return null
     const entry = snapshot.pending.entries[item.taskId]
     return readOnlyReason ?? item.moveability?.reason ?? (entry?.phase === 'conflict' ? 'Choose Use mine or Keep theirs for this task first.' : null)
@@ -200,17 +241,6 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
       blockedReason: readOnlyReason ?? moveability(task).reason ?? (entry?.phase === 'conflict' ? 'Choose Use mine or Keep theirs for this task first.' : null),
       projectWindow,
     }
-  }
-
-  const loadDepartments = () => {
-    if (departmentsAsked.current) return
-    departmentsAsked.current = true
-    const context = getLaravelContext()
-    if (!isLaravelContextReady(context)) return
-    taskService
-      .getProjectOptions(context)
-      .then((response) => setDepartments(response.data.departments.map((department) => ({ id: String(department.id), name: department.name }))))
-      .catch(() => setDepartments([]))
   }
 
   /* ── groups, selection, focus ────────────────────────────────────────── */
@@ -340,6 +370,12 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
     const action = barKeyAction(event)
     if (action.type === 'none' || action.type === 'cancel') return
     if (action.type === 'intent') {
+      if (item.row.kind === 'event') {
+        // A locked row is never moved by a key; it says why, so the key is not silent.
+        event.preventDefault()
+        controller.announce(`${item.row.title} is locked. ${item.moveability?.reason ?? ''}`.trim())
+        return
+      }
       if (item.taskId === null) return
       event.preventDefault()
       controller.move(item.taskId, action.intent)
@@ -352,6 +388,7 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
 
   const openFor = (item: LayoutRow, element: HTMLElement) => {
     if (item.row.kind === 'milestone') openAt({ kind: 'milestone', key: item.key }, element, element)
+    else if (item.row.kind === 'event') openAt({ kind: 'event', key: item.key }, element, element)
     else if (item.taskId !== null) openAt({ kind: 'dates', taskId: item.taskId, key: item.key }, element, element)
   }
 
@@ -389,6 +426,7 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
         event.preventDefault()
         if (item.hasChildren) setGroup(item.key, item.expanded === false)
         else if (item.row.kind === 'milestone') openAt({ kind: 'milestone', key: item.key }, rowElement, rowElement)
+        else if (item.row.kind === 'event') openAt({ kind: 'event', key: item.key }, rowElement, rowElement)
         else if (item.taskId !== null) onOpenTask(item.taskId)
         return
     }
@@ -403,9 +441,9 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
       setActiveKey(key)
     },
     onOpenTitle: (item) => {
-      if (item.row.kind === 'milestone') {
+      if (item.row.kind === 'milestone' || item.row.kind === 'event') {
         const title = chart.current?.cellsOf(item.key)[0] ?? null
-        openAt({ kind: 'milestone', key: item.key }, title, title)
+        openAt({ kind: item.row.kind, key: item.key }, title, title)
       } else if (item.taskId !== null) onOpenTask(item.taskId)
     },
     onRowFocus: (item) => setActiveKey(item.key),
@@ -413,7 +451,7 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
       dragFor: (item) => {
         const taskId = item.taskId
         const timeline = model?.timeline
-        if (taskId === null || !timeline || item.geometry.type === 'summary' || item.geometry.type === 'milestone') return undefined
+        if (taskId === null || !timeline || item.geometry.type === 'summary' || item.geometry.type === 'milestone' || item.geometry.type === 'event') return undefined
         return barDrag.dragProps((event) => ({ key: item.key, taskId, part: partOf(event), timeline }))
       },
       onClick: (event, item) => {
@@ -465,10 +503,14 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
   const dates = popover?.kind === 'dates' ? datesTask(popover.taskId) : null
   const milestoneRow = popover?.kind === 'milestone' && model ? model.layout.byKey.get(popover.key) : undefined
   const milestoneDay = milestoneRow && milestoneRow.row.kind === 'milestone' && milestoneRow.row.due !== null ? parseDay(milestoneRow.row.due) : null
+  const eventRow = popover?.kind === 'event' && model ? model.layout.byKey.get(popover.key) : undefined
   const pinnedKeys = [activeKey, selectedKey, popover?.key ?? null].filter((key): key is RowKey => key !== null)
 
   let body: ReactNode
-  if (snapshot.phase === 'error') body = <GanttError message={snapshot.error ?? ''} onRetry={() => controller.reload()} />
+  if (snapshot.phase === 'error') {
+    // The server's sentence about too many tasks is not a failure to retry: it is an instruction to narrow the view, and the toolbar above is where.
+    body = snapshot.errorStatus === 422 && /narrow/i.test(snapshot.error ?? '') ? <GanttTooMany message={snapshot.error ?? ''} /> : <GanttError message={snapshot.error ?? ''} onRetry={() => controller.reload()} />
+  }
   else if (!feed || !model) body = <GanttSkeleton />
   else if (feed.rows.length === 0) body = empty ?? <GanttEmpty />
   else {
@@ -506,9 +548,17 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
         canLater={edges.right}
         filters={filters}
         onFiltersChange={onFiltersChange}
-        people={snapshot.people}
-        departments={departments}
-        onFiltersOpen={loadDepartments}
+        features={filterFeatures}
+        people={people}
+        departments={options.departments}
+        projects={projectsKnown}
+        projectsCapped={options.projectsCapped}
+        workstreams={snapshot.workstreams}
+        today={feed ? feed.meta.today : null}
+        appliedRange={appliedRange}
+        chipNames={chipNames}
+        onFiltersOpen={ensureOptions}
+        onSearchProjects={searchProjects}
         unscheduledCount={unscheduled.length}
         trayOpen={trayOpen}
         trayId={trayId}
@@ -562,6 +612,15 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
         title={milestoneRow?.row.title ?? ''}
         date={milestoneDay === null ? 'no date' : formatSpan(milestoneDay, milestoneDay, referenceYear)}
         status={milestoneRow && milestoneRow.row.kind === 'milestone' ? (milestoneRow.row.status.toLowerCase() || 'upcoming') : ''}
+        anchor={anchorRef}
+        onClose={closePopover}
+        onReturnFocus={returnFocus}
+      />
+      <GanttEventPopover
+        open={popover?.kind === 'event' && eventRow !== undefined}
+        title={eventRow?.row.title ?? ''}
+        date={eventRow ? dueText(eventRow, model?.today ?? 0) : ''}
+        reason={eventRow?.moveability?.reason ?? ''}
         anchor={anchorRef}
         onClose={closePopover}
         onReturnFocus={returnFocus}

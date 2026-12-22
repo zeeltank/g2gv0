@@ -5,8 +5,8 @@ import { parseDay } from '../gantt/dates'
 import { proposeMoveDependents } from '../gantt/deps'
 import { normalizeFeed } from '../gantt/model'
 import { producerFeed } from '../gantt/fixtures'
-import type { BatchOutcome, ScheduleOutcome } from '../../services/support-projects/schedule'
-import type { GanttFeedData, ScheduleBatchBody, ScheduleBody } from '../../types/support-projects'
+import type { BatchOutcome, ScheduleOutcome } from '../../services/task/schedule'
+import type { GanttFeedData, ScheduleBatchBody, ScheduleBody } from '../../types/gantt'
 
 /**
  * THE DATA OWNER OF THE GANTT, WITHOUT A BROWSER (components/domain/gantt/gantt-controller.ts).

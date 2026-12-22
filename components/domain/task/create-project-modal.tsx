@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, Briefcase, Building, Calendar as CalendarIcon, CheckCircle2, DollarSign, FileText, ShieldCheck, Target, Users, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DatePicker } from '@/components/ui/date-picker'
@@ -8,12 +8,18 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select } from '@/components/ui/select'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/utils'
-import { getLaravelContext } from '@/lib/laravel-context'
+import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { taskService } from '@/services/task'
+import { isMissingRoute, projectLinksService } from '@/services/task/project-links'
 import { toDateOnly } from '@/lib/date-only'
+import type { SupportProjectOptions } from '@/types/project-links'
 import type { ProjectOptions, ProjectPayload, ProjectRecord, ProjectStatus } from '@/types/task-management'
+import type { CustomerSearch } from './customer-picker'
+import { ImplementationFields, type OptionsPhase } from './implementation-fields'
 import { MemberPicker } from './member-picker'
 import { PriorityBadge } from './priority-badge'
+import { basicsProblem, datesProblem, implementationFields, implementationFor, isPrimaryDepartment, NO_IMPLEMENTATION, submitProblem, type ImplementationState } from './project-form-model'
+import { explain } from './project-words'
 
 interface Props {
   isOpen: boolean
@@ -21,6 +27,8 @@ interface Props {
   options: ProjectOptions
   project?: ProjectRecord | null
   onSaved: (message: string) => void
+  /** Started from a main project's page: the new project is a customer implementation, already part of that project. */
+  startAsImplementationOf?: { id: string; name: string } | null
 }
 type WizardStep = 1 | 2 | 3 | 4
 
@@ -35,11 +43,17 @@ const complianceFlags = [
   { id: 'OSHA', label: 'OSHA (Real Estate/Const.)' }, { id: 'INTERNAL', label: 'Internal Only (No external risk)' },
 ]
 
-export function CreateProjectModal({ isOpen, onClose, options, project, onSaved }: Props) {
+export function CreateProjectModal({ isOpen, onClose, options, project, onSaved, startAsImplementationOf }: Props) {
   const [step, setStep] = useState<WizardStep>(1)
   const [form, setForm] = useState<ProjectPayload>(EMPTY)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // The "Customer implementation" switch and its two pickers. The choices are asked of the server the first time the switch is on, not with the form.
+  const [implementation, setImplementation] = useState<ImplementationState>(NO_IMPLEMENTATION)
+  const [implOptions, setImplOptions] = useState<SupportProjectOptions | null>(null)
+  const [implPhase, setImplPhase] = useState<OptionsPhase>('idle')
+  const [implError, setImplError] = useState('')
+  const [implAttempt, setImplAttempt] = useState(0)
 
   // Seeded during render, keyed on open + which project is being edited:
   // re-opening (or switching projects) re-seeds, while the user's in-progress
@@ -54,12 +68,14 @@ export function CreateProjectModal({ isOpen, onClose, options, project, onSaved 
 
   function seedForm() {
     setStep(1); setError('')
+    setImplementation(implementationFor(project, { parentId: startAsImplementationOf?.id, parentName: startAsImplementationOf?.name }))
+    setImplOptions(null); setImplPhase('idle'); setImplError('')
     setForm(project ? {
       name: project.name, category: project.category ?? '', description: project.description,
       department_id: project.department_id ?? '',
       // Seed the extras from the resolved list, excluding the primary so it is
       // not offered twice.
-      department_ids: (project.departments ?? []).filter((d) => !d.is_primary).map((d) => String(d.id)),
+      department_ids: (project.departments ?? []).filter((d) => !isPrimaryDepartment(d)).map((d) => String(d.id)),
       sponsor_id: project.sponsor_id ?? '',
       manager_id: project.manager_id ?? '', team_size: project.team_size ?? '1-5',
       member_ids: project.members?.map((member) => String(member.id)) ?? [], priority: project.priority,
@@ -71,22 +87,47 @@ export function CreateProjectModal({ isOpen, onClose, options, project, onSaved 
 
   const set = <K extends keyof ProjectPayload>(key: K, value: ProjectPayload[K]) => setForm((current) => ({ ...current, [key]: value }))
   const close = () => { setStep(1); setError(''); onClose() }
+  // The customer implementation's choices, asked of the server once the switch is on (and again after "Try again"). A server without the route answers 404: the section says so and the switch goes off.
+  const wantsChoices = isOpen && implementation.on
+  useEffect(() => {
+    if (!wantsChoices) return
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      const context = getLaravelContext()
+      if (!isLaravelContextReady(context)) { setImplError('Your sign-in has run out. Sign in again to choose a customer.'); setImplPhase('error'); return }
+      setImplPhase((current) => (current === 'ready' ? current : 'loading'))
+      projectLinksService.getImplementationOptions(context)
+        .then((response) => { if (active) { setImplOptions(response.data); setImplPhase('ready') } })
+        .catch((reason: unknown) => {
+          if (!active) return
+          if (isMissingRoute(reason)) { setImplPhase('unavailable'); setImplementation(NO_IMPLEMENTATION); return }
+          setImplError(explain(reason, 'The customers could not be loaded.')); setImplPhase('error')
+        })
+    })
+    return () => { active = false }
+  }, [wantsChoices, implAttempt])
+  const searchCustomers = useCallback(async (text: string): Promise<CustomerSearch> => {
+    const response = await projectLinksService.getImplementationOptions(getLaravelContext(), { search: text })
+    return { customers: response.data.customers.map((customer) => ({ id: String(customer.id), name: customer.name })), capped: response.data.customers_capped === true }
+  }, [])
+
   const next = () => {
-    if (step === 1 && (!form.name.trim() || !form.description.trim())) { setError('Project name and executive summary are required.'); return }
+    if (step === 1) { const problem = basicsProblem(form, implementation); if (problem) { setError(problem); return } }
     if (step === 2 && !form.manager_id) { setError('Select a project manager before continuing.'); return }
-    if (step === 3 && (!form.start_date || !form.due_date)) { setError('Start date and target end date are required.'); return }
-    if (step === 3 && form.due_date < form.start_date) { setError('Target end date cannot be earlier than the start date.'); return }
+    if (step === 3) { const problem = datesProblem(form, implementation); if (problem) { setError(problem); return } }
     setError(''); if (step < 4) setStep((step + 1) as WizardStep)
   }
   async function submit() {
-    if (!form.name.trim() || !form.description.trim() || !form.manager_id || !form.start_date || !form.due_date) {
-      setError('Name, description, project manager, start date, and due date are required.'); return
-    }
+    const problem = submitProblem(form, implementation)
+    if (problem) { setError(problem); return }
+    // An ordinary project sends no customer or main-project key, so saving it cannot clear what it already has; a customer implementation says what it is (on create) and names them.
+    const body: ProjectPayload = { ...form, ...implementationFields(implementation, !!project) }
     setSaving(true); setError('')
     try {
       const response = project
-        ? await taskService.updateProjectRecord(getLaravelContext(), project.id, form)
-        : await taskService.createProjectRecord(getLaravelContext(), form)
+        ? await taskService.updateProjectRecord(getLaravelContext(), project.id, body)
+        : await taskService.createProjectRecord(getLaravelContext(), body)
       onSaved(response.message); close()
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to save project.') }
     finally { setSaving(false) }
@@ -108,7 +149,15 @@ export function CreateProjectModal({ isOpen, onClose, options, project, onSaved 
           {step === 1 && <div className="space-y-5">
             <Field label="Project Name *"><Input autoFocus value={form.name} onChange={(value) => set('name', value)} placeholder="e.g., Q3 Enterprise Deployment" /></Field>
             <Field label="Domain / Category"><Select value={form.category ?? ''} onChange={(value) => set('category', value)} options={options.categories.map((value) => ({ value, label: categoryLabel(value) }))} placeholder="Select category" className="h-11 rounded-xl" /></Field>
-            <Field label="Executive Summary *"><textarea value={form.description} onChange={(event) => set('description', event.target.value)} placeholder="Briefly describe the business case and core objectives..." className="h-24 w-full resize-none rounded-xl border border-input bg-background/50 p-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" /></Field>
+            <Field label={implementation.on ? 'Executive Summary' : 'Executive Summary *'}><textarea value={form.description} onChange={(event) => set('description', event.target.value)} placeholder="Briefly describe the business case and core objectives..." className="h-24 w-full resize-none rounded-xl border border-input bg-background/50 p-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" /></Field>
+            {/* A new project can be made a customer implementation here; a customer implementation being edited shows its two fields; an ordinary project being edited shows nothing, because its kind never changes. */}
+            {(!project || implementation.on) && <ImplementationFields
+              state={implementation} onChange={setImplementation} canSwitch={!project}
+              phase={implPhase} options={implOptions} error={implError}
+              onRetry={() => { setImplPhase('loading'); setImplAttempt((value) => value + 1) }}
+              search={searchCustomers} start={form.start_date} due={form.due_date}
+              selfId={project ? String(project.id) : undefined}
+            />}
           </div>}
 
           {step === 2 && <div className="space-y-5">
@@ -150,7 +199,7 @@ export function CreateProjectModal({ isOpen, onClose, options, project, onSaved 
                 Date to UTC first, so picking 2 January in IST stored
                 "2026-01-01" — and because the backend writes the string
                 straight into a DATE column, the day was lost permanently. */}
-            <div className="grid gap-4 sm:grid-cols-2"><Field label={<><CalendarIcon className="size-4" />Start Date *</>}><DatePicker value={form.start_date} onChange={(value) => set('start_date', toDateOnly(value))} placeholder="Select start date" /></Field><Field label={<><CalendarIcon className="size-4" />Target End Date *</>}><DatePicker value={form.due_date} onChange={(value) => set('due_date', toDateOnly(value))} placeholder="Select target date" /></Field></div>
+            <div className="grid gap-4 sm:grid-cols-2"><Field label={<><CalendarIcon className="size-4" />{implementation.on ? 'Start Date' : 'Start Date *'}</>}><DatePicker value={form.start_date} onChange={(value) => set('start_date', toDateOnly(value))} placeholder="Select start date" /></Field><Field label={<><CalendarIcon className="size-4" />{implementation.on ? 'Target End Date' : 'Target End Date *'}</>}><DatePicker value={form.due_date} onChange={(value) => set('due_date', toDateOnly(value))} placeholder="Select target date" /></Field></div>
             <Field label={<><DollarSign className="size-4" />Budget Estimate (Optional)</>}><Input type="number" value={form.budget_estimate ?? ''} onChange={(value) => set('budget_estimate', value)} placeholder="0.00" /></Field>
           </div>}
 

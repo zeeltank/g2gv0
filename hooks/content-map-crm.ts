@@ -20,8 +20,9 @@ const AssetListView = createLazyComponent(() => import('@/domain/crm/asset-list-
 const TicketListView = createLazyComponent(() => import('@/domain/crm/ticket-list-view').then((m) => ({ default: m.TicketListView })))
 const FaqListView = createLazyComponent(() => import('@/domain/crm/faq-list-view').then((m) => ({ default: m.FaqListView })))
 const ServiceContractListView = createLazyComponent(() => import('@/domain/crm/service-contract-list-view').then((m) => ({ default: m.ServiceContractListView })))
-// Support Projects (Docs/support-projects): the list. A project's own page is a route of its own (app/module/crm/support/projects/[id]), because this map only matches exact addresses.
-const SupportProjectsListView = createLazyComponent(() => import('@/domain/support-projects/support-projects-list-view').then((m) => ({ default: m.SupportProjectsListView })))
+// Support Projects were folded into Task Management -> Projects & Workstreams (Docs/project-management-merge). The menu row stays until it is retired by command, and a click on it lands here:
+// a small screen that sends the person on. (The old project pages, /module/crm/support/projects/:id, are redirects in next.config.mjs.)
+const SupportProjectsRedirect = createLazyComponent(() => import('@/domain/task/support-projects-redirect').then((m) => ({ default: m.SupportProjectsRedirect })))
 
 // Email Templates admin library
 const EmailTemplateListView = createLazyComponent(() => import('@/domain/crm/email-template-list-view').then((m) => ({ default: m.EmailTemplateListView })))
@@ -130,7 +131,7 @@ export const CRM_CONTENT: ContentRoute[] = [
   { accessLink: '/module/crm/support/tickets', component: TicketListView },
   { accessLink: '/module/crm/support/faq', component: FaqListView },
   { accessLink: '/module/crm/support/service-contracts', component: ServiceContractListView },
-  { accessLink: '/module/crm/support/projects', component: SupportProjectsListView },
+  { accessLink: '/module/crm/support/projects', component: SupportProjectsRedirect },
   { accessLink: '/module/crm/support/email-templates', component: EmailTemplateListView },
   { accessLink: '/module/crm/support/organizations', component: OrganizationListView },
 ]

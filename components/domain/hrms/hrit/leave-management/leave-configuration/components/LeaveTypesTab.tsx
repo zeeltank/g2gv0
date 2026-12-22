@@ -41,6 +41,8 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLeaveOptions, useLeaveTypes } from '@/hooks/use-leave'
 import { useLeaveEngineState } from '@/hooks/use-leave-engine-state'
+import { COPY } from '@/components/domain/master-setup/copy'
+import { Notice } from '@/components/domain/master-setup/notice'
 import { managedRefusal, plainMessage } from '@/lib/master-setup/leave-door'
 import { ManagedInLeavePolicy } from '@/domain/hrms/hrit/leave-management/leave-configuration/components/ManagedInLeavePolicy'
 import type { LeaveTypeConfig } from '@/services/hrms'
@@ -498,6 +500,20 @@ export default function LeaveTypesTab({
               </Button>
             </AlertDescription>
           </Alert>
+        </CardContent>
+      )}
+
+      {/* The table's own Annual Quota and Carry Forward columns are the older yearly numbers; while the leave policy is on, the days a leave type gives are set there. */}
+      {policyOwnsDays && (
+        <CardContent className="pt-0">
+          <Notice tone="info">
+            <span className="min-w-0 break-words">{COPY.managedWhileOn}</span>
+            {onOpenLeavePolicy && (
+              <Button type="button" variant="outline" size="sm" className="h-10 sm:h-8" onClick={onOpenLeavePolicy}>
+                {COPY.openLeavePolicy}
+              </Button>
+            )}
+          </Notice>
         </CardContent>
       )}
 

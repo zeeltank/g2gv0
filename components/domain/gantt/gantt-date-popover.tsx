@@ -305,3 +305,52 @@ export function GanttMilestonePopover({
     </Popover>
   )
 }
+
+/** An event is drawn, not dragged (CONTRACT section 3.4): its popover tells its name and its days, and says where they are changed. */
+export function GanttEventPopover({
+  open,
+  title,
+  date,
+  reason,
+  anchor,
+  onClose,
+  onReturnFocus,
+}: {
+  open: boolean
+  title: string
+  date: string
+  /** Why it cannot be moved here, as a sentence: "Change it in Task Calendar". */
+  reason: string
+  anchor: RefObject<Measurable | null>
+  onClose: () => void
+  onReturnFocus: () => void
+}) {
+  return (
+    <Popover open={open} onOpenChange={(next) => !next && onClose()}>
+      <PopoverAnchor virtualRef={anchor as RefObject<Measurable>} />
+      <PopoverContent
+        align="start"
+        side="bottom"
+        aria-label={`Event ${title}`}
+        data-gantt-event-popover
+        className="w-[300px] space-y-2 rounded-lg p-4 text-sm"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          onReturnFocus()
+        }}
+      >
+        <p className="font-medium">{title}</p>
+        <p className="text-muted-foreground">Event, {date}</p>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Lock className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          {reason}
+        </p>
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}

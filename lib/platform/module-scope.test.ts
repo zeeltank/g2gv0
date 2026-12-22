@@ -154,7 +154,6 @@ describe('auditSectionForPath', () => {
     // Sales and marketing: Support and Market Signals.
     ['crm', '/module/crm/support', 'support'],
     ['crm', '/module/crm/support/tickets', 'support'],
-    ['crm', '/module/crm/support/projects', 'support'],
     ['crm', '/signals', 'signals'],
     ['crm', '/ingestion', 'signals'],
     ['crm', '/module/crm/signals', 'signals'],

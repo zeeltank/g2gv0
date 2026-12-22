@@ -107,6 +107,18 @@ const nextConfig = {
         destination: '/ingestion',
         permanent: false,
       },
+      {
+        // Support Projects were folded into Task Management -> Projects & Workstreams (Docs/project-management-merge). A bookmark or a saved link of the old list lands on the new one; its project, when
+        // the address named one, is opened there (?project=). Temporary (307) and kept for good: a bookmark carries it. The in-app click on the old menu row is the redirect screen in the content map.
+        source: '/module/crm/support/projects',
+        destination: '/module/task-management/projects-and-workstreams',
+        permanent: false,
+      },
+      {
+        source: '/module/crm/support/projects/:id(\\d+)',
+        destination: '/module/task-management/projects-and-workstreams?project=:id',
+        permanent: false,
+      },
     ]
   },
 }

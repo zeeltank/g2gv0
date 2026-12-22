@@ -23,6 +23,7 @@
 
 import { civilFromDays, diffDays, formatShort, formatSpan, parseDay, type Day } from './dates'
 import {
+  eventMoveability,
   isCompleted,
   isGroup,
   moveability,
@@ -86,6 +87,20 @@ export interface MilestoneGeometry {
   hit: Rect
 }
 
+/**
+ * A calendar event: a locked bar between its two days (at least one column wide). It has no handles and no drop zone: its dates belong to the Task Calendar, so nothing here can move it. It still
+ * has a `hit` rectangle, because it is a control that can be focused and opened to read why it is locked.
+ */
+export interface EventGeometry {
+  type: 'event'
+  startDay: Day
+  endDay: Day
+  rect: Rect
+  hit: Rect
+  clipsLeft: boolean
+  clipsRight: boolean
+}
+
 export interface SummaryGeometry {
   type: 'summary'
   startDay: Day
@@ -104,7 +119,7 @@ export interface NoGeometry {
   reason: 'unscheduled' | 'no-task' | 'no-dates'
 }
 
-export type Geometry = BarGeometry | DeadlineGeometry | MilestoneGeometry | SummaryGeometry | NoGeometry
+export type Geometry = BarGeometry | DeadlineGeometry | MilestoneGeometry | EventGeometry | SummaryGeometry | NoGeometry
 
 export interface Anchors {
   left: number
@@ -277,6 +292,7 @@ function anchorsOf(geometry: Geometry, top: number, rowHeight: number): Anchors 
     case 'summary':
     case 'deadline':
     case 'milestone':
+    case 'event':
       return { left: geometry.rect.x, right: geometry.rect.x + geometry.rect.width, y }
     case 'none':
       return null
@@ -314,6 +330,8 @@ export function layoutFeed(feed: GanttFeed, options: LayoutOptions): GanttLayout
       const day = row.due === null ? null : parseDay(row.due)
       return day === null ? null : { start: day, end: day }
     }
+    // An event is drawn, so it is part of the days the chart must show and of the span of the project it belongs to.
+    if (row.kind === 'event') return windowSpan({ start: row.start, due: row.due ?? row.start })
     return null
   }
   const subtree = new Map<RowKey, Span | null>()
@@ -374,6 +392,23 @@ export function layoutFeed(feed: GanttFeed, options: LayoutOptions): GanttLayout
       } else geometry = barFor(timeline, span, top, rowHeight, moves.canMove)
     } else if (row.kind === 'ticket') {
       geometry = { type: 'none', reason: 'no-task' }
+    } else if (row.kind === 'event') {
+      span = ownSpan(row)
+      moves = eventMoveability(row)
+      if (span === null) geometry = { type: 'none', reason: 'no-dates' }
+      else {
+        const { x, width } = spanRect(timeline, span.start, span.end)
+        const hitWidth = Math.max(width, HIT_SIZE)
+        geometry = {
+          type: 'event',
+          startDay: span.start,
+          endDay: span.end,
+          rect: { x, y: top + (rowHeight - BAR_HEIGHT) / 2, width, height: BAR_HEIGHT },
+          hit: { x: x - (hitWidth - width) / 2, y: top, width: hitWidth, height: rowHeight },
+          clipsLeft: span.start < timeline.startDay,
+          clipsRight: span.end > timeline.endDay,
+        }
+      }
     } else if (row.kind === 'milestone') {
       span = ownSpan(row)
       const completed = isCompleted(row.status)
@@ -505,13 +540,14 @@ export function describeRow(item: LayoutRow, today: Day): string {
   const referenceYear = civilFromDays(today).year
   const parts: string[] = []
 
-  parts.push(row.kind === 'ticket' ? (row.redacted ? 'Support ticket, details hidden' : `Ticket ${row.number ? `${row.number} ` : ''}${row.title}`.trim()) : row.title)
+  parts.push(row.kind === 'ticket' ? (row.redacted ? 'Support ticket, details hidden' : `Ticket ${row.number ? `${row.number} ` : ''}${row.title}`.trim()) : row.kind === 'event' ? `Event ${row.title}` : row.title)
 
   const g = item.geometry
   if (g.type === 'bar') parts.push(formatSpan(g.startDay, g.endDay, referenceYear))
   else if (g.type === 'deadline') parts.push(`due ${formatSpan(g.day, g.day, referenceYear)}`)
   else if (g.type === 'milestone') parts.push(`milestone, ${formatSpan(g.day, g.day, referenceYear)}`)
   else if (g.type === 'summary') parts.push(formatSpan(g.startDay, g.endDay, referenceYear))
+  else if (g.type === 'event') parts.push(formatSpan(g.startDay, g.endDay, referenceYear))
   else parts.push(g.reason === 'no-task' ? 'no task yet' : 'no date')
 
   if (task) {
@@ -526,6 +562,8 @@ export function describeRow(item: LayoutRow, today: Day): string {
     if (task.lock) parts.push(`locked: ${task.lock.reason}`)
   } else if (row.kind === 'milestone') {
     parts.push(row.status.toLowerCase())
+  } else if (row.kind === 'event') {
+    parts.push(`locked: ${row.lock.reason}`)
   }
   if (item.inverted) parts.push('the start is after the due date')
   if (item.outsideWindow) parts.push('outside the project dates')
