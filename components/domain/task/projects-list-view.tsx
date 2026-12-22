@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, Briefcase, Building2, Calendar, CheckCircle2, MoreVertical, Plus, Search, Users } from 'lucide-react'
+import { AlertCircle, Briefcase, Calendar, CheckCircle2, MoreVertical, Plus, Search, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -9,14 +9,16 @@ import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { cn } from '@/lib/utils'
 import { taskService } from '@/services/task'
 import type { ProjectOptions, ProjectRecord, ProjectStatus } from '@/types/task-management'
 import { PortfolioTimeline } from '@/components/domain/gantt'
+import { useFillHeight } from '@/components/domain/gantt/content-area'
 import { CreateProjectModal } from './create-project-modal'
+import { DeleteProjectDialog } from './delete-project-dialog'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { ProjectDetailView } from './project-detail-view'
-import { customerOf } from './project-form-model'
-import { readProjectParam, readViewParam, withoutProjectParam, withProjectParam, withViewParam, type ProjectsView } from './project-link'
+import { readViewParam, withViewParam, type ProjectsView } from './project-link'
 import { ProjectsViewSwitch } from './projects-view-switch'
 import { projectStatusVariant } from './workstream-health'
 
@@ -37,34 +39,27 @@ export function ProjectsListView() {
   const [editing, setEditing] = useState<ProjectRecord | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
+  // The project whose "Delete permanently…" was chosen on its card. Kept after the dialog closes so the dialog can finish closing with its own words in it.
+  const [deleting, setDeleting] = useState<ProjectRecord | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   // "Projects | Timeline": the cards, or the one Gantt of every project. Kept in the address (`?view=timeline`).
   const [view, setView] = useState<ProjectsView>('projects')
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const [timelineVersion, setTimelineVersion] = useState(0)
+  // The Timeline view is the Gantt and has all the room the page has: the page ends at the foot of the content area (measured from the shell), and the chart scrolls inside it.
+  const { attach: attachFit, style: fitStyle } = useFillHeight(view === 'timeline')
 
   useEffect(() => { const timer = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 300); return () => clearTimeout(timer) }, [searchInput])
 
-  // `?project=7` (the "Part of" link of a customer implementation, and the old Support Projects address) opens that project's page straight away, once, on mount. `?view=timeline` opens the Timeline.
-  // Next's own hook is not used: there is no Suspense boundary above this screen.
+  // `?view=timeline` opens the Timeline. Next's own hook is not used: there is no Suspense boundary above this screen.
   useEffect(() => {
-    const wanted = readProjectParam(window.location.search)
     const wantedView = readViewParam(window.location.search)
-    queueMicrotask(() => {
-      if (wanted) setSelectedId(wanted)
-      if (wantedView !== 'projects') setView(wantedView)
-    })
+    if (wantedView !== 'projects') queueMicrotask(() => setView(wantedView))
   }, [])
 
   const changeView = (next: ProjectsView) => {
     setView(next)
     window.history.replaceState(window.history.state, '', withViewParam(window.location.href, next))
-  }
-
-  // Another project, opened in this same screen (the main project a customer implementation is part of, or one of a project's customer implementations). The address follows, so a reload opens it.
-  const openProject = (id: string) => {
-    setSelectedId(id)
-    const href = withProjectParam(window.location.href, id)
-    if (href) window.history.replaceState(window.history.state, '', href)
   }
 
   const load = useCallback(async () => {
@@ -106,21 +101,15 @@ export function ProjectsListView() {
   if (selectedId) {
     return (
       <ProjectDetailView
-        key={selectedId}
         projectId={selectedId}
-        onOpenProject={openProject}
-        onBack={() => {
-          const clean = withoutProjectParam(window.location.href)
-          if (clean) window.history.replaceState(window.history.state, '', clean)
-          setSelectedId(null)
-          setReload((v) => v + 1)
-        }}
+        onBack={() => { setSelectedId(null); setReload((v) => v + 1) }}
+        onDeleted={(text) => { setSelectedId(null); setMessage(text); setReload((v) => v + 1); setTimelineVersion((v) => v + 1) }}
       />
     )
   }
 
   return (
-    <div className="flex h-full flex-col gap-6">
+    <div ref={attachFit} style={fitStyle} className={cn('flex flex-col gap-6', view === 'timeline' ? 'h-[calc(100dvh-8.25rem)] min-h-[28rem]' : 'h-full')}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h1 className="text-3xl font-bold tracking-tight text-foreground">Projects & Workstreams</h1><p className="mt-1 text-sm text-muted-foreground">Plan initiatives, teams, linked tasks, and delivery workstreams.</p></div>
         <div className="flex flex-wrap items-center justify-end gap-3">
@@ -131,7 +120,7 @@ export function ProjectsListView() {
       {message && <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{message}</div>}
       {/* The Timeline is the one Gantt of every project the person may see (its own filters are in its own toolbar); the search, the status filter and the pages below belong to the cards. */}
       {view === 'timeline' && (
-        <div className="min-w-0 pb-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <PortfolioTimeline key={timelineVersion} onOpenTask={setOpenTaskId} />
         </div>
       )}
@@ -143,7 +132,7 @@ export function ProjectsListView() {
         <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-xl border border-destructive/20"><AlertCircle className="size-8 text-destructive" /><p>{error}</p><Button variant="outline" onClick={() => setReload((v) => v + 1)}>Try again</Button></div>
       ) : (
         <div className="grid grid-cols-1 gap-5 overflow-y-auto pb-4 md:grid-cols-2 xl:grid-cols-3">
-          {projects.map((project) => <ProjectCard key={project.id} project={project} onOpen={() => setSelectedId(project.id)} onEdit={() => { setEditing(project); setFormOpen(true) }} onArchive={() => void archive(project)} />)}
+          {projects.map((project) => <ProjectCard key={project.id} project={project} onOpen={() => setSelectedId(project.id)} onEdit={() => { setEditing(project); setFormOpen(true) }} onArchive={() => void archive(project)} onDelete={() => { setDeleting(project); setDeleteOpen(true) }} />)}
           {!projects.length && <div className="col-span-full flex h-64 flex-col items-center justify-center text-muted-foreground"><Briefcase className="mb-3 size-10 opacity-40" />No projects match the selected filters.</div>}
         </div>
       ))}
@@ -160,6 +149,18 @@ export function ProjectsListView() {
         project={editing}
         onSaved={(text) => { setMessage(text); requestAnimationFrame(() => { setReload((v) => v + 1); setTimelineVersion((v) => v + 1) }) }}
       />
+      {/* The same question the project page asks, with what a card knows (its tasks; its workstreams only when the list sent them). After a success the list and the Timeline are read again and the notice above says it. */}
+      {deleting && (
+        <DeleteProjectDialog
+          open={deleteOpen}
+          project={{ id: deleting.id, name: deleting.name }}
+          workstreamCount={deleting.workstreams?.length ?? null}
+          taskCount={deleting.tasks?.length ?? deleting.tasks_total}
+          onClose={() => setDeleteOpen(false)}
+          remove={(id) => taskService.deleteProjectRecord(getLaravelContext(), id)}
+          onDeleted={(text) => { setDeleting(null); setMessage(text); setReload((v) => v + 1); setTimelineVersion((v) => v + 1) }}
+        />
+      )}
       {/* The task panel every other task screen opens: one task surface in the product. After a change the Timeline is asked for again. */}
       <MyTaskDetailsDrawer
         taskId={openTaskId}
@@ -171,9 +172,9 @@ export function ProjectsListView() {
   )
 }
 
-function ProjectCard({ project, onOpen, onEdit, onArchive }: { project: ProjectRecord; onOpen: () => void; onEdit: () => void; onArchive: () => void }) {
+function ProjectCard({ project, onOpen, onEdit, onArchive, onDelete }: { project: ProjectRecord; onOpen: () => void; onEdit: () => void; onArchive: () => void; onDelete: () => void }) {
   return <Card className="cursor-pointer transition hover:border-primary/40 hover:shadow-md" onClick={onOpen}><CardContent className="p-5">
-    <div className="flex items-start justify-between"><div className="flex gap-3"><div className="rounded-xl bg-primary/10 p-3 text-primary"><Briefcase className="size-5" /></div><div><h3 className="truncate text-base font-semibold tracking-tight text-foreground">{project.name}</h3><p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{project.code}</p>{customerOf(project) && <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Building2 className="size-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{customerOf(project)?.name}</span></p>}</div></div>
+    <div className="flex items-start justify-between"><div className="flex gap-3"><div className="rounded-xl bg-primary/10 p-3 text-primary"><Briefcase className="size-5" /></div><div><h3 className="truncate text-base font-semibold tracking-tight text-foreground">{project.name}</h3><p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{project.code}</p></div></div>
       {/* modal={false} IS THE FIX FOR THE FROZEN SCREEN, and it is not cosmetic.
           A modal Radix menu and a modal Radix dialog both register into
           dismissable-layer's MODULE-LEVEL `originalBodyPointerEvents`. Opening
@@ -185,7 +186,7 @@ function ProjectCard({ project, onOpen, onEdit, onArchive }: { project: ProjectR
           button with no second layer. recruitment-center.tsx and
           talent-dashboard.tsx already carry this same fix; this file was the
           outlier. */}
-      <DropdownMenu modal={false}><DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="rounded-lg p-2 hover:bg-muted"><MoreVertical className="size-4" /></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEdit() }}>Edit Project</DropdownMenuItem><DropdownMenuItem onClick={(e) => { e.stopPropagation(); onOpen() }}>Manage Team & Workstreams</DropdownMenuItem><DropdownMenuItem className="text-destructive" onClick={(e) => { e.stopPropagation(); onArchive() }}>Archive</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+      <DropdownMenu modal={false}><DropdownMenuTrigger onClick={(e) => e.stopPropagation()} className="rounded-lg p-2 hover:bg-muted"><MoreVertical className="size-4" /></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEdit() }}>Edit Project</DropdownMenuItem><DropdownMenuItem onClick={(e) => { e.stopPropagation(); onOpen() }}>Manage Team & Workstreams</DropdownMenuItem><DropdownMenuItem className="text-destructive" onClick={(e) => { e.stopPropagation(); onArchive() }}>Archive</DropdownMenuItem><DropdownMenuItem className="text-destructive" onClick={(e) => { e.stopPropagation(); onDelete() }}>Delete permanently…</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
     </div>
     <p className="my-4 line-clamp-2 text-sm text-muted-foreground">{project.description}</p>
     <div className="grid grid-cols-2 gap-3 text-sm"><span className="flex items-center gap-2"><Calendar className="size-4 text-muted-foreground" />{date(project.due_date)}</span><span className="flex items-center gap-2"><CheckCircle2 className="size-4 text-muted-foreground" /><span className="tabular-nums">{project.tasks_completed}/{project.tasks_total}</span>&nbsp;tasks</span><span className="flex items-center gap-2"><Users className="size-4 text-muted-foreground" /><span className="tabular-nums">{project.members_count}</span>&nbsp;members</span><Status status={project.status} /></div>

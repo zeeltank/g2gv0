@@ -25,10 +25,7 @@ import { useAssetOptions, useServiceContractOptions } from './ticket-options'
 interface Props {
   isOpen: boolean
   onClose: () => void
-  /** `saved` is the ticket the server answered with (a Support Project page links a new ticket to its project with it). */
-  onSaved: (message: string, saved?: CrmTicket) => void
-  /** A NEW ticket starts with this organisation chosen (a Support Project's customer); an edited ticket keeps its own. */
-  initialOrganizationId?: string | null
+  onSaved: (message: string) => void
   ticket: CrmTicket | null
   ticketStatuses: CrmPicklistValue[]
   ticketPriorities: CrmPicklistValue[]
@@ -43,7 +40,7 @@ const emptyForm = (ticketStatuses: CrmPicklistValue[]): CrmTicketPayload => ({
   hours: null, days: null, assignedTo: '',
 })
 
-export function CreateTicketModal({ isOpen, onClose, onSaved, initialOrganizationId = null, ticket, ticketStatuses, ticketPriorities, ticketSeverities = [], ticketCategories = [] }: Props) {
+export function CreateTicketModal({ isOpen, onClose, onSaved, ticket, ticketStatuses, ticketPriorities, ticketSeverities = [], ticketCategories = [] }: Props) {
   const context = useMemo(() => getLaravelContext(), [])
   const employees = useAssignableEmployees(context, isOpen)
   const organizations = useOrganizationOptions(context, isOpen)
@@ -69,7 +66,7 @@ export function CreateTicketModal({ isOpen, onClose, onSaved, initialOrganizatio
           description: ticket.description ?? '', solution: ticket.solution ?? '',
           hours: ticket.hours, days: ticket.days, assignedTo: ticket.assignedTo ?? '',
         }
-      : { ...emptyForm(ticketStatuses), organizationId: initialOrganizationId })
+      : emptyForm(ticketStatuses))
     setError('')
     custom.setValues({}) // the answers of the last time this modal was open must not come back
   } else if (!isOpen && seededFrom !== 'unset') {
@@ -104,7 +101,7 @@ export function CreateTicketModal({ isOpen, onClose, onSaved, initialOrganizatio
       const response = ticket
         ? await crmService.updateTicket(context, ticket.id, body)
         : await crmService.createTicket(context, body)
-      onSaved(response.message + answersNotice(response), response.data)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
       custom.applyServerErrors(reason instanceof Error ? reason : null)

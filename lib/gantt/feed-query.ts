@@ -19,7 +19,7 @@ export class GanttQueryError extends Error {
 }
 
 /** The order `include` is written in, so the same request is always the same text. */
-const INCLUDE_ORDER: readonly GanttInclude[] = ['tickets', 'milestones', 'dependencies', 'unfiled', 'events']
+const INCLUDE_ORDER: readonly GanttInclude[] = ['milestones', 'dependencies', 'unfiled', 'events']
 
 /** The lenses of `types[]`, in the order they are written. A word that is not one of these is a bug in the caller. */
 export const LENS_ORDER: readonly GanttLens[] = ['project', 'personal', 'assigned', 'ticket', 'event', 'milestone']
@@ -48,7 +48,6 @@ export function ganttFeedQuery(context: LaravelContext, params: GanttFeedParams 
   const projects = ids([params.projectId, ...(params.projectIds ?? [])], 'A project id')
   if (projects.length === 1) query.project_id = projects[0]
   else projects.forEach((id, position) => { query[`project_ids[${position}]`] = id })
-  if (params.includeChildren === true) query.include_children = '1'
   if (params.includeArchived === true) query.include_archived = '1'
   // Every project the viewer may see: a third way to say what to draw. An old back end does not know it and answers its own "Choose a project, a person or a department".
   if (params.allVisible === true) query.all_visible = '1'

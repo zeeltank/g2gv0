@@ -14,7 +14,14 @@ import { GitMerge } from 'lucide-react'
 import { EmptyState } from '@/components/ui/empty-state'
 import { GanttView, NO_GANTT_FILTERS, type GanttFilters, type GanttScale, type GanttViewProps } from '@/components/domain/gantt'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
-import type { TaskDrawerProps } from './project-parts'
+
+/** The props the Task Management task panel is opened with (this tab hands one to it). */
+export interface TaskDrawerProps {
+  taskId: string | null
+  open: boolean
+  onClose: () => void
+  onUpdated: () => void
+}
 
 export function DependenciesTimeline({ projectIds, Gantt = GanttView, TaskDrawer = MyTaskDetailsDrawer }: {
   /** The projects whose tasks to draw. Ids as the screen holds them (text). */

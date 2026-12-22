@@ -29,10 +29,9 @@
  */
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  AlertTriangle, ArrowLeft, Briefcase, Building2, ChevronDown, Layers, Link2, MoreVertical, Pencil, Plus, Users,
+  AlertTriangle, ArrowLeft, Briefcase, Building2, ChevronDown, Layers, MoreVertical, Pencil, Trash2, Users,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -41,30 +40,34 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/ui/status-badge'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { cn } from '@/lib/utils'
 import { PriorityBadge } from './priority-badge'
-import { customerOf, isImplementation, isPrimaryDepartment, parentOf } from './project-form-model'
-import { isPlainClick, projectHref } from './project-link'
 import { projectStatusVariant } from './workstream-health'
 import type { ProjectRecord } from '@/types/task-management'
 
 interface RiskLoad { regulated: number; high: number; open: number }
 
 export function ProjectCommandBar({
-  project, workstreamCount, riskLoad, onBack, onEdit, onStartImplementation, onOpenProject,
+  project, workstreamCount, riskLoad, onBack, onEdit, onDelete, compact = false,
 }: {
   project: ProjectRecord
   workstreamCount: number
   riskLoad: RiskLoad
   onBack: () => void
   onEdit?: () => void
-  /** Starts a customer implementation that is part of this project (offered in the actions menu). */
-  onStartImplementation?: () => void
-  /** Opens another project (the main project this one is part of) in the same screen; without it the name is a plain link to that project's address. */
-  onOpenProject?: (id: string) => void
+  /**
+   * Asks to delete the project for good. The "Delete permanently…" item is in the actions menu only when this is given, so a host that cannot take the answer (or a person who may not archive, where the
+   * screen knows) is never offered it. The server is the judge of the right: a refusal comes back as its sentence in the confirmation dialog.
+   */
+  onDelete?: () => void
+  /**
+   * The Timeline tab: the Gantt is the page there, so the band spends as little height as it can. The description is one line and the vitals are one slim line of plain words (percent, tasks,
+   * workstreams, open risks) instead of the bordered strip; nothing is taken away from the other tabs, which keep the strip.
+   */
+  compact?: boolean
 }) {
   const [factsOpen, setFactsOpen] = useState(false)
 
@@ -91,9 +94,8 @@ export function ProjectCommandBar({
             <span className="font-mono text-sm font-medium text-muted-foreground">{project.code}</span>
           </h1>
           {project.description && (
-            <p className="mt-0.5 max-w-3xl text-sm text-muted-foreground">{project.description}</p>
+            <p className={cn('mt-0.5 max-w-3xl text-sm text-muted-foreground', compact && 'truncate')} title={compact ? project.description : undefined}>{project.description}</p>
           )}
-          <CustomerAndParent project={project} onOpenProject={onOpenProject} />
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -104,9 +106,6 @@ export function ProjectCommandBar({
             {project.status}
           </StatusBadge>
           {project.archived_at && <StatusBadge status="Archived" size="sm">Archived</StatusBadge>}
-          {isImplementation(project) && (
-            <span className="inline-flex h-6 items-center rounded-md border border-border bg-muted px-2 text-xs text-muted-foreground">Customer implementation</span>
-          )}
 
           {/* Wide: a popover that costs no layout. Narrow: the same content in
               a sheet, because a popover at 400px is a modal that lies. */}
@@ -130,11 +129,11 @@ export function ProjectCommandBar({
               cosmetic — this menu can open a Dialog, and two modal Radix
               layers overlapping their teardowns writes pointer-events:none
               back onto <body>. Same reason projects-list-view carries it. */}
-          {(onEdit || onStartImplementation) && (
+          {(onEdit || onDelete) && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="Project actions">
-                  <MoreVertical className="size-4" />
+                  <MoreVertical className="size-4" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -143,9 +142,10 @@ export function ProjectCommandBar({
                     <Pencil className="mr-2 size-3.5" /> Edit project
                   </DropdownMenuItem>
                 )}
-                {onStartImplementation && (
-                  <DropdownMenuItem onClick={onStartImplementation}>
-                    <Plus className="mr-2 size-3.5" /> New customer implementation
+                {onEdit && onDelete && <DropdownMenuSeparator />}
+                {onDelete && (
+                  <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={onDelete}>
+                    <Trash2 className="mr-2 size-3.5" aria-hidden="true" /> Delete permanently…
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
@@ -158,8 +158,28 @@ export function ProjectCommandBar({
         </div>
       </div>
 
+      {compact && (
+        <ul aria-label="Project summary" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          <li className="flex items-center gap-2">
+            {basis?.source === 'NONE' ? (
+              <span>Nothing to measure yet</span>
+            ) : (
+              <>
+                <ProgressBar value={project.progress} size="sm" className="w-20" />
+                <span className="font-semibold tabular-nums text-foreground">{project.progress}%</span>
+              </>
+            )}
+          </li>
+          <li><span className="tabular-nums text-foreground">{project.tasks_completed}</span> of <span className="tabular-nums text-foreground">{project.tasks_total}</span> tasks done</li>
+          <li><span className="tabular-nums text-foreground">{workstreamCount}</span> {workstreamCount === 1 ? 'workstream' : 'workstreams'}</li>
+          <li className={riskLoad.regulated > 0 || riskLoad.high > 0 ? riskTone : undefined}>
+            <span className="tabular-nums">{riskLoad.open}</span> open {riskLoad.open === 1 ? 'risk' : 'risks'}{riskLoad.regulated > 0 && ` (${riskLoad.regulated} regulated)`}
+          </li>
+        </ul>
+      )}
+
       {/* ── vitals: one row of figures, not four bordered tiles ──── */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border bg-muted/30 px-3.5 py-2.5">
+      {!compact && <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border bg-muted/30 px-3.5 py-2.5">
         <div className="flex min-w-[14rem] flex-1 flex-col gap-1">
           <div className="flex items-center gap-2.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -204,7 +224,7 @@ export function ProjectCommandBar({
             </span>
           )}
         </Vital>
-      </div>
+      </div>}
 
       <Sheet open={factsOpen} onOpenChange={setFactsOpen}>
         <SheetContent side="right" className="overflow-y-auto sm:max-w-md">
@@ -291,9 +311,9 @@ export function ProjectFacts({ project }: { project: ProjectRecord }) {
             {project.departments!.map((d) => (
               <span key={d.id} className={cn(
                 'rounded-full border px-2.5 py-0.5 text-xs',
-                isPrimaryDepartment(d) ? 'border-primary/30 bg-primary/10 font-medium text-primary' : 'bg-muted/40',
+                d.is_primary ? 'border-primary/30 bg-primary/10 font-medium text-primary' : 'bg-muted/40',
               )}>
-                {d.name ?? 'Unnamed'}{isPrimaryDepartment(d) && ' · primary'}
+                {d.name ?? 'Unnamed'}{d.is_primary && ' · primary'}
               </span>
             ))}
           </div>
@@ -313,45 +333,6 @@ export function ProjectFacts({ project }: { project: ProjectRecord }) {
         </div>
       )}
     </div>
-  )
-}
-
-/**
- * Who the project is for, and which main project it is part of: one quiet line under the description, drawn only when there is something to say. The customer opens that organisation's page,
- * the same way the Client row of the details does; the main project opens in this same screen on a plain click, and at its own address (a new tab, a copied link) on any other.
- */
-function CustomerAndParent({ project, onOpenProject }: { project: ProjectRecord; onOpenProject?: (id: string) => void }) {
-  const { resolveAccessLink } = useSidebarNavigation()
-  const customer = customerOf(project)
-  const parent = parentOf(project)
-  if (!customer && !parent) return null
-
-  const linkClass = 'rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
-  return (
-    <p className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-      {customer && (
-        <span className="inline-flex items-center gap-1.5">
-          <Building2 className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
-          <span className="text-muted-foreground">Customer</span>
-          <Link href={`${resolveAccessLink('/module/crm/marketing/organizations')}/${customer.id}`} className={linkClass}>
-            {customer.name || 'View organization'}
-          </Link>
-        </span>
-      )}
-      {parent && (
-        <span className="inline-flex items-center gap-1.5">
-          <Link2 className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
-          <span className="text-muted-foreground">Part of</span>
-          <Link
-            href={projectHref(parent.id)}
-            className={linkClass}
-            onClick={onOpenProject ? (event) => { if (isPlainClick(event)) { event.preventDefault(); onOpenProject(parent.id) } } : undefined}
-          >
-            {parent.name || 'Main project'}
-          </Link>
-        </span>
-      )}
-    </p>
   )
 }
 

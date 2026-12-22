@@ -790,22 +790,8 @@ export interface ProjectRecord {
    * any endpoint — so a task's workstream placement could not be seen anywhere.
    */
   tasks?: ProjectLinkedTask[]
-  /**
-   * Every department on the project, primary first. `is_primary` is what the project API has always sent; `primary` is the same flag as the customer-implementation screens spelt it
-   * (CONTRACT 3.1 lists `primary`), so either may arrive and `isPrimaryDepartment` (components/domain/task/project-form-model.ts) reads both.
-   */
-  departments?: Array<{ id: string | number; name: string | null; is_primary?: boolean; primary?: boolean }>
-  /**
-   * A project is one concept: it may have a Customer and be "Part of" a main project (CONTRACT D1). All of these arrive with the Project Management merge (CONTRACT 3.1), so every one is
-   * optional: against an older back end they are absent and the screen draws what it always drew.
-   */
-  /** `SUPPORT` is stored for a customer implementation; the screens say "Customer implementation", never the stored word (D2). */
-  project_kind?: 'STANDARD' | 'SUPPORT'
-  parent_project_id?: string | number | null
-  customer?: { id: string | number; name: string } | null
-  parent?: { id: string | number; name: string; code?: string | null } | null
-  counts?: { tasks: number; overdue: number; tickets_open: number }
-  can?: { edit: boolean }
+  /** Every department on the project, primary first. */
+  departments?: Array<{ id: string; name: string | null; is_primary: boolean }>
 }
 export interface ProjectPayload {
   name: string; category?: string; description: string; department_id?: string; sponsor_id?: string
@@ -813,14 +799,8 @@ export interface ProjectPayload {
   department_ids?: string[]
   manager_id: string; team_size?: string; member_ids: string[]; priority: ProjectPriority; status?: ProjectStatus
   start_date: string; due_date: string; budget_estimate?: string; client_name?: string; regulatory_flags: string[]
-  /** CRM<->Project link (2026-10) - both optional, independent of each other. `null` unlinks (only ever sent for a customer implementation). */
-  crm_organization_id?: string | null; crm_opportunity_id?: string
-  /**
-   * Customer implementation (CONTRACT 3.2). `project_kind` is sent on create only (the stored kind never changes on update: D2). `parent_project_id` is the main project the work is part of;
-   * `null` takes it off. Neither key is sent for an ordinary project, so saving one cannot clear what it already has.
-   */
-  project_kind?: 'STANDARD' | 'SUPPORT'
-  parent_project_id?: string | null
+  /** CRM<->Project link (2026-10) - both optional, independent of each other. */
+  crm_organization_id?: string; crm_opportunity_id?: string
 }
 export interface ProjectOptions {
   users: Array<{ id: string; name: string }>

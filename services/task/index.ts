@@ -90,6 +90,16 @@ export type WorkstreamRecordKind = 'deliverables' | 'checkpoints' | 'kpis' | 'ri
  * whenever a form omitted it; the server no longer does, and this type makes
  * sure a caller cannot reintroduce the same hole from the client side.
  */
+/**
+ * What a permanent delete of a project answers (`DELETE /task-management/projects/{id}`): the id, how many records of each kind went with the project, and how many of its tasks were kept. The tasks
+ * are NOT deleted: they stay as ordinary tasks with no project (My Tasks, the Task Calendar).
+ */
+export interface ProjectDeleted {
+  id: string | number
+  deleted: Record<string, number>
+  tasks_kept: number
+}
+
 export interface WorkstreamPayload {
   name: string
   kind: WorkstreamKind
@@ -1105,6 +1115,15 @@ export const taskService = {
     }),
   archiveProjectRecord: (context: LaravelContext, id: string) =>
     apiClient.patch<{ status: 1; message: string }>(`/task-management/projects/${id}/archive`, {
+      token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
+    }),
+  /**
+   * Delete a project for good. NOT `deleteProject` below (that one is the older generic /projects route): this is the Task Management route, tenant and school-year scoped, gated like archive
+   * (`project.manage`, and the project's own manager, sponsor or creator, or a privileged role). One transaction on the server; its tasks stay without a project. 404 for another tenant's id, 403 without the right,
+   * and the server's own sentence for anything else.
+   */
+  deleteProjectRecord: (context: LaravelContext, id: string) =>
+    apiClient.delete<{ status: 1; message: string; data: ProjectDeleted }>(`/task-management/projects/${id}`, {
       token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
     }),
   syncProjectMembers: (context: LaravelContext, id: string, memberIds: string[]) =>

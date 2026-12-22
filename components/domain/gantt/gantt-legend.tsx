@@ -14,7 +14,7 @@ import { StatusIcon } from './status-icon'
 
 function Entry({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <li className="flex items-center gap-1.5">
+    <li className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
       <span aria-hidden="true" className="flex h-4 min-w-5 items-center justify-center">
         {children}
       </span>
@@ -38,8 +38,9 @@ function Line({ dotted, red }: { dotted?: boolean; red?: boolean }) {
 
 export function GanttLegend() {
   return (
-    <section aria-label="Legend" data-gantt-legend className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs text-muted-foreground">
-      <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+    <section aria-label="Legend" data-gantt-legend className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs text-muted-foreground max-sm:flex-nowrap max-sm:gap-x-3">
+      {/* On a phone the sixteen marks are one line that scrolls sideways (focusable, so a keyboard can scroll it) instead of six lines that take the chart's height. */}
+      <ul tabIndex={0} aria-label="Marks" className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-1">
         <Entry label="Pending">
           <StatusIcon kind="pending" late={false} />
         </Entry>

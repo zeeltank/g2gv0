@@ -9,9 +9,9 @@ import { join, relative } from 'node:path'
  * pattern, not the presence of a design; the screens' own tests and a look at a real browser do the rest.
  *
  * Two groups of files, two strengths:
- *   NEW      files written for this merge (the customer-implementation parts of Project Management): every rule, no exception, and the icon, button-name and focus-ring checks too.
+ *   NEW      files written for the Gantt's place in Project Management and for deleting a project: every rule, no exception, and the icon, button-name and focus-ring checks too.
  *   LEGACY   Project Management's own screens, written long before these rules (the list, the detail page, the project form, the command bar). They are edited here, so each rule has a ceiling per
- *            file: what the file held before this merge. A rule can only come down, never go up, and nothing new is added in the old style.
+ *            file: what the file held before the Gantt came to it. A rule can only come down, never go up, and nothing new is added in the old style.
  * The one Gantt (components/domain/gantt) is held to the same rules by its own gate, lib/gantt-ui/design-gate.test.ts, which lists the few files that predate it with their reasons.
  */
 
@@ -67,27 +67,13 @@ const count = (file: string, rule: RuleId): number => (code(file).match(RULES[ru
 
 /** Written for this merge: every rule, with no exception. */
 const NEW = [
-  'components/domain/task/customer-implementations.tsx',
-  'components/domain/task/customer-picker.tsx',
   'components/domain/task/dependencies-timeline.tsx',
-  'components/domain/task/implementation-fields.tsx',
-  'components/domain/task/link-ticket-popover.tsx',
-  'components/domain/task/project-form-model.ts',
   'components/domain/task/project-link.ts',
-  'components/domain/task/project-look.ts',
-  'components/domain/task/project-marks.tsx',
-  'components/domain/task/project-menu-rights.ts',
-  'components/domain/task/project-notices.tsx',
-  'components/domain/task/project-parts.tsx',
-  'components/domain/task/project-tickets-tab.tsx',
-  'components/domain/task/project-words.ts',
   'components/domain/task/projects-view-switch.tsx',
-  'components/domain/task/support-projects-redirect.tsx',
-  'services/task/project-links.ts',
 ].map((path) => at(...path.split('/')))
 
 /**
- * Project Management's own screens, edited by this merge. The ceiling of each rule is what the file held BEFORE the merge (counted at the commit it started from): the merge adds nothing in the old
+ * Project Management's own screens, edited to carry the Gantt. The ceiling of each rule is what the file held BEFORE the Gantt came to it (counted at the commit before the Support Projects work): nothing is added in the old
  * style. A rule that is not listed for a file has a ceiling of zero.
  */
 const LEGACY: Readonly<Record<string, Partial<Record<RuleId, number>>>> = {
@@ -118,7 +104,7 @@ function overCeiling(files: string[], ceilings: Readonly<Record<string, Partial<
 describe('the files these screens are made of', () => {
   it('are found: the gate must not pass because it looked at nothing', () => {
     for (const file of [...NEW, ...LEGACY_FILES]) assert.ok(existsSync(file), `${name(file)} exists`)
-    assert.ok(NEW.length >= 15, `${NEW.length} new files`)
+    assert.ok(NEW.length >= 3, `${NEW.length} new files`)
     assert.ok(existsSync(at('lib', 'gantt-ui', 'design-gate.test.ts')), 'the Gantt\'s own gate is still there')
     for (const file of ['project-timeline.tsx', 'portfolio-timeline.tsx']) assert.ok(existsSync(at('components', 'domain', 'gantt', file)), `the Gantt has ${file}, which the project screens mount`)
   })
@@ -200,14 +186,8 @@ describe('the words of the screens', () => {
   /** The customer-visible text of a file: its string and JSX text, with the code around it taken away enough that a sentence can be searched. A rough reader, and enough for a word. */
   const speech = (file: string) => code(file)
 
-  it('never say "Support Project" on a screen of Project Management: the concept is "Customer implementation"', () => {
-    const said = [...NEW, ...LEGACY_FILES].filter((file) => /Support Projects?\b/.test(speech(file))).map(name)
+  it('never say "Support Project" or "Customer implementation" on a screen of Project Management: that feature is gone, and a project is a project', () => {
+    const said = [...NEW, ...LEGACY_FILES].filter((file) => /Support Projects?\b|Customer implementations?\b/i.test(speech(file))).map(name)
     assert.deepEqual(said, [])
-  })
-
-  it('say "Customer implementation" where the concept is named', () => {
-    const forms = readFileSync(at('components', 'domain', 'task', 'implementation-fields.tsx'), 'utf8')
-    assert.match(forms, /Customer implementation/)
-    assert.match(readFileSync(at('components', 'domain', 'task', 'customer-implementations.tsx'), 'utf8'), /New customer implementation/)
   })
 })

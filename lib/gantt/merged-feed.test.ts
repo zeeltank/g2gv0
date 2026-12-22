@@ -182,14 +182,14 @@ describe('the query of the merged feed', () => {
     })
   })
 
-  it('writes unfiled and events into include after the three the server always knew, in one fixed order', () => {
-    assert.equal(ask({ include: ['events', 'tickets', 'unfiled', 'dependencies', 'milestones'] }).include, 'tickets,milestones,dependencies,unfiled,events')
+  it('writes unfiled and events into include after the two the server always knew, in one fixed order', () => {
+    assert.equal(ask({ include: ['events', 'unfiled', 'dependencies', 'milestones'] }).include, 'milestones,dependencies,unfiled,events')
     assert.equal(ask({ include: ['events'] }).include, 'events')
     assert.equal(ask({ include: [] }).include, 'none')
   })
 
   it('sends nothing new for a request that asks for nothing new: today\'s calls are today\'s calls', () => {
-    assert.deepEqual(ask({ projectId: 31, includeChildren: true }), { token: 't', sub_institute_id: '6', syear: '2026', project_id: '31', include_children: '1' })
+    assert.deepEqual(ask({ projectId: 31 }), { token: 't', sub_institute_id: '6', syear: '2026', project_id: '31' })
     assert.deepEqual(ask({ types: [], workstreamIds: [], allVisible: false }), { token: 't', sub_institute_id: '6', syear: '2026' })
   })
 
