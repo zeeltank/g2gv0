@@ -121,7 +121,7 @@ export function DepartmentTemplateCompare({
             key={weekday}
             className={cn(
               'flex items-center justify-between gap-2 rounded px-2 py-1 text-xs',
-              differs && 'bg-amber-500/10',
+              differs && 'bg-warning/10',
             )}
           >
             <span className="flex items-center gap-1.5">
@@ -132,7 +132,7 @@ export function DepartmentTemplateCompare({
               <span
                 className={cn(
                   'size-1.5 rounded-full',
-                  differs ? 'bg-amber-500' : 'bg-transparent',
+                  differs ? 'bg-warning' : 'bg-transparent',
                 )}
                 aria-hidden="true"
               />

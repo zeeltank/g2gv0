@@ -17,32 +17,22 @@ const LABEL: Record<string, string> = {
 }
 
 /**
- * Employees' office-hours proposals, awaiting a decision.
+ * Employees' office-hours requests, awaiting a decision: the Requests part of the Schedules tab.
  *
- * ── WHY IT LIVES IN THE OFFICE HOURS TAB ────────────────────────────────────
+ * ── WHY IT SITS BESIDE THE SCHEDULES ────────────────────────────────────────
  *
- * Three places were possible: a fourth tab on this desk, a reuse of
- * `RegularisationQueue`, or here.
+ * An approver deciding "do I allow Priya's 10:00 start" needs to see the week she is on now and the
+ * shift beside it, and the Schedules tab is where those live. The approval writes through the same single
+ * roster writer as an assign, so it appears in the person's history like any other change.
  *
- * Here, because an approver deciding "do I allow Priya's 10:00 start" needs the
- * DEPARTMENT TEMPLATE beside it - and that context exists on this tab and
- * nowhere else. `SchedulePreviewWeekday.would_change` is already the number for
- * "whose hours differ from the department's", and an employee-set roster is now
- * a fourth bucket in that same preview. The question and its context belong
- * together.
- *
- * `RegularisationQueue` was not reused: it is hard-wired to its own service and
- * row type, so reusing it would mean either a second component with the same
- * layout or generifying one that two screens depend on. Its IDIOMS are reused -
- * the 403-means-not-an-approver try/catch, returning null when empty - which is
- * the part worth copying.
+ * RegularisationQueue was not reused: it is hard-wired to its own service and row type. Its IDIOMS are
+ * reused: the 403-means-not-an-approver try/catch, and returning null when empty.
  *
  * ── RENDERS NOTHING UNLESS THE SERVER SAYS SO ───────────────────────────────
  *
- * No role check in this component. It asks for `?scope=team` and the endpoint
- * refuses anyone who may not decide; `permitted` comes from that answer. A
- * component gating itself on a role is a guess that drifts from the server's
- * (F-91).
+ * No role check in this component. It asks for scope=team and the endpoint refuses anyone who may not
+ * decide; 'permitted' comes from that answer. A component gating itself on a role is a guess that drifts
+ * from the server's (F-91).
  */
 export function OfficeHoursProposals({ onDecided }: { onDecided?: () => void }) {
   const { rows, isLoading, permitted, busyId, error, notice, setError, setNotice, decide } =
@@ -94,10 +84,10 @@ export function OfficeHoursProposals({ onDecided }: { onDecided?: () => void }) 
       )}
 
       {notice && (
-        <Alert className="border-emerald-500/40 bg-emerald-500/10">
-          <Check className="size-4 text-emerald-600" />
+        <Alert className="border-border bg-card">
+          <Check className="size-4 text-success" />
           <AlertDescription className="flex items-center justify-between gap-4">
-            <span className="text-emerald-800 dark:text-emerald-200">{notice}</span>
+            <span className="text-foreground">{notice}</span>
             <Button variant="ghost" size="sm" onClick={() => setNotice(null)}>Dismiss</Button>
           </AlertDescription>
         </Alert>
@@ -201,21 +191,22 @@ function ProposalCard({
       </div>
 
       {/*
-        * Said where it is true, in the same words the apply confirmation uses.
-        * Approving this writes tbluser, and those columns decide what counts as
-        * late and what counts as a full day.
+        * Said where it is true. An approval writes the person's week from today and keeps the old week in
+        * their history. Only Saturday feeds payroll (the 2nd-Saturday late count reads its start time),
+        * so that is the only day the pay note appears for.
         */}
-      <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-        Office hours decide what counts as late and what counts as a full day, so approving this
-        affects this employee&apos;s future attendance and payable days. It is also not
-        effective-dated &mdash; it changes how earlier days are scored too.
+      <p className="mt-2 text-xs text-muted-foreground">
+        Approving changes what counts as late from today. The old week stays in their history.
+        {row.week.some((day) => day.weekday === 'saturday')
+          ? ' Saturday hours are also used when payroll counts late Saturdays.'
+          : ''}
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Input
           value={comment}
           onChange={(event) => onComment(event.target.value)}
-          placeholder="Comment (optional, shown to the employee)"
+          placeholder="Comment (optional, shown to the employee)…"
           maxLength={255}
           className="h-8 min-w-[16rem] flex-1 text-xs"
         />

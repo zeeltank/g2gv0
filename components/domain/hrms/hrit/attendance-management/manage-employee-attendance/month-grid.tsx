@@ -246,7 +246,7 @@ export function MonthGrid({
                             {employee.department_name ?? 'No department'}
                           </span>
                           {!employee.has_roster && (
-                            <span className="shrink-0 rounded bg-violet-500/15 px-1 py-0.5 text-[10px] font-medium text-violet-800 dark:text-violet-200">
+                            <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
                               No roster
                             </span>
                           )}
@@ -287,14 +287,14 @@ export function MonthGrid({
                   })}
 
                   {/* Totals. `—` for lateness that cannot be judged, never 0. */}
-                  <td className="border-b border-l border-border px-2 py-2 text-right text-xs tabular-nums text-emerald-700 dark:text-emerald-300">
+                  <td className="border-b border-l border-border px-2 py-2 text-right text-xs tabular-nums text-[color-mix(in_oklab,var(--success)_50%,var(--foreground))] dark:text-success">
                     {row?.present ?? 0}
                   </td>
-                  <td className="border-b border-border px-2 py-2 text-right text-xs tabular-nums text-rose-700 dark:text-rose-300">
+                  <td className="border-b border-border px-2 py-2 text-right text-xs tabular-nums text-[color-mix(in_oklab,var(--destructive)_50%,var(--foreground))]">
                     {row?.absent ?? 0}
                   </td>
                   <td
-                    className="border-b border-border px-2 py-2 text-right text-xs tabular-nums text-amber-700 dark:text-amber-300"
+                    className="border-b border-border px-2 py-2 text-right text-xs tabular-nums text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))] dark:text-warning"
                     title={row?.late === null ? 'No roster, so lateness cannot be calculated' : undefined}
                   >
                     {row?.late === null || row?.late === undefined ? '—' : row.late}

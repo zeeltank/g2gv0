@@ -18,10 +18,10 @@ import { WORKING_DAYS, type ScheduleEntry, type WorkingDay } from '@/services/or
  * shift applied to every ticked day would quietly erase that for almost
  * everyone.
  *
- * It also matters more than it looks: monday_in_date is the threshold both
- * AttendanceDashboardApiController and AttendanceApiController compare a punch
- * against to decide whether someone was late. A wrong default here produces
- * wrong lateness reports.
+ * It also matters more than it looks: each day's start time is what a punch is
+ * compared with to decide whether someone was late (one rule on every attendance
+ * screen since the shift/schedule merge), so a wrong default here produces wrong
+ * lateness reports.
  *
  * Both places that edit a schedule use this - the Add wizard's last step and
  * the drawer's Personal Information tab - so they cannot drift apart.
@@ -100,8 +100,8 @@ export function AttendanceGrid({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
           {workingDays === 0
-            ? 'No working days set.'
-            : `${workingDays} working day${workingDays === 1 ? '' : 's'}. Monday's start time is what attendance reports compare against for lateness.`}
+            ? 'No working days set'
+            : `${workingDays} working day${workingDays === 1 ? '' : 's'}`}
         </p>
         <Button type="button" variant="outline" size="sm" onClick={applyMondayToWeekdays} disabled={disabled}>
           <Copy className="mr-2 size-3.5" aria-hidden="true" />

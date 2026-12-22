@@ -9,12 +9,8 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { toDateOnly, fromDateOnly } from '@/lib/date-only';
 import { Select } from '@/components/ui/select';
 import { RadioGroup, Radio } from '@/components/ui/radio-group';
-import {
-  AttendanceGrid,
-  emptySchedule,
-  scheduleFromEmployee,
-} from '@/domain/organization/employee-directory-parts/attendance-grid';
-import type { ScheduleEntry } from '@/services/organization/employee-directory';
+import { ScheduleSummary } from '@/domain/hrms/hrit/attendance-management/manage-employee-attendance/schedule-summary';
+import { personSchedule } from '@/lib/hrms/shift-schedule';
 import { User, MapPin, Building2, Clock, Wallet, AlertCircle, Loader2, SlidersHorizontal } from "lucide-react";
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section';
 import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link';
@@ -28,11 +24,13 @@ interface PersonalInfoTabProps {
   jobRoles: any[];
   userProfiles?: any[];
   employeesList?: any[];
-  /** Active shifts from Shift Master, for the Shift picker. */
+  /** No longer used here: the shift and the week are changed from "Change schedule", which opens the assign dialog. Kept so existing callers still type-check. */
   shifts?: { id: number; name: string; start_time: string; end_time: string }[];
   /** Active centers of this institute (Centers screen). Empty hides the Center picker. */
   locations?: CenterOption[];
   onSave: (data: any) => Promise<void> | void;
+  /** Opens the assign dialog for this person. Without it the schedule is shown and cannot be changed from here. */
+  onChangeSchedule?: () => void;
 }
 
 /**
@@ -58,7 +56,7 @@ function statusCode(value: unknown): string {
   return text === '0' || text === 'inactive' || text === 'disabled' ? '0' : '1';
 }
 
-export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles = [], employeesList = [], shifts = [], locations = [], onSave }: PersonalInfoTabProps) {
+export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles = [], employeesList = [], locations = [], onSave, onChangeSchedule }: PersonalInfoTabProps) {
   const [activeSection, setActiveSection] = useState('personal');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -88,7 +86,6 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
     pincode: '',
     reporting_manager_id: '',
     reporting_method: '',
-    shift_id: '',
     bank_name: '',
     branch_name: '',
     account_no: '',
@@ -97,8 +94,6 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
     transfer_type: '',
   });
 
-  // The working week, hydrated from the employee's own columns below.
-  const [schedule, setSchedule] = useState<ScheduleEntry[]>(emptySchedule());
   const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
@@ -135,7 +130,6 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
         // `employee_name` was in this object and posted on every save, but no
         // input rendered it and tbluser has no such column - it was a dead key.
         reporting_method: employee.reporting_method || '',
-        shift_id: String(employee.shift_id || ''),
         bank_name: employee.bank_name || '',
         branch_name: employee.branch_name || '',
         account_no: employee.account_no || employee.account || '',
@@ -143,7 +137,6 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
         amount: employee.amount || '',
         transfer_type: employee.transfer_type || '',
       });
-      setSchedule(scheduleFromEmployee(employee));
     }
   }, [employee]);
 
@@ -215,7 +208,7 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
       // The organisation's own fields travel WITH the profile: the server checks every answer before the employee is touched (a refused answer means nothing is saved) and stores them
       // with it, in one request. An answer that is what is already stored is set aside there, so the whole map can be sent.
       const answers = employeeId > 0 && Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {};
-      await onSave({ ...rest, ...(experience !== undefined ? { total_experience: experience } : {}), ...(centerChanged ? { location_id: chosenCenter } : {}), schedule, ...answers });
+      await onSave({ ...rest, ...(experience !== undefined ? { total_experience: experience } : {}), ...(centerChanged ? { location_id: chosenCenter } : {}), ...answers });
 
     } catch (cause) {
       /*
@@ -406,28 +399,6 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
                     ]}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label>Shift</Label>
-                  <Select
-                    aria-label="Shift"
-                    placeholder="Select Shift"
-                    value={formData.shift_id}
-                    onChange={(val) => handleChange('shift_id', val)}
-                    options={[
-                      { label: 'No shift', value: '' },
-                      ...shifts.map((s: any) => ({
-                        label: `${s.name} (${s.start_time}–${s.end_time})`,
-                        value: String(s.id),
-                      })),
-                      // A shift since set to Inactive is not in the picker list, but
-                      // the employee is still on it. Without this the select would show
-                      // empty and saving would quietly clear it.
-                      ...(formData.shift_id && !shifts.some((s) => String(s.id) === formData.shift_id)
-                        ? [{ label: `${employee?.shift_name || 'Current shift'} (inactive)`, value: formData.shift_id }]
-                        : []),
-                    ]}
-                  />
-                </div>
               </div>
               {questionsOf('personal')}
             </div>
@@ -513,17 +484,24 @@ export function PersonalInfoTab({ employee, departments, jobRoles, userProfiles 
             <div className="space-y-4">
               <h3 className="border-b pb-2 text-lg font-semibold text-foreground">Attendance &amp; Schedule</h3>
               {/*
-                * The employee's real week, read from and written to their own
-                * monday..sunday and <day>_in_date/_out_date columns.
+                * What this person is on: a shift, hours of their own, or nothing set yet.
                 *
-                * What was here before was painted: six checkboxes with
-                * `defaultChecked` for Mon-Fri and five TimePickers hardcoded to
-                * 09:00/18:00, none of them bound to formData and none of them
-                * saved. Every employee therefore appeared to work Mon-Fri
-                * 09:00-18:00 - including the 202 people whose Saturday hours
-                * differ, and anyone whose real start time is 08:00 or 10:30.
+                * It is READ here and changed through "Change schedule", which opens the same dialog the
+                * Schedules tab uses (with its preview). This form no longer carries a week at all, so a save
+                * of a phone number can never rewrite the roster: the Edit form used to post `schedule` on
+                * every save, from a copy that was stale or, when the profile call had failed, empty, and one
+                * click on Save then wrote seven off days over somebody's real hours.
+                *
+                * Nothing is claimed until something has been read: a drawer whose profile call failed says
+                * so, it does not say "not set".
                 */}
-              <AttendanceGrid value={schedule} onChange={setSchedule} />
+              {employee?.schedule_summary || employee?.monday !== undefined ? (
+                <ScheduleSummary schedule={personSchedule(employee?.schedule_summary, employee)} onChange={onChangeSchedule} />
+              ) : (
+                <p className="rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground">
+                  The schedule could not be read. Close this and open the employee again.
+                </p>
+              )}
               {questionsOf('attendance')}
             </div>
           )}
