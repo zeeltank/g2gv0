@@ -70,6 +70,11 @@ const NEW = [
   'components/domain/task/dependencies-timeline.tsx',
   'components/domain/task/project-link.ts',
   'components/domain/task/projects-view-switch.tsx',
+  // The organization-project link (phase 3): the organization's Projects tab and its Link project popover, the project form's Organization field and the rules that field sends by.
+  'components/domain/crm/crm-projects-tab.tsx',
+  'components/domain/crm/crm-project-link-picker.tsx',
+  'components/domain/task/project-organization-field.tsx',
+  'lib/task/project-organization.ts',
 ].map((path) => at(...path.split('/')))
 
 /**
@@ -104,7 +109,7 @@ function overCeiling(files: string[], ceilings: Readonly<Record<string, Partial<
 describe('the files these screens are made of', () => {
   it('are found: the gate must not pass because it looked at nothing', () => {
     for (const file of [...NEW, ...LEGACY_FILES]) assert.ok(existsSync(file), `${name(file)} exists`)
-    assert.ok(NEW.length >= 3, `${NEW.length} new files`)
+    assert.ok(NEW.length >= 7, `${NEW.length} new files`)
     assert.ok(existsSync(at('lib', 'gantt-ui', 'design-gate.test.ts')), 'the Gantt\'s own gate is still there')
     for (const file of ['project-timeline.tsx', 'portfolio-timeline.tsx']) assert.ok(existsSync(at('components', 'domain', 'gantt', file)), `the Gantt has ${file}, which the project screens mount`)
   })
