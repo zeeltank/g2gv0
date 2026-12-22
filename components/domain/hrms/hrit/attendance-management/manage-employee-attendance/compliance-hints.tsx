@@ -8,6 +8,9 @@ import type { ComplianceWarning } from '@/services/organization/shifts'
 /** How many hints show before "Show more": one long day can trip four or five rules at once. */
 const VISIBLE = 3
 
+/** Rule ids of the Gujarat Shops and Establishments Act pack (config/shift_compliance.php): `GJ-SEA-...`. */
+const SHOPS_ACT_RULE_PREFIX = 'GJ-SEA'
+
 /**
  * What the working-hours rules say about a week. It only warns: nothing here blocks a save.
  *
@@ -73,6 +76,12 @@ export function ComplianceHints({
         >
           {expanded ? 'Show fewer' : `Show ${warnings.length - VISIBLE} more`}
         </button>
+      )}
+      {warnings.some((warning) => warning.rule_id.startsWith(SHOPS_ACT_RULE_PREFIX)) && (
+        // The server does not know how many people work in the organisation, so it cannot hold these back for a small one.
+        <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
+          The Shops Act hours rules cover establishments with 20 or more workers. These are hints, not legal advice.
+        </p>
       )}
     </section>
   )
