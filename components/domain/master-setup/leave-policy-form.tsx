@@ -4,11 +4,12 @@
  * Master setup: the leave rules, one leave type at a time.
  *
  * Short rows, in the order a person thinks them: how days arrive, what happens to a joiner, what happens to days left over, what happens when they run out, whether the leave is
- * paid, and (folded away, with a count of how many are set) the rare ones. Each row hides what does not apply instead of greying it:
+ * paid, whether days can be cashed in, and (folded away, with a count of how many are set) the rare ones. Each row hides what does not apply instead of greying it:
  *
  *   - "pro rata by month" is not offered when days arrive monthly;
  *   - "carry over up to" shows its number only when days carry over; "keep adding" shows its maximum; carried days can expire only when some carry over;
- *   - "when days run out" and its limit below zero do not exist for leave that is not paid.
+ *   - "when days run out" and its limit below zero do not exist for leave that is not paid;
+ *   - "cash in days" exists only for leave that is paid, and only when the server lists the setting (it does so once the whole of cashing in is built).
  *
  * A leave type that has no rules yet starts from an example. The examples, the leave types, the months and the choices' own words come from the server (`presets`, `pickers`,
  * `settings`); what the server refuses comes back as a sentence for a field and is shown under that field.
@@ -40,6 +41,7 @@ import type { AreaDetail, AreaSetting, LeavePolicyPayload, LeaveTypeRules, Polic
 import { cn } from '@/lib/utils'
 import { COPY } from './copy'
 import type { PolicyFocus, PolicyFormProps, PolicyKind } from './policy-kind'
+import { EncashmentSection } from './encashment-section'
 import { ChoiceSelect, DaysInput, RuleRow, Segmented, type Choice } from './rule-controls'
 
 const TAB_PREFIX = 'leave-types'
@@ -228,6 +230,7 @@ function RulesRows({ uid, detail, rules, defaults, disabled, errors, path, live,
     { value: 'allow_negative', label: COPY.runsNegative },
   ]
 
+  const encashListed = detail.settings.some((setting) => setting.key === 'encash')
   const moreSet = moreRulesSet(rules, defaults).length
   const moreHasError = MORE_RULE_KEYS.some((key) => err(key))
   const moreShown = moreOpen || moreHasError
@@ -417,6 +420,8 @@ function RulesRows({ uid, detail, rules, defaults, disabled, errors, path, live,
           </label>
         )}
       </RuleRow>
+
+      {encashListed && show.encashChoice && <EncashmentSection rules={rules} defaults={defaults} onRules={onRules} errors={errors} path={path} disabled={disabled} />}
 
       <div className="py-1">
         <button

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   applicable,
+  chooseEncash,
   chooseRunsOut,
   chooseUnused,
   cleanPayload,
@@ -9,6 +10,7 @@ import {
   cycleMonthDefault,
   daysPerYear,
   defaultRules,
+  ENCASH_RULE_KEYS,
   isDaysTyping,
   leaveTypeOfPath,
   moreRulesSet,
@@ -150,5 +152,87 @@ describe('the leave rules as a form edits them', () => {
     assert.equal(leaveTypeOfPath('leave_types.12.amount'), '12')
     assert.equal(leaveTypeOfPath('leave_types.12'), '12')
     assert.equal(leaveTypeOfPath('cycle_start_month'), null)
+  })
+})
+
+describe('cash in days, as the form keeps it and as it is sent', () => {
+  const sentKeys = (over: Record<string, unknown>) => ENCASH_RULE_KEYS.filter((key) => key in cleanRules(rules(over)))
+
+  it('reads the three rules the server sends, and holds all three (off, 0, no limit) when it sends none', () => {
+    const read = rules({ encash: true, encash_keep_days: '5', encash_max_days: 10 })
+    assert.deepEqual({ on: read.encash, keep: read.encash_keep_days, most: read.encash_max_days }, { on: true, keep: 5, most: 10 })
+
+    const none = rules()
+    assert.deepEqual({ on: none.encash, keep: none.encash_keep_days, most: none.encash_max_days }, { on: false, keep: 0, most: null })
+    assert.equal(rules({ encash: true, encash_max_days: null }).encash_max_days, null, 'no limit stays no limit')
+    assert.equal(rules({ encash: 1 }).encash, true)
+  })
+
+  it('takes the server’s defaults for the three when it lists them', () => {
+    const settings = [
+      { key: 'encash', label: '', type: 'flag', unit: null, min: null, max: null, default: false, options: [], help: null },
+      { key: 'encash_keep_days', label: '', type: 'days', unit: 'days', min: 0, max: 366, default: 3, options: [], help: null },
+      { key: 'encash_max_days', label: '', type: 'days', unit: 'days', min: 0, max: 366, default: 8, options: [], help: null },
+    ]
+    const defaults = defaultRules(settings)
+    assert.deepEqual({ on: defaults.encash, keep: defaults.encash_keep_days, most: defaults.encash_max_days }, { on: false, keep: 3, most: 8 })
+    assert.deepEqual({ keep: defaultRules(detailFixture().settings).encash_keep_days, most: defaultRules(detailFixture().settings).encash_max_days }, { keep: 0, most: null }, 'neutral when the server lists none')
+  })
+
+  it('sends none of the three while it is off, and all three once it is on, with no limit as null', () => {
+    assert.deepEqual(sentKeys({}), [])
+    assert.deepEqual(sentKeys({ encash: false, encash_keep_days: 5, encash_max_days: 10 }), [], 'numbers in hidden boxes are not sent')
+    assert.deepEqual(sentKeys({ encash: true }), [...ENCASH_RULE_KEYS])
+
+    const on = cleanRules(rules({ encash: true, encash_keep_days: 5.499, encash_max_days: null }))
+    assert.deepEqual({ on: on.encash, keep: on.encash_keep_days, most: on.encash_max_days }, { on: true, keep: 5.5, most: null })
+  })
+
+  it('sends none of the three for leave that is not paid, whatever the switch says', () => {
+    assert.deepEqual(sentKeys({ paid: false, encash: true, encash_keep_days: 5, encash_max_days: 10 }), [])
+    assert.equal(applicable(rules({ paid: false })).encashChoice, false)
+    assert.equal(applicable(rules({ paid: true })).encashChoice, true)
+    assert.equal(applicable(rules({ paid: true, encash: false })).encashDays, false)
+    assert.equal(applicable(rules({ paid: true, encash: true })).encashDays, true)
+    assert.equal(applicable(rules({ paid: false, encash: true })).encashDays, false)
+  })
+
+  it('counts the switch and the two numbers as changes, and a number in a box that is hidden as nothing', () => {
+    const off = { cycle_start_month: 4, leave_types: { '12': rules() } }
+    const on = { cycle_start_month: 4, leave_types: { '12': rules({ encash: true }) } }
+    assert.equal(samePayload(off, on), false, 'the switch')
+    assert.equal(samePayload(on, { ...on, leave_types: { '12': rules({ encash: true, encash_keep_days: 2 }) } }), false, 'days to keep')
+    assert.equal(samePayload(on, { ...on, leave_types: { '12': rules({ encash: true, encash_max_days: 7 }) } }), false, 'the most at a time')
+    assert.equal(samePayload(off, { ...off, leave_types: { '12': rules({ encash: false, encash_keep_days: 9, encash_max_days: 9 }) } }), true, 'hidden numbers')
+    assert.equal(samePayload(on, { ...on, leave_types: { '12': rules({ encash: true, paid: false }) } }), false)
+    assert.equal(samePayload({ cycle_start_month: 4, leave_types: { '12': rules({ paid: false }) } }, { cycle_start_month: 4, leave_types: { '12': rules({ paid: false, encash: true }) } }), true, 'unpaid: the switch is not sent')
+  })
+
+  it('does not count the three among the rare rules, so "More rules" counts as before', () => {
+    const defaults = defaultRules(detailFixture().settings)
+    assert.deepEqual(moreRulesSet(rules({ encash: true, encash_keep_days: 3, encash_max_days: 4 }), defaults), [])
+  })
+
+  it('switches it on from the server’s defaults when the rule does not hold the numbers, and keeps numbers already typed', () => {
+    const defaults = { ...defaultRules(detailFixture().settings), encash_keep_days: 3, encash_max_days: 8 }
+    const fromExample = cleanRules(rules({ encash: false }))
+    assert.equal('encash_keep_days' in fromExample, false, 'a rule started from an example holds none')
+
+    const on = chooseEncash(fromExample, true, defaults)
+    assert.deepEqual({ on: on.encash, keep: on.encash_keep_days, most: on.encash_max_days }, { on: true, keep: 3, most: 8 })
+
+    const typed = chooseEncash(rules({ encash: false, encash_keep_days: 5, encash_max_days: null }), true, defaults)
+    assert.deepEqual({ keep: typed.encash_keep_days, most: typed.encash_max_days }, { keep: 5, most: null }, 'what was typed stands, and no limit is an answer')
+
+    assert.equal(chooseEncash(on, false, defaults).encash, false)
+    assert.equal(chooseEncash(on, false, defaults).encash_keep_days, 3, 'the numbers wait in the form')
+  })
+
+  it('reads a whole policy with the three, and an example never starts with them', () => {
+    const payload = readLeavePayload({ cycle_start_month: 4, leave_types: { '12': rulesFixture({ encash: true, encash_keep_days: 5, encash_max_days: 10 }) } }, undefined, 4)
+    assert.deepEqual(cleanPayload(payload).leave_types['12'].encash_max_days, 10)
+
+    const detail = detailFixture()
+    for (const preset of detail.presets) assert.deepEqual(ENCASH_RULE_KEYS.filter((key) => key in rulesFromPreset(preset, detail.settings)), [])
   })
 })
