@@ -15,6 +15,7 @@ import { AreaList } from './area-list'
 import { leavePolicyKind } from './leave-policy-form'
 import { PolicyAreaScreen, type PolicyAreaScreenProps } from './policy-area-screen'
 import type { PolicyKind } from './policy-kind'
+import { probationNoticeKind } from './probation-notice-form'
 
 type Opener = (props: Omit<PolicyAreaScreenProps<unknown>, 'kind'>) => ReactElement
 
@@ -27,6 +28,7 @@ function opener<P>(kind: PolicyKind<P>): Opener {
 /** The areas this console can open, by the key the server gives them. */
 const OPENERS: Readonly<Record<string, Opener>> = {
   'leave.policy': opener(leavePolicyKind),
+  'people.probation_notice': opener(probationNoticeKind),
 }
 
 export interface MasterSetupConsoleProps {

@@ -60,6 +60,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
+import { useNoticeDefault } from '@/hooks/use-notice-default'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { offboardingService } from '@/services/talent/offboarding'
@@ -72,6 +73,7 @@ import { toIsoDate } from '../onboarding/date-value'
 import { MyExit } from './my-exit'
 import {
   blankExitCaseForm,
+  DEFAULT_NOTICE_DAYS,
   lastDayError,
   managerForEmployee,
   validateExitCaseForm,
@@ -153,13 +155,27 @@ export function OffboardingManagementCenter() {
   // Forms states
   const [newCase, setNewCase] = useState<ExitCaseForm>(() => blankExitCaseForm())
   const [createError, setCreateError] = useState<string | null>(null)
+  // The last working day was typed or picked by a person: it is theirs, and the notice period never replaces it.
+  const [lastDayTyped, setLastDayTyped] = useState(false)
   const [extendError, setExtendError] = useState<string | null>(null)
   // The organisation's own work centres, read only once the form is opened.
   const orgReference = useOrgReference(createOpen)
 
+  // The last working day follows the notice period the organisation has written for this employee (Master setup, Probation and notice); 30 days when that cannot be read.
+  useNoticeDefault({
+    context,
+    enabled: createOpen && isContextReady,
+    employeeId: newCase.employee_id,
+    noticeDate: newCase.notice_date,
+    typed: lastDayTyped,
+    fallbackDays: DEFAULT_NOTICE_DAYS,
+    onFill: (lastWorkingDay) => setNewCase((prev) => ({ ...prev, last_working_day: lastWorkingDay })),
+  })
+
   /** Opening the form re-dates it: "today" is today, not the day this page loaded. */
   const openCreateCase = () => {
     setNewCase(blankExitCaseForm())
+    setLastDayTyped(false)
     setCreateError(null)
     setCreateOpen(true)
   }
@@ -365,6 +381,7 @@ export function OffboardingManagementCenter() {
       setCreateOpen(false)
       bumpRefresh()
       setNewCase(blankExitCaseForm())
+      setLastDayTyped(false)
     } catch (err: unknown) {
       console.error(err)
       // Inside the dialog: a banner behind the overlay is where nobody is looking.
@@ -2275,6 +2292,7 @@ export function OffboardingManagementCenter() {
                   value={newCase.last_working_day || undefined}
                   onChange={(value) => {
                     setNewCase(prev => ({ ...prev, last_working_day: toIsoDate(value) }))
+                    setLastDayTyped(true)
                     setCreateError(null)
                   }}
                 />

@@ -125,6 +125,15 @@ export interface LeavePolicyPayload {
 /** What any versioned area stores. The leave form reads it as `LeavePolicyPayload`; another area reads its own. */
 export type PolicyPayload = Record<string, unknown>
 
+/**
+ * "Probation and notice" (`people.probation_notice`): nothing else is stored. `probation_months` is 1 to 24, or null when the organisation writes no default (HR types the dates);
+ * `notice_days` is 0 to 365 and is 30 until the organisation says otherwise.
+ */
+export interface ProbationNoticePayload {
+  probation_months: number | null
+  notice_days: number
+}
+
 export interface PolicyPreset {
   key: string
   label: string
@@ -226,14 +235,32 @@ export interface PreviewPerson {
   joined: string | null
 }
 
+/** Probation and notice, for one person: when probation ends for a joining day, from the same function the onboarding journey uses. */
+export interface PreviewProbation {
+  months: number | null
+  joining: string
+  ends: string | null
+}
+
+/** Probation and notice, for one person: the last working day for a notice day, from the same function the exit screen uses. */
+export interface PreviewNotice {
+  days: number
+  notice_date: string
+  last_working_day: string
+}
+
 export interface PreviewResult {
   payload: PolicyPayload
   sentences: PolicySentence[]
   person: {
+    /** Leave policy. An area that is not about leave sends none. */
     leave_types: PreviewLeaveType[]
     as_of: string
     person: PreviewPerson | null
     typical: boolean
+    /** Probation and notice only. */
+    probation?: PreviewProbation
+    notice?: PreviewNotice
   }
 }
 

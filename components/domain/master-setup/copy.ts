@@ -23,6 +23,9 @@ export function joinWords(items: readonly string[]): string {
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
 
+/** What a change to leave rules leaves alone; the bar and the confirm say it in these words. */
+const APPROVED_UNCHANGED = 'Approved leave is not changed.'
+
 /** A day count as people say it: "21 days", "1 day", "1.5 days". */
 export function daysText(value: number): string {
   const rounded = Math.round(value * 100) / 100
@@ -222,7 +225,7 @@ export const COPY = {
   // The save bar
   barPeople: (people: number) => `${people} ${plural(people, 'person', 'people')}`,
   barFrom: 'from',
-  approvedUnchanged: 'Approved leave is not changed.',
+  approvedUnchanged: APPROVED_UNCHANGED,
   whenNext: (day: string) => `Next leave year (${day})`,
   whenToday: 'Today',
   whenDate: 'Pick a date',
@@ -236,7 +239,7 @@ export const COPY = {
   nothingChanged: 'Nothing has changed',
   phoneBar: (people: number, day: string) => `${people} ${plural(people, 'person', 'people')} · from ${day}`,
   confirmSaveTitle: 'Save these rules?',
-  confirmSaveBody: (people: number, day: string) => `${people} ${plural(people, 'person', 'people')}, from ${day}. Approved leave is not changed.`,
+  confirmSaveBody: (people: number, day: string, note: string = APPROVED_UNCHANGED) => `${people} ${plural(people, 'person', 'people')}, from ${day}. ${note}`,
   confirmSave: 'Save',
   changeForEveryone: 'Change for everyone',
   changeForAll: (people: number) => `Change for all ${people}`,
@@ -301,6 +304,25 @@ export const COPY = {
   hideYear: 'Hide the year',
   yearBefore: 'Before',
   yearAfter: 'After',
+
+  // Probation and notice: how long a new joiner's probation lasts and how much notice someone gives
+  probationGroup: 'Probation',
+  probationMonthsLabel: 'Months of probation for a new joiner',
+  probationNoDefault: 'No default',
+  probationHint: 'Leave empty if HR types the dates',
+  noticeGroup: 'Notice period',
+  noticeDaysLabel: 'Days of notice',
+  noticeHint: 'Fills in the last working day when an exit is registered. HR can still change it there.',
+  probationNothingSaved: (days: number) => `Nothing is saved yet. Until you save, a new joiner has no probation length and the notice period is ${daysText(days)}.`,
+  useTheseValues: 'Use these values',
+  probationNothingToSet: 'Nothing can be set here yet.',
+  probationSaveNote: 'Probation and notice dates already set are not changed.',
+  probationExample: (joining: string, ends: string) => `Someone who joins on ${joining} is on probation until ${ends}.`,
+  probationExampleNone: (joining: string) => `Someone who joins on ${joining} has no probation dates filled in. HR types them.`,
+  noticeExample: (noticeDate: string, lastDay: string) => `Someone who gives notice on ${noticeDate} leaves on ${lastDay}.`,
+  probationExampleFor: (name: string, joining: string, ends: string) => `${name}, joining on ${joining}, is on probation until ${ends}.`,
+  probationExampleNoneFor: (name: string, joining: string) => `${name}, joining on ${joining}, has no probation dates filled in. HR types them.`,
+  noticeExampleFor: (name: string, noticeDate: string, lastDay: string) => `${name}, giving notice on ${noticeDate}, leaves on ${lastDay}.`,
 
   // Leaving with unsaved rules
   leaveTitle: 'Leave without saving?',

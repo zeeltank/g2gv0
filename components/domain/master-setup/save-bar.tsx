@@ -84,9 +84,11 @@ export interface BarChoice {
   onChange: (value: 'all' | 'only') => void
 }
 
-export function SaveBar({ people, when, onWhen, today, nextDay, whenError, choice, phone, checking, saving, dirty, blocked, onCancel, onSave }: {
+export function SaveBar({ people, note, when, onWhen, today, nextDay, whenError, choice, phone, checking, saving, dirty, blocked, onCancel, onSave }: {
   /** How many people the change reaches, or null while that is being read. */
   people: number | null
+  /** What a change leaves alone. Left out, it is the line for leave. */
+  note?: string
   when: When
   onWhen: (when: When) => void
   today: string
@@ -126,7 +128,7 @@ export function SaveBar({ people, when, onWhen, today, nextDay, whenError, choic
             )}
             <span>{people === null ? COPY.whenLabel : `${COPY.barPeople(people)}, ${COPY.barFrom}`}</span>
             <WhenControl when={when} onWhen={onWhen} today={today} nextDay={nextDay} error={whenError} disabled={saving} />
-            <span className="text-muted-foreground">{COPY.approvedUnchanged}</span>
+            <span className="text-muted-foreground">{note ?? COPY.approvedUnchanged}</span>
           </div>
           <div className="flex shrink-0 items-center gap-3">
             {(checking || saving) && <span role="status" className="text-sm text-muted-foreground">{saving ? COPY.saving : COPY.checking}</span>}

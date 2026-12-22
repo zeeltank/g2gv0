@@ -42,7 +42,7 @@ function SavedYear({ client, areaKey, payload, focusId, today, title }: {
   )
 }
 
-function Entry({ client, areaKey, entry, older, today, focusId, canEdit, onUseAgain }: {
+function Entry({ client, areaKey, entry, older, today, focusId, showYear, canEdit, onUseAgain }: {
   client: MasterSetupClient
   areaKey: string
   entry: HistoryEntry
@@ -50,6 +50,7 @@ function Entry({ client, areaKey, entry, older, today, focusId, canEdit, onUseAg
   older: HistoryEntry | null
   today: string
   focusId: string | null
+  showYear: boolean
   canEdit: boolean
   onUseAgain: (entry: HistoryEntry) => void
 }) {
@@ -90,16 +91,18 @@ function Entry({ client, areaKey, entry, older, today, focusId, canEdit, onUseAg
       {entry.state === 'set' && entry.payload && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" className="h-10 sm:h-8" aria-expanded={year} onClick={() => setYear((value) => !value)}>
-              {year ? COPY.hideYear : COPY.seeYear}
-            </Button>
+            {showYear && (
+              <Button type="button" variant="outline" size="sm" className="h-10 sm:h-8" aria-expanded={year} onClick={() => setYear((value) => !value)}>
+                {year ? COPY.hideYear : COPY.seeYear}
+              </Button>
+            )}
             {restorable && (
               <Button type="button" variant="ghost" size="sm" className="h-10 sm:h-8" aria-label={COPY.restoreFrom(formatDay(savedOn, today))} onClick={() => onUseAgain(entry)}>
                 {COPY.useAgain}
               </Button>
             )}
           </div>
-          {year && (
+          {showYear && year && (
             <div className="grid gap-4 sm:grid-cols-2">
               {older && older.state === 'set' && older.payload && (
                 <SavedYear client={client} areaKey={areaKey} payload={older.payload} focusId={focusId} today={today} title={COPY.yearBefore} />
@@ -113,7 +116,7 @@ function Entry({ client, areaKey, entry, older, today, focusId, canEdit, onUseAg
   )
 }
 
-export function HistoryDrawer({ open, onClose, client, areaKey, scope, today, focusId, canEdit, onUseAgain }: {
+export function HistoryDrawer({ open, onClose, client, areaKey, scope, today, focusId, showYear = true, canEdit, onUseAgain }: {
   open: boolean
   onClose: () => void
   client: MasterSetupClient
@@ -123,6 +126,8 @@ export function HistoryDrawer({ open, onClose, client, areaKey, scope, today, fo
   today: string
   /** The leave type the strips draw. */
   focusId: string | null
+  /** "See the year" for each change. Only an area about leave has a year to draw. */
+  showYear?: boolean
   canEdit: boolean
   onUseAgain: (entry: HistoryEntry) => void
 }) {
@@ -149,7 +154,7 @@ export function HistoryDrawer({ open, onClose, client, areaKey, scope, today, fo
       {history.phase === 'ready' && entries.length > 0 && (
         <ol aria-label={COPY.historyTitle} className="divide-y divide-border border-y border-border">
           {entries.map((entry, index) => (
-            <Entry key={entry.version} client={client} areaKey={areaKey} entry={entry} older={entries[index + 1] ?? null} today={today} focusId={focusId} canEdit={canEdit} onUseAgain={onUseAgain} />
+            <Entry key={entry.version} client={client} areaKey={areaKey} entry={entry} older={entries[index + 1] ?? null} today={today} focusId={focusId} showYear={showYear} canEdit={canEdit} onUseAgain={onUseAgain} />
           ))}
         </ol>
       )}

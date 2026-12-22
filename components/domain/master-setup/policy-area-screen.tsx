@@ -227,7 +227,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
     if (day === null || saving) return
 
     if (phone) {
-      const ok = await confirm({ title: COPY.confirmSaveTitle, description: COPY.confirmSaveBody(people ?? 0, formatDay(day, today)), confirmLabel: COPY.confirmSave, tone: 'default' })
+      const ok = await confirm({ title: COPY.confirmSaveTitle, description: COPY.confirmSaveBody(people ?? 0, formatDay(day, today), kind.saveNote), confirmLabel: COPY.confirmSave, tone: 'default' })
       if (!ok) return
     }
 
@@ -390,6 +390,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
           client={client}
           areaKey={key}
           focus={focus}
+          Result={kind.Preview}
           preview={preview}
           now={comparison}
           inForce={inForce && dirty}
@@ -405,6 +406,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
       {canEdit && (
         <SaveBar
           people={people}
+          note={kind.saveNote}
           when={effective}
           onWhen={setWhen}
           today={today}
@@ -446,6 +448,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
         scope={target.isNew ? orgScope : scope}
         today={today}
         focusId={focus.id}
+        showYear={kind.Preview === undefined}
         canEdit={canEdit}
         onUseAgain={useAgain}
       />
