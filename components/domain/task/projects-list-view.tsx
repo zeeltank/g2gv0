@@ -18,7 +18,7 @@ import { CreateProjectModal } from './create-project-modal'
 import { DeleteProjectDialog } from './delete-project-dialog'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { ProjectDetailView } from './project-detail-view'
-import { readViewParam, withViewParam, type ProjectsView } from './project-link'
+import { readProjectParam, readViewParam, withoutProjectParam, withViewParam, type ProjectsView } from './project-link'
 import { ProjectsViewSwitch } from './projects-view-switch'
 import { projectStatusVariant } from './workstream-health'
 
@@ -51,10 +51,19 @@ export function ProjectsListView() {
 
   useEffect(() => { const timer = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 300); return () => clearTimeout(timer) }, [searchInput])
 
-  // `?view=timeline` opens the Timeline. Next's own hook is not used: there is no Suspense boundary above this screen.
+  // The project a link asked for (`?project=7`), until it has been opened or turned down.
+  const [wantedProject, setWantedProject] = useState<string | null>(null)
+
+  // `?view=timeline` opens the Timeline; `?project=7` opens that project. Both are read once, here. Next's own hook is not used: there is no Suspense boundary above this screen.
   useEffect(() => {
     const wantedView = readViewParam(window.location.search)
     if (wantedView !== 'projects') queueMicrotask(() => setView(wantedView))
+    const wanted = readProjectParam(window.location.search)
+    if (wanted) {
+      // The address is only a way in: the project is kept in memory from here on, so the key leaves the address (a refresh then returns to the list, like every other way out of a project).
+      window.history.replaceState(window.history.state, '', withoutProjectParam(window.location.href))
+      queueMicrotask(() => setWantedProject(wanted))
+    }
   }, [])
 
   const changeView = (next: ProjectsView) => {
@@ -79,6 +88,22 @@ export function ProjectsListView() {
     // Deferred so the load's first setState lands after this render.
     queueMicrotask(() => { void load() })
   }, [load, reload])
+
+  // Opens the project a link asked for, once the list has been read (so the list is what Back returns to). A project in the list is one the person may see; one that is not (it may be on
+  // another page of the list) is asked for by itself, and an id the server will not give (no access, not found) is ignored: the list simply stays.
+  useEffect(() => {
+    if (!wantedProject || loading) return
+    let active = true
+    if (projects.some((project) => String(project.id) === wantedProject)) {
+      queueMicrotask(() => { if (active) { setSelectedId(wantedProject); setWantedProject(null) } })
+      return () => { active = false }
+    }
+    taskService.getProjectRecord(getLaravelContext(), wantedProject)
+      .then(() => { if (active) setSelectedId(wantedProject) })
+      .catch(() => { /* a project the person cannot see: the list stays */ })
+      .finally(() => { if (active) setWantedProject(null) })
+    return () => { active = false }
+  }, [wantedProject, loading, projects])
 
   async function archive(project: ProjectRecord) {
     if (!window.confirm(`Archive ${project.name}? Existing tasks will not be deleted.`)) return

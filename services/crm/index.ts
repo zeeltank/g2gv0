@@ -14,7 +14,7 @@ import { withLeadExtras } from '@/lib/leads/model'
 import type { MessageChannel, MessageDraft } from '@/lib/crm/message-channels'
 import { withOpportunityExtras, withPipelineReasons } from '@/lib/opportunities/model'
 import { withCampaignExtras, withLeadCampaign } from '@/lib/campaigns/model'
-import type { LinkedProject } from '@/components/domain/crm/crm-projects-tab'
+import type { LinkedProject, LinkedProjectOption } from '@/components/domain/crm/crm-projects-tab'
 import type { OrganizationCrossModuleLinks } from '@/components/domain/crm/crm-cross-links-tab'
 import type {
   CampaignTargetEvent,
@@ -1362,6 +1362,21 @@ export const crmService = {
     apiClient.get<{ status: number; message: string; data: LinkedProject[] }>(`/crm/organizations/${id}/projects`, baseParams(context)),
   getOpportunityProjects: (context: LaravelContext, id: string) =>
     apiClient.get<{ status: number; message: string; data: LinkedProject[] }>(`/crm/opportunities/${id}/projects`, baseParams(context)),
+
+  /**
+   * Connecting a project to an organization from the organization's side. The options are the tenant's open projects (the server sends at most 50, the ones
+   * not yet connected to anyone first, and says which organization already holds each of the others in `linked_to`); the server refuses (422, with a sentence)
+   * a project that is archived or already held by ANOTHER organization, and refuses (403) a person who may not edit the organization.
+   */
+  getOrganizationProjectOptions: (context: LaravelContext, id: string, search?: string) =>
+    apiClient.get<{ status: number; message: string; data: LinkedProjectOption[] }>(`/crm/organizations/${id}/projects/options`, {
+      ...baseParams(context),
+      ...(search?.trim() ? { search: search.trim() } : {}),
+    }),
+  linkOrganizationProject: (context: LaravelContext, id: string, projectId: string) =>
+    apiClient.post<{ status: number; message: string; data: LinkedProject }>(`/crm/organizations/${id}/projects`, { project_id: Number(projectId), ...baseParams(context) }),
+  unlinkOrganizationProject: (context: LaravelContext, id: string, projectId: string) =>
+    apiClient.delete<{ status: number; message: string; data: { id: number | string } }>(`/crm/organizations/${id}/projects/${projectId}`, baseParams(context)),
 
   // Sales & Marketing unification, Phase 7.
   getOrganizationCrossModuleLinks: (context: LaravelContext, id: string) =>

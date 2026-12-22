@@ -11,9 +11,11 @@ import { cn } from '@/lib/utils'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { taskService } from '@/services/task'
 import { toDateOnly } from '@/lib/date-only'
+import { organizationFields, organizationOf, type OrganizationChoice } from '@/lib/task/project-organization'
 import type { ProjectOptions, ProjectPayload, ProjectRecord, ProjectStatus } from '@/types/task-management'
 import { MemberPicker } from './member-picker'
 import { PriorityBadge } from './priority-badge'
+import { ProjectOrganizationField, useOrganizationPicker } from './project-organization-field'
 
 interface Props {
   isOpen: boolean
@@ -40,6 +42,10 @@ export function CreateProjectModal({ isOpen, onClose, options, project, onSaved 
   const [form, setForm] = useState<ProjectPayload>(EMPTY)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // The organization the project is connected to. Kept beside the form, not in it: the request carries it only through `organizationFields`, which says nothing unless the CRM's
+  // organizations list answered (a person without CRM rights must never change the connection by saving the project).
+  const [organization, setOrganization] = useState<OrganizationChoice | null>(null)
+  const organizations = useOrganizationPicker(isOpen)
 
   // Seeded during render, keyed on open + which project is being edited:
   // re-opening (or switching projects) re-seeds, while the user's in-progress
@@ -54,6 +60,7 @@ export function CreateProjectModal({ isOpen, onClose, options, project, onSaved 
 
   function seedForm() {
     setStep(1); setError('')
+    setOrganization(organizationOf(project))
     setForm(project ? {
       name: project.name, category: project.category ?? '', description: project.description,
       department_id: project.department_id ?? '',
@@ -82,11 +89,14 @@ export function CreateProjectModal({ isOpen, onClose, options, project, onSaved 
     if (!form.name.trim() || !form.description.trim() || !form.manager_id || !form.start_date || !form.due_date) {
       setError('Name, description, project manager, start date, and due date are required.'); return
     }
+    // An edit sends the organization it holds now (`null` once the person removed it, which removes the connection); a new project sends one only when it was chosen; nothing at all is sent when the
+    // organizations list was refused or failed, so the connection stays as it was.
+    const body: ProjectPayload = { ...form, ...organizationFields({ editing: !!project, availability: organizations.availability, choice: organization, recordKnows: !project || project.crm_organization_id !== undefined }) }
     setSaving(true); setError('')
     try {
       const response = project
-        ? await taskService.updateProjectRecord(getLaravelContext(), project.id, form)
-        : await taskService.createProjectRecord(getLaravelContext(), form)
+        ? await taskService.updateProjectRecord(getLaravelContext(), project.id, body)
+        : await taskService.createProjectRecord(getLaravelContext(), body)
       onSaved(response.message); close()
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to save project.') }
     finally { setSaving(false) }
@@ -107,7 +117,11 @@ export function CreateProjectModal({ isOpen, onClose, options, project, onSaved 
         <div className="min-h-[310px] animate-in fade-in slide-in-from-right-4">
           {step === 1 && <div className="space-y-5">
             <Field label="Project Name *"><Input autoFocus value={form.name} onChange={(value) => set('name', value)} placeholder="e.g., Q3 Enterprise Deployment" /></Field>
-            <Field label="Domain / Category"><Select value={form.category ?? ''} onChange={(value) => set('category', value)} options={options.categories.map((value) => ({ value, label: categoryLabel(value) }))} placeholder="Select category" className="h-11 rounded-xl" /></Field>
+            {/* The category and the organization share a row: both say what kind of work this is and for whom, and the row stays one line tall. */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Domain / Category"><Select value={form.category ?? ''} onChange={(value) => set('category', value)} options={options.categories.map((value) => ({ value, label: categoryLabel(value) }))} placeholder="Select category" className="h-11 rounded-xl" /></Field>
+              <ProjectOrganizationField value={organization} onChange={setOrganization} picker={organizations} editing={!!project} />
+            </div>
             <Field label="Executive Summary *"><textarea value={form.description} onChange={(event) => set('description', event.target.value)} placeholder="Briefly describe the business case and core objectives..." className="h-24 w-full resize-none rounded-xl border border-input bg-background/50 p-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" /></Field>
           </div>}
 

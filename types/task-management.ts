@@ -799,8 +799,11 @@ export interface ProjectPayload {
   department_ids?: string[]
   manager_id: string; team_size?: string; member_ids: string[]; priority: ProjectPriority; status?: ProjectStatus
   start_date: string; due_date: string; budget_estimate?: string; client_name?: string; regulatory_flags: string[]
-  /** CRM<->Project link (2026-10) - both optional, independent of each other. */
-  crm_organization_id?: string; crm_opportunity_id?: string
+  /**
+   * CRM<->Project link (2026-10) - both optional, independent of each other. For the organization the server reads an ABSENT key as "leave the connection as it is", a number as
+   * "connect this organization" and an explicit `null` as "remove the connection" (`lib/task/project-organization.ts` decides which one the form sends).
+   */
+  crm_organization_id?: string | number | null; crm_opportunity_id?: string
 }
 export interface ProjectOptions {
   users: Array<{ id: string; name: string }>

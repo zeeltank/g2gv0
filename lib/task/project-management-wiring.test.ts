@@ -104,7 +104,10 @@ describe('the edits to Task Management\'s own screens', () => {
     assert.match(view, /window\.history\.replaceState\(window\.history\.state, '', withViewParam\(window\.location\.href, next\)\)/)
     assert.equal(view.split('<PortfolioTimeline').length - 1, 1)
     assert.match(view, /const \{ attach: attachFit, style: fitStyle \} = useFillHeight\(view === 'timeline'\)/)
-    assert.ok(!/readProjectParam|withProjectParam|withoutProjectParam|customerOf|onOpenProject/.test(view), 'no ?project= deep link and no customer on a card: the list is as it was')
+    assert.ok(!/withProjectParam|customerOf|onOpenProject/.test(view), 'no customer on a card, and the address never gets a project written into it: the list is as it was')
+    // The one way IN to a project (phase 3): the Projects tab of a CRM organization links to ?project=<id>; the list reads it once on mount and takes it out of the address (lib/task/projects-list-deep-link.test.tsx).
+    assert.match(view, /const wanted = readProjectParam\(window\.location\.search\)/)
+    assert.match(view, /window\.history\.replaceState\(window\.history\.state, '', withoutProjectParam\(window\.location\.href\)\)/)
   })
 
   it('replaces nothing in the Dependencies screen but where its Timeline tab imports from, keeps the other tabs, and has one Timeline tab', () => {

@@ -17,9 +17,11 @@
  * ── NAVIGATION IS IN-MEMORY, AND THAT IS A KNOWN LIMIT ──────────────────────
  *
  * This module has no file routes — every screen is a component swapped inside
- * the shell by the content map — so a project has no URL and a refresh returns
- * to the list. That is the same limitation `TalentProfileView` has. Stated here
- * rather than discovered later.
+ * the shell by the content map — so a project has no URL of its own and a refresh
+ * returns to the list. That is the same limitation `TalentProfileView` has. Stated
+ * here rather than discovered later. What does exist is a way IN: the list reads
+ * `?project=<id>` once on mount and opens that project (`project-link.ts`), which
+ * is how the Projects tab of a CRM organization opens the project on its row.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'

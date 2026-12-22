@@ -55,10 +55,6 @@ export const DISCIPLINARY_LIBRARY_ACCESS_LINK = '/module/organizational-manageme
  * only way in was to type the URL. See the migration that adds the row.
  */
 export const READINESS_GATES_ACCESS_LINK = '/module/organizational-management/readiness-gates'
-/** Guided Setup: an app route, not a /module/ path. Must match the `access_link` seeded by database/migrations/2026_09_08_140000_add_guided_setup_menu.php in the backend repo exactly. */
-export const GUIDED_SETUP_ACCESS_LINK = '/organization/setup'
-/** The Enterprise Brain cross-reference of the Knowledge Graph. Must match the `access_link` seeded by database/migrations/2026_12_09_000100_add_enterprise_brain_knowledge_graph_menu_entry.php in the backend repo exactly. */
-export const ENTERPRISE_BRAIN_KNOWLEDGE_GRAPH_ACCESS_LINK = '/ai/knowledge-graph/enterprise-brain'
 export const LMS_LEARNING_CATALOG_ACCESS_LINK = '/module/lms/learning/learning-catalog'
 export const LMS_MY_LEARNING_ACCESS_LINK = '/module/lms/learning/my-learning'
 /**
