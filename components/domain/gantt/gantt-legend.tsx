@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Flag, Keyboard, Lock, Ticket, TriangleAlert } from 'lucide-react'
+import { CalendarDays, Flag, Keyboard, Lock, Ticket, TriangleAlert, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BAR_KEY_HELP } from '@/lib/gantt/keyboard'
@@ -66,6 +66,15 @@ export function GanttLegend() {
         </Entry>
         <Entry label="Ticket task">
           <Ticket className="size-4" strokeWidth={1.5} />
+        </Entry>
+        <Entry label="Event">
+          <span className="flex items-center gap-1">
+            <Swatch className="border border-foreground/70 bg-card" />
+            <CalendarDays className="size-4" strokeWidth={1.5} />
+          </span>
+        </Entry>
+        <Entry label="Tasks of no project">
+          <UserRound className="size-4" strokeWidth={1.5} />
         </Entry>
         <Entry label="Locked">
           <Lock className="size-4" strokeWidth={1.5} />

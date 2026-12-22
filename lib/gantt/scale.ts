@@ -13,7 +13,7 @@
  * Everything is pure. Positions are in CSS pixels from the left edge of the timeline, whatever the screen scrolls to.
  */
 
-import type { DayString } from '@/types/support-projects'
+import type { DayString } from '@/types/gantt'
 import {
   DEFAULT_WEEKEND_DAYS,
   MONDAY,

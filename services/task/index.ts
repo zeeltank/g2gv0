@@ -15,7 +15,7 @@ import type {
   ScheduleBatchResponse,
   ScheduleExpected,
   ScheduleVia,
-} from '@/types/support-projects'
+} from '@/types/gantt'
 import type {
   ApprovalOutcome,
   BacklogPayload,
@@ -763,7 +763,7 @@ export const taskService = {
   /**
    * Several date moves in ONE transaction, all or nothing (CONTRACT D5, DT-16): what "Move dependents" sends.
    * `apiClient` keeps only the message of a refusal. A screen that needs the per-task reasons or a 409's current dates calls `scheduleBatch` and `scheduleTask` in
-   * `services/support-projects/schedule`, which return the answer as a value.
+   * `services/task/schedule`, which return the answer as a value.
    */
   batchSchedule: (context: LaravelContext, body: ScheduleBatchBody) =>
     apiClient.post<ScheduleBatchResponse>('/task-management/schedule/batch', {

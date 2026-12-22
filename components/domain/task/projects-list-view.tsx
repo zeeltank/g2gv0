@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, Briefcase, Calendar, CheckCircle2, MoreVertical, Plus, Search, Users } from 'lucide-react'
+import { AlertCircle, Briefcase, Building2, Calendar, CheckCircle2, MoreVertical, Plus, Search, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -11,9 +11,13 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { taskService } from '@/services/task'
 import type { ProjectOptions, ProjectRecord, ProjectStatus } from '@/types/task-management'
+import { PortfolioTimeline } from '@/components/domain/gantt'
 import { CreateProjectModal } from './create-project-modal'
+import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { ProjectDetailView } from './project-detail-view'
-import { readProjectParam, withoutProjectParam } from './project-link'
+import { customerOf } from './project-form-model'
+import { readProjectParam, readViewParam, withoutProjectParam, withProjectParam, withViewParam, type ProjectsView } from './project-link'
+import { ProjectsViewSwitch } from './projects-view-switch'
 import { projectStatusVariant } from './workstream-health'
 
 const EMPTY_OPTIONS: ProjectOptions = { users: [], departments: [], tasks: [], categories: [], statuses: [], priorities: [] }
@@ -33,14 +37,35 @@ export function ProjectsListView() {
   const [editing, setEditing] = useState<ProjectRecord | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
+  // "Projects | Timeline": the cards, or the one Gantt of every project. Kept in the address (`?view=timeline`).
+  const [view, setView] = useState<ProjectsView>('projects')
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+  const [timelineVersion, setTimelineVersion] = useState(0)
 
   useEffect(() => { const timer = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 300); return () => clearTimeout(timer) }, [searchInput])
 
-  // `?project=7` (the "Main project" link on a Support Project) opens that project's page straight away, once, on mount. Next's own hook is not used: there is no Suspense boundary above this screen.
+  // `?project=7` (the "Part of" link of a customer implementation, and the old Support Projects address) opens that project's page straight away, once, on mount. `?view=timeline` opens the Timeline.
+  // Next's own hook is not used: there is no Suspense boundary above this screen.
   useEffect(() => {
     const wanted = readProjectParam(window.location.search)
-    if (wanted) queueMicrotask(() => setSelectedId(wanted))
+    const wantedView = readViewParam(window.location.search)
+    queueMicrotask(() => {
+      if (wanted) setSelectedId(wanted)
+      if (wantedView !== 'projects') setView(wantedView)
+    })
   }, [])
+
+  const changeView = (next: ProjectsView) => {
+    setView(next)
+    window.history.replaceState(window.history.state, '', withViewParam(window.location.href, next))
+  }
+
+  // Another project, opened in this same screen (the main project a customer implementation is part of, or one of a project's customer implementations). The address follows, so a reload opens it.
+  const openProject = (id: string) => {
+    setSelectedId(id)
+    const href = withProjectParam(window.location.href, id)
+    if (href) window.history.replaceState(window.history.state, '', href)
+  }
 
   const load = useCallback(async () => {
     const context = getLaravelContext()
@@ -81,7 +106,9 @@ export function ProjectsListView() {
   if (selectedId) {
     return (
       <ProjectDetailView
+        key={selectedId}
         projectId={selectedId}
+        onOpenProject={openProject}
         onBack={() => {
           const clean = withoutProjectParam(window.location.href)
           if (clean) window.history.replaceState(window.history.state, '', clean)
@@ -94,24 +121,33 @@ export function ProjectsListView() {
 
   return (
     <div className="flex h-full flex-col gap-6">
-      <div className="flex items-start justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h1 className="text-3xl font-bold tracking-tight text-foreground">Projects & Workstreams</h1><p className="mt-1 text-sm text-muted-foreground">Plan initiatives, teams, linked tasks, and delivery workstreams.</p></div>
-        <Button onClick={() => { setEditing(null); setFormOpen(true) }}><Plus className="mr-2 size-4" />New Project</Button>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <ProjectsViewSwitch value={view} onChange={changeView} />
+          <Button onClick={() => { setEditing(null); setFormOpen(true) }}><Plus className="mr-2 size-4" />New Project</Button>
+        </div>
       </div>
       {message && <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{message}</div>}
-      <div className="grid grid-cols-1 items-center gap-3 rounded-2xl border border-primary/10 bg-card p-3 shadow-sm sm:grid-cols-[minmax(0,1fr)_11rem]">
+      {/* The Timeline is the one Gantt of every project the person may see (its own filters are in its own toolbar); the search, the status filter and the pages below belong to the cards. */}
+      {view === 'timeline' && (
+        <div className="min-w-0 pb-4">
+          <PortfolioTimeline key={timelineVersion} onOpenTask={setOpenTaskId} />
+        </div>
+      )}
+      {view === 'projects' && <div className="grid grid-cols-1 items-center gap-3 rounded-2xl border border-primary/10 bg-card p-3 shadow-sm sm:grid-cols-[minmax(0,1fr)_11rem]">
         <div className="relative min-w-0"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search project, code, or manager..." className="h-11 w-full rounded-xl border border-input bg-muted/20 pl-10 pr-4 text-sm outline-none transition focus:border-primary/40 focus:ring-2 focus:ring-primary/10" /></div>
         <div className="w-full"><Select value={status} onChange={(value) => { setStatus(value as ProjectStatus | 'all'); setPage(1) }} options={[{ value: 'all', label: 'All Projects' }, ...options.statuses.filter((v) => v !== 'ARCHIVED').map((value) => ({ value, label: value }))]} className="h-11 rounded-xl" /></div>
-      </div>
-      {loading ? <div className="flex h-64 items-center justify-center"><Spinner /></div> : error ? (
+      </div>}
+      {view === 'projects' && (loading ? <div className="flex h-64 items-center justify-center"><Spinner /></div> : error ? (
         <div className="flex h-64 flex-col items-center justify-center gap-3 rounded-xl border border-destructive/20"><AlertCircle className="size-8 text-destructive" /><p>{error}</p><Button variant="outline" onClick={() => setReload((v) => v + 1)}>Try again</Button></div>
       ) : (
         <div className="grid grid-cols-1 gap-5 overflow-y-auto pb-4 md:grid-cols-2 xl:grid-cols-3">
           {projects.map((project) => <ProjectCard key={project.id} project={project} onOpen={() => setSelectedId(project.id)} onEdit={() => { setEditing(project); setFormOpen(true) }} onArchive={() => void archive(project)} />)}
           {!projects.length && <div className="col-span-full flex h-64 flex-col items-center justify-center text-muted-foreground"><Briefcase className="mb-3 size-10 opacity-40" />No projects match the selected filters.</div>}
         </div>
-      )}
-      {!loading && pagination.total > 0 && <div className="flex items-center justify-between border-t pt-3 text-sm"><span className="text-muted-foreground"><span className="tabular-nums font-medium text-foreground">{pagination.total}</span> projects</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((v) => v - 1)}>Previous</Button><span className="tabular-nums text-muted-foreground">Page {pagination.current_page} of {pagination.last_page}</span><Button variant="outline" size="sm" disabled={page >= pagination.last_page} onClick={() => setPage((v) => v + 1)}>Next</Button></div></div>}
+      ))}
+      {view === 'projects' && !loading && pagination.total > 0 && <div className="flex items-center justify-between border-t pt-3 text-sm"><span className="text-muted-foreground"><span className="tabular-nums font-medium text-foreground">{pagination.total}</span> projects</span><div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((v) => v - 1)}>Previous</Button><span className="tabular-nums text-muted-foreground">Page {pagination.current_page} of {pagination.last_page}</span><Button variant="outline" size="sm" disabled={page >= pagination.last_page} onClick={() => setPage((v) => v + 1)}>Next</Button></div></div>}
       {/* `editing` is cleared on close so a re-edit cannot reseed the form from
           a stale record, and the list refresh is deferred to the next frame so
           it does not unmount every card - and every DropdownMenu inside them -
@@ -122,7 +158,14 @@ export function ProjectsListView() {
         onClose={() => { setFormOpen(false); setEditing(null) }}
         options={options}
         project={editing}
-        onSaved={(text) => { setMessage(text); requestAnimationFrame(() => setReload((v) => v + 1)) }}
+        onSaved={(text) => { setMessage(text); requestAnimationFrame(() => { setReload((v) => v + 1); setTimelineVersion((v) => v + 1) }) }}
+      />
+      {/* The task panel every other task screen opens: one task surface in the product. After a change the Timeline is asked for again. */}
+      <MyTaskDetailsDrawer
+        taskId={openTaskId}
+        open={openTaskId !== null}
+        onClose={() => setOpenTaskId(null)}
+        onUpdated={() => setTimelineVersion((v) => v + 1)}
       />
     </div>
   )
@@ -130,7 +173,7 @@ export function ProjectsListView() {
 
 function ProjectCard({ project, onOpen, onEdit, onArchive }: { project: ProjectRecord; onOpen: () => void; onEdit: () => void; onArchive: () => void }) {
   return <Card className="cursor-pointer transition hover:border-primary/40 hover:shadow-md" onClick={onOpen}><CardContent className="p-5">
-    <div className="flex items-start justify-between"><div className="flex gap-3"><div className="rounded-xl bg-primary/10 p-3 text-primary"><Briefcase className="size-5" /></div><div><h3 className="truncate text-base font-semibold tracking-tight text-foreground">{project.name}</h3><p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{project.code}</p></div></div>
+    <div className="flex items-start justify-between"><div className="flex gap-3"><div className="rounded-xl bg-primary/10 p-3 text-primary"><Briefcase className="size-5" /></div><div><h3 className="truncate text-base font-semibold tracking-tight text-foreground">{project.name}</h3><p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{project.code}</p>{customerOf(project) && <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Building2 className="size-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{customerOf(project)?.name}</span></p>}</div></div>
       {/* modal={false} IS THE FIX FOR THE FROZEN SCREEN, and it is not cosmetic.
           A modal Radix menu and a modal Radix dialog both register into
           dismissable-layer's MODULE-LEVEL `originalBodyPointerEvents`. Opening

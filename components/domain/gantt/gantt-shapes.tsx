@@ -1,9 +1,9 @@
 'use client'
 
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react'
-import { Check, Flag, Lock, Ticket } from 'lucide-react'
+import { CalendarDays, Check, Flag, Lock, Ticket } from 'lucide-react'
 import type { Day } from '@/lib/gantt/dates'
-import type { BarGeometry, DeadlineGeometry, LayoutRow, MilestoneGeometry, Rect, SummaryGeometry } from '@/lib/gantt/layout'
+import type { BarGeometry, DeadlineGeometry, EventGeometry, LayoutRow, MilestoneGeometry, Rect, SummaryGeometry } from '@/lib/gantt/layout'
 import { taskOf } from '@/lib/gantt/model'
 import { cn } from '@/lib/utils'
 import { statusKind, type StatusKind } from './status'
@@ -19,6 +19,9 @@ import { dueText, lateLabel } from './text'
  * EVERY BAR IS A REAL CONTROL. A `<button>` the full height of the row and at least 24 px wide (WCAG 2.5.8), with an accessible name, a description (why it cannot be moved, what it depends on) and
  * `aria-disabled` when it cannot be moved. The painted bar inside is 20 px thick (dataviz: at most 24). The resize zones are 24 px wide, centred on the bar's two edges, and only on a bar
  * wide enough to leave room to grab its body (lib/gantt/layout.ts: 36 px); their grips show on hover, on focus and while the row is selected.
+ *
+ * AN EVENT IS DRAWN, NEVER DRAGGED. A calendar event of a project is a bar with no fill, a solid dark outline and a calendar mark, with a lock on it when it is wide enough: three things that are not
+ * a colour (the fill, the outline and the icon), so it cannot be taken for a task, and a button that opens the words "Change it in Task Calendar". It has no pointer handlers and no grips.
  *
  * ONE BUTTON, WHATEVER IT IS DRAWN AS. A task's button is the same element whether it is drawn as a diamond or as a bar. That matters in one place: dragging the left zone of a diamond gives the
  * task a start date, so halfway through the drag the diamond becomes a bar, and the element that holds the pointer must not be replaced under it (a browser ends the drag when it is).
@@ -138,12 +141,12 @@ function ShapeButton({
   children,
 }: {
   props: ShapeProps
-  kind: 'bar' | 'deadline' | 'milestone'
+  kind: 'bar' | 'deadline' | 'milestone' | 'event'
   hit: Rect
   children: ReactNode
 }) {
   const { item, rowHeight, name, describedBy, tabIndex, blockedReason, selected, saving, handlers } = props
-  const draggable = kind !== 'milestone'
+  const draggable = kind !== 'milestone' && kind !== 'event'
   return (
     <button
       type="button"
@@ -151,6 +154,7 @@ function ShapeButton({
       data-gantt-bar={kind === 'bar' ? item.key : undefined}
       data-gantt-deadline={kind === 'deadline' ? item.key : undefined}
       data-gantt-milestone={kind === 'milestone' ? item.key : undefined}
+      data-gantt-event={kind === 'event' ? item.key : undefined}
       data-selected={selected}
       aria-label={name}
       aria-describedby={describedBy}
@@ -158,7 +162,7 @@ function ShapeButton({
       aria-busy={saving || undefined}
       title={name}
       tabIndex={tabIndex}
-      className={cn(BUTTON, kind === 'milestone' ? 'cursor-pointer' : blockedReason === null ? 'cursor-grab' : 'cursor-default')}
+      className={cn(BUTTON, kind === 'milestone' || kind === 'event' ? 'cursor-pointer' : blockedReason === null ? 'cursor-grab' : 'cursor-default')}
       style={{ width: hit.width, height: rowHeight, transform: `translateX(${hit.x}px)` }}
       onClick={(event) => handlers.onClick?.(event, item)}
       onKeyDown={(event) => handlers.onKeyDown?.(event, item)}
@@ -256,6 +260,29 @@ function MilestoneContent({ props, geometry }: { props: ShapeProps; geometry: Mi
   )
 }
 
+function EventContent({ props, geometry }: { props: ShapeProps; geometry: EventGeometry }) {
+  const { item, rowHeight } = props
+  const { rect, hit } = geometry
+  const innerLeft = rect.x - hit.x
+  const innerTop = rect.y - item.y
+  const wide = rect.width >= ICON_MIN_BAR_WIDTH
+  const locked = rect.width >= LABEL_MIN_BAR_WIDTH
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        data-gantt-part="event"
+        className={cn('absolute rounded-[4px] border border-foreground/70 bg-card', geometry.clipsLeft && 'rounded-l-none', geometry.clipsRight && 'rounded-r-none', FOCUS_RING, SELECTED_RING)}
+        style={{ left: innerLeft, top: innerTop, width: rect.width, height: rect.height }}
+      >
+        {wide && <CalendarDays className="absolute left-1 top-[3px] size-3 text-foreground" strokeWidth={1.5} aria-hidden="true" />}
+        {locked && <Lock className="absolute right-1 top-[3px] size-3 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />}
+      </span>
+      {!wide && <CalendarDays className="absolute size-3.5 text-foreground" strokeWidth={1.5} aria-hidden="true" style={{ left: innerLeft + rect.width + 4, top: (rowHeight - 14) / 2 }} />}
+    </>
+  )
+}
+
 /** A project or a workstream: the span of its dated work as a thin dark line. It is a picture of a number the left column already says, so it is not a control. */
 function Summary({ item, geometry, rowHeight }: { item: LayoutRow; geometry: SummaryGeometry; rowHeight: number }) {
   const { rect } = geometry
@@ -290,6 +317,12 @@ export function TimelineShape(props: ShapeProps) {
       return (
         <ShapeButton props={props} kind="milestone" hit={geometry.hit}>
           <MilestoneContent props={props} geometry={geometry} />
+        </ShapeButton>
+      )
+    case 'event':
+      return (
+        <ShapeButton props={props} kind="event" hit={geometry.hit}>
+          <EventContent props={props} geometry={geometry} />
         </ShapeButton>
       )
     case 'summary':

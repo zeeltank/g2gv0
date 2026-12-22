@@ -31,7 +31,7 @@
  * Nothing here knows about React, time or the network.
  */
 
-import type { ScheduleBody, ScheduleExpected, ScheduleWrite } from '@/types/support-projects'
+import type { ScheduleBody, ScheduleExpected, ScheduleWrite } from '@/types/gantt'
 import { scheduleBody } from './intents'
 import type { DateWindow, TaskId } from './model'
 

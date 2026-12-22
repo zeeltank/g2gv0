@@ -1,14 +1,15 @@
 /**
  * THE GANTT'S ONE MODEL: THE WIRE FEED, CHECKED, AS ROWS THE REST OF THE CODE CAN TRUST (WP-B1 / WP-B3).
  *
- * `types/support-projects.ts` says what the contract promises. This file is the one place that turns what a server actually sent into the shape every other module (layout, dependencies,
+ * `types/gantt.ts` says what the contract promises. This file is the one place that turns what a server actually sent into the shape every other module (layout, dependencies,
  * pending moves, intents, keyboard) is written against. The server is one deploy away from this code, and a feed that is slightly wrong must not draw a task on the wrong day or lose a row, so:
  *
  *   - ids are strings, whatever they arrived as; a row's `key` is `kind:id`, unique in the whole feed;
  *   - a date is a strict `yyyy-MM-dd` or `null` (a timestamp, a zero date or `2026-02-30` becomes `null` and is REPORTED, never read by its first ten characters);
  *   - a missing permission is a refusal: `can` that is not there means `{move: false, edit: false, link: false}`;
  *   - a row that cannot be placed (unknown kind, no id) is dropped and reported; a row whose parent cannot be found is shown at the top level and reported; a cycle of parents is broken
- *     and reported. Every row that is kept appears exactly once in the tree. Nothing is thrown for a single bad row;
+ *     and reported. Every row that is kept appears exactly once in the tree. Nothing is thrown for a single bad row, and a kind this code has never heard of (a later back end may add
+ *     one) is such a row: it is left out and counted, and the rest of the feed is drawn;
  *   - an ongoing responsibility is dropped and reported (DT-10: never on the Gantt).
  *
  * `problems` is the list of everything that was repaired or dropped. A screen can show "3 items could not be shown"; the tests assert it; Track C's checks can feed a real server
@@ -21,7 +22,7 @@
  */
 
 import type { DependencyType } from '@/types/task-management'
-import type { DayString, GanttEdgeState, GanttRowKind, ScheduleExpected, WireId } from '@/types/support-projects'
+import type { DayString, GanttEdgeState, GanttLens, GanttRowKind, ScheduleExpected, WireId } from '@/types/gantt'
 import { safeInternalHref } from '@/lib/task/task-source'
 import { DEFAULT_WEEKEND_DAYS, MONDAY, normalizeWeekday, normalizeWeekdays, parseDay, todayDay, type Day } from './dates'
 
@@ -73,6 +74,8 @@ export interface GanttTaskData {
   /** The project this row shows the task under, and its workstream, where the feed says. */
   homeProjectId: string | null
   workstreamId: string | null
+  /** Every lens the task has (`types[]`): project, personal, assigned, ticket, event, milestone. Empty from a back end that does not say. */
+  lenses: GanttLens[]
 }
 
 interface RowBase {
@@ -87,7 +90,8 @@ interface RowBase {
 }
 
 export interface GanttGroupRow extends RowBase {
-  kind: 'project' | 'workstream'
+  /** `group` is a person's header over the tasks that are filed in no project: a plain expandable row with its span and its counts. */
+  kind: 'project' | 'workstream' | 'group'
   status: string | null
   start: DayString | null
   due: DayString | null
@@ -133,7 +137,20 @@ export interface GanttMilestoneRow extends RowBase {
   targetVersion: DayString | null
 }
 
-export type GanttRow = GanttGroupRow | GanttTaskRow | GanttTicketRow | GanttMilestoneRow
+/** A calendar event of a project in scope. Drawn, never dragged: its dates belong to the Task Calendar. */
+export interface GanttEventRow extends RowBase {
+  kind: 'event'
+  start: DayString | null
+  due: DayString | null
+  hasTime: boolean
+  /** Always set: why it cannot be moved, as a sentence. */
+  lock: { reason: string }
+}
+
+export type GanttRow = GanttGroupRow | GanttTaskRow | GanttTicketRow | GanttMilestoneRow | GanttEventRow
+
+/** What the server's lock word `event` means, said as a person reads it. A reason that is already a sentence is kept. */
+export const EVENT_LOCK_REASON = 'Change it in Task Calendar'
 
 export interface GanttEdge {
   id: string
@@ -155,6 +172,10 @@ export interface GanttMeta {
   /** The viewer holds a privileged role (the producer says so). */
   viewerPrivileged: boolean | null
   taskLinksEnabled: boolean
+  /** What the rows were asked of, where the back end says. */
+  scope: 'projects' | 'all_visible' | null
+  /** The server cut the answer at its cap. */
+  capped: boolean
 }
 
 export type ProblemCode =
@@ -260,6 +281,11 @@ export function rowKeyOf(kind: GanttRowKind, id: string): RowKey {
 }
 
 export function isGroup(row: GanttRow): row is GanttGroupRow {
+  return row.kind === 'project' || row.kind === 'workstream' || row.kind === 'group'
+}
+
+/** A project or a workstream: the groups a task is filed under. A person's `group` is a header only; nothing is "in" it the way a task is in a project. */
+export function isScopeGroup(row: GanttRow): row is GanttGroupRow & { kind: 'project' | 'workstream' } {
   return row.kind === 'project' || row.kind === 'workstream'
 }
 
@@ -284,6 +310,11 @@ export function moveability(task: GanttTaskData): Moveability {
   if (task.lock) return { canMove: false, reason: task.lock.reason }
   if (!task.can.move) return { canMove: false, reason: 'You cannot change the dates of this task.' }
   return { canMove: true, reason: null }
+}
+
+/** An event cannot be moved from the Gantt, ever; the sentence says where it is changed. */
+export function eventMoveability(row: GanttEventRow): Moveability {
+  return { canMove: false, reason: row.lock.reason }
 }
 
 /** The dates a task shows, as the feed gave them. */
@@ -341,7 +372,8 @@ function normalizeMeta(raw: unknown, now: Date, problems: FeedProblem[]): GanttM
 
   const viewer = isRecord(meta.viewer) ? toId(meta.viewer.id) : null
   const privileged = isRecord(meta.viewer) && typeof meta.viewer.privileged === 'boolean' ? meta.viewer.privileged : null
-  return { today, weekStart, weekendDays, range, viewerId: viewer, viewerPrivileged: privileged, taskLinksEnabled: bool(meta.task_links_enabled) }
+  const scope = meta.scope === 'projects' || meta.scope === 'all_visible' ? meta.scope : null
+  return { today, weekStart, weekendDays, range, viewerId: viewer, viewerPrivileged: privileged, taskLinksEnabled: bool(meta.task_links_enabled), scope, capped: bool(meta.capped) }
 }
 
 /* ────────────────────────────────────────────────────────────────────────
@@ -369,6 +401,18 @@ function normalizeLock(raw: unknown): { reason: string } | null {
   if (raw === null || raw === undefined || raw === false) return null
   if (isRecord(raw)) return { reason: text(raw.reason, '') || 'Something else sets these dates.' }
   return null
+}
+
+/** The lock of an event: the server writes the word `event`; a sentence it writes is kept. Either way the event is locked. */
+function normalizeEventLock(raw: unknown): { reason: string } {
+  const reason = isRecord(raw) ? text(raw.reason) : ''
+  return { reason: reason === '' || /^[a-z_]+$/.test(reason) ? EVENT_LOCK_REASON : reason }
+}
+
+function lensesOf(raw: unknown): GanttLens[] {
+  if (!Array.isArray(raw)) return []
+  const known: readonly GanttLens[] = ['project', 'personal', 'assigned', 'ticket', 'event', 'milestone']
+  return known.filter((lens) => raw.includes(lens))
 }
 
 function normalizeTaskData(raw: Rec, where: string, problems: FeedProblem[], rowKey: RowKey): GanttTaskData | null {
@@ -433,6 +477,7 @@ function normalizeTaskData(raw: Rec, where: string, problems: FeedProblem[], row
     alsoIn,
     homeProjectId,
     workstreamId: toId(raw.workstream_id),
+    lenses: lensesOf(raw.types),
   }
 }
 
@@ -447,11 +492,13 @@ function normalizeRow(raw: unknown, index: number, problems: FeedProblem[]): Pen
     return null
   }
   const kind = raw.kind
-  if (kind !== 'project' && kind !== 'workstream' && kind !== 'task' && kind !== 'ticket' && kind !== 'milestone') {
-    problems.push({ code: 'row-kind', message: `Row ${index} has kind ${JSON.stringify(kind)}, which is not one of project, workstream, task, ticket, milestone. It is left out.` })
+  if (kind !== 'project' && kind !== 'workstream' && kind !== 'group' && kind !== 'task' && kind !== 'ticket' && kind !== 'milestone' && kind !== 'event') {
+    problems.push({ code: 'row-kind', message: `Row ${index} has kind ${JSON.stringify(kind)}, which is not one of project, workstream, group, task, ticket, milestone, event. It is left out.` })
     return null
   }
-  const id = toId(raw.id)
+  // A person's group may come without an id of its own: its key (`group:person:12`) says whose it is.
+  const keyText = typeof raw.key === 'string' ? raw.key.trim() : ''
+  const id = toId(raw.id) ?? (kind === 'group' && keyText !== '' ? keyText : null)
   if (id === null) {
     problems.push({ code: 'row-id', message: `Row ${index} (${kind}) has no usable id and is left out.` })
     return null
@@ -467,7 +514,8 @@ function normalizeRow(raw: unknown, index: number, problems: FeedProblem[]): Pen
 
   switch (kind) {
     case 'project':
-    case 'workstream': {
+    case 'workstream':
+    case 'group': {
       const customer = isRecord(raw.customer) && toId(raw.customer.id) !== null ? { id: toId(raw.customer.id) as string, name: text(raw.customer.name) } : null
       const projectKind = raw.project_kind === 'SUPPORT' || raw.project_kind === 'STANDARD' ? raw.project_kind : null
       const row: GanttGroupRow = {
@@ -542,6 +590,12 @@ function normalizeRow(raw: unknown, index: number, problems: FeedProblem[]): Pen
       }
       return { row, rawParent: raw.parent }
     }
+    case 'event': {
+      const start = dateField(raw.start, 'start', where, problems, key)
+      const due = dateField(raw.due, 'due', where, problems, key)
+      const row: GanttEventRow = { ...base, kind, start, due, hasTime: bool(raw.has_time), lock: normalizeEventLock(raw.lock) }
+      return { row, rawParent: raw.parent }
+    }
   }
 }
 
@@ -585,7 +639,7 @@ function resolveParent(
   }
   const parent = byKey.get(candidate)
   if (!parent || !isGroup(parent)) {
-    problems.push({ code: 'parent-not-group', rowKey: row.key, message: `${row.key}: its parent ${candidate} is not a project or a workstream; the row is shown at the top level.` })
+    problems.push({ code: 'parent-not-group', rowKey: row.key, message: `${row.key}: its parent ${candidate} is not a project, a workstream or a person's group; the row is shown at the top level.` })
     return null
   }
   return candidate
@@ -675,7 +729,7 @@ export function normalizeFeed(input: unknown, options: NormalizeOptions = {}): G
     const count = (occurrences.get(baseKey) ?? 0) + 1
     occurrences.set(baseKey, count)
     if (count > 1) {
-      if (isGroup(row)) {
+      if (isGroup(row) || row.kind === 'event') {
         problems.push({ code: 'row-duplicate', rowKey: baseKey, message: `${baseKey} appears more than once; the later copy is left out.` })
         return
       }
@@ -684,7 +738,8 @@ export function normalizeFeed(input: unknown, options: NormalizeOptions = {}): G
     rows.push(row)
     byKey.set(row.key, row)
     rawParents.set(row.key, normalized.rawParent)
-    if (isGroup(row)) groupsById.set(row.id, [...(groupsById.get(row.id) ?? []), row.key])
+    // A bare id as a parent (the contract's wording) can only mean a project or a workstream: a person's group is always named by its key.
+    if (isScopeGroup(row)) groupsById.set(row.id, [...(groupsById.get(row.id) ?? []), row.key])
   }
 
   input.rows.forEach((raw, index) => addRow(raw, index))

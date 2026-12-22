@@ -261,6 +261,8 @@ export function GanttChart({ model, refreshing, label, activeKey, selectedKey, s
           {windowed.indices.map((index) => {
             const item = rows[index]
             const blocked = readOnlyReason ?? item.moveability?.reason ?? null
+            // A row with no task has nothing to block, except an event, which is locked for good and says so.
+            const blockable = item.taskId !== null || item.row.kind === 'event'
             return (
               <GanttRow
                 key={item.key}
@@ -273,10 +275,10 @@ export function GanttChart({ model, refreshing, label, activeKey, selectedKey, s
                 active={item.key === activeRowKey}
                 selected={item.key === selectedKey}
                 saving={item.taskId !== null && saving.has(item.taskId)}
-                blockedReason={item.taskId === null ? null : blocked}
+                blockedReason={blockable ? blocked : null}
                 showLock={item.moveability !== null && !item.moveability.canMove && !item.completed}
                 floating={floating !== null && item.taskId === floating.taskId ? floating.text : null}
-                description={[item.taskId === null ? null : blocked, ...notesFor(item)].filter(Boolean).join(' ')}
+                description={[blockable ? blocked : null, ...notesFor(item)].filter(Boolean).join(' ')}
                 helpId={helpId}
                 rowIndex={index + 2}
                 handlers={handlers}

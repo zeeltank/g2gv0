@@ -7,7 +7,7 @@
  */
 
 import type { LaravelContext } from '@/lib/laravel-context'
-import type { GanttFeedParams, GanttInclude, WireId } from '@/types/support-projects'
+import type { GanttFeedParams, GanttInclude, GanttLens, WireId } from '@/types/gantt'
 import { parseDay } from './dates'
 import { apiId } from './model'
 
@@ -19,7 +19,10 @@ export class GanttQueryError extends Error {
 }
 
 /** The order `include` is written in, so the same request is always the same text. */
-const INCLUDE_ORDER: readonly GanttInclude[] = ['tickets', 'milestones', 'dependencies']
+const INCLUDE_ORDER: readonly GanttInclude[] = ['tickets', 'milestones', 'dependencies', 'unfiled', 'events']
+
+/** The lenses of `types[]`, in the order they are written. A word that is not one of these is a bug in the caller. */
+export const LENS_ORDER: readonly GanttLens[] = ['project', 'personal', 'assigned', 'ticket', 'event', 'milestone']
 
 function ids(values: ReadonlyArray<WireId | undefined | null>, what: string): string[] {
   const out: string[] = []
@@ -47,6 +50,15 @@ export function ganttFeedQuery(context: LaravelContext, params: GanttFeedParams 
   else projects.forEach((id, position) => { query[`project_ids[${position}]`] = id })
   if (params.includeChildren === true) query.include_children = '1'
   if (params.includeArchived === true) query.include_archived = '1'
+  // Every project the viewer may see: a third way to say what to draw. An old back end does not know it and answers its own "Choose a project, a person or a department".
+  if (params.allVisible === true) query.all_visible = '1'
+  ids(params.workstreamIds ?? [], 'A workstream id').forEach((id, position) => { query[`workstream_id[${position}]`] = id })
+  if (params.types !== undefined) {
+    const lenses = [...new Set(params.types)]
+    const known = LENS_ORDER.filter((lens) => lenses.includes(lens))
+    if (known.length !== lenses.length) throw new GanttQueryError(`types may hold ${LENS_ORDER.join(', ')} only.`)
+    known.forEach((lens, position) => { query[`types[${position}]`] = lens })
+  }
 
   ids(params.assigneeIds ?? [], 'An assignee id').forEach((id, position) => { query[`assignee_id[${position}]`] = id })
   const statuses = [...new Set((params.statuses ?? []).map((status) => status.trim()).filter((status) => status !== ''))]

@@ -23,7 +23,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Info, Plus, X } from 'lucide-react'
+import { ArrowLeft, Plus, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -32,8 +32,8 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { Tooltip } from '@/components/ui/tooltip'
 import { GtgBreadcrumb } from '@/components/shell/gtg-breadcrumb'
+import { ProjectTimeline } from '@/components/domain/gantt'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { taskService } from '@/services/task'
 import { withoutOngoing } from '@/lib/task/task-kind'
@@ -41,43 +41,48 @@ import { cn } from '@/lib/utils'
 import { WorkstreamDialog } from './workstream-form'
 import { ProjectCommandBar } from './project-command-bar'
 import { BacklogBoard } from './backlog-board'
+import { CreateProjectModal } from './create-project-modal'
 import { CreateTaskModal } from './create-task-modal'
+import { CustomerImplementations } from './customer-implementations'
 import { MemberPicker } from './member-picker'
-import { CustomerImplementations } from '@/components/domain/support-projects/customer-implementations'
-import { MainProjectTimeline } from '@/components/domain/support-projects/main-project-timeline'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
+import { customerOf, isImplementation } from './project-form-model'
+import { useTicketRights } from './project-menu-rights'
+import { ProjectTicketsTab } from './project-tickets-tab'
 import { TaskSourceChip } from './task-source-chip'
-import { WorkstreamSchedule } from './workstream-schedule'
 import { WorkstreamListPane } from './workstream-list-pane'
 import { WorkstreamStage } from './workstream-stage'
 import type {
-  BacklogItem, LinkableTask, ProjectRecord, ScheduleItem, WorkstreamLink, WorkstreamOptions, WorkstreamSummary,
+  BacklogItem, LinkableTask, ProjectOptions, ProjectRecord, WorkstreamLink, WorkstreamOptions, WorkstreamSummary,
 } from '@/types/task-management'
 import type { WorkstreamPayload } from '@/services/task'
 
 // Overview removed 2026-09-01 at the customer's request: it duplicated the
 // Workstreams tab, which already carries the lifecycle diagram at full size and
 // the same health cards. Workstreams is the default.
-type Tab = 'workstreams' | 'team' | 'tasks' | 'timeline' | 'backlog'
+// Tickets is drawn only for a project that has a customer: it is the customer's tickets that can be linked.
+type Tab = 'workstreams' | 'team' | 'tasks' | 'tickets' | 'timeline' | 'backlog'
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'workstreams', label: 'Workstreams' },
   { id: 'team', label: 'Team' },
   { id: 'tasks', label: 'Tasks' },
+  { id: 'tickets', label: 'Tickets' },
   { id: 'timeline', label: 'Timeline' },
   { id: 'backlog', label: 'Backlog' },
 ]
 
 export function ProjectDetailView({
-  projectId, onBack,
+  projectId, onBack, onOpenProject,
 }: {
   projectId: string
   onBack: () => void
+  /** Opens another project (the main project this one is part of, or one of its customer implementations) in the same screen. */
+  onOpenProject?: (id: string) => void
 }) {
   const [project, setProject] = useState<ProjectRecord | null>(null)
   const [workstreams, setWorkstreams] = useState<WorkstreamSummary[]>([])
   const [links, setLinks] = useState<WorkstreamLink[]>([])
-  const [schedule, setSchedule] = useState<ScheduleItem[]>([])
   const [tab, setTab] = useState<Tab>('workstreams')
   const [selectedWorkstream, setSelectedWorkstream] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -104,6 +109,12 @@ export function ProjectDetailView({
   // screen (`if (error || !project)` below), which a failed member add must
   // never trigger on an already-loaded project.
   const [memberError, setMemberError] = useState('')
+  // The project form, opened from the actions menu: to edit this project, or to start a customer implementation that is part of it. Its choices are fetched the first time it is opened.
+  const [projectForm, setProjectForm] = useState<'edit' | 'implementation' | null>(null)
+  const [projectOptions, setProjectOptions] = useState<ProjectOptions | null>(null)
+  const [actionError, setActionError] = useState('')
+  const [formNotice, setFormNotice] = useState('')
+  const ticketRights = useTicketRights()
 
   /*
    * The list is the other way out of a workstream with unsaved edits, so it
@@ -142,7 +153,6 @@ export function ProjectDetailView({
       setProject(record.data)
       setWorkstreams(ws.data.workstreams)
       setLinks(ws.data.links)
-      setSchedule(ws.data.schedule ?? [])
       setOptions(opts.data)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to load this project.')
@@ -348,8 +358,32 @@ export function ProjectDetailView({
     workstreams: workstreams.length,
     team: project?.members?.length ?? 0,
     tasks: project?.tasks?.length ?? 0,
+    tickets: project?.counts?.tickets_open,
     backlog: backlogOpen,
-  }), [workstreams.length, project?.members, project?.tasks, backlogOpen])
+  }), [workstreams.length, project?.members, project?.tasks, project?.counts?.tickets_open, backlogOpen])
+
+  const hasCustomer = !!project && customerOf(project) !== null
+  const archived = !!project && (project.archived_at !== null || project.status === 'ARCHIVED')
+  // The server decides; an older back end sends no `can`, and then it is the server's refusal that says no, not a hidden button.
+  const canEdit = project?.can?.edit !== false
+  const visibleTabs = TABS.filter((item) => item.id !== 'tickets' || hasCustomer)
+
+  /** Opens the project form, fetching its choices the first time. */
+  const openProjectForm = async (mode: 'edit' | 'implementation') => {
+    setActionError(''); setFormNotice('')
+    try {
+      if (!projectOptions) setProjectOptions((await taskService.getProjectOptions(getLaravelContext())).data)
+      setProjectForm(mode)
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : 'Unable to open the project form.')
+    }
+  }
+
+  /** Reads the project record again without the page-wide spinner: the counts in the header changed (a ticket was linked or unlinked). */
+  const refreshRecord = async () => {
+    try { setProject((await taskService.getProjectRecord(getLaravelContext(), projectId)).data) }
+    catch { /* the header keeps its last figures; the tab already said what happened */ }
+  }
 
   if (loading) return <div className="flex h-64 items-center justify-center"><Spinner /></div>
 
@@ -406,10 +440,21 @@ export function ProjectDetailView({
         workstreamCount={workstreams.length}
         riskLoad={riskLoad}
         onBack={onBack}
+        onEdit={canEdit ? () => void openProjectForm('edit') : undefined}
+        onStartImplementation={canEdit && !archived && !isImplementation(project) ? () => void openProjectForm('implementation') : undefined}
+        onOpenProject={onOpenProject}
       />
 
-      {/* The Support Projects under this project (Docs/support-projects, CONTRACT D4): one quiet line, absent when there are none. */}
-      <CustomerImplementations projectId={projectId} />
+      {actionError && <p role="alert" className="shrink-0 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{actionError}</p>}
+      {formNotice && <p role="status" className="shrink-0 rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-sm text-success">{formNotice}</p>}
+
+      {/* The customer implementations that are part of this project: one quiet line, absent when there are none. */}
+      <CustomerImplementations
+        projectId={projectId}
+        canStart={canEdit && !archived && !isImplementation(project)}
+        onStart={() => void openProjectForm('implementation')}
+        onOpenProject={onOpenProject}
+      />
 
       {/* ── tabs ────────────────────────────────────────────────────
           NOT sticky — the root is now a bounded flex column, so the bar is
@@ -425,7 +470,7 @@ export function ProjectDetailView({
           old bar nor the shared `Tabs` in components/shared has them, so
           screen readers were announcing tabs that control nothing. */}
       <div className="flex shrink-0 gap-1 overflow-x-auto border-b" role="tablist">
-        {TABS.map((t) => {
+        {visibleTabs.map((t) => {
           const count = tabCounts[t.id]
           const active = tab === t.id
           return (
@@ -745,36 +790,42 @@ export function ProjectDetailView({
         onLinked={(text) => { setTaskMessage(text); void load() }}
       />
 
+      {tab === 'tickets' && hasCustomer && (
+        <div id="panel-tickets" role="tabpanel" aria-labelledby="tab-tickets" className="contents">
+        <div className="g2g-scrollbar min-h-0 flex-1 overflow-y-auto">
+          <Card><CardContent className="px-5 pb-5 pt-1">
+            {/* Linking needs the right to manage this project AND to read Tickets; the server holds both, this only keeps the button from being drawn as if it would work. */}
+            <ProjectTicketsTab
+              project={project}
+              canLink={canEdit && ticketRights.view}
+              archived={archived}
+              onChanged={() => void refreshRecord()}
+              onOpenTask={(id) => setOpenTaskId(id)}
+            />
+          </CardContent></Card>
+        </div>
+        </div>
+      )}
+
+      {/* The one Gantt, for every project: this project's own work and, below it, each customer implementation that is part of it. */}
       {tab === 'timeline' && (
         <div id="panel-timeline" role="tabpanel" aria-labelledby="tab-timeline" className="contents">
-        <div className="g2g-scrollbar min-h-0 flex-1 overflow-y-auto">
-          <Card><CardContent className="p-5">
-          <h2 className="mb-4 flex items-center gap-1.5 text-base font-semibold tracking-tight text-foreground">
-            Workstream timeline
-            <Tooltip
-              side="bottom"
-              content={(
-                <span className="block max-w-[15rem] text-left text-xs leading-relaxed">
-                  Each workstream against the project window.
-                </span>
-              )}
-            >
-              <Info role="img" aria-label="Each workstream against the project window."
-                className="size-3.5 text-muted-foreground" />
-            </Tooltip>
-          </h2>
-          <WorkstreamSchedule
-            project={project}
-            workstreams={workstreams}
-            schedule={schedule}
-            onOpenWorkstream={(id) => { setTab('workstreams'); setSelectedWorkstream(id) }}
-            onOpenTask={(id) => setOpenTaskId(id)}
-          />
-        </CardContent></Card>
-        {/* The shared Gantt with this project's Support Projects as groups: drawn only when it has some. */}
-        <MainProjectTimeline projectId={projectId} onOpenTask={(id) => setOpenTaskId(id)} />
+        <div className="g2g-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <ProjectTimeline projectId={projectId} onOpenTask={(id) => setOpenTaskId(id)} />
         </div>
         </div>
+      )}
+
+      {/* Edit, or start a customer implementation that is part of this project: the same form that creates a project. */}
+      {projectOptions && (
+        <CreateProjectModal
+          isOpen={projectForm !== null}
+          onClose={() => setProjectForm(null)}
+          options={projectOptions}
+          project={projectForm === 'edit' ? project : null}
+          startAsImplementationOf={projectForm === 'implementation' ? { id: projectId, name: project.name } : null}
+          onSaved={(text) => { setFormNotice(text); setProjectForm(null); void load() }}
+        />
       )}
     </div>
   )

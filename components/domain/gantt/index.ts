@@ -1,5 +1,10 @@
-/** The reusable Gantt (Docs/support-projects/briefs/B2-split.md). Hosts import from here only. */
+/** The reusable Gantt (Docs/support-projects/briefs/B2-split.md) and the two timelines of Project Management. Hosts import from here only. */
 export { GanttView, NO_GANTT_FILTERS } from './gantt-view'
 export type { GanttFilters, GanttViewProps } from './gantt-view'
+export type { GanttFilterFeatures } from './gantt-filters-popover'
+export { ProjectTimeline, type ProjectTimelineProps } from './project-timeline'
+export { PortfolioTimeline, type PortfolioTimelineProps } from './portfolio-timeline'
+export { TimelineBody, timelineParams, type TimelineBodyProps, type TimelineMode } from './timeline-body'
+export { readTimeline, writeTimeline, isUnfiltered, DEFAULT_SCALE, NO_TIMELINE_FILTERS, type TimelineState } from './timeline-url'
 export type { GanttScale } from '@/lib/gantt/scale'
-export type { GanttFeedParams } from '@/types/support-projects'
+export type { GanttFeedParams } from '@/types/gantt'

@@ -6,12 +6,13 @@
  * the 409 `{status:0, code:"schedule_changed", message, current:{...}}`). The values are the scenario of CONTRACT section 9 (the Future Varsity onboarding as a Support Project for Org A) and the
  * real numbers of SP-13 to SP-17 (most tasks carry a due date only; most edges join tasks that share a due date).
  *
- * This file is imported by tests only. It is typed against `types/support-projects.ts`, so a change to the wire types that a fixture no longer satisfies is a compile error, not a green test.
+ * This file is imported by tests only. It is typed against `types/gantt.ts`, so a change to the wire types that a fixture no longer satisfies is a compile error, not a green test.
  */
 
 import type {
   DayString,
   GanttDependencyWire,
+  GanttEventRowWire,
   GanttFeedData,
   GanttFeedMeta,
   GanttGroupRowWire,
@@ -24,7 +25,7 @@ import type {
   ScheduleConflictBody,
   ScheduleResource,
   WireId,
-} from '@/types/support-projects'
+} from '@/types/gantt'
 
 /** The day the whole scenario takes place on: a Tuesday. */
 export const TODAY: DayString = '2026-12-15'
@@ -61,6 +62,7 @@ export function taskFields(id: WireId, o: TaskOptions = {}): GanttTaskFields {
     can: o.can ?? { move: true, edit: true, link: true },
     version: o.version ?? { planned_start_date: start, due_date: due },
     ...(o.project_ids ? { project_ids: o.project_ids } : {}),
+    ...(o.types ? { types: o.types } : {}),
   }
 }
 
@@ -91,6 +93,24 @@ export function workstream(id: WireId, title: string, o: GroupOptions = {}): Gan
   return {
     id, kind: 'workstream', parent: o.parent ?? null, order: o.order ?? 0, title,
     status: o.status ?? 'IN PROGRESS', start: o.start ?? null, due: o.due ?? null, progress: o.progress ?? null,
+  }
+}
+
+/** A person's header over the tasks they have in no project: `key: group:person:<userId>`, its title their name, no parent, its window the span of its tasks. */
+export function personGroup(userId: WireId, name: string, o: { order?: number; start?: DayString | null; due?: DayString | null; tasks?: number; overdue?: number } = {}): GanttGroupRowWire {
+  return {
+    id: String(userId), key: `group:person:${userId}`, kind: 'group', parent: null, order: o.order ?? 0, title: name,
+    start: o.start ?? null, due: o.due ?? null, counts: { tasks: o.tasks ?? 0, overdue: o.overdue ?? 0 },
+  }
+}
+
+/** A calendar event of a project, as the producer writes it: dates only, locked with the word `event`, nothing it can do. */
+export function eventRow(id: WireId, title: string, start: DayString | null, due: DayString | null, o: { parent?: WireId | null; order?: number; lock?: string | null; has_time?: boolean } = {}): GanttEventRowWire {
+  return {
+    id, key: `event:${id}`, kind: 'event', parent: o.parent ?? null, order: o.order ?? 0, title, start, due,
+    has_time: o.has_time ?? false,
+    lock: o.lock === null ? null : { reason: o.lock ?? 'event' },
+    can: { move: false, edit: false },
   }
 }
 
@@ -317,4 +337,38 @@ export function producerFeed(o: { redactTickets?: boolean } = {}): GanttFeedData
     ],
     unscheduled: [t507, t508],
   }
+}
+
+/**
+ * The feed of the portfolio timeline (`all_visible=1`, with unfiled and events), today 15 Dec 2026:
+ *
+ *   project:7    Alpha rollout, 1 Dec to 31 Jan
+ *     workstream:70  Build
+ *       task:701   Design the schema         7 to 11 Dec, in progress           lenses: project
+ *       task:702   Review the schema         due 18 Dec                          lenses: project, assigned
+ *       ticket:900 Login fails on mobile, its task 703 due 20 Dec               lenses: project, ticket
+ *     event:55     Kickoff meeting           16 Dec, locked
+ *     milestone:21 Go live                   15 Jan
+ *   project:8    Beta, 10 Dec to 28 Feb
+ *     task:801   Draft the plan              10 to 12 Dec
+ *   group:person:12  Meera Joshi, the tasks she has in no project, 14 to 22 Dec
+ *     task:901   Book travel                 due 14 Dec                          lenses: personal
+ *     task:902   Renew the licence           18 to 22 Dec                        lenses: personal
+ */
+export function portfolioFeed(): GanttFeedData {
+  const rows: GanttRowWire[] = [
+    project(7, 'Alpha rollout', { start: '2026-12-01', due: '2027-01-31', order: 0 }),
+    workstream(70, 'Build', { parent: 'project:7', order: 0, start: '2026-12-01', due: '2027-01-15' }),
+    task(701, 'Design the schema', { parent: 'workstream:70', order: 0, start: '2026-12-07', due: '2026-12-11', status: 'IN-PROGRESS', progress: 40, types: ['project'] }),
+    task(702, 'Review the schema', { parent: 'workstream:70', order: 1, due: '2026-12-18', types: ['project', 'assigned'] }),
+    ticket(900, 'Login fails on mobile', { parent: 'workstream:70', order: 2, number: 'T-900', task: taskFields(703, { due: '2026-12-20', types: ['project', 'ticket'] }) }),
+    eventRow(55, 'Kickoff meeting', '2026-12-16', '2026-12-16', { parent: 'project:7', order: 3 }),
+    milestone(21, 'Go live', '2027-01-15', { parent: 'project:7', order: 4 }),
+    project(8, 'Beta', { start: '2026-12-10', due: '2027-02-28', order: 1 }),
+    task(801, 'Draft the plan', { parent: 'project:8', order: 0, start: '2026-12-10', due: '2026-12-12', types: ['project'] }),
+    personGroup(12, 'Meera Joshi', { order: 2, start: '2026-12-14', due: '2026-12-22', tasks: 2 }),
+    task(901, 'Book travel', { parent: 'group:person:12', order: 0, due: '2026-12-14', assignee: { id: '12', name: 'Meera Joshi', department: 'Team Alpha' }, types: ['personal'] }),
+    task(902, 'Renew the licence', { parent: 'group:person:12', order: 1, start: '2026-12-18', due: '2026-12-22', assignee: { id: '12', name: 'Meera Joshi', department: 'Team Alpha' }, types: ['personal'] }),
+  ]
+  return feed(rows, { meta: { scope: 'all_visible', capped: false, range: { from: '2026-11-15', to: '2027-04-14' } } })
 }
