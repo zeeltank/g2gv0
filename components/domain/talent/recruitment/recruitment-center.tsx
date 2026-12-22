@@ -68,6 +68,10 @@ import { UNKNOWN } from './recruitment-format'
 import { isHrAdmin } from '@/types/role'
 import { InterviewToolsDrawer } from './interview-tools-drawer'
 import { RecruitmentSignalsTab } from './recruitment-signals-tab'
+import { BulkRecruiterDialog } from './bulk-recruiter-dialog'
+import { BulkTagDialog } from './bulk-tag-dialog'
+import { BulkEmailDialog } from './bulk-email-dialog'
+import { CandidateTags } from './bulk-tag-chips'
 import type { InterviewApi } from '@/types/recruitment'
 
 /**
@@ -252,6 +256,9 @@ function readDeepLinkAction(value: string | null): RecruitmentAction | null {
 
 const REQUISITION_PAGE_SIZE = 10
 
+/** The recruiter filter's "nobody is assigned" choice. It is never printed: the option says "No recruiter". */
+const NO_RECRUITER = '__no-recruiter__'
+
 /** What a message dialog shows: a plain sentence, optionally a link HR has to pass on, optionally one thing to do next. */
 interface Notice {
   title: string
@@ -336,6 +343,9 @@ export function RecruitmentCenter() {
   const [selectedSource, setSelectedSource] = useState('')
   const [selectedRecruiter, setSelectedRecruiter] = useState('')
   const [selectedLocation, setSelectedLocation] = useState('')
+  const [selectedTag, setSelectedTag] = useState('')
+  /** Which bulk dialog is open on the ticked candidates (Assign recruiter, Add tag, Send email); each is drawn only while open, so it starts fresh. */
+  const [bulkDialog, setBulkDialog] = useState<'recruiter' | 'tags' | 'email' | null>(null)
   /*
    * THE STATUS FILTER IS PER TAB, NOT SHARED.
    *
@@ -403,7 +413,7 @@ export function RecruitmentCenter() {
 
   /** How many filters are actually narrowing the list, for the clear button. */
   const activeFilterCount = [
-    searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation,
+    searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag,
   ].filter(Boolean).length
 
   /*
@@ -421,6 +431,7 @@ export function RecruitmentCenter() {
   const changeSource = (value: string) => { setSelectedSource(value); afterFilterChange() }
   const changeRecruiter = (value: string) => { setSelectedRecruiter(value); afterFilterChange() }
   const changeLocation = (value: string) => { setSelectedLocation(value); afterFilterChange() }
+  const changeTag = (value: string) => { setSelectedTag(value); afterFilterChange() }
 
   const tabs: { id: MainTab; label: string }[] = [
     { id: 'requisitions', label: 'Requisitions' },
@@ -439,11 +450,20 @@ export function RecruitmentCenter() {
       if (selectedJob && c.jobOpening !== selectedJob) return false
       if (selectedStage && c.stage !== selectedStage) return false
       if (selectedSource && c.source !== selectedSource) return false
-      if (selectedRecruiter && c.recruiter !== selectedRecruiter) return false
+      if (selectedRecruiter === NO_RECRUITER) {
+        if (c.recruiterId) return false
+      } else if (selectedRecruiter && c.recruiter !== selectedRecruiter) return false
       if (selectedLocation && c.location !== selectedLocation) return false
+      if (selectedTag && !c.tags.some((tag) => tag.toLowerCase() === selectedTag.toLowerCase())) return false
       return true
     })
-  }, [candidates, searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation])
+  }, [candidates, searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag])
+
+  /** The ticked candidates, as the bulk dialogs need them: the name to print and the tags they carry. Never a bare id on screen. */
+  const selectedCandidates = useMemo(
+    () => candidates.filter((c) => selectedIds.includes(c.id)).map((c) => ({ id: c.id, name: c.name, tags: c.tags })),
+    [candidates, selectedIds],
+  )
 
   // Candidates grouped by stage for Kanban
   const candidatesByStage = useMemo(() => {
@@ -459,7 +479,7 @@ export function RecruitmentCenter() {
 
   // Counts follow the active job/search/filter selection, just like the columns.
   const stageCounts: Record<CandidateStage, number> = useMemo(() => {
-    if (!searchQuery && !selectedJob && !selectedStage && !selectedSource && !selectedRecruiter && !selectedLocation) {
+    if (!searchQuery && !selectedJob && !selectedStage && !selectedSource && !selectedRecruiter && !selectedLocation && !selectedTag) {
       return { ...backendStageCounts, Rejected: 0 }
     }
     const counts: Record<CandidateStage, number> = { Applied: 0, Screened: 0, Assessment: 0, Interview: 0, Offer: 0, Hired: 0, Rejected: 0 }
@@ -467,7 +487,7 @@ export function RecruitmentCenter() {
       if (candidate.stage in counts) counts[candidate.stage] += 1
     })
     return counts
-  }, [backendStageCounts, filteredCandidates, searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation])
+  }, [backendStageCounts, filteredCandidates, searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag])
 
   // Unique values for filters
   const uniqueJobs = [...new Set(candidates.map((c) => c.jobOpening))]
@@ -475,6 +495,9 @@ export function RecruitmentCenter() {
   const uniqueSources = [...new Set(candidates.map((c) => c.source).filter(hasFilterValue))]
   const uniqueRecruiters = [...new Set(candidates.map((c) => c.recruiter).filter(hasFilterValue))]
   const uniqueLocations = [...new Set(candidates.map((c) => c.location).filter(hasFilterValue))]
+  // Tags are one tag whatever their capitals, so the first spelling met is the one offered.
+  const uniqueTags = [...new Map(candidates.flatMap((c) => c.tags).map((tag) => [tag.toLowerCase(), tag] as const)).values()].sort((a, b) => a.localeCompare(b))
+  const someoneHasNoRecruiter = candidates.some((c) => !c.recruiterId)
 
   const sortedJobs = useMemo(
     () => [...jobs].sort((a, b) => Number(a.status === 'Closed') - Number(b.status === 'Closed')),
@@ -824,7 +847,11 @@ export function RecruitmentCenter() {
                   value={selectedRecruiter}
                   onChange={changeRecruiter}
                   aria-label="Filter by recruiter"
-                  options={[{ label: 'Recruiter', value: '' }, ...uniqueRecruiters.map((r) => ({ label: r, value: r }))]}
+                  options={[
+                    { label: 'Recruiter', value: '' },
+                    ...uniqueRecruiters.map((r) => ({ label: r, value: r })),
+                    ...(someoneHasNoRecruiter ? [{ label: 'No recruiter', value: NO_RECRUITER }] : []),
+                  ]}
                   className="w-28"
                   size="sm"
                 />
@@ -839,8 +866,18 @@ export function RecruitmentCenter() {
                   size="sm"
                 />
               </div>
+              <div className="min-w-fit flex-shrink-0">
+                <Select
+                  value={selectedTag}
+                  onChange={changeTag}
+                  aria-label="Filter by tag"
+                  options={[{ label: 'Tag', value: '' }, ...uniqueTags.map((t) => ({ label: t, value: t }))]}
+                  className="w-24"
+                  size="sm"
+                />
+              </div>
               {/* WAS "More Filters", WITH NO HANDLER AND NOTHING TO ADD.
-                  All five filters — job, stage, source, recruiter, location —
+                  All the filters — job, stage, source, recruiter, location, tag —
                   are already inline to the left, so there were no more filters
                   to show. Rather than invent a purpose for the button, it now
                   does the one thing this row was missing: clear them all, and
@@ -857,6 +894,7 @@ export function RecruitmentCenter() {
                   setSelectedSource('')
                   setSelectedRecruiter('')
                   setSelectedLocation('')
+                  setSelectedTag('')
                   afterFilterChange()
                 }}
               >
@@ -964,31 +1002,25 @@ export function RecruitmentCenter() {
                   </DropdownMenuContent>
                 </DropdownMenu>
 
-                {/* ASSIGN RECRUITER, SEND EMAIL, ADD TAG — DELIBERATELY DISABLED, AND SAY WHY.
-                    The system cannot do any of the three yet, and a button that opens a dialog
-                    which cannot save is worse than one that says so. The reason is in plain
-                    words, on hover and for a screen reader. */}
-                <button
-                  disabled
-                  title="Not available yet: candidates cannot be assigned to a recruiter in this system."
-                  className="flex items-center gap-1 text-xs font-semibold text-muted-foreground/40 cursor-not-allowed"
-                >
-                  <UserPlus className="size-3.5" /> Assign Recruiter
-                </button>
-                <button
-                  disabled
-                  title="Not available yet: emails cannot be sent to several candidates at once. Open a candidate to email one person."
-                  className="flex items-center gap-1 text-xs font-semibold text-muted-foreground/40 cursor-not-allowed"
-                >
-                  <Mail className="size-3.5" /> Send Email
-                </button>
-                <button
-                  disabled
-                  title="Not available yet: candidates cannot be tagged in this system."
-                  className="flex items-center gap-1 text-xs font-semibold text-muted-foreground/40 cursor-not-allowed"
-                >
-                  <Tag className="size-3.5" /> Add Tag
-                </button>
+                {/* ASSIGN RECRUITER, SEND EMAIL, ADD TAG — each opens its dialog on the ticked
+                    candidates (components/domain/talent/recruitment/bulk-*-dialog.tsx), and each
+                    is off until something is ticked, with the reason on hover. */}
+                {([
+                  { id: 'recruiter' as const, label: 'Assign Recruiter', icon: UserPlus },
+                  { id: 'email' as const, label: 'Send Email', icon: Mail },
+                  { id: 'tags' as const, label: 'Add Tag', icon: Tag },
+                ]).map((action) => (
+                  <button
+                    key={action.id}
+                    type="button"
+                    disabled={selectedIds.length === 0}
+                    title={selectedIds.length === 0 ? 'Tick one or more candidates first.' : undefined}
+                    onClick={() => setBulkDialog(action.id)}
+                    className="flex min-h-6 items-center gap-1 rounded px-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground/40 disabled:hover:text-muted-foreground/40"
+                  >
+                    <action.icon className="size-3.5" /> {action.label}
+                  </button>
+                ))}
 
                 {/* MORE — clearing the selection is a real action and the only one
                     that needs no backend. */}
@@ -1068,6 +1100,7 @@ export function RecruitmentCenter() {
                           checked={selectedIds.length === paginatedCandidates.length && paginatedCandidates.length > 0}
                           indeterminate={selectedIds.length > 0 && selectedIds.length < paginatedCandidates.length}
                           onChange={handleSelectAll}
+                          aria-label="Select all candidates on this page"
                         />
                       </TableHead>
                       <TableHead className="font-semibold">Candidate</TableHead>
@@ -1075,6 +1108,7 @@ export function RecruitmentCenter() {
                       <TableHead className="font-semibold">Current Stage</TableHead>
                       <TableHead className="font-semibold">Source</TableHead>
                       <TableHead className="font-semibold">Recruiter</TableHead>
+                      <TableHead className="font-semibold">Tags</TableHead>
                       <TableHead className="font-semibold">Applied On</TableHead>
                       <TableHead className="font-semibold">Last Updated</TableHead>
                       <TableHead className="w-10" />
@@ -1091,6 +1125,7 @@ export function RecruitmentCenter() {
                           <Checkbox
                             checked={selectedIds.includes(candidate.id)}
                             onChange={() => handleSelectRow(candidate.id)}
+                            aria-label={`Select ${candidate.name}`}
                           />
                         </TableCell>
                         <TableCell>
@@ -1122,6 +1157,9 @@ export function RecruitmentCenter() {
                             </div>
                             <span className="text-sm text-foreground">{candidate.recruiter}</span>
                           </div>
+                        </TableCell>
+                        <TableCell>
+                          <CandidateTags tags={candidate.tags} />
                         </TableCell>
                         <TableCell>
                           <span className="text-sm text-muted-foreground">{candidate.appliedOn}</span>
@@ -1608,6 +1646,10 @@ export function RecruitmentCenter() {
 
       <RecruitmentActionDrawer action={activeAction} jobs={jobs} jobRecords={jobRecords} peopleById={peopleById} candidates={candidates} selectedJob={selectedJobRecord} selectedInterview={selectedInterviewRecord} selectedOffer={selectedOfferRecord} preselectedCandidate={interviewCandidate} onClose={() => { setActiveAction(null); setSelectedJobRecord(null); setSelectedInterviewRecord(null); setSelectedOfferRecord(null); setInterviewCandidate(null) }} onSaved={refresh} onEditJob={() => setActiveAction('job-edit')} />
       <InterviewToolsDrawer open={Boolean(interviewTool)} mode={interviewTool ?? 'panels'} interviewId={decisionInterviewId} jobs={jobs} candidates={candidates} onClose={() => { setInterviewTool(null); setDecisionInterviewId(null) }} onSaved={refresh} />
+      {/* The bulk dialogs on the ticked candidates: drawn only while open, so each starts fresh. A success asks the list again (hooks/use-recruitment-bulk.ts). */}
+      {bulkDialog === 'recruiter' && <BulkRecruiterDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} />}
+      {bulkDialog === 'tags' && <BulkTagDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} />}
+      {bulkDialog === 'email' && <BulkEmailDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} />}
       {/* The button says what it does and looks like it: Reject and Delete are red, Approve, Accept and Move are not. It stays disabled while the request runs. */}
       <ConfirmDialog
         open={Boolean(confirmation)}

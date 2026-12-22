@@ -21,7 +21,7 @@ test('an unmeasured pane (width 0) shows the page at full size instead of collap
 
 test('the scaled frame is still a sandboxed frame fed through srcDoc, never injected markup', () => {
   const source = readFileSync(new URL('../../components/domain/talent/administration/offer-templates-preview.tsx', import.meta.url), 'utf8')
-  assert.match(source, /<iframe[^>]*\bsandbox=""/s, 'the iframe element itself carries an empty sandbox (the comment above it does not count)')
-  assert.match(source, /<iframe[^>]*\bsrcDoc=\{html\}/s)
+  assert.match(source, /<iframe[^>]*\bsandbox=""/, 'the iframe element itself carries an empty sandbox (the comment above it does not count)')
+  assert.match(source, /<iframe[^>]*\bsrcDoc=\{html\}/)
   assert.doesNotMatch(source, /dangerouslySetInnerHTML/)
 })
