@@ -131,6 +131,20 @@ function LevelRow({ client, areaKey, level, today, editing, canEdit, onEdit, onE
 
 type Kind = Extract<ScopeType, 'department' | 'category' | 'employee'>
 
+/**
+ * The kinds of exception this area can take: a kind is offered only when the area itself lists that level of the organisation (an area that is only ever one rule for everyone, like
+ * Capability scale, lists none and offers no exception), and a department or category only when there is one to pick.
+ */
+function exceptionKinds(detail: AreaDetail): Array<{ value: Kind; label: string }> {
+  const { pickers, scopes } = detail
+
+  return [
+    ...(scopes.includes('department') && pickers.departments.length > 0 ? [{ value: 'department' as const, label: COPY.kindDepartment }] : []),
+    ...(scopes.includes('category') && pickers.category_field && pickers.categories.length > 0 ? [{ value: 'category' as const, label: COPY.kindCategory }] : []),
+    ...(scopes.includes('employee') ? [{ value: 'employee' as const, label: COPY.kindPerson }] : []),
+  ]
+}
+
 function AddException({ client, detail, onAdd }: { client: MasterSetupClient; detail: AreaDetail; onAdd: (target: EditTarget) => void }) {
   const { pickers, levels } = detail
   const takenDepartments = takenIds(levels, 'department')
@@ -138,11 +152,7 @@ function AddException({ client, detail, onAdd }: { client: MasterSetupClient; de
   const departments = pickers.departments.filter((department) => !takenDepartments.has(String(department.id)))
   const categories = pickers.category_field ? pickers.categories.filter((category) => !takenCategories.has(category.value)) : []
 
-  const kinds: Array<{ value: Kind; label: string }> = [
-    ...(pickers.departments.length > 0 ? [{ value: 'department' as const, label: COPY.kindDepartment }] : []),
-    ...(pickers.category_field && pickers.categories.length > 0 ? [{ value: 'category' as const, label: COPY.kindCategory }] : []),
-    { value: 'employee' as const, label: COPY.kindPerson },
-  ]
+  const kinds = exceptionKinds(detail)
 
   const [kind, setKind] = useState<Kind>(kinds[0].value)
   const [picked, setPicked] = useState('')
@@ -271,7 +281,7 @@ export function AppliesToDrawer({ open, onClose, client, areaKey, detail, editin
 
         {canEdit &&
           (detail.has_organisation_policy ? (
-            <AddException client={client} detail={detail} onAdd={onAdd} />
+            exceptionKinds(detail).length > 0 && <AddException client={client} detail={detail} onAdd={onAdd} />
           ) : (
             <p className="text-sm text-muted-foreground">{COPY.needEveryoneFirst}</p>
           ))}

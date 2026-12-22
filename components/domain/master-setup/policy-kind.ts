@@ -59,4 +59,6 @@ export interface PolicyKind<P> {
   Preview?: ComponentType<PolicyPreviewProps>
   /** The line beside Save about what a change leaves alone. Left out, it is the one for leave: "Approved leave is not changed." */
   saveNote?: string
+  /** Whether the preview can be shown for a named person. Left out it can; false for a rule that is the same for everybody, where "Show for" would change nothing. */
+  byPerson?: boolean
 }

@@ -28,12 +28,14 @@ import { YearStrip } from './year-strip'
 /** Sentences shown before "Show more". */
 const SENTENCES_SHOWN = 5
 
-export function PreviewPanel({ client, areaKey, focus, Result, preview, now, inForce, person, onPerson, people, today, expanded, onExpanded }: {
+export function PreviewPanel({ client, areaKey, focus, Result, byPerson = true, preview, now, inForce, person, onPerson, people, today, expanded, onExpanded }: {
   client: MasterSetupClient
   areaKey: string
   focus: PolicyFocus
   /** The area's own body under the sentences. Left out, the panel draws the leave year. */
   Result?: ComponentType<PolicyPreviewProps>
+  /** The preview can be shown for a named person. False for a rule that is the same for everybody (a score scale), where "Show for" would change nothing. */
+  byPerson?: boolean
   preview: RequestState<PreviewResult>
   /** The rule in force today, read the same way, to put next to the new one. Null when there is none. */
   now: RequestState<PreviewResult> | null
@@ -81,13 +83,15 @@ export function PreviewPanel({ client, areaKey, focus, Result, preview, now, inF
       {!expanded && summary !== '' && <p className="text-sm text-muted-foreground lg:hidden">{summary}</p>}
 
       <div id={bodyId} className={cn('space-y-4', !expanded && 'hidden lg:block lg:space-y-4')}>
-        <div className="space-y-1.5">
-          <span className="text-sm font-medium text-foreground">{COPY.showFor}</span>
-          <PersonPicker client={client} label={COPY.showFor} person={person} onPick={onPerson} allowTypical />
-          {person && why.value && (
-            <p className="text-sm text-muted-foreground">{why.value.has_policy ? COPY.whyFollows(person.name, why.value.applies_to ?? '') : COPY.whyNone(person.name)}</p>
-          )}
-        </div>
+        {byPerson && (
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium text-foreground">{COPY.showFor}</span>
+            <PersonPicker client={client} label={COPY.showFor} person={person} onPick={onPerson} allowTypical />
+            {person && why.value && (
+              <p className="text-sm text-muted-foreground">{why.value.has_policy ? COPY.whyFollows(person.name, why.value.applies_to ?? '') : COPY.whyNone(person.name)}</p>
+            )}
+          </div>
+        )}
 
         {!focus.hasRule && <p className="text-sm text-muted-foreground">{COPY.previewPickRule}</p>}
 

@@ -23,6 +23,10 @@ export function joinWords(items: readonly string[]): string {
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
 
+/** "a" or "an" before a word: "an Urgent task", "a High task". */
+const article = (word: string) => (/^[aeiou]/i.test(word.trim()) ? 'an' : 'a')
+const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+
 /** What a change to leave rules leaves alone; the bar and the confirm say it in these words. */
 const APPROVED_UNCHANGED = 'Approved leave is not changed.'
 
@@ -324,6 +328,45 @@ export const COPY = {
   probationExampleFor: (name: string, joining: string, ends: string) => `${name}, joining on ${joining}, is on probation until ${ends}.`,
   probationExampleNoneFor: (name: string, joining: string) => `${name}, joining on ${joining}, has no probation dates filled in. HR types them.`,
   noticeExampleFor: (name: string, noticeDate: string, lastDay: string) => `${name}, giving notice on ${noticeDate}, leaves on ${lastDay}.`,
+
+  // Task priorities and deadlines: how fast each priority is meant to be done, counted in working hours
+  taskSlaWorkGroup: 'Working hours',
+  taskSlaWorkHint: 'A task made before opening counts from opening. A task made after closing counts from the next working day.',
+  taskSlaOpens: 'Opens',
+  taskSlaCloses: 'Closes',
+  taskSlaOpensLabel: 'Time the working day opens',
+  taskSlaClosesLabel: 'Time the working day closes',
+  taskSlaFinishGroup: 'Time to finish',
+  taskSlaFinishHint: 'Counted in working hours. Weekly offs and holidays come from the Holiday calendar.',
+  taskSlaLevel: { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low' } as Record<'urgent' | 'high' | 'medium' | 'low', string>,
+  taskSlaHoursLabel: (level: string) => `Working hours to finish ${article(level)} ${level} task`,
+  taskSlaNoDue: 'No automatic due time',
+  taskSlaUnit: 'working hours',
+  taskSlaNothingSaved: (opens: string, closes: string) => `Nothing is saved yet. Until you save, the working day is ${opens} to ${closes} and no task gets an automatic due time.`,
+  taskSlaNothingToSet: 'Nothing can be set here yet.',
+  taskSlaSaveNote: 'Tasks already made are not changed.',
+  taskSlaWhen: (day: string, time: string) => `${day} at ${time}`,
+  taskSlaExample: (level: string, made: string, due: string) => `${capitalised(article(level))} ${level} task made on ${made} is due on ${due}.`,
+  taskSlaExampleFor: (person: string, level: string, made: string, due: string) => `${capitalised(article(level))} ${level} task made for ${person} on ${made} is due on ${due}.`,
+
+  // Capability scale and scoring: how a test score becomes a level from 1 to 5
+  capabilityScoreGroup: 'Score to level',
+  capabilityScoreHint: 'Each box is the lowest score that gives that level. A higher level needs a higher score.',
+  capabilityLevelFrom: (level: number) => `Level ${level} from`,
+  capabilityPercentLabel: (level: number) => `Lowest score for Level ${level}, in percent`,
+  capabilityUnitPercent: '% or more',
+  capabilityBelow: 'Below Level 2 is Level 1',
+  capabilityMinLabel: 'Scored questions needed before a level is proposed',
+  capabilityMinHint: 'With fewer scored questions, no level is proposed.',
+  capabilityMinUnit: (count: number) => plural(count, 'question', 'questions'),
+  capabilityNothingSaved: (scale: string, count: number) =>
+    `Nothing is saved yet. Until you save, Levels 5, 4, 3 and 2 start at ${scale}, and a level is proposed after ${count} scored ${plural(count, 'question', 'questions')}.`,
+  capabilityNothingToSet: 'Nothing can be set here yet.',
+  capabilitySaveNote: 'Ratings already given are not changed.',
+  capabilityNamesNote: 'Level names are set in Frameworks and requirements, under Levels.',
+  capabilityNamesOpen: 'Open Levels in a new tab',
+  capabilityExample: (percent: string, level: number) => `A score of ${percent} is Level ${level}.`,
+  capabilityExampleMin: (count: number) => `With fewer than ${count} scored ${plural(count, 'question', 'questions')}, no level is proposed.`,
 
   // Leaving with unsaved rules
   leaveTitle: 'Leave without saving?',

@@ -444,6 +444,14 @@ describe('the area screen: who the rule applies to', () => {
     assert.equal(e.named('Edit the rule for the Sales department')!.hasAttribute('disabled'), false)
   })
 
+  it('offers no exception for an area that is only ever one rule for everyone', async () => {
+    const e = await openArea({ detail: detailFixture({ scopes: ['organisation'] }) })
+    await e.k.click(e.root().querySelector('[data-applies-chip]') as HTMLElement)
+    await e.quiet()
+    assert.doesNotMatch(textOf(dialog(e)), /Add an exception/, 'the area lists only the organisation level')
+    assert.match(textOf(dialog(e)), /Everyone/)
+  })
+
   it('shows names on request, never numbers', async () => {
     const e = await openArea({ detail: withSales() })
     await e.k.click(e.root().querySelector('[data-applies-chip]') as HTMLElement)

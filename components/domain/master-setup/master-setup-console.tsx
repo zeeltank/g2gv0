@@ -12,10 +12,12 @@ import type { ReactElement } from 'react'
 import { masterSetupClient, type MasterSetupClient } from '@/hooks/use-master-setup'
 import { COPY } from './copy'
 import { AreaList } from './area-list'
+import { capabilityScaleKind } from './capability-scale-form'
 import { leavePolicyKind } from './leave-policy-form'
 import { PolicyAreaScreen, type PolicyAreaScreenProps } from './policy-area-screen'
 import type { PolicyKind } from './policy-kind'
 import { probationNoticeKind } from './probation-notice-form'
+import { taskSlaKind } from './task-sla-form'
 
 type Opener = (props: Omit<PolicyAreaScreenProps<unknown>, 'kind'>) => ReactElement
 
@@ -29,6 +31,8 @@ function opener<P>(kind: PolicyKind<P>): Opener {
 const OPENERS: Readonly<Record<string, Opener>> = {
   'leave.policy': opener(leavePolicyKind),
   'people.probation_notice': opener(probationNoticeKind),
+  'task.priority_sla': opener(taskSlaKind),
+  'capability.scale': opener(capabilityScaleKind),
 }
 
 export interface MasterSetupConsoleProps {

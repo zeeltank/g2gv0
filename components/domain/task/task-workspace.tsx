@@ -13,6 +13,7 @@ import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/
 import { getLaravelContext } from '@/lib/laravel-context'
 import { columnCountText, dueDisplay, pickOngoing, pickQuick, workloadBar } from '@/lib/task/ongoing-display'
 import { adjustCounts, patchRow, stripApprovalKeys } from '@/lib/task/approvals'
+import { ownColour, priorityTone } from '@/lib/task/priority-choices'
 import { ApiError } from '@/services/core'
 import { taskService } from '@/services/task'
 import type {
@@ -661,9 +662,11 @@ function TaskGrid({ tasks, onSelect, groupBy, priorityOptions }: {
         </header>
         <div className="space-y-3">{column.tasks.map((task) => {
           const initials = task.assignee.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '—'
-          const accent = task.priority === 'High' ? 'border-t-destructive' : task.priority === 'Medium' ? 'border-t-warning' : task.priority === 'Low' ? 'border-t-success' : 'border-t-purple-700'
+          // The card's top edge is the priority's own colour when the server gave it one (Urgent has one like the rest), else the product's colour for the four levels, else neutral.
+          const own = ownColour(priorityOptions.find((option) => option.name === task.priority)?.color)
+          const accent = priorityTone(task.priority).edge
           const due = dueDisplay(task, formatShortDate, 'No date')
-          return <button key={task.id} data-task-open={task.id} onClick={() => onSelect(task)} className={`w-full rounded-2xl border border-t-2 bg-background p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${accent}`}>
+          return <button key={task.id} data-task-open={task.id} onClick={() => onSelect(task)} style={own ? { borderTopColor: own } : undefined} className={`w-full rounded-2xl border border-t-2 bg-background p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${accent}`}>
             <PriorityBadge priority={task.priority} className="border-0 bg-transparent px-0 py-0 text-[10px] uppercase" />
             <h4 className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold leading-5">{task.title}</h4>
             {/* A card is itself a button, so the chip is text here (a link inside a button is invalid HTML); the panel it opens has the link. */}

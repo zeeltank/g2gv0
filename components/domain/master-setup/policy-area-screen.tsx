@@ -392,6 +392,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
           areaKey={key}
           focus={focus}
           Result={kind.Preview}
+          byPerson={kind.byPerson !== false}
           preview={preview}
           now={comparison}
           inForce={inForce && dirty}

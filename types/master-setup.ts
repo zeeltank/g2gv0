@@ -134,6 +134,62 @@ export interface ProbationNoticePayload {
   notice_days: number
 }
 
+/** The four task priorities the rule writes hours for, in the order the organisation reads them. The order and the four levels are fixed. */
+export type TaskSlaLevel = 'urgent' | 'high' | 'medium' | 'low'
+
+/**
+ * "Task priorities and deadlines" (`task.priority_sla`): the working day (`work_start`, `work_end`, both `HH:MM`) and, for each level, how many working hours a task of that
+ * level is meant to take (`sla_hours`, 1 to 720, or null for "no automatic due time"). Nothing else is stored.
+ */
+export interface TaskSlaPayload {
+  work_start: string
+  work_end: string
+  levels: Record<TaskSlaLevel, { sla_hours: number | null }>
+}
+
+/** The working day a task priority preview was worked out with. */
+export interface PreviewTaskSlaWork {
+  start: string
+  end: string
+}
+
+/**
+ * One worked example of "Task priorities and deadlines": a task of this level made at `made` is due at `due`, both worked out on the server by the function that fills in a real
+ * due date. `made` and `due` are `Y-m-d H:i` in the organisation's own clock. `due` is null for a level with no hours.
+ */
+export interface PreviewTaskSlaExample {
+  level: string
+  name: string
+  sla_hours: number | null
+  made: string
+  due: string | null
+}
+
+/** The four levels that have a score band, highest first. Level 1 is everything below Level 2 and has no number of its own. */
+export type CapabilityBandLevel = 5 | 4 | 3 | 2
+
+/**
+ * "Capability scale and scoring" (`capability.scale`): the lowest percent that gives each of Levels 5, 4, 3 and 2 (`bands`, keyed "5", "4", "3", "2", strictly descending, 1 to 100) and
+ * how many scored questions are needed before a level is proposed (`min_questions`, 1 to 10). The scale itself, five levels, is fixed. Nothing else is stored.
+ */
+export interface CapabilityScalePayload {
+  bands: Record<`${CapabilityBandLevel}`, number>
+  min_questions: number
+}
+
+/** One band of the capability scale preview: the scores from `from` to `to` give `level`. Worked out on the server, by the function that scores a test. */
+export interface PreviewCapabilityBand {
+  level: number
+  from: number
+  to: number
+}
+
+/** One worked example of the capability scale: a test score of `percent` gives `level`. The preview's `examples` member holds these for this area (and task examples for another). */
+export interface PreviewCapabilityExample {
+  percent: number
+  level: number
+}
+
 export interface PolicyPreset {
   key: string
   label: string
@@ -261,6 +317,12 @@ export interface PreviewResult {
     /** Probation and notice only. */
     probation?: PreviewProbation
     notice?: PreviewNotice
+    /** Task priorities and deadlines only. */
+    work?: PreviewTaskSlaWork
+    examples?: PreviewTaskSlaExample[]
+    /** Capability scale and scoring only: the bands and the minimum the rule on screen comes to. Its `examples` are `PreviewCapabilityExample[]`, read as plain data. */
+    bands?: PreviewCapabilityBand[]
+    min_questions?: number
   }
 }
 

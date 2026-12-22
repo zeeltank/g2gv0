@@ -53,6 +53,7 @@ import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
 import { answersNotice } from '@/lib/fields/answers-notice'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { FALLBACK_PRIORITY_NAMES, priorityWeight } from '@/lib/task/priority-choices'
 import { formatServerDate } from '@/lib/task/server-time'
 import { taskService } from '@/services/task'
 import { cn } from '@/lib/utils'
@@ -76,8 +77,6 @@ const SORTS = [
   { value: 'priority', label: 'Priority' },
   { value: 'newest', label: 'Newest first' },
 ] as const
-
-const PRIORITY_WEIGHT: Record<string, number> = { High: 0, Medium: 1, Low: 2 }
 
 /** Mirrors BacklogController::RANK_STEP — the optimistic local reorder below
  *  computes the same midpoint the backend will, so the one display re-sort
@@ -115,6 +114,8 @@ export function BacklogBoard({
   autoOpenAdd?: boolean
 }) {
   const [items, setItems] = useState<BacklogItem[]>([])
+  /** The priorities the server offers an item (Urgent, High, Medium, Low and any the organisation added), most pressing first; null until it has said. */
+  const [priorityNames, setPriorityNames] = useState<string[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -137,6 +138,8 @@ export function BacklogBoard({
     try {
       const response = await taskService.getBacklog(context, projectId ?? undefined)
       setItems(response.data.items)
+      const offered = response.data.options?.priorities
+      if (Array.isArray(offered) && offered.length > 0) setPriorityNames(offered)
     } catch (reason) {
       /*
        * A 404 on the COLLECTION is not "not found" in the way a 404 on an item
@@ -236,14 +239,14 @@ export function BacklogBoard({
   const sorted = useMemo(() => {
     const rows = [...items]
     if (sort === 'priority') {
-      rows.sort((a, b) => (PRIORITY_WEIGHT[a.priority] ?? 9) - (PRIORITY_WEIGHT[b.priority] ?? 9))
+      rows.sort((a, b) => priorityWeight(a.priority, priorityNames ?? []) - priorityWeight(b.priority, priorityNames ?? []))
     } else if (sort === 'newest') {
       rows.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
     } else {
       rows.sort((a, b) => a.rank - b.rank)
     }
     return rows
-  }, [items, sort])
+  }, [items, sort, priorityNames])
 
   /*
    * Counted on ALL of `items`, not the sub-tab's own rows — a tab's own count
@@ -366,6 +369,7 @@ export function BacklogBoard({
         open={dialog.open}
         item={dialog.item}
         workstreams={workstreams ?? []}
+        priorities={priorityNames ?? FALLBACK_PRIORITY_NAMES}
         saving={saving}
         onClose={() => setDialog({ open: false, item: null })}
         onSave={save}
@@ -498,11 +502,13 @@ function BacklogRow({
 
 /** One required field and three optional ones — a note, not a form. */
 function BacklogDialog({
-  open, item, workstreams, saving, onClose, onSave,
+  open, item, workstreams, priorities, saving, onClose, onSave,
 }: {
   open: boolean
   item: BacklogItem | null
   workstreams: WorkstreamSummary[]
+  /** The names the server offers, most pressing first. An item that already holds a name that is not here still shows it, so editing it does not silently change it. */
+  priorities: readonly string[]
   saving: boolean
   onClose: () => void
   onSave: (payload: BacklogPayload) => Promise<{ ok: boolean; error?: unknown }>
@@ -558,7 +564,7 @@ function BacklogDialog({
             </Field>
             <Field label="Priority">
               <Select value={form.priority} onChange={(v) => set('priority', v)} size="sm"
-                options={['High', 'Medium', 'Low'].map((p) => ({ value: p, label: p }))} />
+                options={(priorities.includes(form.priority) ? [...priorities] : [...priorities, form.priority]).map((p) => ({ value: p, label: p }))} />
             </Field>
           </div>
 
