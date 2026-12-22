@@ -3,6 +3,7 @@
 import { Suspense, type ReactNode } from 'react'
 import { GanttSkeleton } from './gantt-states'
 import { TimelineBody } from './timeline-body'
+import { TimelineFrame } from './timeline-frame'
 import { useTimelineUrl } from './use-timeline-url'
 
 export interface PortfolioTimelineProps {
@@ -15,6 +16,8 @@ export interface PortfolioTimelineProps {
   empty?: ReactNode
   /** Change it when something on the page changed the tasks: the timeline asks the server again. */
   version?: number | string
+  /** Take all the height the parent leaves, the chart scrolling inside itself. The default: the list's Timeline view is the Gantt and nothing else. A host that is not a bounded column passes false. */
+  fill?: boolean
 }
 
 /**
@@ -23,9 +26,13 @@ export interface PortfolioTimelineProps {
  *
  * Over the server's cap of tasks it says so and asks for narrower filters instead of drawing a part of them.
  */
-function PortfolioTimelineInner(props: PortfolioTimelineProps) {
+function PortfolioTimelineInner({ fill = true, actions, ...rest }: PortfolioTimelineProps) {
   const { state, setState } = useTimelineUrl()
-  return <TimelineBody mode="portfolio" state={state} onStateChange={setState} {...props} />
+  return (
+    <TimelineFrame fill={fill} actions={actions}>
+      {(withExpand) => <TimelineBody mode="portfolio" state={state} onStateChange={setState} actions={withExpand} fill={fill} {...rest} />}
+    </TimelineFrame>
+  )
 }
 
 export function PortfolioTimeline(props: PortfolioTimelineProps) {

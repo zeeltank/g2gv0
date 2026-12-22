@@ -10,7 +10,7 @@ import type { TimelineState } from './timeline-url'
 /**
  * THE TWO TIMELINES OF PROJECT MANAGEMENT, as one component that takes its state from outside (`ProjectTimeline` and `PortfolioTimeline` give it the address; a test gives it a variable).
  *
- *   project     one project with the projects that are part of it: `project_id`, `include_children=1`, and the tickets, milestones and dependencies that go with the tasks. The Project filter is
+ *   project     one project: `project_id`, and the milestones, dependencies and events that go with its tasks. The Project filter is
  *               not offered (the page is the project); Workstream is, always. Tasks of no project do not belong to a project, so the Personal lens is not offered either.
  *   portfolio   every project the person may see (`all_visible=1`) with the tasks of no project under a header for each person, and the events of the projects. The server picks the window
  *               (30 days back to 120 ahead) when none is chosen, and the toolbar says which. Workstream is offered once a project is chosen.
@@ -26,13 +26,13 @@ const PROJECT_LENSES: readonly GanttLens[] = ['project', 'assigned', 'ticket', '
 export const PROJECT_FEATURES: GanttFilterFeatures = { workstreams: 'always', types: PROJECT_LENSES, dates: true }
 export const PORTFOLIO_FEATURES: GanttFilterFeatures = { projects: true, workstreams: 'with-project', types: ALL_LENSES, dates: true }
 
-/** What a one-project timeline asks for beside the project: the server's default three, written out so the request says what it wants. Events join it when the Events lens is chosen (`mergeFilters`). */
-const PROJECT_INCLUDE = ['tickets', 'milestones', 'dependencies', 'events'] as const
-const PORTFOLIO_INCLUDE = ['tickets', 'milestones', 'dependencies', 'unfiled', 'events'] as const
+/** What a one-project timeline asks for beside the project: the server's default two, written out so the request says what it wants. Events join it when the Events lens is chosen (`mergeFilters`). */
+const PROJECT_INCLUDE = ['milestones', 'dependencies', 'events'] as const
+const PORTFOLIO_INCLUDE = ['milestones', 'dependencies', 'unfiled', 'events'] as const
 
 /** The feed query of a timeline, before the filters narrow it. */
 export function timelineParams(mode: TimelineMode, projectId: string | null): GanttFeedParams {
-  if (mode === 'project') return { projectId: projectId ?? undefined, includeChildren: true, include: [...PROJECT_INCLUDE] }
+  if (mode === 'project') return { projectId: projectId ?? undefined, include: [...PROJECT_INCLUDE] }
   return { allVisible: true, include: [...PORTFOLIO_INCLUDE] }
 }
 
@@ -55,12 +55,14 @@ export interface TimelineBodyProps {
   /** Changes when something on the page changed the tasks: the timeline then asks the server again. */
   version?: number | string
   readOnlyReason?: string
+  /** Take all the height the parent leaves, the chart scrolling inside itself (see `GanttView`). */
+  fill?: boolean
   className?: string
 }
 
 function noop(): void {}
 
-export function TimelineBody({ mode, projectId, state, onStateChange, onOpenTask, actions, empty, version, readOnlyReason, className }: TimelineBodyProps) {
+export function TimelineBody({ mode, projectId, state, onStateChange, onOpenTask, actions, empty, version, readOnlyReason, fill, className }: TimelineBodyProps) {
   // One object for as long as the project is the same: a new one on every render would be read as a new query.
   const params = useMemo(() => timelineParams(mode, projectId === undefined ? null : String(projectId)), [mode, projectId])
   const filters = mode === 'project' ? withoutProjects(state.filters) : state.filters
@@ -77,6 +79,7 @@ export function TimelineBody({ mode, projectId, state, onStateChange, onOpenTask
       actions={actions}
       empty={empty}
       readOnlyReason={readOnlyReason}
+      fill={fill}
       className={className}
     />
   )

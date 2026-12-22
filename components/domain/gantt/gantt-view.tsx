@@ -33,7 +33,7 @@ import { usePointerDrag } from './use-pointer-drag'
  * THE REUSABLE GANTT (Docs/support-projects/briefs/B2-split.md: the frozen interface; CONTRACT D15: our own component on the B1 core).
  *
  * `GanttView` owns its data: it reads the feed, keeps the moves that are on their way, writes through the schedule routes, refetches by B1's policy and says what happened. A host passes a
- * query and a few callbacks and nothing else. It knows nothing about Support Projects: a main project, a Support Project and the Dependencies screen all draw it the same way.
+ * query and a few callbacks and nothing else. It knows nothing about its host: a project's Timeline tab, the list's Timeline view and the Dependencies screen all draw it the same way.
  *
  * The pieces, each in its own file: the controller (data and moves; no DOM), the chart model (range, layout, lines; pure), the treegrid (rows, shapes, the two layers), the toolbar, the
  * notices, the legend, the tray, the dates popover, the three states. This file joins them and holds what a person is doing right now: which row is selected, which group is folded, which
@@ -53,7 +53,7 @@ export { NO_GANTT_FILTERS, type GanttFilters } from './filters'
 export type { GanttFilterFeatures } from './gantt-filters-popover'
 
 export interface GanttViewProps {
-  /** What to draw: the feed query of lib/gantt/feed-query.ts (project(s), includeChildren, from / to, include). A change refetches. */
+  /** What to draw: the feed query of lib/gantt/feed-query.ts (project(s), from / to, include). A change refetches. */
   params: GanttFeedParams
   /** 'day' | 'week' | 'month' (controlled, so a host can keep it in the URL). */
   scale: GanttScale
@@ -71,6 +71,11 @@ export interface GanttViewProps {
   empty?: ReactNode
   /** When set, every move is refused with this sentence (the bars are shown disabled with the reason). */
   readOnlyReason?: string
+  /**
+   * Take the whole height of the parent (which must be a bounded flex column): the toolbar stays on top, the chart takes what is left and scrolls inside itself with its header held, and the
+   * tray and the legend stay at the foot. Left off, the chart is as tall as 72 % of the window at most and the page scrolls (the Dependencies tab).
+   */
+  fill?: boolean
   className?: string
 }
 
@@ -106,7 +111,7 @@ function partOf(event: PointerEvent<HTMLElement>): DragPart {
   return found === 'resize-start' || found === 'resize-end' || found === 'add-start' ? found : 'move'
 }
 
-export function GanttView({ params, scale, onScaleChange, filters, onFiltersChange, filterFeatures, onOpenTask, actions, empty, readOnlyReason, className }: GanttViewProps) {
+export function GanttView({ params, scale, onScaleChange, filters, onFiltersChange, filterFeatures, onOpenTask, actions, empty, readOnlyReason, fill = false, className }: GanttViewProps) {
   const [controller] = useState(() => new GanttController())
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const chart = useRef<GanttChartHandle>(null)
@@ -532,12 +537,13 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
         handlers={rowHandlers}
         onKeyDown={onTreeKeyDown}
         onScrollEdges={setEdges}
+        fill={fill}
       />
     )
   }
 
   return (
-    <section aria-label="Timeline" data-gantt data-dragging={drag !== null || dropDay !== null} className={cn('flex min-w-0 flex-col gap-3 data-[dragging=true]:select-none', className)}>
+    <section aria-label="Timeline" data-gantt data-dragging={drag !== null || dropDay !== null} className={cn('flex min-w-0 flex-col gap-3 data-[dragging=true]:select-none', fill && 'min-h-0 flex-1', className)}>
       <GanttToolbar
         scale={scale}
         onScaleChange={onScaleChange}
@@ -594,6 +600,7 @@ export function GanttView({ params, scale, onScaleChange, filters, onFiltersChan
           onDrop={dropOnDay}
           onAborted={() => controller.announce('Cancelled. Nothing changed')}
           onSchedule={(taskId, button) => openAt({ kind: 'dates', taskId, key: null }, button, button)}
+          className={fill ? 'max-h-[22dvh] shrink-0 overflow-y-auto' : undefined}
         />
       )}
       <GanttLegend />

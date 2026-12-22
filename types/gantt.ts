@@ -1,6 +1,6 @@
 /**
  * The Gantt feed and the schedule routes: the JSON shapes of the Gantt contract, as the front end reads and writes them (moved from `types/support-projects.ts` lines 1-388 on 22 Dec 2026, when the one
- * Gantt moved into Project Management; the Support-list shapes that were below it are in `types/project-links.ts`).
+ * Gantt moved into Project Management; the Support-list shapes that were below it went with the Customer implementation feature).
  *
  * ── HOW TO READ THIS FILE ───────────────────────────────────────────────────
  *
@@ -162,10 +162,11 @@ export type ScheduleBatchResponse = ApiOk<ScheduleBatchData>
  * ──────────────────────────────────────────────────────────────────────── */
 
 /**
- * What can come with the tasks. `tickets`, `milestones` and `dependencies` are the server's default when `include` is left out; `unfiled` (tasks filed in no project, under a group row per person)
+ * What can come with the tasks. `milestones` and `dependencies` are the server's default when `include` is left out; `unfiled` (tasks filed in no project, under a group row per person)
  * and `events` (calendar events of the projects in scope) are asked for by name (CONTRACT section 3.4 of the Project Management merge). An old back end ignores the two it does not know.
+ * (`tickets`, the project's own ticket rows, went with the Customer implementation feature: a ticket's TASK is drawn as a task, through the `ticket` lens.)
  */
-export type GanttInclude = 'tickets' | 'milestones' | 'dependencies' | 'unfiled' | 'events'
+export type GanttInclude = 'milestones' | 'dependencies' | 'unfiled' | 'events'
 
 /**
  * The lenses of the `types[]` filter, OR-combined. One task is one row however many lenses it has; a task row carries `types`, every lens it has.
@@ -181,8 +182,6 @@ export interface GanttFeedParams {
   projectId?: WireId
   /** Several projects together; sent as `project_ids[]`. */
   projectIds?: WireId[]
-  /** A main project with the projects that are part of it (`include_children=1`). */
-  includeChildren?: boolean
   /** Archived projects too (`include_archived=1`). */
   includeArchived?: boolean
   assigneeIds?: WireId[]
@@ -191,7 +190,7 @@ export interface GanttFeedParams {
   departmentId?: WireId
   from?: DayString
   to?: DayString
-  /** What comes with the tasks. Left out: tickets, milestones and dependencies (the server's default). An empty list: none of them. */
+  /** What comes with the tasks. Left out: milestones and dependencies (the server's default). An empty list: none of them. */
   include?: GanttInclude[]
   /** Every non-archived project the viewer may see (`all_visible=1`): the third way to say what to draw, beside a project and a person. */
   allVisible?: boolean

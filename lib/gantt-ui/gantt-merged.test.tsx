@@ -169,7 +169,7 @@ describe('the portfolio timeline', () => {
 
   it('asks the server for every project, the people with no project and the events, and for no window of its own', async () => {
     const g = await mount()
-    assert.deepEqual(g.feedRequests[0], { allVisible: true, include: ['tickets', 'milestones', 'dependencies', 'unfiled', 'events'] })
+    assert.deepEqual(g.feedRequests[0], { allVisible: true, include: ['milestones', 'dependencies', 'unfiled', 'events'] })
     assert.ok(g.row('group:person:12'))
     assert.ok(g.row('event:55'))
   })
@@ -207,7 +207,7 @@ describe('the portfolio timeline', () => {
 
     assert.equal(button(g, 'Filters, 1 applied')!.getAttribute('aria-label'), 'Filters, 1 applied')
     assert.equal(g.q('[data-gantt-chip="project"]')!.textContent, 'Project: Alpha rollout')
-    assert.deepEqual(g.feedRequests.at(-1), { projectIds: ['7'], include: ['tickets', 'milestones', 'dependencies', 'events'] }, 'the project replaces "every project", and the people with no project are not asked for')
+    assert.deepEqual(g.feedRequests.at(-1), { projectIds: ['7'], include: ['milestones', 'dependencies', 'events'] }, 'the project replaces "every project", and the people with no project are not asked for')
     assert.ok(button(g, 'Clear all filters'))
   })
 
@@ -337,7 +337,7 @@ describe('the timeline of one project', () => {
 
   it('asks for the project with its children and the three kinds that come with its tasks', async () => {
     const g = await mount()
-    assert.deepEqual(g.feedRequests[0], { projectId: '7', includeChildren: true, include: ['tickets', 'milestones', 'dependencies', 'events'] })
+    assert.deepEqual(g.feedRequests[0], { projectId: '7', include: ['milestones', 'dependencies', 'events'] })
   })
 
   it('has no Project filter and no Personal lens, and offers its workstreams at once', async () => {
@@ -355,13 +355,13 @@ describe('the timeline of one project', () => {
   it('asks for events only when the Events lens is chosen, and then asks by name', async () => {
     const g = await mount()
     await g.rerender({ state: { scale: 'day', filters: { assigneeIds: [], statuses: [], departmentId: null, types: ['event'] } } })
-    assert.deepEqual(g.feedRequests.at(-1), { projectId: '7', includeChildren: true, include: ['tickets', 'milestones', 'dependencies', 'events'], types: ['event'] })
+    assert.deepEqual(g.feedRequests.at(-1), { projectId: '7', include: ['milestones', 'dependencies', 'events'], types: ['event'] })
   })
 
   it('does not let a project left in the address become a filter of a page that is one project', async () => {
     const g = await mount()
     await g.rerender({ state: { scale: 'day', filters: { assigneeIds: [], statuses: [], departmentId: null, projectIds: ['8'] } } })
-    assert.deepEqual(g.feedRequests.at(-1), { projectId: '7', includeChildren: true, include: ['tickets', 'milestones', 'dependencies', 'events'] })
+    assert.deepEqual(g.feedRequests.at(-1), { projectId: '7', include: ['milestones', 'dependencies', 'events'] })
     assert.equal(g.qa('[data-gantt-chip]').length, 0)
     assert.ok(button(g, 'Filters'), 'no count for a filter that is not one: the button says only Filters')
   })

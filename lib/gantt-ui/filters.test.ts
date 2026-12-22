@@ -151,7 +151,7 @@ describe('the chips', () => {
 
 describe('what the filters ask of the server', () => {
   it('leaves the host\'s own query alone when nothing is chosen, and replaces what it pinned when something is', () => {
-    assert.deepEqual(mergeFilters({ projectId: 31, includeChildren: true }, NO_GANTT_FILTERS), { projectId: 31, includeChildren: true })
+    assert.deepEqual(mergeFilters({ projectId: 31, includeArchived: true }, NO_GANTT_FILTERS), { projectId: 31, includeArchived: true })
     assert.deepEqual(mergeFilters({ projectId: 31, statuses: ['PENDING'] }, with_({ statuses: ['COMPLETED'] })).statuses, ['COMPLETED'])
     assert.deepEqual(mergeFilters({ projectId: 31 }, with_({ assigneeIds: ['9'], departmentId: '3', workstreamIds: ['14'], types: ['ticket'], from: '2026-12-01', to: '2026-12-31' })), {
       projectId: 31, assigneeIds: ['9'], departmentId: '3', workstreamIds: ['14'], types: ['ticket'], from: '2026-12-01', to: '2026-12-31',
@@ -164,32 +164,32 @@ describe('what the filters ask of the server', () => {
     const narrowed = mergeFilters(portfolio, with_({ projectIds: ['3', '9'] }))
     assert.deepEqual(narrowed.projectIds, ['3', '9'])
     assert.equal(narrowed.allVisible, undefined)
-    assert.deepEqual(narrowed.include, ['tickets', 'milestones', 'dependencies', 'events'])
+    assert.deepEqual(narrowed.include, ['milestones', 'dependencies', 'events'])
     const personal = mergeFilters(portfolio, with_({ projectIds: ['3'], types: ['personal'] }))
-    assert.deepEqual(personal.include, ['tickets', 'milestones', 'dependencies', 'unfiled', 'events'])
+    assert.deepEqual(personal.include, ['milestones', 'dependencies', 'unfiled', 'events'])
   })
 
   it('adds the source a lens needs to what is asked for, so that choosing Events can never come back empty for want of the word', () => {
     const asked = mergeFilters(timelineParams('project', '31'), with_({ types: ['event'] }))
-    assert.deepEqual(asked.include, ['tickets', 'milestones', 'dependencies', 'events'])
-    assert.deepEqual(mergeFilters({ projectId: 31 }, with_({ types: ['event', 'personal'] })).include, ['tickets', 'milestones', 'dependencies', 'events', 'unfiled'])
+    assert.deepEqual(asked.include, ['milestones', 'dependencies', 'events'])
+    assert.deepEqual(mergeFilters({ projectId: 31 }, with_({ types: ['event', 'personal'] })).include, ['milestones', 'dependencies', 'events', 'unfiled'])
     assert.equal(mergeFilters({ projectId: 31 }, with_({ types: ['ticket', 'milestone', 'project'] })).include, undefined, 'a lens the server always sends needs nothing')
-    assert.deepEqual(mergeFilters({ projectId: 31, include: ['tickets'] }, with_({ types: ['milestone'] })).include, ['tickets'], 'a host that listed its own sources is not widened by a lens that needs none')
+    assert.deepEqual(mergeFilters({ projectId: 31, include: ['dependencies'] }, with_({ types: ['milestone'] })).include, ['dependencies'], 'a host that listed its own sources is not widened by a lens that needs none')
   })
 
   it('writes the whole portfolio request: all_visible, the sources, and no project, person or date when none is chosen', () => {
     assert.deepEqual(ganttFeedQuery(context, mergeFilters(timelineParams('portfolio', null), NO_GANTT_FILTERS)), {
-      token: 't', sub_institute_id: '6', syear: '2026', all_visible: '1', include: 'tickets,milestones,dependencies,unfiled,events',
+      token: 't', sub_institute_id: '6', syear: '2026', all_visible: '1', include: 'milestones,dependencies,unfiled,events',
     })
   })
 
-  it('writes the whole one-project request: project_id, include_children, the three sources, then the filters', () => {
+  it('writes the whole one-project request: project_id, the sources, then the filters', () => {
     const query = ganttFeedQuery(context, mergeFilters(timelineParams('project', '31'), with_({ workstreamIds: ['14'], types: ['ticket', 'event'], assigneeIds: ['12'], statuses: ['IN PROGRESS'], from: '2026-12-01', to: '2026-12-31' })))
     assert.deepEqual(query, {
-      token: 't', sub_institute_id: '6', syear: '2026', project_id: '31', include_children: '1',
+      token: 't', sub_institute_id: '6', syear: '2026', project_id: '31',
       'workstream_id[0]': '14', 'types[0]': 'ticket', 'types[1]': 'event',
       'assignee_id[0]': '12', 'status[0]': 'IN-PROGRESS', from: '2026-12-01', to: '2026-12-31',
-      include: 'tickets,milestones,dependencies,events',
+      include: 'milestones,dependencies,events',
     })
   })
 })

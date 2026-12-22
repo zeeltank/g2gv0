@@ -423,7 +423,7 @@ describe('a list that arrives must not undo a move in flight (the fix for the Ta
     await drag(g, g.bar('task:505'), 80)
     assert.equal(translateX(g.bar('task:505')), 1160)
     // A refetch arrives now: the feed still says the old dates because the write has not finished.
-    await g.rerender({ params: { projectId: 31, includeChildren: true } })
+    await g.rerender({ params: { projectId: 31, includeArchived: true } })
     assert.equal(g.feedRequests.length, 2)
     assert.equal(translateX(g.bar('task:505')), 1160, 'the old list did not snap it back')
     g.server.release()

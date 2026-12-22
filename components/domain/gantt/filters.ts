@@ -158,8 +158,8 @@ export function presetOf(filters: GanttFilters, today: Day = todayDay()): RangeP
  * What the filters ask of the server
  * ──────────────────────────────────────────────────────────────────────── */
 
-/** The three the server sends when `include` is left out. */
-const DEFAULT_INCLUDE: readonly GanttInclude[] = ['tickets', 'milestones', 'dependencies']
+/** The two the server sends when `include` is left out. */
+const DEFAULT_INCLUDE: readonly GanttInclude[] = ['milestones', 'dependencies']
 
 /**
  * The query the feed is asked: what the host asked for, narrowed by the filters. A filter that is empty leaves the host's own value alone (a host may pin a department or a status

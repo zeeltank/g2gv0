@@ -3,6 +3,7 @@
 import { Suspense, type ReactNode } from 'react'
 import { GanttSkeleton } from './gantt-states'
 import { TimelineBody } from './timeline-body'
+import { TimelineFrame } from './timeline-frame'
 import { useTimelineUrl } from './use-timeline-url'
 
 export interface ProjectTimelineProps {
@@ -18,6 +19,8 @@ export interface ProjectTimelineProps {
   version?: number | string
   /** When set, every move is refused with this sentence (an archived project). */
   readOnlyReason?: string
+  /** Take all the height the parent leaves, the chart scrolling inside itself. The default: the project's Timeline tab is the Gantt and nothing else. A host that is not a bounded column passes false. */
+  fill?: boolean
 }
 
 /**
@@ -26,9 +29,13 @@ export interface ProjectTimelineProps {
  *
  * The one place `useSearchParams` is read is under its own `Suspense`, so a host page that is built ahead of time does not need one of its own.
  */
-function ProjectTimelineInner({ projectId, ...rest }: ProjectTimelineProps) {
+function ProjectTimelineInner({ projectId, fill = true, actions, ...rest }: ProjectTimelineProps) {
   const { state, setState } = useTimelineUrl()
-  return <TimelineBody mode="project" projectId={String(projectId)} state={state} onStateChange={setState} {...rest} />
+  return (
+    <TimelineFrame fill={fill} actions={actions}>
+      {(withExpand) => <TimelineBody mode="project" projectId={String(projectId)} state={state} onStateChange={setState} actions={withExpand} fill={fill} {...rest} />}
+    </TimelineFrame>
+  )
 }
 
 export function ProjectTimeline(props: ProjectTimelineProps) {

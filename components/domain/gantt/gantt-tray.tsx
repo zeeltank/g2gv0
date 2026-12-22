@@ -33,6 +33,8 @@ export interface TrayProps {
   onAborted: (reason: AbortReason) => void
   /** Open the dates popover for a task from the tray; `button` is what it hangs from. */
   onSchedule: (taskId: string, button: HTMLElement | null) => void
+  /** Added to the tray's own classes (a host that gives the chart all the height caps the tray's). */
+  className?: string
 }
 
 interface ChipContext {
@@ -44,7 +46,7 @@ function pathText(item: UnscheduledItem): string {
   return item.path.length > 0 ? `${item.title}, in ${item.path.join(', ')}` : item.title
 }
 
-export function GanttTray({ id, open, items, blockedReasonFor, dayAtPoint, onOver, onDrop, onAborted, onSchedule }: TrayProps) {
+export function GanttTray({ id, open, items, blockedReasonFor, dayAtPoint, onOver, onDrop, onAborted, onSchedule, className }: TrayProps) {
   const [ghost, setGhost] = useState<ChipContext | null>(null)
   const ghostElement = useRef<HTMLDivElement | null>(null)
   const last = useRef<Point>({ x: 0, y: 0 })
@@ -86,7 +88,7 @@ export function GanttTray({ id, open, items, blockedReasonFor, dayAtPoint, onOve
 
   if (items.length === 0) return null
   return (
-    <section id={id} hidden={!open} aria-label="Unscheduled tasks" data-gantt-tray className="rounded-lg border border-dashed border-border bg-card p-3">
+    <section id={id} hidden={!open} aria-label="Unscheduled tasks" data-gantt-tray className={cn('rounded-lg border border-dashed border-border bg-card p-3', className)}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="flex items-center gap-2 text-sm font-medium">
           Unscheduled

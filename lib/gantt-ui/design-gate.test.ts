@@ -4,7 +4,7 @@ import { describe, it } from 'node:test'
 import { join, relative } from 'node:path'
 
 /**
- * The design rules of lib/support-projects-ui/design-rules.test.ts, held over the Gantt's own folder (components/domain/gantt): the product's tokens only, no gradient, glow or blur, nothing that
+ * The design rules of lib/task/project-design-rules.test.ts, held over the Gantt's own folder (components/domain/gantt): the product's tokens only, no gradient, glow or blur, nothing that
  * animates layout, sentence case, no emoji, days as three numbers, no department or role in code, icons at 1.5 and hidden from a screen reader, a name on every icon-only button.
  *
  * Five files of the Gantt predate the gate and keep their reasons, each a deliberate choice that the gate's pattern is too blunt to tell from a mistake: the controller and the view read the clock

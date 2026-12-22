@@ -1,25 +1,16 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import type { LaravelContext } from '@/lib/laravel-context'
-import { projectLinksService } from '@/services/task/project-links'
 import { scheduleBatch, scheduleTask } from '@/services/task/schedule'
 import { taskService } from '@/services/task'
 import type { ScheduleBatchBody, ScheduleBody } from '@/types/gantt'
-import type {
-  ImplementationsData,
-  SupportProjectListItem,
-  SupportProjectOptions,
-  SupportProjectTicketOptionsData,
-  SupportProjectTicketsData,
-  TicketLinkData,
-} from '@/types/project-links'
 import { GanttQueryError, ganttFeedQuery } from './feed-query'
 import { conflictBody, scenarioFeed, scheduleResource } from './fixtures'
 import { apiId, normalizeFeed } from './model'
 import { scheduleBody } from './intents'
 
 /**
- * The typed client (WP-B1, 15 Dec 2026): the Gantt feed query, the Support Projects routes, the schedule routes and what each does with an answer.
+ * The typed client (WP-B1, 15 Dec 2026): the Gantt feed query, the schedule routes and what each does with an answer.
  * No request leaves the process: `fetch` is replaced for each test. The answers are the shapes of CONTRACT section 5 (fixtures.ts), because no server answers yet.
  */
 
@@ -91,9 +82,7 @@ describe('ganttFeedQuery: the contract\'s parameter names', () => {
     assert.equal(ganttFeedQuery(context, { projectId: 7, projectIds: [7] }).project_id, '7', 'the same project twice is one project')
   })
 
-  it('sends include_children and include_archived as 1, and only when they are on', () => {
-    assert.equal(ganttFeedQuery(context, { includeChildren: true }).include_children, '1')
-    assert.equal('include_children' in ganttFeedQuery(context, { includeChildren: false }), false)
+  it('sends include_archived as 1, and only when it is on', () => {
     assert.equal(ganttFeedQuery(context, { includeArchived: true }).include_archived, '1')
     assert.equal('include_archived' in ganttFeedQuery(context, { includeArchived: false }), false)
   })
@@ -107,13 +96,13 @@ describe('ganttFeedQuery: the contract\'s parameter names', () => {
   })
 
   it('sends the department, the window and the include list in a fixed order', () => {
-    const q = ganttFeedQuery(context, { departmentId: 4, from: '2026-12-01', to: '2027-01-31', include: ['dependencies', 'tickets', 'milestones'] })
+    const q = ganttFeedQuery(context, { departmentId: 4, from: '2026-12-01', to: '2027-01-31', include: ['dependencies', 'milestones'] })
     assert.equal(q.department_id, '4')
     assert.equal(q.from, '2026-12-01')
     assert.equal(q.to, '2027-01-31')
-    assert.equal(q.include, 'tickets,milestones,dependencies')
+    assert.equal(q.include, 'milestones,dependencies')
     assert.equal(ganttFeedQuery(context, { include: ['dependencies'] }).include, 'dependencies')
-    assert.equal('include' in ganttFeedQuery(context, {}), false, 'left out: the server sends all three')
+    assert.equal('include' in ganttFeedQuery(context, {}), false, 'left out: the server sends its default')
     assert.equal(ganttFeedQuery(context, { include: [] }).include, 'none', 'an empty list asks for none of them')
   })
 
@@ -140,12 +129,12 @@ describe('ganttFeedQuery: the contract\'s parameter names', () => {
 describe('taskService.getGanttFeed', () => {
   it('asks for GET /task-management/gantt with the contract\'s parameters and hands back an answer the model reads without a single problem', async () => {
     const calls = fakeFetch(() => ({ json: { status: 1, message: 'Gantt retrieved successfully.', data: scenarioFeed() } }))
-    const answer = await taskService.getGanttFeed(context, { projectId: 31, includeChildren: true, include: ['tickets', 'milestones', 'dependencies'], from: '2026-12-01' })
+    const answer = await taskService.getGanttFeed(context, { projectId: 31, include: ['milestones', 'dependencies'], from: '2026-12-01' })
     assert.equal(calls.length, 1)
     assert.ok(calls[0].url.pathname.endsWith('/task-management/gantt'))
     assert.equal(calls[0].init.method, 'GET')
     const q = calls[0].url.searchParams
-    assert.deepEqual([q.get('project_id'), q.get('include_children'), q.get('include'), q.get('from'), q.get('token'), q.get('sub_institute_id'), q.get('syear')], ['31', '1', 'tickets,milestones,dependencies', '2026-12-01', 'test-token', '6', '2025'])
+    assert.deepEqual([q.get('project_id'), q.get('include_children'), q.get('include'), q.get('from'), q.get('token'), q.get('sub_institute_id'), q.get('syear')], ['31', null, 'milestones,dependencies', '2026-12-01', 'test-token', '6', '2025'])
     const model = normalizeFeed(answer.data)
     assert.equal(model.rows.length, 19)
     assert.deepEqual(model.problems, [])
@@ -449,85 +438,6 @@ describe('scheduleBatch', () => {
   })
 })
 
-/* ────────────────────────────────────────────────────────────────────────
- * The project links routes (customer implementations, tickets)
- * ──────────────────────────────────────────────────────────────────────── */
-
-const listItem: SupportProjectListItem = {
-  id: 31,
-  code: 'PRJ-00031',
-  name: 'HRMS & Task Management Implementation',
-  status: 'IN PROGRESS',
-  customer: { id: 77, name: 'Org A' },
-  parent: { id: 7, name: 'G2G' },
-  manager: { id: 63, name: 'Milan' },
-  departments: [{ id: 3, name: 'Team Alpha', primary: true }],
-  start: '2026-12-01',
-  due: '2027-02-26',
-  progress: { percent: 20, done: 1, total: 5 },
-  counts: { tasks: 5, overdue: 2, tickets_open: 2 },
-  can: { edit: true },
-}
-
-describe('projectLinksService', () => {
-  const ok = (data: unknown) => ({ json: { status: 1, message: 'ok', data } })
-
-  it('reads the options of the project form, with a search for the customers and nothing for an empty one', async () => {
-    const calls = fakeFetch(() => ok({ customers: [], main_projects: [], departments: [], users: [] }))
-    await projectLinksService.getImplementationOptions(context)
-    await projectLinksService.getImplementationOptions(context, { search: 'org' })
-    await projectLinksService.getImplementationOptions(context, { search: '   ' })
-    assert.ok(calls[0].url.pathname.endsWith('/task-management/projects/implementation-options'))
-    assert.equal(calls[0].url.searchParams.has('search'), false)
-    assert.equal(calls[1].url.searchParams.get('search'), 'org')
-    assert.equal(calls[2].url.searchParams.has('search'), false)
-    assert.deepEqual([calls[1].url.searchParams.get('token'), calls[1].url.searchParams.get('sub_institute_id'), calls[1].url.searchParams.get('syear')], ['test-token', '6', '2025'])
-  })
-
-  it('lists, links and unlinks a project\'s tickets, and finds tickets to link, on the generic project routes', async () => {
-    const calls = fakeFetch(() => ok({ tickets: [] }))
-    await projectLinksService.getTickets(context, 31)
-    await projectLinksService.linkTicket(context, 31, 900)
-    await projectLinksService.unlinkTicket(context, 31, 900)
-    await projectLinksService.getTicketOptions(context, { search: 'delegate', projectId: 31 })
-    await projectLinksService.getTicketOptions(context)
-    const where = calls.map((c) => [c.init.method, c.url.pathname.replace(/^.*\/task-management\/projects/, '/projects')])
-    assert.deepEqual(where, [['GET', '/projects/31/tickets'], ['POST', '/projects/31/tickets'], ['DELETE', '/projects/31/tickets/900'], ['GET', '/projects/ticket-options'], ['GET', '/projects/ticket-options']])
-    assert.deepEqual(calls[1].body, { ticket_id: '900', token: 'test-token', sub_institute_id: '6', syear: '2025' })
-    assert.deepEqual([calls[2].url.searchParams.get('token'), calls[2].url.searchParams.get('syear')], ['test-token', '2025'], 'a DELETE carries the keys in its address')
-    assert.deepEqual([calls[3].url.searchParams.get('search'), calls[3].url.searchParams.get('project_id')], ['delegate', '31'])
-    assert.equal(calls[4].url.searchParams.has('project_id'), false)
-    assert.equal(calls.some((c) => c.url.pathname.includes('/support-projects')), false, 'nothing is asked of the old routes')
-  })
-
-  it('reads a main project\'s implementations from the Task Management route (D4)', async () => {
-    const calls = fakeFetch(() => ok({ summary: { total: 2, active: 2, late: 1 }, implementations: [listItem] }))
-    const answer = await projectLinksService.getImplementations(context, 7)
-    assert.ok(calls[0].url.pathname.endsWith('/task-management/projects/7/implementations'))
-    assert.deepEqual(answer.data.summary, { total: 2, active: 2, late: 1 })
-  })
-
-  it('never lets an id that is not whole digits become part of an address, a body or a filter', () => {
-    assert.throws(() => projectLinksService.getTickets(context, '../projects/1'), RangeError)
-    assert.throws(() => projectLinksService.getTickets(context, ''), RangeError)
-    assert.throws(() => projectLinksService.getTickets(context, -1), RangeError)
-    assert.throws(() => projectLinksService.getTickets(context, 'a b'), RangeError)
-    assert.throws(() => projectLinksService.getTickets(context, '31?x=1'), RangeError)
-    assert.throws(() => projectLinksService.linkTicket(context, 31, ' '), RangeError)
-    assert.throws(() => projectLinksService.unlinkTicket(context, 31, '900/../1'), RangeError)
-    assert.throws(() => projectLinksService.getImplementations(context, 'x'), RangeError)
-    assert.throws(() => projectLinksService.getTicketOptions(context, { projectId: 'p1' }), RangeError)
-  })
-
-  it('takes an id as a number or as digits, with the spaces a form may leave', async () => {
-    const calls = fakeFetch(() => ok({}))
-    await projectLinksService.getTickets(context, 31)
-    await projectLinksService.getTickets(context, '31')
-    await projectLinksService.getTickets(context, ' 31 ')
-    assert.deepEqual(calls.map((c) => c.url.pathname.replace(/^.*\/task-management\/projects/, '')), ['/31/tickets', '/31/tickets', '/31/tickets'])
-  })
-})
-
 describe('apiId: the ids this app sends', () => {
   it('is whole digits, as a number or as text, and nothing else', () => {
     assert.equal(apiId(31), '31')
@@ -538,63 +448,5 @@ describe('apiId: the ids this app sends', () => {
     for (const bad of ['', ' ', 'a', '3a', '-3', '3.5', '3e2', '0x1', '../1', '1/2', 'task:1', -1, 1.5, Number.NaN, 2 ** 60, null, undefined, {}, [], true]) {
       assert.equal(apiId(bad), null, JSON.stringify(bad))
     }
-  })
-})
-
-describe('the answers the producer writes, as the types say they are (hp_erp ProjectController, SupportProjectTickets)', () => {
-  const ok = (data: unknown) => ({ json: { status: 1, message: 'ok', data } })
-
-  it('reads the options of the project form: a capped customer list, main projects with their dates, departments with their parent, people with theirs', async () => {
-    const options: SupportProjectOptions = {
-      customers: [{ id: '77', name: 'Org A' }],
-      customers_capped: false,
-      main_projects: [{ id: '7', code: 'PRJ-00007', name: 'G2G', status: 'IN PROGRESS', start: '2026-07-13', due: '2026-09-05' }],
-      departments: [{ id: '3', name: 'Team Alpha', parent_id: null }],
-      users: [{ id: '9', name: 'Ravi Shah', department_id: '3' }],
-      statuses: ['PLANNING'],
-      priorities: ['High', 'Medium', 'Low'],
-    }
-    fakeFetch(() => ok(options))
-    const answer = await projectLinksService.getImplementationOptions(context)
-    assert.equal(answer.data.main_projects[0].due, '2026-09-05')
-    assert.equal(answer.data.users[0].department_id, '3')
-    assert.equal(answer.data.customers_capped, false)
-  })
-
-  it('reads a ticket list with a line the viewer may not read (no number, no title) and one that has a task', async () => {
-    const data: SupportProjectTicketsData = {
-      tickets: [
-        { id: '900', ticket_no: 'T-900', title: 'Branch switch says the delegate record is inconsistent', status: 'OPEN', priority: 'Medium', organization: { id: '77', name: 'Org A' }, owner: { id: '12', name: 'Meera Joshi' }, has_task: true, task_id: '901', redacted: false, linked_at: '2026-12-15 10:00:00' },
-        { id: '901', ticket_no: null, title: null, status: 'OPEN', priority: 'Medium', organization: null, owner: null, has_task: false, task_id: null, redacted: true },
-      ],
-      viewer: { can_read_ticket_text: false },
-      task_links_enabled: false,
-    }
-    fakeFetch(() => ok(data))
-    const answer = await projectLinksService.getTickets(context, 31)
-    assert.deepEqual(answer.data.tickets.map((t) => [t.id, t.redacted, t.has_task, t.task_id]), [['900', false, true, '901'], ['901', true, false, null]])
-    assert.equal(answer.data.task_links_enabled, false)
-  })
-
-  it('reads the ticket picker and the answer to a link, a first link and a repeat', async () => {
-    const options: SupportProjectTicketOptionsData = {
-      tickets: [{ id: '902', ticket_no: 'T-902', title: 'Reset a password', status: 'OPEN', priority: 'Low', organization: { id: '77', name: 'Org A' }, same_customer: true, linked_project: null }],
-      capped: false,
-    }
-    fakeFetch(() => ok(options))
-    const picked = await projectLinksService.getTicketOptions(context, { projectId: 31 })
-    assert.equal(picked.data.tickets[0].same_customer, true)
-    const link: TicketLinkData = { ticket_id: '902', project_id: '31', already_linked: false }
-    fakeFetch(() => ({ status: 201, json: { status: 1, message: 'Ticket linked to the project.', data: link } }))
-    const linked = await projectLinksService.linkTicket(context, 31, 902)
-    assert.deepEqual(linked.data, { ticket_id: '902', project_id: '31', already_linked: false })
-  })
-
-  it('reads the implementations with the main project that was asked about', async () => {
-    const data: ImplementationsData = { project: { id: '7', code: 'PRJ-00007', name: 'G2G' }, summary: { total: 1, active: 1, late: 1 }, implementations: [listItem] }
-    fakeFetch(() => ok(data))
-    const answer = await projectLinksService.getImplementations(context, 7)
-    assert.deepEqual(answer.data.project, { id: '7', code: 'PRJ-00007', name: 'G2G' })
-    assert.deepEqual(answer.data.summary, { total: 1, active: 1, late: 1 })
   })
 })
