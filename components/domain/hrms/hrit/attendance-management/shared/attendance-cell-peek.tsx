@@ -193,14 +193,14 @@ export function AttendanceCellPeek({
                   Expected from <span className="tabular-nums text-foreground">{cell.shift_in}</span>
                 </>
               ) : (
-                <span className="text-violet-700 dark:text-violet-300">
+                <span className="text-muted-foreground">
                   No rostered hours for this day, so lateness cannot be calculated.
                 </span>
               )}
             </p>
 
             {delta !== null && delta !== 0 && (
-              <p className={delta > 0 ? 'text-xs text-rose-700 dark:text-rose-300' : 'text-xs text-emerald-700 dark:text-emerald-300'}>
+              <p className={delta > 0 ? 'text-xs text-[color-mix(in_oklab,var(--destructive)_50%,var(--foreground))]' : 'text-xs text-[color-mix(in_oklab,var(--success)_50%,var(--foreground))] dark:text-success'}>
                 {delta > 0 ? `${delta} minutes late` : `${Math.abs(delta)} minutes early`}
               </p>
             )}

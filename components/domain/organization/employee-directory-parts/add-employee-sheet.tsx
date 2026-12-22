@@ -16,6 +16,16 @@ import {
   type ScheduleEntry,
 } from '@/services/organization/employee-directory'
 import { AttendanceGrid, emptySchedule } from './attendance-grid'
+import { Segmented } from '@/domain/hrms/hrit/attendance-management/manage-employee-attendance/segmented'
+import { WeekStrip } from '@/domain/hrms/hrit/attendance-management/manage-employee-attendance/week-strip'
+import {
+  briefWeek,
+  entriesToWeek,
+  initialRosterChoice,
+  normaliseWeek,
+  rosterFieldsForCreate,
+  type RosterChoice,
+} from '@/lib/hrms/shift-schedule'
 import { CenterDepartmentFields } from '../center-department-fields'
 import { EMPLOYEE_NO_HELP_NEW, EXPERIENCE_HELP, experienceError, joinedDateHint, normalizeExperience } from '@/lib/organization/employee-record-fields'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
@@ -133,6 +143,10 @@ export function AddEmployeeSheet({
   const [step, setStep] = useState(1)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [schedule, setSchedule] = useState<ScheduleEntry[]>(emptySchedule())
+  // How the new person's week is set: on a shift, hours of their own, or later. The department's default shift is offered, never forced.
+  const [rosterMode, setRosterMode] = useState<RosterChoice>('later')
+  const [shiftId, setShiftId] = useState('')
+  const [shiftChosenByHand, setShiftChosenByHand] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitError, setSubmitError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -156,6 +170,10 @@ export function AddEmployeeSheet({
     setSchedule(
       referenceData?.default_schedule?.length ? referenceData.default_schedule : emptySchedule(),
     )
+    // No department is chosen yet, so no default shift either: the organisation's own working week if it has one, else the week is left for later.
+    setShiftId('')
+    setShiftChosenByHand(false)
+    setRosterMode(initialRosterChoice({ defaultWeek: entriesToWeek(referenceData?.default_schedule) }))
     // `custom` is rebuilt every render; the form resets when the sheet opens or its reference data changes, nothing else.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, referenceData])
@@ -195,7 +213,8 @@ export function AddEmployeeSheet({
     }
 
     if (target === 5) {
-      if (!schedule.some((entry) => entry.working)) next.schedule = 'Select at least one working day.'
+      if (rosterMode === 'shift' && !shiftId) next.schedule = 'Choose a shift, or pick Set later.'
+      if (rosterMode === 'custom' && !schedule.some((entry) => entry.working)) next.schedule = 'Select at least one working day.'
     }
 
     // The organisation's own fields that sit on this step: the same rules the server applies (type, choices, limits, formats, and "required" on an Add).
@@ -234,7 +253,10 @@ export function AddEmployeeSheet({
     setSubmitError('')
 
     try {
-      const payload: Record<string, unknown> = { schedule }
+      // The week goes as a shift OR as hours of their own OR not at all. Never both, and never hours nobody chose.
+      const payload: Record<string, unknown> = {
+        ...rosterFieldsForCreate({ mode: rosterMode, shiftId, week: entriesToWeek(schedule) }),
+      }
       for (const [key, value] of Object.entries(form)) {
         if (String(value).trim() !== '') payload[key] = key === 'total_experience' ? normalizeExperience(String(value)) : value
       }
@@ -390,6 +412,12 @@ ${result.invite_link}${answers}`
                 onCenterChange={(value) => set('location_id', value)}
                 onDepartmentChange={(value) => {
                   set('department_id', value)
+                  // The department's default shift is picked for them unless they have already chosen one themselves.
+                  const preset = referenceData?.department_default_shifts?.[String(value)]
+                  if (preset && !shiftChosenByHand) {
+                    setShiftId(String(preset))
+                    setRosterMode('shift')
+                  }
                   // The old role may not belong to the new department, and
                   // the server refuses that pairing outright.
                   set('allocated_standards', '')
@@ -479,8 +507,58 @@ ${result.invite_link}${answers}`
           )}
 
           {step === 5 && (
-            <div className="space-y-3">
-              <AttendanceGrid value={schedule} onChange={setSchedule} />
+            <div className="space-y-4">
+              <Segmented
+                label="How their week is set"
+                value={rosterMode}
+                onChange={setRosterMode}
+                options={[
+                  { id: 'shift', label: 'A shift' },
+                  { id: 'custom', label: 'Custom hours' },
+                  { id: 'later', label: 'Set later' },
+                ]}
+              />
+
+              {rosterMode === 'shift' && (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="add-shift">Shift</Label>
+                    <Select
+                      id="add-shift"
+                      value={shiftId}
+                      onChange={(value) => { setShiftId(value); setShiftChosenByHand(true) }}
+                      placeholder={(reference?.shifts ?? []).length === 0 ? 'No active shifts yet' : 'Choose a shift'}
+                      options={(reference?.shifts ?? []).map((entry) => ({ label: entry.name, value: String(entry.id) }))}
+                    />
+                    {form.department_id && reference?.department_default_shifts?.[form.department_id] && !shiftChosenByHand && (
+                      <p className="text-xs text-muted-foreground">The default shift of this department.</p>
+                    )}
+                  </div>
+                  {(() => {
+                    const chosen = (reference?.shifts ?? []).find((entry) => String(entry.id) === shiftId)
+                    if (!chosen) return null
+                    const week = normaliseWeek(chosen.days)
+                    const hasDays = Boolean(chosen.days && chosen.days.length > 0)
+                    return (
+                      <div className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2">
+                        <WeekStrip week={week} color={chosen.color} size="sm" />
+                        <span className="text-xs tabular-nums text-muted-foreground">
+                          {hasDays ? briefWeek(week) : chosen.start_time + '–' + chosen.end_time}
+                        </span>
+                      </div>
+                    )
+                  })()}
+                </div>
+              )}
+
+              {rosterMode === 'custom' && <AttendanceGrid value={schedule} onChange={setSchedule} />}
+
+              {rosterMode === 'later' && (
+                <p className="rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground">
+                  No hours are set. They show as &ldquo;Not set&rdquo; until someone sets them.
+                </p>
+              )}
+
               {errors.schedule && <p className="text-xs text-destructive">{errors.schedule}</p>}
             </div>
           )}
@@ -543,10 +621,16 @@ ${result.invite_link}${answers}`
               />
               <ReviewBlock
                 title="Attendance"
-                rows={schedule.map((entry) => [
-                  entry.day.charAt(0).toUpperCase() + entry.day.slice(1),
-                  entry.working ? `${entry.in_time ?? '—'} to ${entry.out_time ?? '—'}` : 'Not worked',
-                ])}
+                rows={
+                  rosterMode === 'shift'
+                    ? [['Shift', reference?.shifts.find((entry) => String(entry.id) === shiftId)?.name ?? '—']]
+                    : rosterMode === 'later'
+                      ? [['Schedule', 'Not set']]
+                      : schedule.map((entry) => [
+                          entry.day.charAt(0).toUpperCase() + entry.day.slice(1),
+                          entry.working ? `${entry.in_time ?? '—'} to ${entry.out_time ?? '—'}` : 'Not worked',
+                        ])
+                }
               />
               {customReview.length > 0 ? <ReviewBlock title="Additional details" rows={customReview} /> : null}
               {/*

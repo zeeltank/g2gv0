@@ -150,7 +150,7 @@ export function AttendanceCorrectionDialog({
                 </span>
               )}
               {hasRoster === false && (
-                <span className="mt-0.5 block text-xs text-violet-700 dark:text-violet-300">
+                <span className="mt-0.5 block text-xs text-muted-foreground">
                   This employee has no working days set, so lateness cannot be calculated for them.
                 </span>
               )}
@@ -196,9 +196,9 @@ export function AttendanceCorrectionDialog({
             </div>
 
             {/* Said where it is true, not discovered at payroll. */}
-            <Alert className="border-amber-500/40 bg-amber-500/10">
-              <AlertTriangle className="size-4 text-amber-600" />
-              <AlertDescription className="text-xs text-amber-900 dark:text-amber-200">
+            <Alert className="border-warning/40 bg-warning/5">
+              <AlertTriangle className="size-4 text-warning" />
+              <AlertDescription className="text-xs text-foreground">
                 Attendance feeds payroll. Changing these times changes the hours recorded for this
                 day and can change this employee&apos;s payable days. The change is kept with your
                 name, the original times and this reason.

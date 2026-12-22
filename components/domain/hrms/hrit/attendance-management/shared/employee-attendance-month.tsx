@@ -259,9 +259,9 @@ export function EmployeeAttendanceMonth({
       {/* The 88%, said here too - this panel is often the first place somebody
           looks at one person, and a month of "Non-working" would be a lie. */}
       {roster === false && (
-        <Alert className="border-violet-500/40 bg-violet-500/10">
-          <AlertTriangle className="size-4 text-violet-600" />
-          <AlertDescription className="text-sm text-violet-900 dark:text-violet-200">
+        <Alert className="border-border bg-muted/40">
+          <AlertTriangle className="size-4 text-muted-foreground" />
+          <AlertDescription className="text-sm text-foreground">
             Nobody has recorded which days this employee works, so days with no punch are shown as
             <strong> No roster</strong> rather than as absences or days off. Lateness cannot be
             calculated for them until a roster is set.

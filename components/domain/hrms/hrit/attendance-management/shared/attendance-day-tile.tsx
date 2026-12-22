@@ -242,7 +242,7 @@ export function AttendanceDayTile({
           aria-hidden="true"
           className={cn(
             'absolute bottom-0 h-[3px] rounded-full',
-            delta > 0 ? 'left-1/2 bg-rose-500/70' : 'right-1/2 bg-emerald-500/70',
+            delta > 0 ? 'left-1/2 bg-destructive/70' : 'right-1/2 bg-success/70',
           )}
           // Up to half the tile, one pixel per two minutes, so a 40-minute
           // overrun is visibly worse than a 4-minute one without needing a
