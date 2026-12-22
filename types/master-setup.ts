@@ -190,6 +190,40 @@ export interface PreviewCapabilityExample {
   level: number
 }
 
+/**
+ * "Performance rating scale" (`performance.rating_scale`): how many points a NEW review cycle is rated on (`default_points`, a whole number from 3 to 10, 5 until the organisation says
+ * otherwise). A cycle can still choose its own, and a review already made keeps the scale it was made on. Nothing else is stored.
+ */
+export interface RatingScalePayload {
+  default_points: number
+}
+
+/** One worked example of the rating scale: a rating of `rating` on the scale comes to `label`. Worked out on the server, by the function that words every rating. */
+export interface PreviewRatingExample {
+  rating: number
+  label: string
+}
+
+/**
+ * "Credential reminders" (`capability.credential_reminders`): how many days before a credential lapses it reads as expiring soon (`expiring_days`, a whole number from 7 to 365, 90 until
+ * the organisation says otherwise) and how many days before it lapses people are reminded (`reminder_days`, one to four whole numbers from 1 to 365, each smaller than the one before,
+ * 90, 60 and 30 until the organisation says otherwise). Nothing else is stored.
+ */
+export interface CredentialRemindersPayload {
+  expiring_days: number
+  reminder_days: number[]
+}
+
+/**
+ * One worked example of the credential reminders: a credential with `days_left` days left reads as `state`, and is in the `reminder` day reminder (null when no reminder applies yet).
+ * Worked out on the server, by the reader the register and the daily reminder run use.
+ */
+export interface PreviewCredentialExample {
+  days_left: number
+  state: string
+  reminder: number | null
+}
+
 export interface PolicyPreset {
   key: string
   label: string
@@ -323,6 +357,11 @@ export interface PreviewResult {
     /** Capability scale and scoring only: the bands and the minimum the rule on screen comes to. Its `examples` are `PreviewCapabilityExample[]`, read as plain data. */
     bands?: PreviewCapabilityBand[]
     min_questions?: number
+    /** Performance rating scale only: the number of points the rule on screen gives a new review cycle. Its `examples` are `PreviewRatingExample[]`, read as plain data. */
+    points?: number
+    /** Credential reminders only: the two numbers the rule on screen comes to. Its `examples` are `PreviewCredentialExample[]`, read as plain data. */
+    expiring_days?: number
+    reminder_days?: number[]
   }
 }
 

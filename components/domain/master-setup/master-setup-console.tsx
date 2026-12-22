@@ -13,10 +13,12 @@ import { masterSetupClient, type MasterSetupClient } from '@/hooks/use-master-se
 import { COPY } from './copy'
 import { AreaList } from './area-list'
 import { capabilityScaleKind } from './capability-scale-form'
+import { credentialRemindersKind } from './credential-reminders-form'
 import { leavePolicyKind } from './leave-policy-form'
 import { PolicyAreaScreen, type PolicyAreaScreenProps } from './policy-area-screen'
 import type { PolicyKind } from './policy-kind'
 import { probationNoticeKind } from './probation-notice-form'
+import { ratingScaleKind } from './rating-scale-form'
 import { taskSlaKind } from './task-sla-form'
 
 type Opener = (props: Omit<PolicyAreaScreenProps<unknown>, 'kind'>) => ReactElement
@@ -33,6 +35,8 @@ const OPENERS: Readonly<Record<string, Opener>> = {
   'people.probation_notice': opener(probationNoticeKind),
   'task.priority_sla': opener(taskSlaKind),
   'capability.scale': opener(capabilityScaleKind),
+  'performance.rating_scale': opener(ratingScaleKind),
+  'capability.credential_reminders': opener(credentialRemindersKind),
 }
 
 export interface MasterSetupConsoleProps {

@@ -149,6 +149,8 @@ export interface PerfFilterOptions {
   revision_types: PerfOption[]
   bonus_types: PerfOption[]
   cycle_types: PerfOption[]
+  /** The number of points a NEW review cycle is rated on (Master setup > Performance rating scale). Read through `scaleOf`: anything that is not 3 to 10 is 5. */
+  default_rating_scale_max?: number
 }
 
 export interface RatingBand {
