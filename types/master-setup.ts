@@ -125,6 +125,105 @@ export interface LeavePolicyPayload {
 /** What any versioned area stores. The leave form reads it as `LeavePolicyPayload`; another area reads its own. */
 export type PolicyPayload = Record<string, unknown>
 
+/**
+ * "Probation and notice" (`people.probation_notice`): nothing else is stored. `probation_months` is 1 to 24, or null when the organisation writes no default (HR types the dates);
+ * `notice_days` is 0 to 365 and is 30 until the organisation says otherwise.
+ */
+export interface ProbationNoticePayload {
+  probation_months: number | null
+  notice_days: number
+}
+
+/** The four task priorities the rule writes hours for, in the order the organisation reads them. The order and the four levels are fixed. */
+export type TaskSlaLevel = 'urgent' | 'high' | 'medium' | 'low'
+
+/**
+ * "Task priorities and deadlines" (`task.priority_sla`): the working day (`work_start`, `work_end`, both `HH:MM`) and, for each level, how many working hours a task of that
+ * level is meant to take (`sla_hours`, 1 to 720, or null for "no automatic due time"). Nothing else is stored.
+ */
+export interface TaskSlaPayload {
+  work_start: string
+  work_end: string
+  levels: Record<TaskSlaLevel, { sla_hours: number | null }>
+}
+
+/** The working day a task priority preview was worked out with. */
+export interface PreviewTaskSlaWork {
+  start: string
+  end: string
+}
+
+/**
+ * One worked example of "Task priorities and deadlines": a task of this level made at `made` is due at `due`, both worked out on the server by the function that fills in a real
+ * due date. `made` and `due` are `Y-m-d H:i` in the organisation's own clock. `due` is null for a level with no hours.
+ */
+export interface PreviewTaskSlaExample {
+  level: string
+  name: string
+  sla_hours: number | null
+  made: string
+  due: string | null
+}
+
+/** The four levels that have a score band, highest first. Level 1 is everything below Level 2 and has no number of its own. */
+export type CapabilityBandLevel = 5 | 4 | 3 | 2
+
+/**
+ * "Capability scale and scoring" (`capability.scale`): the lowest percent that gives each of Levels 5, 4, 3 and 2 (`bands`, keyed "5", "4", "3", "2", strictly descending, 1 to 100) and
+ * how many scored questions are needed before a level is proposed (`min_questions`, 1 to 10). The scale itself, five levels, is fixed. Nothing else is stored.
+ */
+export interface CapabilityScalePayload {
+  bands: Record<`${CapabilityBandLevel}`, number>
+  min_questions: number
+}
+
+/** One band of the capability scale preview: the scores from `from` to `to` give `level`. Worked out on the server, by the function that scores a test. */
+export interface PreviewCapabilityBand {
+  level: number
+  from: number
+  to: number
+}
+
+/** One worked example of the capability scale: a test score of `percent` gives `level`. The preview's `examples` member holds these for this area (and task examples for another). */
+export interface PreviewCapabilityExample {
+  percent: number
+  level: number
+}
+
+/**
+ * "Performance rating scale" (`performance.rating_scale`): how many points a NEW review cycle is rated on (`default_points`, a whole number from 3 to 10, 5 until the organisation says
+ * otherwise). A cycle can still choose its own, and a review already made keeps the scale it was made on. Nothing else is stored.
+ */
+export interface RatingScalePayload {
+  default_points: number
+}
+
+/** One worked example of the rating scale: a rating of `rating` on the scale comes to `label`. Worked out on the server, by the function that words every rating. */
+export interface PreviewRatingExample {
+  rating: number
+  label: string
+}
+
+/**
+ * "Credential reminders" (`capability.credential_reminders`): how many days before a credential lapses it reads as expiring soon (`expiring_days`, a whole number from 7 to 365, 90 until
+ * the organisation says otherwise) and how many days before it lapses people are reminded (`reminder_days`, one to four whole numbers from 1 to 365, each smaller than the one before,
+ * 90, 60 and 30 until the organisation says otherwise). Nothing else is stored.
+ */
+export interface CredentialRemindersPayload {
+  expiring_days: number
+  reminder_days: number[]
+}
+
+/**
+ * One worked example of the credential reminders: a credential with `days_left` days left reads as `state`, and is in the `reminder` day reminder (null when no reminder applies yet).
+ * Worked out on the server, by the reader the register and the daily reminder run use.
+ */
+export interface PreviewCredentialExample {
+  days_left: number
+  state: string
+  reminder: number | null
+}
+
 export interface PolicyPreset {
   key: string
   label: string
@@ -226,14 +325,43 @@ export interface PreviewPerson {
   joined: string | null
 }
 
+/** Probation and notice, for one person: when probation ends for a joining day, from the same function the onboarding journey uses. */
+export interface PreviewProbation {
+  months: number | null
+  joining: string
+  ends: string | null
+}
+
+/** Probation and notice, for one person: the last working day for a notice day, from the same function the exit screen uses. */
+export interface PreviewNotice {
+  days: number
+  notice_date: string
+  last_working_day: string
+}
+
 export interface PreviewResult {
   payload: PolicyPayload
   sentences: PolicySentence[]
   person: {
+    /** Leave policy. An area that is not about leave sends none. */
     leave_types: PreviewLeaveType[]
     as_of: string
     person: PreviewPerson | null
     typical: boolean
+    /** Probation and notice only. */
+    probation?: PreviewProbation
+    notice?: PreviewNotice
+    /** Task priorities and deadlines only. */
+    work?: PreviewTaskSlaWork
+    examples?: PreviewTaskSlaExample[]
+    /** Capability scale and scoring only: the bands and the minimum the rule on screen comes to. Its `examples` are `PreviewCapabilityExample[]`, read as plain data. */
+    bands?: PreviewCapabilityBand[]
+    min_questions?: number
+    /** Performance rating scale only: the number of points the rule on screen gives a new review cycle. Its `examples` are `PreviewRatingExample[]`, read as plain data. */
+    points?: number
+    /** Credential reminders only: the two numbers the rule on screen comes to. Its `examples` are `PreviewCredentialExample[]`, read as plain data. */
+    expiring_days?: number
+    reminder_days?: number[]
   }
 }
 

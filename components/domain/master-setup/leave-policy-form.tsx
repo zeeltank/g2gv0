@@ -43,6 +43,7 @@ import { COPY } from './copy'
 import type { PolicyFocus, PolicyFormProps, PolicyKind } from './policy-kind'
 import { EncashmentSection } from './encashment-section'
 import { ChoiceSelect, DaysInput, RuleRow, Segmented, type Choice } from './rule-controls'
+import { ScrollCue } from './scroll-cue'
 
 const TAB_PREFIX = 'leave-types'
 
@@ -94,13 +95,15 @@ export function LeavePolicyForm({ detail, draft, onChange, errors, disabled, vie
 
   return (
     <div className="space-y-4">
-      <PageTabs
-        tabs={tabs.map((tab) => ({ id: tab.id, label: tab.set ? tab.name : `${tab.name} · ${COPY.typeNotSet}` }))}
-        active={active.id}
-        onChange={onView}
-        label={COPY.leaveTypes}
-        idPrefix={TAB_PREFIX}
-      />
+      <ScrollCue>
+        <PageTabs
+          tabs={tabs.map((tab) => ({ id: tab.id, label: tab.set ? tab.name : `${tab.name} · ${COPY.typeNotSet}` }))}
+          active={active.id}
+          onChange={onView}
+          label={COPY.leaveTypes}
+          idPrefix={TAB_PREFIX}
+        />
+      </ScrollCue>
 
       <TabPanel id={active.id} active={active.id} idPrefix={TAB_PREFIX}>
         {rules === null ? (

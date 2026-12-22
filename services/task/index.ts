@@ -39,7 +39,6 @@ import type {
   RecurrenceSavedResponse,
   RecurrenceScope,
   MyTaskDetailResponse,
-  MyTaskPriority,
   MyTasksQuery,
   MyTasksResponse,
   ProjectOptions,
@@ -153,12 +152,34 @@ export interface TaskDescriptionResponse {
   data?: { task_description: string }
 }
 
+/**
+ * What My Tasks asks for. The same as `MyTasksQuery` except the priority is a name, not one of three words: the organisation's list is Urgent, High, Medium, Low and whatever it
+ * adds, and the server says which are legal.
+ */
+export type MyTasksFilter = Omit<MyTasksQuery, 'priority'> & { priority?: string }
+
+/**
+ * The due time the server would give a task of one priority made now (`GET /task-management/sla-default`): the working hours the organisation wrote for that priority, counted by the
+ * server's own clock (weekly offs, holidays and half days included). When the priority has no clock, `hours`, `due_date` and `time_end` are all null. Nothing here is worked out on
+ * the screen: this is only what the server said.
+ */
+export interface SlaDefault {
+  hours: number | null
+  /** `Y-m-d`. */
+  due_date: string | null
+  /** `HH:MM`. */
+  time_end: string | null
+  /** Whose rule gave the hours: the organisation, a department, a category, the person, a custom priority's own hours, or the starting rule. */
+  source: 'organisation' | 'department' | 'category' | 'employee' | 'custom' | 'default'
+}
+
 export interface LegacyTaskCreatePayload {
   title: string
   description: string
   assigneeIds: string[]
   observerId: string
-  priority: 'High' | 'Medium' | 'Low'
+  /** The name of one of the organisation's priorities (Urgent, High, Medium, Low, or a custom one): the server checks it against the set it offers. */
+  priority: string
   repeatDays: string
   dueDate: string
   /** When the work is meant to start, and the time-of-day window - all
@@ -251,7 +272,7 @@ export const taskService = {
     apiClient.post<Task>(`/tasks/${taskId}/assign`, { userId }),
 
   // Task Management > My Tasks (Laravel's additive, token-scoped API)
-  getMyTasks: (context: LaravelContext, query: MyTasksQuery = {}) =>
+  getMyTasks: (context: LaravelContext, query: MyTasksFilter = {}) =>
     apiClient.get<MyTasksResponse>('/task-management/my-tasks', {
       token: context.token,
       sub_institute_id: context.subInstituteId,
@@ -615,6 +636,17 @@ export const taskService = {
       '/task-management/priorities',
       { token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear },
     ),
+  /**
+   * The due date and time the server would fill in for a task of this priority, for this assignee, made now (or at `from`, `Y-m-d H:i`). 422 for a priority or assignee it does not
+   * know, 404 for an assignee of another organisation.
+   */
+  getSlaDefault: (context: LaravelContext, params: { priority: string; assigneeId?: string; from?: string }) =>
+    apiClient.get<{ status: 1; message: string; data: SlaDefault }>('/task-management/sla-default', {
+      token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
+      priority: params.priority,
+      ...(params.assigneeId ? { assignee_id: params.assigneeId } : {}),
+      ...(params.from ? { from: params.from } : {}),
+    }),
   createPriorityOption: (context: LaravelContext, payload: { name: string; sort_order?: number; sla_hours?: number; color?: string }) =>
     apiClient.post<{ status: 1; message: string; data: { id: string } }>('/task-management/priorities', {
       ...payload, token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
@@ -740,7 +772,7 @@ export const taskService = {
     }),
   updateWorkspaceTask: (context: LaravelContext, id: string, payload: {
     title: string; description?: string; assignee_id: string; owner_id: string
-    status: TaskStatus; priority: MyTaskPriority; due_date?: string; remarks?: string
+    status: TaskStatus; priority: string; due_date?: string; remarks?: string
   }) => apiClient.put<{ status: 1; message: string; data: WorkspaceTask }>(`/task-management/workspace/${id}`, {
     ...payload, token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear,
   }),
@@ -1466,7 +1498,7 @@ export const taskService = {
       observation_point?: string
       kras?: string
       kpis?: string
-      task_type?: 'High' | 'Medium' | 'Low'
+      task_type?: string
       skill_required?: string[]
     }>>('/gemini_chat', { prompt }),
 }

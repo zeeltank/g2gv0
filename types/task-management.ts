@@ -39,7 +39,8 @@ export interface Task {
  * finished); `due_today` is what is DUE today; `upcoming` has not started yet. `ongoing` is the person's standing responsibilities (CONTRACT C10.2): no date, listed apart.
  */
 export type MyTaskGroup = 'all' | 'today' | 'due_today' | 'upcoming' | 'recent' | 'subordinates' | 'ongoing'
-export type MyTaskPriority = 'High' | 'Medium' | 'Low'
+/** The name of one of the organisation's priorities: Urgent, High, Medium, Low, or one it added. The server says which are legal. */
+export type MyTaskPriority = string
 
 /**
  * What the caller may do to one task, decided by the server (see
@@ -379,7 +380,8 @@ export interface MyTaskDetailResponse {
 }
 
 export type ProjectStatus = 'PLANNING' | 'IN PROGRESS' | 'AT RISK' | 'COMPLETED' | 'ARCHIVED'
-export type ProjectPriority = 'High' | 'Medium' | 'Low'
+/** A project's priority is a name from the same list as a task's. */
+export type ProjectPriority = string
 
 export interface ProjectMember { id: string; name: string; role: string }
 export interface Workstream {

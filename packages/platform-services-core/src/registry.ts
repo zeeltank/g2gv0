@@ -284,7 +284,7 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     status: 'live',
     destination: { kind: 'own-route', href: '/platform-services/master-setup' },
     // Only the modules that have a finished area: a chip that opens an empty page is a placeholder. Add a module here when its first area is whole (reader, screen, test).
-    decentralizedModules: ['hrms'],
+    decentralizedModules: ['hrms', 'talent', 'task', 'competency'],
     phase: 3,
   },
   {
