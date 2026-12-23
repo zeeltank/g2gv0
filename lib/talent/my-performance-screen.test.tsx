@@ -9,7 +9,9 @@
  *   - every request names the signed-in person, and no row, name or figure of anyone else reaches the page;
  *   - a review shows its rating and final rating only when it is final, never the calibrated or potential rating; an appraisal that is not approved shows only where it stands;
  *   - a pay revision or bonus that is not approved is not drawn at all; money is in the row's currency through the management centre's own formatter;
- *   - every list has its loading, empty and failed state.
+ *   - every list has its loading, empty and failed state;
+ *   - the one thing an employee writes here is their own self-review, and only on a review the server marks `can_self_review`. The reviews below are an older server's (they carry
+ *     no flag), so nothing is offered and nothing is written; the form itself is pinned in my-self-review.test.tsx.
  */
 /* eslint-disable @typescript-eslint/no-require-imports -- the components come in through `require`, see lib/talent/my-test-kit.ts */
 import assert from 'node:assert/strict'
@@ -337,7 +339,7 @@ describe('every request names the signed-in person', () => {
     for (const path of ['/performance/compensation', '/performance/bonus']) {
       assert.equal(callsTo(t, 'GET', path)[0].query.get('user_id_filter'), String(ME))
     }
-    assert.deepEqual(t.server.log.filter((call) => call.method !== 'GET'), [], 'a read only screen sends no POST, PUT or DELETE')
+    assert.deepEqual(t.server.log.filter((call) => call.method !== 'GET'), [], 'nothing is written from My compensation: no POST, PUT or DELETE')
   })
 })
 
@@ -349,6 +351,7 @@ describe('my reviews', () => {
     assert.ok(text.includes('Waiting for your self-review'), 'the stage in plain words')
     assert.ok(text.includes('Due 15 Jan 2027'), 'the due day as a person writes it')
     assert.ok(text.includes('Hema Rao'), 'the person\'s own manager, by name')
+    assert.ok(buttonNamed(t, /self-review/i) === null, 'these reviews carry no can_self_review (an older server), so no self-review is offered, even at the self-review stage')
   })
 
   it('shows the final rating and the manager\'s words only once the review is completed', async () => {
@@ -460,10 +463,13 @@ describe('my appraisals', () => {
     assert.ok(!pageText(t).includes('Exit'), 'the recommendation word is nowhere on the page')
   })
 
-  it('offers nothing to acknowledge or edit, because the server accepts no write from an employee', async () => {
+  it('offers nothing to acknowledge or edit on an appraisal, because the server accepts no write from an employee on one', async () => {
     const t = await mountEmployee(FULL)
-    assert.equal(t.k.all('button').some((button) => /acknowledg|accept|sign|approve|reject|edit|delete/i.test(button.textContent ?? '')), false)
-    assert.deepEqual(t.server.log.filter((call) => call.method !== 'GET'), [])
+    const section = t.k.all('section').find((candidate) => candidate.querySelector('h2')?.textContent === 'Appraisals')
+    assert.ok(section, 'the appraisals section')
+    assert.equal(Array.from(section.querySelectorAll('button')).some((button) => /acknowledg|accept|sign|approve|reject|edit|delete/i.test(button.textContent ?? '')), false)
+    assert.equal(t.k.all('button').some((button) => /acknowledg|accept|sign|approve|reject|delete/i.test(button.textContent ?? '')), false, 'and nothing of the kind anywhere else on the page')
+    assert.deepEqual(t.server.log.filter((call) => call.method !== 'GET'), [], 'looking at the page writes nothing')
   })
 
   it('keeps a colleague\'s appraisal off the page, and says so when there is none', async () => {
