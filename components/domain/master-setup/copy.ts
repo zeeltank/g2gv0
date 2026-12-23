@@ -501,6 +501,55 @@ export const COPY = {
   numberingNext: (noun: string, number: string) => `Next ${noun} number: ${number}`,
   numberingFinancialYear: (year: string) => `This financial year is ${year}.`,
 
+  // Quote and invoice terms: how many days a quote stays valid, and how many days after its date an invoice is due
+  salesTermsGroup: 'Quote and invoice terms',
+  salesTermsQuoteLabel: 'Quotes are valid for',
+  salesTermsQuoteBox: 'Days a quote stays valid',
+  salesTermsQuoteEmpty: 'No limit',
+  salesTermsQuoteUnit: (count: number) => plural(count, 'day', 'days'),
+  salesTermsQuoteHint: (min: number, max: number) => `Leave empty for no limit. Use a whole number from ${min} to ${max}.`,
+  salesTermsExpiredNote: 'Quotes past their date are marked Expired by the daily check.',
+  salesTermsPaymentLabel: 'Invoices are due after',
+  salesTermsPaymentBox: 'Days after the invoice date an invoice is due',
+  salesTermsPaymentEmpty: 'No due date',
+  salesTermsPaymentUnit: (count: number) => `${plural(count, 'day', 'days')} after the invoice date`,
+  salesTermsPaymentHint: (min: number, max: number) => `Leave empty for no due date unless one is typed. Use a whole number from ${min} to ${max}. 0 means the invoice is due on its own date.`,
+  salesTermsNothingSaved: 'Nothing is saved yet. Until you save, a quote has no validity date and is never marked Expired, and an invoice has no due date unless one is typed.',
+  salesTermsNothingToSet: 'Nothing can be set here yet.',
+  salesTermsSaveNote: 'Quotes and invoices already made are not changed.',
+  salesTermsQuoteExample: (made: string, till: string) => `A quote made on ${made} is valid till ${till}.`,
+  salesTermsInvoiceExample: (dated: string, due: string) => `An invoice dated ${dated} is due on ${due}.`,
+  salesTermsWaiting: (count: number) =>
+    count === 1
+      ? '1 open quote is already past its date. The daily check will mark it Expired after you save.'
+      : `${count} open quotes are already past their date. The daily check will mark them Expired after you save.`,
+
+  // Loss reasons: why a deal can be lost, and whether a reason must be given
+  lossGroup: 'Reasons a deal can be lost',
+  lossListLabel: 'Reasons',
+  lossListHint: (most: number, longest: number) =>
+    `Up to ${most} reasons, in the order people should see them. Each one can have up to ${longest} characters, and no two can be the same. Leave the list empty to use the standard reasons.`,
+  lossBox: (position: number) => `Reason ${position}`,
+  lossName: (position: number) => `reason ${position}`,
+  lossMoveUp: (name: string) => `Move ${name} up`,
+  lossMoveDown: (name: string) => `Move ${name} down`,
+  lossRemove: 'Remove',
+  lossRemoveReason: (name: string) => `Remove ${name}`,
+  lossAdd: 'Add a reason',
+  lossFull: (most: number) => `The list is full. ${most} reasons is the most.`,
+  lossEmpty: (names: string) => `The list is empty, so a lost deal gets the standard reasons: ${names}.`,
+  lossRequiredGroup: 'Choosing a reason',
+  lossRequiredRow: 'Reason needed',
+  lossRequiredSwitch: 'A reason is required before a deal can be marked Lost',
+  lossRequiredOnHint: 'Nobody can mark a deal Lost without choosing one of the reasons above.',
+  lossRequiredOffHint: 'A deal can be marked Lost with a reason written in words instead of one from the list.',
+  lossStartFrom: (label: string) => `Start from an example: ${label}`,
+  lossExamplesNote: 'This is an example. You can change every reason in it before you save.',
+  lossNothingSaved: (names: string) => `Nothing is saved yet. Until you save, a lost deal gets one of the standard reasons (${names}), and choosing one is not required.`,
+  lossNothingToSet: 'Nothing can be set here yet.',
+  lossSaveNote: 'Deals moved by an import, the GTM sync or an automation are not checked for a reason.',
+  lossListTitle: 'Reasons people will see',
+
   // Leaving with unsaved rules
   leaveTitle: 'Leave without saving?',
   leaveBody: 'You changed rules that are not saved. Leaving discards them.',

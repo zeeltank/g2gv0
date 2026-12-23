@@ -329,6 +329,31 @@ export interface DocumentNumbersPayload {
   order: DocumentNumbersKindPayload
 }
 
+/**
+ * "Quote and invoice terms" (`crm.sales_terms`): how many days a quote stays valid (`quote_valid_days`, a whole number from 1 to 3650, or null for no validity date) and how many days after its
+ * date an invoice is due (`payment_days`, a whole number from 0 to 365, where 0 is the invoice's own date, or null for no due date). Every key is always sent and nothing else is stored.
+ */
+export interface SalesTermsPayload {
+  quote_valid_days: number | null
+  payment_days: number | null
+}
+
+/** One reason a deal can be lost for, as the server sends it: its words and the code a deal stores. The code is the server's and is never shown. */
+export interface LossReasonApi {
+  code: string
+  label: string
+}
+
+/**
+ * "Loss reasons" (`crm.loss_reasons`): the organisation's own list of the reasons a deal can be lost for (`reasons`: up to 20 rows in the order people see them, each one to 60 characters of
+ * words, no `<` or `>`, no two the same) and whether a deal cannot be marked Lost without choosing one (`required`). A row that came from the server carries its `code` and sends it back;
+ * a row that was just added has none and the server makes it. An empty list is the standard reasons. Every key is always sent and nothing else is stored.
+ */
+export interface LossReasonsPayload {
+  reasons: Array<{ code?: string; label: string }>
+  required: boolean
+}
+
 export interface PolicyPreset {
   key: string
   label: string
@@ -477,6 +502,14 @@ export interface PreviewResult {
     /** Document numbers only: the financial year of the day asked about (`2026-27`, or `2027` when the year starts in January), and the number the next document of each kind would get under the rule on screen (`next`, by kind; null for a kind that is a random code). */
     fy?: string
     next?: Partial<Record<NumberedDocument, string | null>>
+    /** Quote and invoice terms only: the last day a quote made on `as_of` is valid, and the day an invoice dated `as_of` is due, under the rule on screen (each null when that box is empty). */
+    quote_valid_till?: string | null
+    invoice_due?: string | null
+    /** Quote and invoice terms only: how many of the organisation's open quotes are already past their date today and would be marked Expired by the first daily check after the rule on screen is saved (null when the rule has no number of days for quotes). */
+    quotes_to_expire?: number | null
+    /** Loss reasons only: the reasons a lost deal will offer under the rule on screen, in order (`{code, label}`: the code is the server's and is never shown), and whether choosing one is required. */
+    reasons?: LossReasonApi[]
+    required?: boolean
   }
 }
 

@@ -17,11 +17,13 @@ import { credentialRemindersKind } from './credential-reminders-form'
 import { documentNumbersKind } from './document-numbers-form'
 import { hiringStagesKind } from './hiring-stages-form'
 import { leavePolicyKind } from './leave-policy-form'
+import { lossReasonsKind } from './loss-reasons-form'
 import { outreachLimitsKind } from './outreach-limits-form'
 import { PolicyAreaScreen, type PolicyAreaScreenProps } from './policy-area-screen'
 import type { PolicyKind } from './policy-kind'
 import { probationNoticeKind } from './probation-notice-form'
 import { ratingScaleKind } from './rating-scale-form'
+import { salesTermsKind } from './sales-terms-form'
 import { taskSlaKind } from './task-sla-form'
 
 type Opener = (props: Omit<PolicyAreaScreenProps<unknown>, 'kind'>) => ReactElement
@@ -43,6 +45,8 @@ const OPENERS: Readonly<Record<string, Opener>> = {
   'talent.hiring_stages': opener(hiringStagesKind),
   'crm.outreach_limits': opener(outreachLimitsKind),
   'crm.document_numbers': opener(documentNumbersKind),
+  'crm.sales_terms': opener(salesTermsKind),
+  'crm.loss_reasons': opener(lossReasonsKind),
 }
 
 export interface MasterSetupConsoleProps {
