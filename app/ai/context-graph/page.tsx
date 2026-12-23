@@ -22,6 +22,7 @@ import {
   type RecommendationDecision,
 } from '@/lib/intelligence/ai-recommendations'
 import { fetchContextGraph, type ContextGraph } from '@/lib/intelligence/context-graph'
+import { fetchSharedContext, type SharedContextObject } from '@/lib/intelligence/shared-context'
 import { describeAiError } from '@/lib/intelligence/client'
 import GraphCanvas from '@/components/knowledge-graph/GraphCanvas'
 import { GraphNodeDetailPanel } from '@/components/knowledge-graph/GraphNodeDetailPanel'
@@ -177,6 +178,35 @@ function ContextPanel({ id, onDecided }: { id: string; onDecided: () => void }) 
     : []
   const canvasEdges = ctx?.kg_context?.relationships ?? []
 
+  // DISPLAY ONLY — never sent to any endpoint. `approve()`/`reject()` above
+  // already resolve their OWN context server-side; this fetch exists only
+  // to show role/provenance info in this panel. `node.id` is the exposed
+  // uid ("g2g:{label}:{institute}:{entityId}" — GraphModuleBrowser's own
+  // docblock), so the trailing segment is the real SQL entity id.
+  const [sharedContext, setSharedContext] = useState<SharedContextObject | null>(null);
+
+  useEffect(() => {
+    const anchor = ctx?.kg_context
+    if (!anchor) {
+      setSharedContext(null)
+      return
+    }
+
+    const entityId = anchor.node.id.split(':').pop()
+    if (!entityId || !/^\d+$/.test(entityId)) {
+      setSharedContext(null)
+      return
+    }
+
+    let cancelled = false
+
+    fetchSharedContext(anchor.anchor_label, entityId)
+      .then((data) => { if (!cancelled) setSharedContext(data) })
+      .catch(() => { if (!cancelled) setSharedContext(null) })
+
+    return () => { cancelled = true }
+  }, [ctx?.kg_context?.node.id, ctx?.kg_context?.anchor_label])
+
   const decide = async (decision: RecommendationDecision) => {
     setDeciding(true)
     try {
@@ -303,6 +333,17 @@ function ContextPanel({ id, onDecided }: { id: string; onDecided: () => void }) 
           </div>
         ) : (
           <p className="mt-2 text-sm text-muted-foreground">{kg_context_reason ?? 'No resolvable graph anchor for this recommendation.'}</p>
+        )}
+        {sharedContext && (
+          <p className="mt-3 border-t border-border pt-2 text-[11px] text-muted-foreground">
+            {sharedContext.role_category && <>Viewing as: {sharedContext.role_category}. </>}
+            {sharedContext.knowledge_refs.length > 0 && (
+              <>
+                Knowledge graph: {sharedContext.knowledge_refs.filter((r) => r.verified).length} of{' '}
+                {sharedContext.knowledge_refs.length} reference(s) verified.
+              </>
+            )}
+          </p>
         )}
       </section>
     </div>
