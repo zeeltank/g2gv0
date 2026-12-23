@@ -6,10 +6,10 @@ import { PageTabs, TabPanel, useUrlTab } from '@/components/shared/scaffolds'
 import { GUIDE_TABS, TAB_LABEL, journeysForTab, nextUnfinished, pickJourney, tabsFor, type GuideTab } from '@/lib/onboarding-guide/guide'
 import { fetchOverview, markSeen } from '@/services/onboarding-guide/api'
 import type { JourneySummary, OnboardingModule, OnboardingOverview } from '@/services/onboarding-guide/types'
-import { cn } from '@/lib/utils'
 import { LoadingRows, Notice } from './guide-parts'
 import { JourneyView, type StepLinks } from './journey-view'
-import { ModuleList } from './module-list'
+import { ModuleCards } from './module-cards'
+import { THEME_STYLE } from './onboarding-ui'
 import { PeopleTab } from './people-tab'
 import { useJourneyParam, useLoaded, useRefetchOnFocus, useRefresh } from './use-guide-data'
 
@@ -23,8 +23,8 @@ const NO_ROLE = 'Your account has no role yet, so there are no steps to show. Co
 /**
  * The Onboarding screen, central or pinned to one module.
  *
- * - Central (`module` undefined): a list of journeys on the left, one journey on the right.
- * - Pinned (`module` set, from `?module=` in a module's strip): the list is not drawn and the journey fills the page.
+ * - Central (`module` undefined): a grid of journey cards above, the chosen journey below it (a select instead of the grid below 640px).
+ * - Pinned (`module` set, from `?module=` in a module's strip): the cards are not drawn and the journey fills the page. The whole screen is in the K12 onboarding look (the violet comes from `THEME_STYLE` in onboarding-ui.tsx).
  *
  * It reads the overview once for the whole page and the journey it shows; both are read again when the person comes back to the window and after every change they make.
  * What it shows is whatever the server last said. `links` turns a step's address into this person's own path (their menu is the only thing that can), and is a prop so the
@@ -50,24 +50,24 @@ export function OnboardingGuideScreen({ module: pinned, links }: { module?: Onbo
   const data = overview.data
 
   if (data === null) {
-    if (overview.loading) return <div className="mt-6"><LoadingRows rows={5} label="Loading your steps…" /></div>
+    if (overview.loading) return <div className="mt-6" style={THEME_STYLE}><LoadingRows rows={5} label="Loading your steps…" /></div>
 
     return (
-      <div className="mt-6">
+      <div className="mt-6" style={THEME_STYLE}>
         <Notice tone="error" message={overview.error ?? 'Your steps could not be loaded.'} action={overview.denied ? undefined : { label: 'Try again', onClick: overview.reload }} />
       </div>
     )
   }
 
   if (data.viewer.notice === 'no_role') {
-    return <div className="mt-6"><Notice tone="plain" message={NO_ROLE} /></div>
+    return <div className="mt-6" style={THEME_STYLE}><Notice tone="plain" message={NO_ROLE} /></div>
   }
 
   const tabs = tabsFor(data)
 
   if (tabs.length === 0) {
     return (
-      <div className="mt-6">
+      <div className="mt-6" style={THEME_STYLE}>
         <p className="text-sm text-muted-foreground">
           {pinned ? 'There is nothing to set up or start in this module for your role yet.' : 'There is nothing to set up or start for your role yet.'}
         </p>
@@ -78,7 +78,7 @@ export function OnboardingGuideScreen({ module: pinned, links }: { module?: Onbo
   const active: GuideTab = (tabs as readonly string[]).includes(urlTab) ? (urlTab as GuideTab) : tabs[0]
 
   return (
-    <div className="mt-6">
+    <div className="mt-6" style={THEME_STYLE}>
       {overview.error && <Notice tone="error" message={`Your steps could not be refreshed. ${overview.error}`} action={{ label: 'Try again', onClick: overview.reload }} />}
       {data.viewer.roleLabel && <p className="mb-3 text-sm text-muted-foreground">{`Steps for your role: ${data.viewer.roleLabel}`}</p>}
 
@@ -136,8 +136,8 @@ function JourneyTab({ tab, overview, pinned, asked, onChoose, links, refresh, on
   }
 
   return (
-    <div className={cn('mt-6 grid gap-6', showList && 'sm:grid-cols-[16rem_minmax(0,1fr)]')}>
-      {showList && <ModuleList journeys={listed} tab={tab} selected={selected.module} onSelect={onChoose} />}
+    <div className="mt-6 flex flex-col gap-6">
+      {showList && <ModuleCards journeys={listed} tab={tab} selected={selected.module} onSelect={onChoose} />}
       <JourneyView
         key={`${selected.module}:${tab}`}
         module={selected.module}
