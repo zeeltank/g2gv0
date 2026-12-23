@@ -13,6 +13,7 @@
 
 import type { ChipId } from '@/lib/master-setup/status'
 import type { FailureKind } from '@/lib/master-setup/failure'
+import type { HiringStageKey } from '@/types/master-setup'
 
 /** "one", "one and two", "one, two and three". */
 export function joinWords(items: readonly string[]): string {
@@ -417,6 +418,50 @@ export const COPY = {
   credentialSaveNote: 'Reminders already sent are not changed.',
   credentialExample: (daysLeft: number, state: string, reminder: number | null) =>
     `A credential with ${daysText(daysLeft)} left reads as ${credentialStateWord(state)}. ${reminder === null ? 'No reminder applies yet.' : `The ${reminder}-day reminder applies to it.`}`,
+
+  // Hiring stages: the word recruiters and reports use for each step of hiring. The steps, their order and what each one means are fixed.
+  hiringGroup: 'Words for each step',
+  hiringGroupHint: (max: number) =>
+    `The steps and their order stay the same. Give a step your own word, or leave its box empty to keep the standard word. A word can have up to ${max} characters, and no two steps can share one.`,
+  hiringMeaning: {
+    applied: 'Someone has applied',
+    screened: 'The application was looked at and is going on',
+    assessment: 'A test is set or taken',
+    interview: 'An interview is booked or done',
+    offer: 'An offer has been made',
+    hired: 'The person has been hired',
+    rejected: 'The application was turned down',
+  } as Record<HiringStageKey, string>,
+  hiringWordLabel: (step: string) => `Word for ${step}`,
+  hiringNothingSaved: (words: string) => `Nothing is saved yet. Until you save, the steps are called ${words}.`,
+  hiringNothingToSet: 'Nothing can be set here yet.',
+  hiringSaveNote: 'Only the words change. No application moves.',
+  hiringOrderTitle: 'The steps, in order',
+  hiringExample: (status: string, word: string) => `A candidate marked ${status} is in ${word}.`,
+
+  // Outreach limits: how many messages one contact may get, and when messages may not be sent
+  outreachGroup: 'Sending limits',
+  outreachDailyLabel: 'Most messages in a day',
+  outreachDailyHint: (min: number, max: number) => `Leave empty to use the system's number. Use a whole number from ${min} to ${max}.`,
+  outreachDailyEmpty: 'System',
+  outreachContactLabel: 'Most messages per contact in 7 days',
+  outreachContactHint: (min: number, max: number) =>
+    `Leave empty for no limit. Use a whole number from ${min} to ${max}. Messages from Outreach and from CRM email are counted together.`,
+  outreachContactEmpty: 'No limit',
+  outreachUnit: (count: number) => plural(count, 'message', 'messages'),
+  outreachQuietLabel: 'Do not send between',
+  outreachQuietHint: "Leave both times empty for no quiet hours. The hours follow your organisation's own clock and may go past midnight, like 9:00 PM to 8:00 AM.",
+  outreachFromLabel: 'Do not send from',
+  outreachToLabel: 'Do not send until',
+  outreachAnd: 'and',
+  outreachClear: 'Clear',
+  outreachClearLabel: 'Clear the quiet hours',
+  outreachStartFrom: (label: string) => `Start from an example: ${label}`,
+  outreachNothingSaved: "Nothing is saved yet. Until you save, a contact has no limit on messages, messages can be sent at any hour, and the daily limit is the system's own number.",
+  outreachNothingToSet: 'Nothing can be set here yet.',
+  outreachSaveNote: 'Messages already sent are not changed.',
+  outreachExampleOpen: (time: string) => `At ${time} a message can be sent.`,
+  outreachExampleHeld: (time: string, until: string | null) => (until ? `At ${time} a message waits until ${until}.` : `At ${time} a message is not sent.`),
 
   // Leaving with unsaved rules
   leaveTitle: 'Leave without saving?',

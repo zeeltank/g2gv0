@@ -14,7 +14,9 @@ import { COPY } from './copy'
 import { AreaList } from './area-list'
 import { capabilityScaleKind } from './capability-scale-form'
 import { credentialRemindersKind } from './credential-reminders-form'
+import { hiringStagesKind } from './hiring-stages-form'
 import { leavePolicyKind } from './leave-policy-form'
+import { outreachLimitsKind } from './outreach-limits-form'
 import { PolicyAreaScreen, type PolicyAreaScreenProps } from './policy-area-screen'
 import type { PolicyKind } from './policy-kind'
 import { probationNoticeKind } from './probation-notice-form'
@@ -37,6 +39,8 @@ const OPENERS: Readonly<Record<string, Opener>> = {
   'capability.scale': opener(capabilityScaleKind),
   'performance.rating_scale': opener(ratingScaleKind),
   'capability.credential_reminders': opener(credentialRemindersKind),
+  'talent.hiring_stages': opener(hiringStagesKind),
+  'crm.outreach_limits': opener(outreachLimitsKind),
 }
 
 export interface MasterSetupConsoleProps {

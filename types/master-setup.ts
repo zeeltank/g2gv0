@@ -224,6 +224,66 @@ export interface PreviewCredentialExample {
   reminder: number | null
 }
 
+/** The seven steps of hiring, in the order they are always read. The steps, their order and what each one means are fixed; only the word for each is the organisation's. */
+export type HiringStageKey = 'applied' | 'screened' | 'assessment' | 'interview' | 'offer' | 'hired' | 'rejected'
+
+/**
+ * "Hiring stages" (`talent.hiring_stages`): the organisation's own word for each step of hiring (`labels`: one to 30 characters, no `<` or `>`, all seven different). A step that is
+ * left out keeps its standard word. Nothing else is stored.
+ */
+export interface HiringStagesPayload {
+  labels: Partial<Record<HiringStageKey, string>>
+}
+
+/**
+ * One worked example of hiring stages, as the preview's `examples` may carry it: a step and its word (`stage` and `label`), a stored status and the word of the step it falls in
+ * (`status` and `label`), or a sentence the server wrote whole (`sentence`). Worked out on the server, by the one reader every screen and report uses. Every member is optional: what
+ * is not there is simply not shown.
+ */
+export interface PreviewHiringStageExample {
+  stage?: HiringStageKey
+  status?: string
+  label?: string
+  sentence?: string
+}
+
+/** One step as `GET /api/talent/hiring-stages` sends it: its word now, the standard word, the stored statuses that mean it, and the status a move into it writes. */
+export interface HiringStageApi {
+  key: HiringStageKey
+  label: string
+  default_label: string
+  statuses: string[]
+  move_status: string
+}
+
+/** The answer of `GET /api/talent/hiring-stages`: the seven steps, in order. */
+export interface HiringStagesResponse {
+  status: number
+  data: { stages: HiringStageApi[] }
+}
+
+/**
+ * "Outreach limits" (`crm.outreach_limits`): the most messages an organisation sends in a day (`daily_cap`, a whole number from 1 to 10000, or null for the system's own number), the most
+ * messages one contact may get in 7 days (`weekly_per_contact`, a whole number from 1 to 50, or null for no limit), and the hours in which nothing is sent (`quiet_from` and `quiet_to`, both
+ * `HH:MM` on the organisation's own clock, both set or both null, different from each other; the window may go past midnight). Nothing else is stored, and every key is always sent.
+ */
+export interface OutreachLimitsPayload {
+  daily_cap: number | null
+  weekly_per_contact: number | null
+  quiet_from: string | null
+  quiet_to: string | null
+}
+
+/**
+ * One worked example of the outreach limits: a message at `at` (`Y-m-d H:i`, the organisation's own clock, on the next weekday) may be sent (`allowed`) or is held back, and `code` says why
+ * (`quiet_hours`) when it is. Worked out on the server, by the function the mailers use. The limit per contact needs a real contact and is not part of an example.
+ */
+export interface PreviewOutreachExample {
+  at: string
+  allowed: boolean
+  code: string | null
+}
+
 export interface PolicyPreset {
   key: string
   label: string
@@ -362,6 +422,12 @@ export interface PreviewResult {
     /** Credential reminders only: the two numbers the rule on screen comes to. Its `examples` are `PreviewCredentialExample[]`, read as plain data. */
     expiring_days?: number
     reminder_days?: number[]
+    /** Hiring stages only: the word each step has under the rule on screen, by step. Its `examples` are `PreviewHiringStageExample[]`, read as plain data. */
+    labels?: Record<string, string>
+    /** Outreach limits only: what the rule on screen comes to (`daily_cap` is the organisation's number or the system's; `weekly_per_contact` is null for no limit; `quiet` is null for no quiet hours). Its `examples` are `PreviewOutreachExample[]`, read as plain data. */
+    daily_cap?: number | null
+    weekly_per_contact?: number | null
+    quiet?: { from: string; to: string } | null
   }
 }
 
