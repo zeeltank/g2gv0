@@ -24,7 +24,12 @@ function resolveHpBaseUrl() {
   return base.endsWith("/api") ? base.slice(0, -4) : base;
 }
 
-function toAbsoluteUrl(urlOrPath: string) {
+/**
+ * Exported so other callers that need the same hp_erp host (e.g.
+ * `lib/graph-intelligence/graphIntelligenceApi.ts`) can build absolute URLs the same
+ * way, instead of re-deriving the base URL from a second set of env vars.
+ */
+export function toAbsoluteUrl(urlOrPath: string) {
   if (/^https?:\/\//i.test(urlOrPath)) {
     return urlOrPath;
   }
