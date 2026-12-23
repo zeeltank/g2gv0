@@ -373,10 +373,11 @@ export default function MonthlyPayrollPage() {
               <MonthLockCard
                 month={lastQuery.month}
                 year={Number(lastQuery.year)}
-                onChange={(locked) => {
-                  setMonthLocked(locked)
-                  retry()
-                }}
+                onChange={setMonthLocked}
+                // Refresh only after a real lock/reopen. onChange also fires on
+                // every load of the card, and re-searching from there made the
+                // page reload the register in an endless loop.
+                onToggled={() => retry()}
               />
             </div>
           )}

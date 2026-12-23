@@ -87,6 +87,8 @@ describe('the scenario feed of CONTRACT section 9', () => {
       viewerId: '63',
       viewerPrivileged: null,
       taskLinksEnabled: false,
+      scope: null,
+      capped: false,
     })
   })
 
@@ -387,7 +389,7 @@ describe('parents: every kept row ends up in the tree exactly once', () => {
 describe('the meta', () => {
   it('falls back to Monday, a Saturday-Sunday weekend and this browser\'s day, and says so', () => {
     const model = normalizeFeed({ rows: [] }, { now: new Date(2026, 11, 22, 23, 30) })
-    assert.deepEqual(model.meta, { today: parseDay('2026-12-22'), weekStart: 1, weekendDays: [0, 6], range: null, viewerId: null, viewerPrivileged: null, taskLinksEnabled: false })
+    assert.deepEqual(model.meta, { today: parseDay('2026-12-22'), weekStart: 1, weekendDays: [0, 6], range: null, viewerId: null, viewerPrivileged: null, taskLinksEnabled: false, scope: null, capped: false })
     assert.deepEqual(codes(model), ['meta'])
   })
 
@@ -564,6 +566,8 @@ describe('the producer\'s own shape: GanttFeedService of 15 Dec 2026, field for 
       viewerId: '63',
       viewerPrivileged: true,
       taskLinksEnabled: false,
+      scope: null,
+      capped: false,
     })
   })
 

@@ -99,7 +99,7 @@ export default function CareersJobPage({
         <>
           <header className="mt-4 rounded-xl border border-border bg-card p-6 @2xl/job:p-8">
             {posting.department && (
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground">
                 {posting.department}
               </span>
             )}
@@ -121,7 +121,7 @@ export default function CareersJobPage({
               <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border bg-muted/30 px-3.5 py-2.5">
                 {salary && (
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-medium text-muted-foreground">
                       Salary
                     </span>
                     <p className="text-sm font-semibold tabular-nums text-foreground">{salary}</p>
@@ -129,7 +129,7 @@ export default function CareersJobPage({
                 )}
                 {closes && (
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-medium text-muted-foreground">
                       Applications close
                     </span>
                     <p className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums text-foreground">
@@ -214,7 +214,7 @@ export default function CareersJobPage({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="rounded-xl border border-border bg-card p-5 @2xl/job:p-6">
-      <h2 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-foreground">{title}</h2>
+      <h2 className="mb-3 text-sm font-semibold text-foreground">{title}</h2>
       {children}
     </section>
   )
@@ -234,7 +234,7 @@ function Fact({
   if (!value) return null
   return (
     <div>
-      <dt className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{label}</dt>
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
         <Icon className="size-3.5 text-muted-foreground" aria-hidden={true} />
         <span className={numeric ? 'tabular-nums' : undefined}>{value}</span>
@@ -371,7 +371,7 @@ function ApplyForm({
 
         {tracking?.url && (
           <div className="mt-5 rounded-lg border border-border bg-card p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            <p className="text-xs font-medium text-muted-foreground">
               Follow your application
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -418,7 +418,7 @@ function ApplyForm({
 
   return (
     <form onSubmit={submit} noValidate className="rounded-xl border border-border bg-card p-5 @2xl/job:p-6">
-      <h2 className="text-[11px] font-bold uppercase tracking-wider text-foreground">Apply for this role</h2>
+      <h2 className="text-sm font-semibold text-foreground">Apply for this role</h2>
       <p className="mt-1 text-xs text-muted-foreground">
         No account needed. Fields marked <span aria-hidden="true">*</span> are required.
       </p>
@@ -501,7 +501,7 @@ function ApplyForm({
         <Field label="Expected salary" error={errors.expected_salary} span2>
           <Input
             value={values.expected_salary ?? ''}
-            onChange={(v) => set('expected_salary', v)}
+            onChange={(v) => set('expected_salary', v.replace(/\D/g, ''))}
             placeholder="Annual, in rupees"
             inputMode="numeric"
           />
@@ -562,7 +562,7 @@ function ApplyForm({
                 placeholder={
                   suggestedSkills.length > 0
                     ? 'Add another skill'
-                    : 'Add a skill, e.g. Laravel'
+                    : 'Add a skill, e.g. Excel'
                 }
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {

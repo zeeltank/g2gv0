@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { TimePicker } from '@/components/ui/time-picker'
 import { addOneHourToClock } from './time-follow'
+import { useSlaDefault } from '@/hooks/use-sla-default'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { readLaravelSession } from '@/lib/laravel-session'
 import {
@@ -23,8 +24,11 @@ import {
 } from '@/lib/task/edit-form-guards'
 import { dependencyFailureSentence, LINK_RETRY_HINT, linkFailureSentence, type SaveOutcome } from '@/lib/task/project-link'
 import { ONGOING_DATES_TEXT, taskControls } from '@/lib/task/ongoing-display'
+import { DEFAULT_PRIORITY, priorityChoices } from '@/lib/task/priority-choices'
+import { noteText } from '@/lib/task/sla-default'
 import { cn } from '@/lib/utils'
 import { taskService } from '@/services/task'
+import { PriorityPicker } from './priority-picker'
 import { TaskCompetencyInlinePanel } from '@/domain/competency/task-competency-inline-panel'
 import { TaskDocumentsPanel } from './task-documents-panel'
 import { TaskDutyContext } from './task-duty-context'
@@ -32,7 +36,7 @@ import { TaskEvidenceLinksPanel } from './task-evidence-links-panel'
 import { SectionGroup } from './section'
 import { competencyLibrariesService } from '@/services/competency/libraries'
 import type { JobRoleTask } from '@/services/task'
-import type { DependencyType, ProjectRecord, Workstream, WorkspaceTask } from '@/types/task-management'
+import type { DependencyType, ProjectRecord, TaskPriorityOption, Workstream, WorkspaceTask } from '@/types/task-management'
 
 interface Props {
   isOpen: boolean
@@ -295,7 +299,21 @@ export function CreateTaskModal({
   const [employeeTasksLoading, setEmployeeTasksLoading] = useState(false)
   const [jobRoleTasks, setJobRoleTasks] = useState<JobRoleTask[]>([])
   const [taskTitlesLoading, setTaskTitlesLoading] = useState(false)
-  const [priority, setPriority] = useState<'High' | 'Medium' | 'Low'>('Medium')
+  /*
+   * ── THE PRIORITIES COME FROM THE SERVER ─────────────────────────────────
+   *
+   * The organisation's list (Urgent, High, Medium, Low and any it added) is what the server will accept, so it is what is offered: `priorityOptions` is that list as the server sent
+   * it, null until it has (or when it could not be read, in which case the three the server has always had are offered). What was picked is `priorityPick`; `priority` is what the
+   * form holds and sends: the pick when it is one of the choices, else Medium, as a task with a priority this organisation no longer uses has always been shown. While the list has
+   * not arrived the pick is kept as it is, so an Urgent task opened for editing is not turned into a Medium one by a slow load.
+   */
+  const [priorityOptions, setPriorityOptions] = useState<TaskPriorityOption[] | null>(null)
+  const [priorityPick, setPriority] = useState<string>(DEFAULT_PRIORITY)
+  const offered = priorityChoices(priorityOptions)
+  const priorityChoiceList = priorityOptions === null && priorityPick !== '' && !offered.some((choice) => choice.name === priorityPick)
+    ? [...offered, { name: priorityPick, color: null, hours: null, system: false }]
+    : offered
+  const priority = priorityChoiceList.some((choice) => choice.name === priorityPick) ? priorityPick : DEFAULT_PRIORITY
   const [repeatDays, setRepeatDays] = useState('1'); const [dueDate, setDueDate] = useState('')
   // When the work starts is REQUIRED (it is what makes a task show in Today
   // from that day) and defaults to today; the time-of-day window beside it is
@@ -303,6 +321,14 @@ export function CreateTaskModal({
   const [startDate, setStartDate] = useState(() => shiftDays(0))
   const [timeStart, setTimeStart] = useState('')
   const [timeEnd, setTimeEnd] = useState('')
+  /*
+   * ── THE DUE DATE THE ORGANISATION'S WORKING HOURS GIVE ────────────────────
+   *
+   * On a NEW task, picking a priority (or the one person it is for) asks the server for the due date its working hours give, and puts the answer in the due date, and in the end time
+   * when none was typed. The server counts the hours; nothing is worked out here. A day or time a person typed or picked is never overwritten, and a failed or out-of-date answer
+   * changes nothing (hooks/use-sla-default.ts). Editing a task never asks: its due date is its own.
+   */
+  const sla = useSlaDefault({ enabled: !isEdit, dueDate, timeEnd, setDueDate, setTimeEnd })
   /*
    * ── THE SAVED TASK'S SKILLS, CARRIED THROUGH AN EDIT UNTOUCHED ────────────
    *
@@ -416,6 +442,24 @@ export function CreateTaskModal({
     return () => { cancelled = true }
   }, [isOpen])
 
+  /*
+   * The organisation's priorities, from the server (anyone may read them). A load that fails leaves `priorityOptions` null, and the form offers the three it always has.
+   * Deferred like the load above, so its first setState lands after this render.
+   */
+  useEffect(() => {
+    if (!isOpen) return
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled) return
+      const context = getLaravelContext()
+      if (!isLaravelContextReady(context)) return
+      taskService.getPriorityOptions(context)
+        .then((response) => { if (!cancelled) setPriorityOptions(response.data.priorities) })
+        .catch(() => { /* the three the server has always had are offered */ })
+    })
+    return () => { cancelled = true }
+  }, [isOpen])
+
   /**
    * Load the task being edited and put it into the form.
    *
@@ -452,7 +496,7 @@ export function CreateTaskModal({
       setTitleSource('custom')
       setTitle(task.title ?? '')
       setDescription(task.description ?? '')
-      setPriority((['High', 'Medium', 'Low'] as const).find((value) => value === task.priority) ?? 'Medium')
+      setPriority(task.priority || DEFAULT_PRIORITY)
       // A standing responsibility has no dates to show, keep or send; nothing here may invent one.
       const noDates = !taskControls(task).canSetDueDate
       setDueDate(noDates ? '' : task.due_date ?? '')
@@ -760,10 +804,18 @@ export function CreateTaskModal({
   } finally { setTaskTitlesLoading(false) }
 }
 
+  /** A priority was picked: it is the form's, and the server is asked what due date its hours give for the one person the task is for (nobody named when there are none or several). */
+  function pickPriority(name: string) {
+    setPriority(name)
+    sla.ask(name, assignees.length === 1 ? assignees[0] : undefined)
+  }
+
   async function chooseAssignees(next: string[]) {
     const taskRequestId = ++employeeTasksRequestRef.current
     const newlySelected = next.find((id) => !assignees.includes(id))
     setAssignees(next)
+    // The one person the task is for changed: their own working hours may give another due date.
+    if (next.length === 1 && !(assignees.length === 1 && assignees[0] === next[0])) sla.ask(priority, next[0])
     /*
      * Clear the observer only when the SELECTION EMPTIES, not on every change.
      *
@@ -843,7 +895,7 @@ export function CreateTaskModal({
   }
 
   function reset() {
-    setDepartment(''); setJobRole(''); setRoleEmployees([]); setAssignees([]); setTitle(''); setDescription(''); setPriority('Medium')
+    setDepartment(''); setJobRole(''); setRoleEmployees([]); setAssignees([]); setTitle(''); setDescription(''); setPriority(DEFAULT_PRIORITY)
     setRepeatDays('1'); setDueDate(''); setStartDate(shiftDays(0)); setTimeStart(''); setTimeEnd('')
     setObserverId(''); setObserverName(''); setSupervisorGap('')
     setKra(''); setKpa(''); setObservation(''); setAttachment(null); setJobRoleSuggestions([]); setError('')
@@ -852,6 +904,7 @@ export function CreateTaskModal({
     setPreviewUrl(null); setMode('form'); setBulkFile(null); setBulkSampleDownloaded(false); setBulkResult(null)
     setRoleBulkSelected([]); setRoleBulkRows({})
     setSubmitAttempted(false)
+    sla.reset()
     setTitleSource('catalogue'); setSaveToLibrary(false)
     setProjectId(''); setWorkstreams([]); setWorkstreamId(''); setProjectTasks([])
     setDependsOn([]); setDependencyType('FS'); setLagDays('0')
@@ -1600,6 +1653,10 @@ export function CreateTaskModal({
             </button>
           ))}
         </div>
+        {/* What the server's working hours gave for this priority, in its own words; only while the date is still the one it filled. A date a person picks says nothing here. */}
+        <p aria-live="polite" className={cn('text-xs text-muted-foreground', sla.note && 'mt-1.5')}>
+          {sla.note ? noteText(sla.note, shiftDays(0)) : ''}
+        </p>
       </Field>
       {/* When the work actually begins, as opposed to Due date above (when it
           must be finished). Required: from this day until the due date the task
@@ -1629,7 +1686,7 @@ export function CreateTaskModal({
         />
       </Field>
       </>)}
-      <Field label="Task priority *" span={12} error={errors.priority} fieldRef={(node) => { fieldRefs.current.priority = node }}><div className="flex gap-5">{(['High','Medium','Low'] as const).map((value) => <button key={value} type="button" onClick={() => setPriority(value)} className={cn('flex h-14 w-20 flex-col items-center justify-center rounded-lg border-2 text-xs font-semibold', value === 'High' ? 'border-destructive text-destructive' : value === 'Medium' ? 'border-warning text-warning' : 'border-success text-success', priority === value && (value === 'High' ? 'bg-destructive/10' : value === 'Medium' ? 'bg-warning/10' : 'bg-success/10'))}><span className={cn('mb-1 size-3 rounded-full', value === 'High' ? 'bg-destructive' : value === 'Medium' ? 'bg-warning' : 'bg-success')} />{value}</button>)}</div></Field>
+      <Field label="Task priority *" span={12} error={errors.priority} fieldRef={(node) => { fieldRefs.current.priority = node }}><PriorityPicker choices={priorityChoiceList} value={priority} onChange={pickPriority} /></Field>
         </div>
       </SectionGroup>
 

@@ -27,6 +27,7 @@ import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
 import type { AdoptionPreview, AdoptionResult } from '@/lib/competency/framework-adoption'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 export interface StudioApiResponse<T> {
   status: number
@@ -250,6 +251,8 @@ export interface FrameworkPayload {
    * cannot be used to link across tenants.
    */
   jobrole_id?: number | null
+  /** The organisation's own answers (Platform Services > Field settings), checked and stored by the server with the framework. */
+  custom_fields?: CustomFieldsPayload
 }
 
 /* ------------------------------------------------------------------ *

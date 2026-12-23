@@ -3,13 +3,19 @@
 /**
  * Administration > Priority Management — real CRUD.
  *
- * System priorities (High / Medium / Low) are constants; custom levels are
+ * System priorities (Urgent / High / Medium / Low) are constants; custom levels are
  * created, renamed, ordered (lower sorts first) and deactivated here against
  * task_management_priorities. Every task write validates against this set, so
  * a new level is usable in the create form immediately. Deactivation, not
  * deletion: tasks already using the name keep it for display.
+ *
+ * The hours of the four system levels are written in Master setup (Platform
+ * Services > Task priorities and deadlines), not here: the four rows below are
+ * read-only and a line under the title points there. A custom level's own
+ * hours are still written here. Both count WORKING hours.
  */
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { Lock, Pencil, Plus, Settings2, ShieldAlert, Trash2, X, XCircle } from 'lucide-react'
 
@@ -19,7 +25,11 @@ import { cn } from '@/lib/utils'
 import { taskService } from '@/services/task'
 import { PriorityBadge } from './priority-badge'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { masterSetupHref } from '@/lib/master-setup/address'
 import type { TaskPriorityOption } from '@/types/task-management'
+
+/** Where the hours of Urgent, High, Medium and Low are written: the one area of Master setup that is about them. */
+const PRIORITY_HOURS_HREF = masterSetupHref('/platform-services/master-setup', { module: null, area: 'task.priority_sla' })
 
 export function TmPriorityManagement() {
   const [priorities, setPriorities] = useState<TaskPriorityOption[]>([])
@@ -125,7 +135,13 @@ export function TmPriorityManagement() {
         </h1>
         <p className="text-sm text-muted-foreground">
           System levels are fixed; custom levels are validated on every task write the moment they exist.
-          SLA hours are informational for now.
+          SLA hours count working hours: a task made with no due date is due that many working hours after it is made.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          The hours for Urgent, High, Medium and Low are set in Master setup, under Task priorities and deadlines.{' '}
+          <Link href={PRIORITY_HOURS_HREF} className="font-medium text-foreground underline underline-offset-4">
+            Open Task priorities and deadlines
+          </Link>
         </p>
       </div>
 

@@ -5,8 +5,8 @@ import { parseDay } from '../gantt/dates'
 import { proposeMoveDependents } from '../gantt/deps'
 import { normalizeFeed } from '../gantt/model'
 import { producerFeed } from '../gantt/fixtures'
-import type { BatchOutcome, ScheduleOutcome } from '../../services/support-projects/schedule'
-import type { GanttFeedData, ScheduleBatchBody, ScheduleBody } from '../../types/support-projects'
+import type { BatchOutcome, ScheduleOutcome } from '../../services/task/schedule'
+import type { GanttFeedData, ScheduleBatchBody, ScheduleBody } from '../../types/gantt'
 
 /**
  * THE DATA OWNER OF THE GANTT, WITHOUT A BROWSER (components/domain/gantt/gantt-controller.ts).
@@ -163,7 +163,7 @@ describe('reading the feed', () => {
   it('keeps the previous frame while a different query is read, and says it is refreshing', async () => {
     const w = await ready()
     w.feedGate.hold = true
-    w.controller.setQuery({ projectId: 31, includeChildren: true })
+    w.controller.setQuery({ projectId: 31, includeArchived: true })
     const during = w.controller.getSnapshot()
     assert.equal(during.phase, 'ready', 'no skeleton on a refetch')
     assert.equal(during.refreshing, true)
@@ -315,7 +315,7 @@ describe('an optimistic move, and what happens when the server answers or does n
     await flush()
     assert.deepEqual(w.controller.getSnapshot().shown.get('503'), { start: null, due: '2026-12-16' }, 'a list that is behind does not undo it')
     w.lag.on = false
-    w.controller.setQuery({ projectId: 31, includeChildren: true })
+    w.controller.setQuery({ projectId: 31, includeArchived: true })
     await flush()
     assert.equal(w.controller.getSnapshot().shown.has('503'), false, 'the list agrees: the overlay has done its job')
     assert.equal(normalizeTaskDue(w.controller.getSnapshot().feed!, '503'), '2026-12-16')
@@ -384,7 +384,7 @@ describe('a list that arrives must never undo a move (SP-29: a slow save used to
     w.scheduleGate.hold = true
     w.controller.move('503', { kind: 'move', deltaDays: 2 })
     // The feed still says the old dates (the write has not finished): a refetch arrives while the save is on its way.
-    w.controller.setQuery({ projectId: 31, includeChildren: true })
+    w.controller.setQuery({ projectId: 31, includeArchived: true })
     await flush()
     assert.equal(normalizeTaskDue(w.controller.getSnapshot().feed!, '503'), '2026-12-14', 'the list really did carry the old date')
     assert.deepEqual(w.controller.getSnapshot().shown.get('503'), { start: null, due: '2026-12-16' }, 'and the bar did not go back')
@@ -398,7 +398,7 @@ describe('a list that arrives must never undo a move (SP-29: a slow save used to
     const w = await ready()
     GANTT_TIMING.refetchDelayMs = 60_000 // no quiet refresh after the save: the only list in play is the one requested before it
     w.feedGate.hold = true
-    w.controller.setQuery({ projectId: 31, includeChildren: true }) // requested now, answered later: read before the write, so it carries the old dates
+    w.controller.setQuery({ projectId: 31, includeArchived: true }) // requested now, answered later: read before the write, so it carries the old dates
     w.controller.move('503', { kind: 'move', deltaDays: 2 })
     await flush()
     assert.ok(w.calls.length === 1 && !w.controller.getSnapshot().saving.has('503'), 'the save has been answered')
@@ -416,10 +416,10 @@ describe('a list that arrives must never undo a move (SP-29: a slow save used to
     await flush()
     const stillThere = () => assert.deepEqual(w.controller.getSnapshot().shown.get('503'), { start: null, due: '2026-12-16' })
     stillThere() // stale list 1: the quiet refresh after the save
-    w.controller.setQuery({ projectId: 31, includeChildren: true, from: '2026-12-01' })
+    w.controller.setQuery({ projectId: 31, includeArchived: true, from: '2026-12-01' })
     await flush()
     stillThere() // stale list 2
-    w.controller.setQuery({ projectId: 31, includeChildren: true, from: '2026-12-02' })
+    w.controller.setQuery({ projectId: 31, includeArchived: true, from: '2026-12-02' })
     await flush()
     assert.equal(w.controller.getSnapshot().shown.has('503'), false, 'stale list 3 is believed: the old dates are not defended for ever')
     assert.equal(normalizeTaskDue(w.controller.getSnapshot().feed!, '503'), '2026-12-14')

@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { organizationService } from '@/services/organization'
 import { employeeDirectoryService } from '@/services/organization/employee-directory'
-import { shiftService } from '@/services/organization/shifts'
+import type { Shift, ShiftCategory, ShiftDay } from '@/services/organization/shifts'
+import { AssignScheduleDialog } from '@/domain/hrms/hrit/attendance-management/manage-employee-attendance/assign-schedule-dialog'
 import type { LaravelContext } from '@/lib/laravel-context'
 import type { Employee } from '@/types/employee'
 
@@ -42,15 +43,23 @@ export function BulkActionsBar({
   departments: { id: number; name: string }[]
   /** Active centers, for "Assign center". */
   locations?: { id: number; name: string; code?: string | null }[]
-  /** Active shifts, for "Move to shift". */
-  shifts?: { id: number; name: string; start_time: string; end_time: string }[]
+  /** Active shifts, for "Put on a shift". */
+  shifts?: {
+    id: number
+    name: string
+    start_time: string
+    end_time: string
+    color?: string | null
+    category?: ShiftCategory | null
+    days?: ShiftDay[]
+  }[]
   onClear: () => void
   onExport: () => void
   onDone: (message: string) => void | Promise<void>
 }) {
   const [departmentId, setDepartmentId] = useState('')
   const [locationChoice, setLocationChoice] = useState('')
-  const [shiftId, setShiftId] = useState('')
+  const [assignOpen, setAssignOpen] = useState(false)
   const [busy, setBusy] = useState('')
 
   const ids = selected.map((e) => Number(e.id))
@@ -101,17 +110,20 @@ export function BulkActionsBar({
     })
   }
 
-  /** One request for the whole selection; the server limits it to this organisation's people. */
-  function moveToShift() {
-    const target = shifts.find((s) => String(s.id) === shiftId)
-    if (!target) return
-
-    return run('shift', async () => {
-      const response = await shiftService.assign(context, target.id, ids)
-      setShiftId('')
-      return response?.message || `Put ${ids.length} employee(s) on ${target.name}.`
-    })
-  }
+  /**
+   * The active shifts as the assign dialog wants them. The reference data carries what a picker needs
+   * (name, hours, colour, the week); the rest of a shift is not needed to put people on it.
+   */
+  const assignable: Shift[] = shifts.map((entry) => ({
+    code: null,
+    is_overnight: 0,
+    break_minutes: 0,
+    grace_minutes: 0,
+    description: null,
+    color: null,
+    ...entry,
+    status: 1,
+  }))
 
   /**
    * Status changes are sent one at a time.
@@ -138,6 +150,7 @@ export function BulkActionsBar({
   }
 
   return (
+    <>
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
       <span className="text-sm font-semibold text-foreground">{label}</span>
 
@@ -175,19 +188,15 @@ export function BulkActionsBar({
         </Button>
       </div>
 
-      <div className="flex min-w-52 items-center gap-2">
-        <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <Select
-          value={shiftId}
-          onChange={setShiftId}
-          placeholder="Move to shift..."
-          size="sm"
-          options={shifts.map((s) => ({ label: `${s.name} (${s.start_time}–${s.end_time})`, value: String(s.id) }))}
-        />
-        <Button size="sm" onClick={moveToShift} disabled={!shiftId || busy !== ''}>
-          {busy === 'shift' ? <Loader2 className="size-3.5 animate-spin" /> : 'Move'}
-        </Button>
-      </div>
+      {/*
+        * Putting people on a shift is the one roster write, and it shows what it would change before it
+        * writes, so it opens the dialog every other screen opens. Choosing a shift and pressing "Move" used
+        * to write at once, with no preview and no word about days people had chosen for themselves.
+        */}
+      <Button size="sm" variant="outline" onClick={() => setAssignOpen(true)} disabled={shifts.length === 0 || busy !== ''}>
+        <Clock className="mr-2 size-3.5" aria-hidden="true" />
+        Put on a shift…
+      </Button>
 
       <div className="ml-auto flex items-center gap-2">
         <Button variant="outline" size="sm" onClick={onExport} disabled={busy !== ''}>
@@ -210,5 +219,15 @@ export function BulkActionsBar({
         </Button>
       </div>
     </div>
+    {assignOpen && (
+      <AssignScheduleDialog
+        open
+        onOpenChange={(next) => { if (!next) setAssignOpen(false) }}
+        shifts={assignable}
+        people={selected.map((employee) => ({ user_id: Number(employee.id), name: employee.full_name }))}
+        onApplied={(message) => onDone(message)}
+      />
+    )}
+    </>
   )
 }

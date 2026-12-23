@@ -13,7 +13,7 @@
 
 import assert from 'node:assert/strict'
 import { mock } from 'node:test'
-import type { GanttFeedData, GanttTaskFields, GanttTaskRowWire, WireId } from '../../types/support-projects'
+import type { GanttFeedData, GanttTaskFields, GanttTaskRowWire, WireId } from '../../types/gantt'
 import { disposeAll, kit } from '../scaffolds/dom-test-kit'
 import { conflictBody } from '../gantt/fixtures'
 
@@ -58,10 +58,14 @@ export interface GanttHarness {
   /** The params of every feed request. */
   feedRequests: Array<Record<string, unknown>>
   /** While `hold` is true a feed request is not answered; `release()` answers the ones waiting. `failWith` makes the next feed request fail with this message. */
-  feedGate: { hold: boolean; failWith: string | null; release: () => void }
+  feedGate: { hold: boolean; failWith: string | null; /** The HTTP status the failure carries (an `ApiError` has one); null for a failure with none. */ failStatus: number | null; release: () => void }
   /** What the next feed answers with. Change it, then wait for a refetch. */
   feed: { current: GanttFeedData }
   props: Record<string, unknown>
+  /** What the project list was asked (a `TimelineBody` mount that offers the Project filter). */
+  projectAsks: Array<Record<string, unknown>>
+  /** Every state a timeline host was asked to keep (a `TimelineBody` mount only): what the address would hold. */
+  states: Array<{ scale: string; filters: Record<string, unknown> }>
   rerender: (changes?: Record<string, unknown>) => Promise<void>
   opened: string[]
   scales: string[]
@@ -90,6 +94,8 @@ export interface MountOptions {
   refetchDelayMs?: number
   /** The first feed request waits until the test releases it. */
   holdFeed?: boolean
+  /** Mount a timeline of Project Management (`TimelineBody`) instead of the bare `GanttView`. The answers of the option services are written here, in the shapes the services return. */
+  timeline?: { mode: 'project' | 'portfolio'; projectId?: string; users?: Array<{ id: string; name: string }>; projects?: Array<{ id: string; name: string }> }
 }
 
 function clone<T>(value: T): T {
@@ -114,7 +120,7 @@ export async function mountGantt(options: MountOptions): Promise<GanttHarness> {
   if (options.session !== false) k.w.localStorage.setItem('userData', JSON.stringify({ token: 'test', sub_institute_id: 6, user_id: 28, syear: 2026 }))
   else k.w.localStorage.removeItem('userData')
   const { taskService } = await import('../../services/task')
-  const { GanttView, NO_GANTT_FILTERS } = await import('../../components/domain/gantt')
+  const { GanttView, NO_GANTT_FILTERS, TimelineBody } = await import('../../components/domain/gantt')
   const { GANTT_TIMING } = await import('../../components/domain/gantt/gantt-controller')
   GANTT_TIMING.refetchDelayMs = options.refetchDelayMs ?? 5
 
@@ -124,6 +130,7 @@ export async function mountGantt(options: MountOptions): Promise<GanttHarness> {
   const feedGate: GanttHarness['feedGate'] = {
     hold: options.holdFeed === true,
     failWith: null,
+    failStatus: null,
     release: () => {
       feedGate.hold = false
       for (const go of waiting.splice(0)) go()
@@ -134,14 +141,22 @@ export async function mountGantt(options: MountOptions): Promise<GanttHarness> {
     if (feedGate.hold) await new Promise<void>((resolve) => waiting.push(resolve))
     if (feedGate.failWith !== null) {
       const message = feedGate.failWith
+      const status = feedGate.failStatus
       feedGate.failWith = null
-      throw new Error(message)
+      feedGate.failStatus = null
+      throw Object.assign(new Error(message), status === null ? {} : { status })
     }
     // The answer is written when it is asked for, from what the server has stored: a list requested before a write finished carries the old dates.
     const answer = clone(feed.current)
     return { status: 1, message: 'ok', data: answer }
   }) as never)
-  mock.method(taskService, 'getProjectOptions', (async () => ({ status: 1, message: 'ok', data: { departments: [{ id: '3', name: 'Team Alpha' }, { id: '4', name: 'Team Beta' }] } })) as never)
+  mock.method(taskService, 'getProjectOptions', (async () => ({ status: 1, message: 'ok', data: { departments: [{ id: '3', name: 'Team Alpha' }, { id: '4', name: 'Team Beta' }], users: options.timeline?.users ?? [] } })) as never)
+  const projectAsks: Array<Record<string, unknown>> = []
+  mock.method(taskService, 'getProjectRecords', (async (_context: unknown, asked: Record<string, unknown>) => {
+    projectAsks.push(clone(asked))
+    const list = options.timeline?.projects ?? []
+    return { status: 1, message: 'ok', data: { projects: list, pagination: { current_page: 1, last_page: 1, per_page: 100, total: list.length } } }
+  }) as never)
 
   const held: Array<() => void> = []
   const server: FakeServer = {
@@ -226,16 +241,27 @@ export async function mountGantt(options: MountOptions): Promise<GanttHarness> {
   const opened: string[] = []
   const scales: string[] = []
   const filtersSeen: Array<Record<string, unknown>> = []
-  const props: Record<string, unknown> = {
-    params: { projectId: 31 },
-    scale: 'day',
-    filters: NO_GANTT_FILTERS,
-    onScaleChange: (scale: string) => scales.push(scale),
-    onFiltersChange: (next: Record<string, unknown>) => filtersSeen.push(next),
-    onOpenTask: (taskId: string) => opened.push(taskId),
-    ...options.props,
-  }
-  const render = async () => k.render(k.h(GanttView, props))
+  const states: GanttHarness['states'] = []
+  const props: Record<string, unknown> = options.timeline
+    ? {
+        mode: options.timeline.mode,
+        projectId: options.timeline.projectId,
+        state: { scale: 'day', filters: NO_GANTT_FILTERS },
+        // What a page would do with the address: remember it. The test hands it back with `rerender({ state })`, as the router would.
+        onStateChange: (next: { scale: string; filters: Record<string, unknown> }) => states.push(clone(next)),
+        onOpenTask: (taskId: string) => opened.push(taskId),
+        ...options.props,
+      }
+    : {
+        params: { projectId: 31 },
+        scale: 'day',
+        filters: NO_GANTT_FILTERS,
+        onScaleChange: (scale: string) => scales.push(scale),
+        onFiltersChange: (next: Record<string, unknown>) => filtersSeen.push(next),
+        onOpenTask: (taskId: string) => opened.push(taskId),
+        ...options.props,
+      }
+  const render = async () => k.render(k.h(options.timeline ? TimelineBody : GanttView, props))
   await render()
 
   const settle = async (ms = 20) => {
@@ -250,6 +276,8 @@ export async function mountGantt(options: MountOptions): Promise<GanttHarness> {
     feedGate,
     feed,
     props,
+    states,
+    projectAsks,
     rerender: async (changes) => {
       Object.assign(props, changes ?? {})
       await render()
@@ -262,7 +290,7 @@ export async function mountGantt(options: MountOptions): Promise<GanttHarness> {
     q: (selector) => k.one(selector),
     qa: (selector) => k.all(selector),
     bar: (key) => {
-      const found = k.one(`[data-gantt-bar="${key}"], [data-gantt-deadline="${key}"], [data-gantt-milestone="${key}"]`)
+      const found = k.one(`[data-gantt-bar="${key}"], [data-gantt-deadline="${key}"], [data-gantt-milestone="${key}"], [data-gantt-event="${key}"]`)
       if (!found) throw new Error(`no shape for ${key}`)
       return found
     },

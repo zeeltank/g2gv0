@@ -43,6 +43,10 @@ import {
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import type { MutationResult } from '@/hooks/use-onboarding'
+import { preselectableOffer } from './onboarding-offer-param'
+import { labelFor, type OrgReferenceState } from './org-reference'
+import { WorkLocationField } from './work-location-field'
 import {
   ALL,
   Initials,
@@ -286,10 +290,22 @@ const EMPTY_JOURNEY = {
   probation_end: '',
 }
 
+/** The day a stored date reads as to a person: 30 Dec 2026. */
+function displayDate(value?: string | null) {
+  if (!value) return null
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!match) return value
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 export function JourneySheet({
   open,
   journey,
   options,
+  orgReference,
   saving,
   onClose,
   onSubmit,
@@ -297,12 +313,22 @@ export function JourneySheet({
   open: boolean
   journey: OnbJourney | null
   options: OnbFilterOptions | null
+  orgReference: OrgReferenceState
   saving: boolean
   onClose: () => void
   onSubmit: (payload: JourneyPayload) => void
 }) {
   const [form, setForm] = React.useState(EMPTY_JOURNEY)
   const [error, setError] = React.useState<string | null>(null)
+
+  /*
+   * A journey that was started from an accepted offer OWNS the facts the offer
+   * already settled: who the hire is, what the role is, when they join and under
+   * whom. Re-typing them here let the two records drift apart, so they are shown
+   * but locked; change the offer (or the employee record) to change them.
+   * Location, buddy and probation dates are onboarding's own and stay editable.
+   */
+  const fromOffer = Boolean(journey?.offer_id)
 
   const signature = open ? `open:${journey?.id ?? 'new'}` : 'closed'
   const [lastSignature, setLastSignature] = React.useState(signature)
@@ -324,8 +350,10 @@ export function JourneySheet({
             buddy_id: journey.buddy_id ? String(journey.buddy_id) : ALL,
             joining_date: journey.joining_date ?? '',
             probation_start: journey.probation_start ?? '',
-              probation_end: journey.probation_end ?? '',
-            }
+            probation_end: journey.probation_end ?? '',
+          }
+          // A new journey starts blank. Nothing is pre-filled from a candidate's
+          // home city: where someone works is the organisation's decision.
           : EMPTY_JOURNEY,
       )
     }
@@ -361,16 +389,25 @@ export function JourneySheet({
     <Sheet open={open} onOpenChange={(value) => !value && onClose()}>
       <SheetContent side="right" className="w-full max-w-lg sm:max-w-lg">
         <SheetHeader>
-          <SheetTitle>{journey ? 'Edit Journey' : 'New Onboarding Journey'}</SheetTitle>
+          <SheetTitle>{journey ? 'Edit journey' : 'New onboarding journey'}</SheetTitle>
         </SheetHeader>
 
         <div className="flex max-h-[calc(100vh-12rem)] flex-col gap-4 overflow-y-auto py-4 pr-1 custom-scrollbar">
+          {fromOffer && (
+            <p className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              This journey was started from an accepted offer. The hire, role, department, manager and joining date
+              come from that offer and cannot be changed here.
+            </p>
+          )}
+
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs font-semibold text-muted-foreground">
               Hire name<span className="ml-0.5 text-destructive">*</span>
             </Label>
             <Input
               value={form.candidate_name}
+              readOnly={fromOffer}
+              disabled={fromOffer}
               onChange={(event) => setForm((state) => ({ ...state, candidate_name: event.target.value }))}
             />
           </div>
@@ -381,6 +418,8 @@ export function JourneySheet({
               <Input
                 type="email"
                 value={form.candidate_email}
+                readOnly={fromOffer}
+                disabled={fromOffer}
                 onChange={(event) => setForm((state) => ({ ...state, candidate_email: event.target.value }))}
               />
             </div>
@@ -388,6 +427,8 @@ export function JourneySheet({
               <Label className="text-xs font-semibold text-muted-foreground">Phone</Label>
               <Input
                 value={form.candidate_phone}
+                readOnly={fromOffer}
+                disabled={fromOffer}
                 onChange={(event) => setForm((state) => ({ ...state, candidate_phone: event.target.value }))}
               />
             </div>
@@ -398,16 +439,16 @@ export function JourneySheet({
               <Label className="text-xs font-semibold text-muted-foreground">Position</Label>
               <Input
                 value={form.position}
+                readOnly={fromOffer}
+                disabled={fromOffer}
                 onChange={(event) => setForm((state) => ({ ...state, position: event.target.value }))}
               />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Location</Label>
-              <Input
-                value={form.location}
-                onChange={(event) => setForm((state) => ({ ...state, location: event.target.value }))}
-              />
-            </div>
+            <WorkLocationField
+              value={form.location}
+              reference={orgReference}
+              onChange={(location) => setForm((state) => ({ ...state, location }))}
+            />
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -415,6 +456,7 @@ export function JourneySheet({
             <Select
               value={form.department_id}
               options={withAll(options?.departments ?? [], 'Not set')}
+              disabled={fromOffer}
               onChange={(value) => setForm((state) => ({ ...state, department_id: value }))}
             />
           </div>
@@ -425,6 +467,7 @@ export function JourneySheet({
               <Select
                 value={form.manager_id}
                 options={withAll(options?.employees ?? [], 'Not set')}
+                disabled={fromOffer}
                 onChange={(value) => setForm((state) => ({ ...state, manager_id: value }))}
               />
             </div>
@@ -442,6 +485,7 @@ export function JourneySheet({
             <Label className="text-xs font-semibold text-muted-foreground">Date of joining</Label>
             <DatePicker
               value={form.joining_date || undefined}
+              disabled={fromOffer}
               onChange={(value) => setForm((state) => ({ ...state, joining_date: dateValue(value) }))}
             />
           </div>
@@ -463,7 +507,11 @@ export function JourneySheet({
             </div>
           </div>
 
-          {error && <p className="text-xs font-medium text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {error}
+            </p>
+          )}
         </div>
 
         <SheetFooter>
@@ -480,79 +528,120 @@ export function JourneySheet({
 }
 
 /**
- * "Start from Accepted Offer" - the same handoff the Recruitment Center's offer
- * row triggers. Only offers with no journey yet are listed, which is what
- * GET /onboarding/filters already filters for.
+ * "Start onboarding from an accepted offer" - the handoff the Recruitment
+ * Center's offer row triggers. The picker lists ONLY accepted offers that have no
+ * journey yet (that is what GET /onboarding/filters returns), and the server
+ * answers 422 with a plain sentence for anything else; that sentence is shown
+ * in here, where the person is looking, not only in a banner behind the overlay.
  */
 export function StartFromOfferDialog({
   open,
   options,
+  orgReference,
+  initialOfferId,
   saving,
   onClose,
+  onOpenRecruitment,
   onSubmit,
 }: {
   open: boolean
   options: OnbFilterOptions | null
+  orgReference: OrgReferenceState
+  /** The offer a Recruitment handoff asked for. Applied once per opening. */
+  initialOfferId?: string | null
   saving: boolean
   onClose: () => void
-  onSubmit: (offerId: number) => void
+  onOpenRecruitment: () => void
+  onSubmit: (offerId: number) => Promise<MutationResult>
 }) {
-  const [offerId, setOfferId] = React.useState('')
+  // null = the person has not touched the select yet, so the handoff id applies.
+  const [chosenId, setChosenId] = React.useState<string | null>(null)
+  const [error, setError] = React.useState<string | null>(null)
   const [lastOpen, setLastOpen] = React.useState(open)
 
   if (open !== lastOpen) {
     setLastOpen(open)
-    if (open) setOfferId('')
+    // Every opening, and every closing, starts clean: a stale id or message never carries over.
+    setChosenId(null)
+    setError(null)
   }
 
   const offers = options?.offers ?? []
+  const offerId = chosenId ?? preselectableOffer(initialOfferId, offers)
   const selected = offers.find((offer) => offer.value === offerId)
+
+  const department =
+    labelFor(options?.departments ?? [], selected?.department_id) ?? labelFor(orgReference.departments, selected?.department_id)
+  const manager =
+    labelFor(options?.employees ?? [], selected?.manager_id) ?? labelFor(orgReference.managers, selected?.manager_id)
+  const location = selected?.location
+    ? (labelFor(orgReference.locations, selected.location) ?? selected.location)
+    : null
+
+  const submit = async () => {
+    if (!selected) return
+    setError(null)
+    const outcome = await onSubmit(Number(selected.value))
+    if (!outcome.ok) setError(outcome.message)
+  }
+
+  const detail = (label: string, value: string | null | undefined, fallback = 'Not set') => (
+    <div>
+      <p className="text-muted-foreground">{label}</p>
+      <p className="font-semibold text-foreground">{value || fallback}</p>
+    </div>
+  )
 
   return (
     <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Start Onboarding from an Offer</DialogTitle>
+          <DialogTitle>Start onboarding from an accepted offer</DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col gap-4 py-2">
           {offers.length === 0 ? (
-            <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-              Every open offer already has an onboarding journey.
-            </p>
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-4 py-8 text-center">
+              <p className="text-sm text-muted-foreground">
+                No accepted offers are waiting. Accept an offer in Recruitment first.
+              </p>
+              <Button variant="outline" size="sm" onClick={onOpenRecruitment}>
+                Open Recruitment
+              </Button>
+            </div>
           ) : (
             <>
               <div className="flex flex-col gap-1.5">
-                <Label className="text-xs font-semibold text-muted-foreground">Offer</Label>
+                <Label className="text-xs font-semibold text-muted-foreground">Accepted offer</Label>
                 <Select
                   value={offerId}
                   options={offers}
                   placeholder="Select an offer"
-                  onChange={setOfferId}
+                  onChange={(value) => {
+                    setChosenId(value)
+                    setError(null)
+                  }}
                 />
               </div>
 
               {selected && (
                 <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/20 p-3 text-xs">
-                  <div>
-                    <p className="text-muted-foreground">Candidate</p>
-                    <p className="font-semibold text-foreground">{selected.candidate_name ?? '—'}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Position</p>
-                    <p className="font-semibold text-foreground">{selected.position ?? '—'}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Joining date</p>
-                    <p className="font-semibold text-foreground">{selected.start_date ?? '—'}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground">Email</p>
-                    <p className="font-semibold text-foreground">{selected.candidate_email ?? '—'}</p>
-                  </div>
+                  {detail('Candidate', selected.candidate_name, '—')}
+                  {detail('Position', selected.position, '—')}
+                  {detail('Joining date', displayDate(selected.start_date), '—')}
+                  {detail('Email', selected.candidate_email, '—')}
+                  {detail('Department', department)}
+                  {detail('Reporting manager', manager, 'Not named on the offer')}
+                  {detail('Work location', location)}
                 </div>
               )}
             </>
+          )}
+
+          {error && (
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
           )}
         </div>
 
@@ -560,7 +649,7 @@ export function StartFromOfferDialog({
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => offerId && onSubmit(Number(offerId))} disabled={!offerId || saving}>
+          <Button onClick={submit} disabled={!selected || saving}>
             Start onboarding
           </Button>
         </DialogFooter>

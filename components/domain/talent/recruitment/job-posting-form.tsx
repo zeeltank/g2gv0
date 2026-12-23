@@ -1,25 +1,34 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { CAPABILITY_LIBRARY_ACCESS_LINK } from '@/lib/gtg-navigation'
 
 import { X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import {
   EDUCATION_LEVELS,
   EMPLOYMENT_TYPES,
   EXPERIENCE_LEVELS,
+  POSTING_STATUS_LABELS,
+  POSTING_STATUS_OPTIONS,
+  PRIORITY_LEVELS,
   WORK_MODES,
   asOptions,
+  normalisePostingStatus,
+  normalisePriority,
 } from '@/lib/recruitment-vocabulary'
 import { Textarea } from '@/components/ui/textarea'
 import { readLaravelSession } from '@/lib/laravel-session'
+import { getLaravelContext } from '@/lib/laravel-context'
 import { recruitmentService } from '@/services/talent'
+import { employeeDirectoryService } from '@/services/organization/employee-directory'
 import type { JobPostingApi } from '@/types/recruitment'
+import { personDisplayName, toDateKey } from './recruitment-format'
 
 interface Department { id: string; department: string }
 interface JobRole { id: string; jobrole: string; department: string; description?: string }
@@ -29,7 +38,7 @@ interface FormValues {
   experienceRequired: string; skillsRequired: string; educationRequirement: string
   certifications: string; jobDescription: string; salaryRangeMin: string
   salaryRangeMax: string; numberOfPositions: string; openingDate: string; applicationDeadline: string
-  urgency: string; benefits: string; status: string
+  urgency: string; benefits: string; status: string; reportingManager: string
 }
 type Errors = Partial<Record<keyof FormValues, string>>
 
@@ -37,8 +46,13 @@ const emptyForm: FormValues = {
   title: '', department: '', location: '', employmentType: '', workMode: '', experienceRequired: '',
   skillsRequired: '', educationRequirement: '', certifications: '', jobDescription: '',
   salaryRangeMin: '', salaryRangeMax: '', numberOfPositions: '1', openingDate: '', applicationDeadline: '',
-  urgency: '', benefits: '', status: 'active',
+  urgency: '', benefits: '', status: 'active', reportingManager: '',
 }
+
+const CUSTOM_LOCATION = '__custom_location__'
+
+/** A new posting can only be saved Active or Inactive: the create route's status rule accepts those two. Editing offers all four. */
+const CREATE_STATUS_OPTIONS = POSTING_STATUS_OPTIONS.filter((option) => option.value === 'active' || option.value === 'inactive')
 
 function flattenResponse(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
@@ -55,12 +69,16 @@ export function JobPostingForm({
   onSaved: () => Promise<void> | void
 }) {
   const { resolveAccessLink } = useSidebarNavigation()
+  const context = getLaravelContext()
   const [form, setForm] = useState<FormValues>(emptyForm)
   const [errors, setErrors] = useState<Errors>({})
   const [message, setMessage] = useState<string | null>(null)
   const [departments, setDepartments] = useState<Department[]>([])
   const [roles, setRoles] = useState<JobRole[]>([])
   const [roleSkills, setRoleSkills] = useState<JobRoleSkill[]>([])
+  const [locations, setLocations] = useState<{ id: number; name: string }[]>([])
+  const [managers, setManagers] = useState<{ label: string; value: string }[]>([])
+  const [locationChoice, setLocationChoice] = useState('')
   /*
    * EVERY SKILL THIS ORGANISATION HAS, not only the ones already mapped to the
    * chosen role.
@@ -77,21 +95,44 @@ export function JobPostingForm({
   const [loadingRoles, setLoadingRoles] = useState(false)
   const [loadingSkills, setLoadingSkills] = useState(false)
   const [saving, setSaving] = useState(false)
+  /**
+   * The text this form itself put in the description from a role, and the role it
+   * did that for. A description is only ever replaced while it is still exactly
+   * what the form wrote (or empty): once a person has typed in it, picking another
+   * role leaves their words alone. The role's skills are likewise offered ONCE per
+   * role and merged into the skills already chosen, never swapped for them.
+   */
+  const autoDescription = useRef('')
+  const autoFilledRole = useRef<string | null>(null)
+  /** The description as it is right now, readable inside the async role effect without making it a dependency of it. */
+  const descriptionNow = useRef('')
+  useEffect(() => { descriptionNow.current = form.jobDescription }, [form.jobDescription])
 
   const change = (field: keyof FormValues, value: string) => {
-    setForm((current) => ({ ...current, [field]: value }))
+    setForm((current) => {
+      const next = { ...current, [field]: value }
+      /*
+       * A different DEPARTMENT means the chosen role (a row of the old
+       * department's list) no longer applies, so it is cleared - otherwise the
+       * Select showed its placeholder while the stale role id was still what got
+       * posted as the title. Skills and the description are NOT touched: they
+       * were wiped on every department or role pick, which threw away work.
+       * A title that was typed free-hand (not a role id) is kept.
+       */
+      if (field === 'department' && roles.some((role) => role.id === current.title)) next.title = ''
+      return next
+    })
     setErrors((current) => ({ ...current, [field]: undefined }))
-    if (field === 'department' || field === 'title') {
-      setSelectedSkills([])
-      setForm((current) => ({ ...current, [field]: value, skillsRequired: '' }))
-    }
   }
 
   useEffect(() => {
     queueMicrotask(() => {
+      autoDescription.current = ''
+      autoFilledRole.current = null
       if (!editingJob) {
         setForm(emptyForm)
         setSelectedSkills([])
+        setLocationChoice('')
         return
       }
       const skills = (editingJob.skills ?? '').split(',').map((item) => item.trim()).filter(Boolean)
@@ -104,11 +145,14 @@ export function JobPostingForm({
         educationRequirement: editingJob.education ?? '', certifications: editingJob.certifications ?? '',
         jobDescription: editingJob.description ?? '', salaryRangeMin: String(editingJob.min_salary ?? ''),
         salaryRangeMax: String(editingJob.max_salary ?? ''), numberOfPositions: String(editingJob.positions ?? '1'),
-        openingDate: editingJob.start_date ?? '',
-        applicationDeadline: editingJob.deadline ?? editingJob.end_date ?? '',
-        urgency: editingJob.priority_level ?? '', benefits: editingJob.benefits ?? '',
-        status: editingJob.status ?? 'active',
+        openingDate: toDateKey(editingJob.start_date),
+        applicationDeadline: toDateKey(editingJob.deadline ?? editingJob.end_date),
+        // The server stores 'Critical', 'High'... and 'Active' capitalised; the options are compared case-insensitively.
+        urgency: normalisePriority(editingJob.priority_level), benefits: editingJob.benefits ?? '',
+        status: normalisePostingStatus(editingJob.status) || 'active',
+        reportingManager: editingJob.hiring_manager_id == null ? '' : String(editingJob.hiring_manager_id),
       })
+      setLocationChoice('')
     })
   }, [editingJob])
 
@@ -138,63 +182,31 @@ export function JobPostingForm({
   }, [])
 
   useEffect(() => {
-    const session = readLaravelSession()
-    if (!session?.APP_URL) return
+    if (!context.token || !context.subInstituteId) return
     queueMicrotask(() => setLoadingDepartments(true))
-    /*
-     * SCOPED TO THE ORGANISATION'S INDUSTRY, deliberately.
-     *
-     * An organisation sees the departments of its own industry and no others -
-     * tenant 6 is Information Technology, so it gets those four and not the
-     * Infocomm Technology ones sitting in the same table.
-     *
-     * The one thing to know when a department looks absent: `industries` is a
-     * property of each ROLE, not of the department, and the same department can
-     * hold roles under both labels. On tenant 6, Development has 93 roles under
-     * Information Technology and 8 under Infocomm Technology; Sales and
-     * Marketing is 13 and 11. A department therefore appears as soon as ONE of
-     * its roles matches, while the role picker below shows only the matching
-     * ones - so a role can be missing from a department that is present.
-     *
-     * `org_type` empty is NOT the same as unfiltered: the endpoint matches it as
-     * a literal empty string and returns nothing, which is why the parameter is
-     * omitted rather than sent blank.
-     */
-    const params = new URLSearchParams({
-      table: 's_user_jobrole',
-      'filters[sub_institute_id]': String(session.sub_institute_id),
-      group_by: 'department',
-      'order_by[column]': 'department',
-      'order_by[direction]': 'asc',
-    })
-    if (session.org_type) params.set('filters[industries]', session.org_type)
-    fetch(`${session.APP_URL}/table_data?${params}`, { headers: { Authorization: `Bearer ${session.token}` } })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Failed to fetch departments: ${response.status}`)
-        const items = flattenResponse(await response.json())
-        /*
-         * KNOWN WRONG, DELIBERATELY UNCHANGED - see the note below.
-         *
-         * `item.id` is the s_user_jobrole row id, not a department id, so when a
-         * role carries no department_id this sends a job-role id as the
-         * posting's department_id. That is 29 of the 36 department groups on
-         * tenant 6: they have a department NAME but no row in hrms_departments
-         * and no department_id on the role, so no correct id exists to send.
-         *
-         * Sending null instead is not an option today: store() validates
-         * department_id as `required|integer`, so 29 of 36 departments would
-         * stop being able to create a posting at all. Fixing it properly means
-         * deciding which table owns departments and reconciling the two, which
-         * is a data decision, not a dropdown one. Left as it was, and reported.
-         */
-        setDepartments(items.map((item, index) => ({
-          id: String(item.department_id ?? item.id ?? index + 1),
-          department: String(item.department ?? ''),
+    employeeDirectoryService.referenceData(context)
+      .then((response) => {
+        const reference = response?.data
+        setDepartments((reference?.departments ?? []).map((item) => ({
+          id: String(item.id),
+          department: item.name,
         })).filter((item) => item.department))
+        setLocations((reference?.locations ?? []).map((item) => ({ id: item.id, name: item.name })))
+        // The reporting manager comes from the organisation's own people, never typed as an id.
+        setManagers((reference?.managers ?? []).map((person) => {
+          const name = personDisplayName(person)
+          return { label: person.employee_no ? `${name} (${person.employee_no})` : name, value: String(person.id) }
+        }).filter((item) => item.label.trim()))
       })
-      .catch((cause) => setMessage(cause instanceof Error ? cause.message : 'Failed to fetch departments.'))
+      .catch((cause) => setMessage(cause instanceof Error ? cause.message : 'Failed to fetch organisation reference data.'))
       .finally(() => setLoadingDepartments(false))
-  }, [])
+  }, [context])
+
+  useEffect(() => {
+    if (!editingJob || !locations.length) return
+    const match = locations.find((item) => item.name === editingJob.location)
+    queueMicrotask(() => setLocationChoice(match ? String(match.id) : CUSTOM_LOCATION))
+  }, [editingJob, locations])
 
   useEffect(() => {
     const session = readLaravelSession()
@@ -236,8 +248,16 @@ export function JobPostingForm({
     const session = readLaravelSession()
     const role = roles.find((item) => item.id === form.title)
     if (!session?.APP_URL || !role) return
+    // Offered once per role, and never while editing an existing posting: its skills and description are already what the person wrote.
+    if (editingJob || autoFilledRole.current === role.id) return
+    let cancelled = false
     queueMicrotask(() => {
-      if (!editingJob && role.description) setForm((current) => ({ ...current, jobDescription: role.description ?? '' }))
+      // The description is replaced only while it is still empty or exactly what this form wrote from the previous role.
+      const untouched = !descriptionNow.current.trim() || descriptionNow.current === autoDescription.current
+      if (untouched && role.description) {
+        autoDescription.current = role.description
+        setForm((current) => ({ ...current, jobDescription: role.description ?? '' }))
+      }
       setLoadingSkills(true)
     })
     const params = new URLSearchParams({
@@ -255,15 +275,18 @@ export function JobPostingForm({
             : String(raw ?? '')
           return { id: String(item.id ?? index), SkillName: name }
         }).filter((item) => item.SkillName)
+        if (cancelled) return
         setRoleSkills(next)
-        if (!editingJob && next.length) {
+        autoFilledRole.current = role.id
+        if (next.length) {
           const names = next.map((item) => item.SkillName)
-          setSelectedSkills(names)
-          setForm((current) => ({ ...current, skillsRequired: names.join(', ') }))
+          // Merged INTO the skills already chosen: picking a role adds its skills, it does not replace the ones HR picked.
+          setSelectedSkills((current) => Array.from(new Set([...current, ...names])))
         }
       })
-      .catch((cause) => setMessage(cause instanceof Error ? cause.message : 'Failed to fetch skills.'))
-      .finally(() => setLoadingSkills(false))
+      .catch((cause) => { if (!cancelled) setMessage(cause instanceof Error ? cause.message : 'Failed to fetch skills.') })
+      .finally(() => { if (!cancelled) setLoadingSkills(false) })
+    return () => { cancelled = true }
   }, [editingJob, form.title, roles])
 
   /*
@@ -314,18 +337,25 @@ export function JobPostingForm({
 
     // The window still has to run forwards if both ends are given.
     if (form.openingDate && form.applicationDeadline
-      && new Date(`${form.openingDate}T00:00:00`) > new Date(`${form.applicationDeadline}T00:00:00`)) {
+      && new Date(`${toDateKey(form.openingDate)}T00:00:00`) > new Date(`${toDateKey(form.applicationDeadline)}T00:00:00`)) {
       next.openingDate = 'Applications cannot open after they close'
     }
 
     /*
-     * A deadline already past is still refused - not because the field is
-     * required, but because a posting that closed yesterday cannot be applied
-     * to, and saving one silently is worse than saying so.
+     * A deadline already past is still refused for a NEW date - not because the
+     * field is required, but because a posting that closed yesterday cannot be
+     * applied to, and saving one silently is worse than saying so.
+     *
+     * Only when the deadline was CHANGED, though. The rule also fired on an
+     * unchanged, already-passed deadline, so a closed posting could not be edited
+     * at all (not even to fix its title or reopen it) without first inventing a
+     * new closing date.
      */
-    if (form.applicationDeadline) {
+    const storedDeadline = toDateKey(editingJob?.deadline ?? editingJob?.end_date)
+    const deadlineChanged = !editingJob || toDateKey(form.applicationDeadline) !== storedDeadline
+    if (form.applicationDeadline && deadlineChanged) {
       const today = new Date(); today.setHours(0, 0, 0, 0)
-      if (new Date(`${form.applicationDeadline}T00:00:00`) < today) {
+      if (new Date(`${toDateKey(form.applicationDeadline)}T00:00:00`) < today) {
         next.applicationDeadline = 'Application deadline must be in the future'
       }
     }
@@ -353,10 +383,9 @@ export function JobPostingForm({
     setSaving(true)
     setMessage(null)
     try {
-      const analysis = await recruitmentService.analyzeJobDescription(form.jobDescription)
       const data = new FormData()
       const role = roles.find((item) => item.id === form.title)
-      Object.entries({
+      const entries: Record<string, string> = {
         department_id: form.department, user_id: String(session.user_id), location: form.location,
         employment_type: form.employmentType, work_mode: form.workMode,
         title: role?.jobrole ?? form.title,
@@ -374,24 +403,28 @@ export function JobPostingForm({
          * the controller uses filled(), so '' falls back to resolving by name.
          */
         jobrole_id: role ? String(role.id) : '',
+        // A blank clears the manager; an id must be a person of this organisation (the server answers 422 otherwise).
+        hiring_manager_id: form.reportingManager,
         experience: form.experienceRequired, education: form.educationRequirement,
         priority_level: form.urgency, positions: form.numberOfPositions,
         min_salary: form.salaryRangeMin, max_salary: form.salaryRangeMax,
         // Empty string, not null: this becomes FormData, which takes no nulls.
         // The controller uses $request->filled(), so '' is stored as NULL.
-        start_date: form.openingDate,
-        deadline: form.applicationDeadline, skills: selectedSkills.join(', '),
+        start_date: toDateKey(form.openingDate),
+        deadline: toDateKey(form.applicationDeadline), skills: selectedSkills.join(', '),
         certifications: form.certifications, benefits: form.benefits,
-        description: form.jobDescription, status: form.status,
-      }).forEach(([key, value]) => data.set(key, value))
-      const result = editingJob
-        ? await recruitmentService.updateJobForm(editingJob.id, data)
-        : await recruitmentService.createJobForm(data)
-      if (!editingJob) void recruitmentService.sendJobPostingWebhook(form, result.data, analysis)
+        description: form.jobDescription,
+      }
+      // 'Requested' is set only by the approval chain: a client never sends it, and it is not sent back unchanged either.
+      if (form.status !== 'requested') entries.status = form.status
+      Object.entries(entries).forEach(([key, value]) => data.set(key, value))
+      if (editingJob) await recruitmentService.updateJobForm(editingJob.id, data)
+      else await recruitmentService.createJobForm(data)
       await onSaved()
       onClose()
     } catch (cause) {
       const raw = cause instanceof Error ? cause.message : `Failed to ${editingJob ? 'update' : 'create'} job posting`
+      if (/reporting manager/i.test(raw)) setErrors((current) => ({ ...current, reportingManager: raw }))
       setMessage(raw.includes('No talent records found for this department')
         ? "Department validation failed. The selected department doesn't have any talent records. Please contact support."
         : raw)
@@ -400,12 +433,6 @@ export function JobPostingForm({
     }
   }
 
-  /*
-   * The asterisk is now a fact, not decoration. Every field rendered through
-   * here used to carry one unconditionally, so Benefits looked mandatory - and
-   * was, in the validator - while Certifications beside it was optional and
-   * rendered without `field()` entirely just to avoid the star.
-   */
   /*
    * OPTIONAL IS THE DEFAULT.
    *
@@ -424,26 +451,28 @@ export function JobPostingForm({
     label: string,
     node: React.ReactNode,
     full = false,
-    optional = true,
+    optional: boolean | null = true,
   ) => (
     <div className={`space-y-2 ${full ? 'sm:col-span-2' : ''}`}>
-      <label className="text-sm font-medium">
-        {label}{' '}
-        {optional
-          ? <span className="font-normal text-muted-foreground">(optional)</span>
-          : <span className="text-destructive">*</span>}
+      <label htmlFor={`jp-${key}`} className="text-sm font-medium">
+        {label}
+        {optional === null ? null : optional
+          ? <span className="ml-1 font-normal text-muted-foreground">(optional)</span>
+          : <span className="ml-1 text-destructive">*</span>}
       </label>
       {node}
       {errors[key] && <p className="text-sm font-medium text-destructive">{errors[key]}</p>}
     </div>
   )
 
+  const statusRequested = form.status === 'requested'
+
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-5">
-      {message && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{message}</div>}
+      {message && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{message}</div>}
       <fieldset disabled={readOnly || saving} className="grid gap-4 sm:grid-cols-2">
-        {field('department', 'Department', <Select value={form.department} onChange={(value) => change('department', value)} placeholder={loadingDepartments ? 'Loading departments...' : 'Select department'} options={departments.map((item) => ({ label: item.department, value: item.id }))} />)}
-        {fieldRequired('title', 'Job Title', <Select value={form.title} onChange={(value) => change('title', value)} disabled={!form.department} placeholder={loadingRoles ? 'Loading job roles...' : 'Select job title'} options={roles.map((item) => ({ label: item.jobrole, value: item.id }))} />)}
+        {field('department', 'Department', <Select id="jp-department" value={form.department} onChange={(value) => change('department', value)} placeholder={loadingDepartments ? 'Loading departments...' : 'Select department'} options={departments.map((item) => ({ label: item.department, value: item.id }))} />)}
+        {fieldRequired('title', 'Job Title', <Select id="jp-title" value={form.title} onChange={(value) => change('title', value)} disabled={!form.department} placeholder={loadingRoles ? 'Loading job roles...' : 'Select job title'} options={roles.map((item) => ({ label: item.jobrole, value: item.id }))} />)}
         {/*
           * ADDS A ROLE WITHOUT DESTROYING THIS FORM.
           *
@@ -469,27 +498,63 @@ export function JobPostingForm({
             Opens in a new tab — this posting is kept. Re-select the department to pick up a new role.
           </span>
         </div>
-        {field('location', 'Location', <Input value={form.location} onChange={(e) => change('location', e.target.value)} placeholder="Enter job location" />)}
-        {field('employmentType', 'Employment Type', <Select value={form.employmentType} onChange={(v) => change('employmentType', v)} placeholder="Select employment type" options={asOptions(EMPLOYMENT_TYPES)} />)}
+        {field('location', 'Location', locations.length > 0 ? (
+          <div className="space-y-2">
+            <Select
+              id="jp-location"
+              value={locationChoice}
+              onChange={(value) => {
+                setLocationChoice(value)
+                if (value === CUSTOM_LOCATION) change('location', '')
+                else change('location', locations.find((item) => String(item.id) === value)?.name ?? '')
+              }}
+              placeholder="Select a centre or custom location"
+              options={[
+                ...locations.map((item) => ({ label: item.name, value: String(item.id) })),
+                { label: 'Custom location', value: CUSTOM_LOCATION },
+              ]}
+            />
+            {locationChoice === CUSTOM_LOCATION && (
+              <Input aria-label="Custom location" value={form.location} onChange={(e) => change('location', e.target.value)} placeholder="Enter location or remote arrangement" />
+            )}
+          </div>
+        ) : (
+          <Input id="jp-location" value={form.location} onChange={(e) => change('location', e.target.value)} placeholder="Enter location or remote arrangement" />
+        ))}
+        {field('employmentType', 'Employment Type', <Select id="jp-employmentType" value={form.employmentType} onChange={(v) => change('employmentType', v)} placeholder="Select employment type" options={asOptions(EMPLOYMENT_TYPES)} />)}
         {/* WHERE the work happens, which the contract type does not say. Kept a
             separate field so "Remote internship" is expressible - folding it
             into Employment Type would have made one of the two unaskable. */}
-        {field('workMode', 'Work Mode', <Select value={form.workMode} onChange={(v) => change('workMode', v)} placeholder="Select work mode" options={asOptions(WORK_MODES)} />, false, true)}
-        {field('experienceRequired', 'Experience Required', <Select value={form.experienceRequired} onChange={(v) => change('experienceRequired', v)} placeholder="Select experience level" options={asOptions(EXPERIENCE_LEVELS)} />)}
-        {field('educationRequirement', 'Education Requirement', <Select value={form.educationRequirement} onChange={(v) => change('educationRequirement', v)} placeholder="Select education level" options={asOptions(EDUCATION_LEVELS)} />)}
-        {field('urgency', 'Priority Level', <Select value={form.urgency} onChange={(v) => change('urgency', v)} placeholder="Select priority" options={['High', 'Medium', 'Low'].map((v) => ({ label: v, value: v }))} />)}
-        {field('numberOfPositions', 'Number of Positions', <Input type="number" min={1} value={form.numberOfPositions} onChange={(e) => change('numberOfPositions', e.target.value)} />)}
-        {field('salaryRangeMin', 'Minimum Salary', <Input type="number" min={0} placeholder="e.g., 80000" value={form.salaryRangeMin} onChange={(e) => change('salaryRangeMin', e.target.value)} />)}
-        {field('salaryRangeMax', 'Maximum Salary', <Input type="number" min={0} placeholder="e.g., 120000" value={form.salaryRangeMax} onChange={(e) => change('salaryRangeMax', e.target.value)} />)}
+        {field('workMode', 'Work Mode', <Select id="jp-workMode" value={form.workMode} onChange={(v) => change('workMode', v)} placeholder="Select work mode" options={asOptions(WORK_MODES)} />, false, true)}
+        {field('experienceRequired', 'Experience Required', <Select id="jp-experienceRequired" value={form.experienceRequired} onChange={(v) => change('experienceRequired', v)} placeholder="Select experience level" options={asOptions(EXPERIENCE_LEVELS)} />)}
+        {field('educationRequirement', 'Education Requirement', <Select id="jp-educationRequirement" value={form.educationRequirement} onChange={(v) => change('educationRequirement', v)} placeholder="Select education level" options={asOptions(EDUCATION_LEVELS)} />)}
+        {/* All four words the requisition list can show, including Critical. */}
+        {field('urgency', 'Priority Level', <Select id="jp-urgency" value={form.urgency} onChange={(v) => change('urgency', v)} placeholder="Select priority" options={PRIORITY_LEVELS.map((v) => ({ label: v, value: v }))} />)}
+        {/* WHO THE HIRE WILL REPORT TO. Chosen from the organisation's people, saved
+            as hiring_manager_id, and used as the default Report manager when an offer
+            is made against this posting. */}
+        {field('reportingManager', 'Reporting manager', <Select id="jp-reportingManager" value={form.reportingManager} onChange={(v) => change('reportingManager', v)} placeholder={loadingDepartments ? 'Loading people...' : 'Select reporting manager'} options={[{ label: 'No reporting manager', value: '' }, ...managers]} />)}
+        {field('numberOfPositions', 'Number of Positions', <Input id="jp-numberOfPositions" type="number" min={1} value={form.numberOfPositions} onChange={(e) => change('numberOfPositions', e.target.value)} />)}
+        {field('salaryRangeMin', 'Minimum Salary', <Input id="jp-salaryRangeMin" type="number" min={0} placeholder="e.g., 80000" value={form.salaryRangeMin} onChange={(e) => change('salaryRangeMin', e.target.value)} />)}
+        {field('salaryRangeMax', 'Maximum Salary', <Input id="jp-salaryRangeMax" type="number" min={0} placeholder="e.g., 120000" value={form.salaryRangeMax} onChange={(e) => change('salaryRangeMax', e.target.value)} />)}
         {/* The application WINDOW. The detail sheet has rendered an "Opening
             Date" against a column that did not exist for as long as it has
             existed, so the field was permanently blank and neither form could
             offer it. Left blank the role is open as soon as it is published;
             dated in the future it stays off the public careers page until then,
             while HR still sees it here. */}
-        {field('openingDate', 'Applications Open', <Input type="date" max={form.applicationDeadline || undefined} value={form.openingDate} onChange={(e) => change('openingDate', e.target.value)} />, false, true)}
-        {field('applicationDeadline', 'Application Deadline', <Input type="date" min={form.openingDate || undefined} value={form.applicationDeadline} onChange={(e) => change('applicationDeadline', e.target.value)} />)}
-        {editingJob && field('status', 'Status', <Select value={form.status} onChange={(v) => change('status', v)} options={[{ label: 'Active', value: 'active' }, { label: 'Inactive', value: 'inactive' }, { label: 'Draft', value: 'draft' }]} />)}
+        {field('openingDate', 'Applications Open', <DatePicker id="jp-openingDate" value={toDateKey(form.openingDate) || undefined} onChange={(date) => change('openingDate', toDateKey(date as Date | string | undefined))} placeholder="Pick a date" />, false, true)}
+        {field('applicationDeadline', 'Application Deadline', <DatePicker id="jp-applicationDeadline" value={toDateKey(form.applicationDeadline) || undefined} onChange={(date) => change('applicationDeadline', toDateKey(date as Date | string | undefined))} placeholder="Pick a date" />)}
+        {/* Draft, Active, Inactive and Closed. A stored 'Requested' means the approval
+            chain still holds the posting: it is shown, and it cannot be changed here. */}
+        {field('status', 'Publication status', statusRequested ? (
+          <div id="jp-status" className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary">{POSTING_STATUS_LABELS.requested}</Badge>
+            <span className="text-xs text-muted-foreground">Set by the approval process. It changes when the approvers decide.</span>
+          </div>
+        ) : (
+          <Select id="jp-status" value={form.status} onChange={(v) => change('status', v)} options={editingJob ? POSTING_STATUS_OPTIONS : CREATE_STATUS_OPTIONS} />
+        ), false, null)}
         {field('skillsRequired', 'Required Skills', <div className="space-y-3">
           {!!selectedSkills.length && <div className="flex flex-wrap gap-2 rounded-md border bg-muted/30 p-3">{selectedSkills.map((skill) => <Badge key={skill} variant="secondary">{skill}<button type="button" aria-label={`Remove ${skill}`} onClick={() => { const next = selectedSkills.filter((item) => item !== skill); setSelectedSkills(next); setForm((current) => ({ ...current, skillsRequired: next.join(', ') })) }}><X className="ml-1 size-3" /></button></Badge>)}</div>}
           {/* The role's own skills are offered first because they are the
@@ -497,6 +562,7 @@ export function JobPostingForm({
               skill added to the library is reachable even before anyone has
               mapped it to a role. Duplicates are removed by name. */}
           <Select
+            id="jp-skillsRequired"
             placeholder={loadingSkills ? 'Loading skills...' : 'Select a skill to add'}
             options={(() => {
               const taken = new Set(selectedSkills.map((skill) => skill.toLowerCase()))
@@ -523,9 +589,9 @@ export function JobPostingForm({
             </p>
           )}
         </div>, true)}
-        <div className="space-y-2 sm:col-span-2"><label className="text-sm font-medium">Certifications</label><Input value={form.certifications} onChange={(e) => change('certifications', e.target.value)} placeholder="Enter required certifications" /></div>
-        {field('jobDescription', 'Job Description', <div><Textarea rows={8} maxLength={5000} value={form.jobDescription} onChange={(e) => change('jobDescription', e.target.value)} placeholder="Describe responsibilities and requirements" /><p className="mt-1 text-right text-xs text-muted-foreground">{form.jobDescription.length}/5000 characters</p></div>, true)}
-        {field('benefits', 'Benefits', <Textarea rows={4} value={form.benefits} onChange={(e) => change('benefits', e.target.value)} placeholder="Describe compensation and benefits, or leave blank" />, true, true)}
+        <div className="space-y-2 sm:col-span-2"><label htmlFor="jp-certifications" className="text-sm font-medium">Certifications</label><Input id="jp-certifications" value={form.certifications} onChange={(e) => change('certifications', e.target.value)} placeholder="Enter required certifications" /></div>
+        {field('jobDescription', 'Job Description', <div><Textarea id="jp-jobDescription" rows={8} maxLength={5000} value={form.jobDescription} onChange={(e) => change('jobDescription', e.target.value)} placeholder="Describe responsibilities and requirements" /><p className="mt-1 text-right text-xs text-muted-foreground">{form.jobDescription.length}/5000 characters</p></div>, true)}
+        {field('benefits', 'Benefits', <Textarea id="jp-benefits" rows={4} value={form.benefits} onChange={(e) => change('benefits', e.target.value)} placeholder="Describe compensation and benefits, or leave blank" />, true, true)}
       </fieldset>
       <div className="flex justify-end gap-3 border-t pt-5">
         <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>

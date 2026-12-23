@@ -19,6 +19,7 @@ import {
   employeeDirectoryService,
   type ReferenceData,
 } from '@/services/organization/employee-directory'
+import type { ScheduleSummaryData } from '@/services/hrms/schedules'
 import { rateKasbaItem, saveSkillConfirmations, type KasbaType } from '@/services/competency/kasba-rating-by-item'
 import { competencyGapService, type CompetencyGap } from '@/services/competency/gap'
 import {
@@ -35,6 +36,9 @@ import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { useAuth } from '@/hooks/use-auth'
 import { CAPABILITY_LIBRARY_ACCESS_LINK, COMPETENCY_LIBRARY_ACCESS_LINK } from '@/lib/gtg-navigation'
 import { isHrAdmin } from '@/types/role'
+import { AssignScheduleDialog } from '@/domain/hrms/hrit/attendance-management/manage-employee-attendance/assign-schedule-dialog'
+import { briefWeek, hasWorkingDay, personSchedule } from '@/lib/hrms/shift-schedule'
+import type { Shift } from '@/services/organization/shifts'
 
 const PersonalInfoTab = lazy(() =>
   import('@/domain/organization/edit-employee/personal-info-tab').then((m) => ({
@@ -307,12 +311,15 @@ function EmployeeOverviewSheet({
   const [activeTopTab, setActiveTopTab] = useState<(typeof TOP_TABS)[number]['id']>('personal-info')
   const [isTransferOpen, setIsTransferOpen] = useState(false)
   const [transferRefreshKey, setTransferRefreshKey] = useState(0)
+  // "Change schedule" opens the same assign dialog the Schedules tab uses, for this one person.
+  const [isScheduleOpen, setIsScheduleOpen] = useState(false)
+  const [scheduleDialogKey, setScheduleDialogKey] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [notice, setNotice] = useState('')
   const [profileData, setProfileData] = useState<EmployeeProfileFullResponse | null>(null)
   // The Directory's own single-employee read. The legacy edit record above does not carry `total_experience`, this one does (QF13); null until it has been read.
-  const [directoryRecord, setDirectoryRecord] = useState<{ total_experience?: string | null } | null>(null)
+  const [directoryRecord, setDirectoryRecord] = useState<{ total_experience?: string | null; schedule_summary?: ScheduleSummaryData } | null>(null)
   const [isKabaLoading, setIsKabaLoading] = useState(false)
   const [kabaError, setKabaError] = useState<string | null>(null)
   const [hasLoadedKaba, setHasLoadedKaba] = useState(false)
@@ -764,18 +771,37 @@ function EmployeeOverviewSheet({
     image: employee.image || '',
     // Present only once the Directory's own read has answered WITH the key; absent = "not loaded", which the form must not mistake for "empty" (QF13).
     ...(directoryRecord && 'total_experience' in directoryRecord ? { total_experience: directoryRecord.total_experience ?? null } : {}),
+    // What this person is on, from the roster writer. Absent on a server that has not got it, in which case the 21 columns and the shift label say it.
+    ...(directoryRecord?.schedule_summary ? { schedule_summary: directoryRecord.schedule_summary } : {}),
   }
 
-  // The shift, with its hours when it is still in the active list; an inactive
-  // shift keeps its name (from the row) so the profile never says "none" for
-  // somebody who is on one.
-  const shiftId = Number(mergedEmployee.shift_id || 0)
-  const shift = referenceData?.shifts?.find((s) => s.id === shiftId)
-  const shiftLabel = !shiftId
-    ? 'No shift assigned'
-    : shift
-      ? `${shift.name} · ${shift.start_time}–${shift.end_time}`
-      : mergedEmployee.shift_name || 'Shift assigned'
+  /*
+   * What this person is on, in one line for the header: the shift and its week, hours of their own, or not
+   * set. Worked out from the roster writer's answer when the server sent one, else from the 21 columns the
+   * drawer already holds and the shift label on the row. Until either has arrived nothing is claimed: a
+   * drawer whose profile call failed must not tell somebody their schedule is "not set".
+   */
+  const scheduleKnown = Boolean(mergedEmployee.schedule_summary) || (mergedEmployee as Record<string, unknown>).monday !== undefined
+  const schedule = personSchedule(mergedEmployee.schedule_summary, mergedEmployee as Record<string, unknown>)
+  const shiftLabel = !scheduleKnown
+    ? mergedEmployee.shift_name || 'Schedule unavailable'
+    : schedule.kind === 'shift'
+      ? `${schedule.shiftName ?? mergedEmployee.shift_name ?? 'On a shift'} · ${briefWeek(schedule.week)}`
+      : schedule.kind === 'custom' && hasWorkingDay(schedule.week)
+        ? `Own hours · ${briefWeek(schedule.week)}`
+        : 'Schedule not set'
+
+  /** The active shifts as the assign dialog wants them: the reference data carries the part a picker needs. */
+  const assignableShifts: Shift[] = (referenceData?.shifts ?? []).map((entry) => ({
+    code: null,
+    is_overnight: 0,
+    break_minutes: 0,
+    grace_minutes: 0,
+    description: null,
+    color: null,
+    ...entry,
+    status: 1,
+  }))
 
   return (
     <>
@@ -867,6 +893,7 @@ function EmployeeOverviewSheet({
                   shifts={referenceData?.shifts ?? []}
                   locations={referenceData?.locations ?? []}
                   onSave={handleSavePersonalInfo}
+                  onChangeSchedule={() => { setScheduleDialogKey((key) => key + 1); setIsScheduleOpen(true) }}
                 />
               </Suspense>
             )}
@@ -1090,6 +1117,22 @@ function EmployeeOverviewSheet({
         </div>
       </SheetContent>
       </Sheet>
+      {isScheduleOpen && (
+        <AssignScheduleDialog
+          key={`schedule-${employee.id}-${scheduleDialogKey}`}
+          open
+          onOpenChange={(next) => { if (!next) setIsScheduleOpen(false) }}
+          shifts={assignableShifts}
+          initialShiftId={schedule.shiftId}
+          people={[{ user_id: Number(employee.id), name: String(mergedEmployee.full_name ?? 'this person') }]}
+          customFor={scheduleKnown ? { user_id: Number(employee.id), name: String(mergedEmployee.full_name ?? 'this person'), week: schedule.week } : undefined}
+          onApplied={async (message) => {
+            await loadData()
+            await onEmployeeChanged(message)
+            setNotice(message)
+          }}
+        />
+      )}
       <EmployeeTransferDialog
         key={isTransferOpen ? `${employee.id}-${transferRefreshKey}` : 'closed'}
         employee={isTransferOpen ? employee : null}

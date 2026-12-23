@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { answersNotice } from '@/lib/fields/answers-notice'
+import { scaleOf } from '@/lib/master-setup/rating-scale'
 import {
   performanceService,
   type AppraisalPayload,
@@ -62,6 +64,8 @@ function useLaravelContext() {
 export interface MutationResult {
   ok: boolean
   message: string
+  /** What the server refused with, so a form can put its `custom_fields.<id>` sentences beside their fields. */
+  error?: Error
 }
 
 const EMPTY_PAGINATION: PerfPagination = { page: 1, per_page: 25, total: 0, last_page: 1 }
@@ -219,6 +223,47 @@ export function usePerformanceBoard(filters: ReviewFilters, enabled: boolean, re
   }, [load, refreshKey])
 
   return { columns, loading, error, retry: load }
+}
+
+/* ------------------------------------------------------------------ *
+ * The scale a review cycle is rated on
+ * ------------------------------------------------------------------ */
+
+/**
+ * The number of points a review cycle is rated on (3 to 10), from the cycle itself (`rating_scale_max` of GET /performance/cycles/{id}).
+ *
+ * It is 5 until the cycle has answered and whenever it cannot be read, which is what every cycle has always been rated on: a screen that cannot learn the scale behaves as it did
+ * before, and the server, which checks every rating against the cycle's own scale, says in plain words when a rating is outside it. The words of a rating are never worked out
+ * here: they come from the server next to the rating. `enabled` is false for a dialog that is closed, so nothing is asked until it opens.
+ */
+export function useCycleRatingScale(cycleId: number | string | null | undefined, enabled = true): number {
+  const resolveContext = useLaravelContext()
+  const [known, setKnown] = useState<{ cycleId: number; scale: number } | null>(null)
+  const parsed = Number(cycleId)
+  const wanted = enabled && Number.isInteger(parsed) && parsed > 0 ? parsed : null
+
+  useEffect(() => {
+    if (wanted === null) return undefined
+
+    let cancelled = false
+
+    queueMicrotask(() => {
+      performanceService.getCycle(resolveContext(), wanted).then(
+        (response) => {
+          if (!cancelled) setKnown({ cycleId: wanted, scale: scaleOf(response.data.rating_scale_max) })
+        },
+        () => {
+          // The scale stays 5, and the server's sentence is the answer to a rating outside the cycle's own.
+        },
+      )
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [resolveContext, wanted])
+
+  return known !== null && known.cycleId === wanted ? known.scale : scaleOf(undefined)
 }
 
 /* ------------------------------------------------------------------ *
@@ -721,9 +766,10 @@ export function usePerformanceMutations() {
       setSaving(true)
       try {
         const response = await operation()
-        return { ok: true, message: response?.message || fallback }
+        // A record can be saved while its custom answers could not be written: the reply says so, and so does the message.
+        return { ok: true, message: (response?.message || fallback) + answersNotice(response) }
       } catch (error) {
-        return { ok: false, message: toMessage(error, `${fallback} failed.`) }
+        return { ok: false, message: toMessage(error, `${fallback} failed.`), error: error instanceof Error ? error : undefined }
       } finally {
         setSaving(false)
       }

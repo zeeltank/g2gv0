@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { addDays, endOfWeek, format, startOfWeek } from 'date-fns'
 
 import { useAuth } from '@/hooks/use-auth'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { errorStatus, errorText } from '@/lib/lms/error-text'
 import type { MarkStatus } from '@/lib/lms/teaching'
@@ -159,7 +160,8 @@ export function useSessions(): SessionsState {
       } catch (writeError) {
         const failure = toMessage(writeError, fallback)
         setActionError(failure)
-        return { ok: false, message: failure }
+        // The failure itself goes back too: the session sheet reads the server's sentences about a refused custom field from it.
+        return { ok: false, message: failure, error: writeError }
       } finally {
         setSaving(false)
       }
@@ -170,8 +172,8 @@ export function useSessions(): SessionsState {
   const createSession = useCallback(
     (payload: SessionPayload) =>
       run(async () => {
-        await lmsSessionService.create(resolveContext(), payload, profileName)
-        return `"${payload.room_name}" scheduled.`
+        const response = await lmsSessionService.create(resolveContext(), payload, profileName)
+        return `"${payload.room_name}" scheduled.${answersNotice(response)}`
       }, 'Failed to schedule the session.'),
     [run, resolveContext, profileName],
   )
@@ -179,8 +181,8 @@ export function useSessions(): SessionsState {
   const updateSession = useCallback(
     (id: number, payload: SessionPayload) =>
       run(async () => {
-        await lmsSessionService.update(resolveContext(), id, payload, profileName)
-        return `"${payload.room_name}" updated.`
+        const response = await lmsSessionService.update(resolveContext(), id, payload, profileName)
+        return `"${payload.room_name}" updated.${answersNotice(response)}`
       }, 'Failed to update the session.'),
     [run, resolveContext, profileName],
   )

@@ -25,6 +25,7 @@ import { CreateOrganizationModal } from './create-organization-modal'
 import { CompanyActivitySwitch } from './people/company-activity-switch'
 import { PeopleTab } from './people/people-tab'
 import { usePeopleRights } from './people/people-rights'
+import { useOrganizationRights } from './organization-rights'
 import { personName } from './people/person-model'
 import { WhoChip } from './people/who-chip'
 import { OrganizationHierarchy } from './organization-hierarchy'
@@ -137,6 +138,8 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
   const [requestedTab, setTab] = useState<Tab>(tabFromAddress)
   const [personToOpen, setPersonToOpen] = useState<string | null>(personFromAddress)
   const rights = usePeopleRights()
+  // The right to edit this organization (its menu row's `can_edit`, the same one the server asks for on every write): it decides whether the Projects tab may link and unlink projects.
+  const organizationRights = useOrganizationRights()
   // The People tab exists only for a person who holds the contacts view right: a link to it opens Details for anyone else.
   const tab: Tab = requestedTab === 'people' && !rights.view ? 'details' : requestedTab
   // Everyone (the company's own rows and its people's) is what the tabs open on; a person who may not see people is only ever asked for the company's own.
@@ -247,8 +250,9 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
     }
   }, [context, organization.id, includeScope])
 
-  const loadLinkedProjects = useCallback(async () => {
-    setLinkedProjectsLoading(true)
+  // `quiet`: read again without putting the tab back to "Loading" (after the person linked or unlinked a project, the list stays where it is until the new one arrives).
+  const loadLinkedProjects = useCallback(async (quiet = false) => {
+    if (!quiet) setLinkedProjectsLoading(true)
     try {
       const response = await crmService.getOrganizationProjects(context, organization.id)
       setLinkedProjects(response.data)
@@ -525,7 +529,13 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
 
       {tab === 'projects' && (
         <SectionCard title="Linked Projects" description="Task Management projects tied to this organization.">
-          <CrmProjectsTab projects={linkedProjects} loading={linkedProjectsLoading} />
+          <CrmProjectsTab
+            projects={linkedProjects}
+            loading={linkedProjectsLoading}
+            canEdit={organizationRights.edit}
+            organizationId={organization.id}
+            onChanged={() => loadLinkedProjects(true)}
+          />
         </SectionCard>
       )}
 

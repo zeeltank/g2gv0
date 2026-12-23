@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
@@ -11,6 +12,22 @@ import { Search, Plus, X, Users, CalendarDays, Trash2, Pencil } from 'lucide-rea
 import { recruitmentService } from '@/services/talent'
 import type { FeedbackApi, FeedbackPayload, InterviewerApi, InterviewPanelApi } from '@/types/recruitment'
 import type { Candidate, JobOpening } from './recruitment-data'
+
+/** A visible label over a control. A placeholder is not one: it disappears as soon as someone types. */
+function Field({ id, label, className, children }: { id: string; label: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={`space-y-1.5 ${className ?? ''}`}>
+      <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">{label}</Label>
+      {children}
+    </div>
+  )
+}
+
+/** A score is a whole number from 1 to 10; anything else is refused before it is sent. */
+export function validScore(value: string | undefined) {
+  const score = Number(value)
+  return value !== undefined && value.trim() !== '' && Number.isInteger(score) && score >= 1 && score <= 10
+}
 
 interface Props {
   open: boolean
@@ -81,6 +98,17 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
         setSelectedInterviewerIds([])
         setPanelTab('view')
       } else if (mode === 'feedback') {
+        // Required before anything is sent: an empty form used to post NaN scores and blank ids and be told off by the server in its own words.
+        const missing = [
+          ['Candidate', values.candidate_id],
+          ['Job', values.job_id],
+          ['Interview panel', values.panel_id],
+          ['Recommendation', values.recommendation],
+        ].filter(([, value]) => !value).map(([label]) => label)
+        if (missing.length) throw new Error(`Please select: ${missing.join(', ')}.`)
+        if (!validScore(values.technical_score) || !validScore(values.communication_score)) {
+          throw new Error('Scores must be whole numbers from 1 to 10.')
+        }
         const payload: FeedbackPayload = {
           job_id: values.job_id,
           candidate_id: values.candidate_id,
@@ -138,7 +166,7 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
 
   const visibleFeedback = feedbackRows.filter((row) => {
     const term = feedbackSearch.trim().toLowerCase()
-    const matchesSearch = !term || `${row.candidate_name ?? ''} ${row.job_title ?? ''} ${row.panel_name ?? ''} ${row.recommendation ?? ''}`.toLowerCase().includes(term)
+    const matchesSearch = !term || `${feedbackCandidate(row)} ${feedbackJob(row)} ${feedbackPanel(row)} ${row.recommendation ?? ''}`.toLowerCase().includes(term)
     /*
      * `?? 'draft'` so this agrees with the badge.
      *
@@ -153,12 +181,16 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
     return matchesSearch && (!feedbackStatus || status === feedbackStatus)
   })
 
+  // A person or a job that cannot be named shows as a dash: the raw id was shown here, which reads like a name that failed to load.
   const interviewerName = (id: string) => {
     const interviewer = interviewers.find((item) => String(item.id) === id)
-    return interviewer?.name ?? ([interviewer?.first_name, interviewer?.last_name].filter(Boolean).join(' ') || id)
+    return interviewer?.name ?? ([interviewer?.first_name, interviewer?.last_name].filter(Boolean).join(' ') || '—')
   }
 
-  const positionName = (id: string) => jobs.find((job) => job.id === id)?.title ?? id
+  const positionName = (id: string) => jobs.find((job) => job.id === id)?.title ?? '—'
+  const feedbackCandidate = (row: FeedbackApi) => row.candidate_name ?? candidates.find((item) => item.id === String(row.candidate_id))?.name ?? '—'
+  const feedbackJob = (row: FeedbackApi) => row.job_title ?? positionName(String(row.job_id))
+  const feedbackPanel = (row: FeedbackApi) => row.panel_name ?? panels.find((panel) => String(panel.id) === String(row.panel_id))?.panel_name ?? '—'
 
   function closeDrawer() {
     setValues({})
@@ -199,14 +231,20 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
             {panelTab === 'create' && <div className="rounded-xl border bg-muted/20 p-4">
               <h3 className="mb-4 text-sm font-semibold">{editingPanelId ? 'Edit interview panel' : 'Create interview panel'}</h3>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Input placeholder="e.g. Senior Engineering Panel" value={values.panel_name ?? ''} onChange={(event) => set('panel_name', event.target.value)} />
-                <Select value={values.panel_status ?? 'available'} onChange={(value) => set('panel_status', value)} options={[
-                  { label: 'Available', value: 'available' },
-                  { label: 'Active', value: 'active' },
-                  { label: 'Assigned', value: 'assigned' },
-                  { label: 'Inactive', value: 'inactive' },
-                ]} />
-                <Textarea className="sm:col-span-2" placeholder="Describe the panel's purpose and expertise..." value={values.description ?? ''} onChange={(event) => set('description', event.target.value)} />
+                <Field id="ip-name" label="Panel name">
+                  <Input id="ip-name" placeholder="e.g. Senior Engineering Panel" value={values.panel_name ?? ''} onChange={(event) => set('panel_name', event.target.value)} />
+                </Field>
+                <Field id="ip-status" label="Status">
+                  <Select id="ip-status" value={values.panel_status ?? 'available'} onChange={(value) => set('panel_status', value)} options={[
+                    { label: 'Available', value: 'available' },
+                    { label: 'Active', value: 'active' },
+                    { label: 'Assigned', value: 'assigned' },
+                    { label: 'Inactive', value: 'inactive' },
+                  ]} />
+                </Field>
+                <Field id="ip-description" label="Description" className="sm:col-span-2">
+                  <Textarea id="ip-description" placeholder="What this panel is for and what its members know" value={values.description ?? ''} onChange={(event) => set('description', event.target.value)} />
+                </Field>
               </div>
 
               <div className="mt-5 grid gap-5 lg:grid-cols-2">
@@ -301,8 +339,8 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
                     <Button className="mt-3 w-full" variant="outline" onClick={() => setExpandedPanelId(expanded ? null : String(panel.id))}>{expanded ? 'Hide details' : 'View details'}</Button>
                     {expanded && (
                       <div className="mt-4 grid gap-4 border-t pt-4 sm:grid-cols-2">
-                        <div><p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground"><Users className="size-3.5" />Members</p><div className="flex flex-wrap gap-1">{memberIds.map((id) => <Badge key={id} variant="outline">{interviewerName(id)}</Badge>)}{!memberIds.length && <span className="text-xs text-muted-foreground">None assigned</span>}</div></div>
-                        <div><p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground"><CalendarDays className="size-3.5" />Positions</p><div className="flex flex-wrap gap-1">{positionIds.map((id) => <Badge key={id} variant="outline">{positionName(id)}</Badge>)}{!positionIds.length && <span className="text-xs text-muted-foreground">No positions</span>}</div></div>
+                        <div><p className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground"><Users className="size-3.5" />Members</p><div className="flex flex-wrap gap-1">{memberIds.map((id) => <Badge key={id} variant="outline">{interviewerName(id)}</Badge>)}{!memberIds.length && <span className="text-xs text-muted-foreground">None assigned</span>}</div></div>
+                        <div><p className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground"><CalendarDays className="size-3.5" />Positions</p><div className="flex flex-wrap gap-1">{positionIds.map((id) => <Badge key={id} variant="outline">{positionName(id)}</Badge>)}{!positionIds.length && <span className="text-xs text-muted-foreground">No positions</span>}</div></div>
                       </div>
                     )}
                   </div>
@@ -315,7 +353,7 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
               <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
                 <p className="text-sm font-semibold">Delete this interview panel?</p>
                 <p className="mt-1 text-xs text-muted-foreground">This action removes the panel from future scheduling.</p>
-                <div className="mt-3 flex justify-end gap-2"><Button variant="outline" onClick={() => setDeletingPanelId(null)}>Cancel</Button><Button variant="destructive" onClick={() => void recruitmentService.deletePanel(deletingPanelId).then(async () => { setPanels(await recruitmentService.getPanels()); setDeletingPanelId(null) })}>Delete panel</Button></div>
+                <div className="mt-3 flex justify-end gap-2"><Button variant="outline" onClick={() => setDeletingPanelId(null)}>Cancel</Button><Button variant="destructive" onClick={() => void recruitmentService.deletePanel(deletingPanelId).then(async () => { setPanels(await recruitmentService.getPanels()); setDeletingPanelId(null) }).catch((cause: unknown) => { setDeletingPanelId(null); setError(cause instanceof Error ? cause.message : 'The panel could not be deleted.') })}>Delete panel</Button></div>
               </div>
             )}
             </div>}
@@ -331,24 +369,42 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
             </button>
           </div>
           {feedbackTab === 'submit' && <div className="grid gap-4 sm:grid-cols-2">
-            <Select value={values.candidate_id ?? ''} onChange={(value) => set('candidate_id', value)} options={[
-              { label: 'Select candidate', value: '' }, ...candidates.map((candidate) => ({ label: candidate.name, value: candidate.id })),
-            ]} />
-            <Select value={values.job_id ?? ''} onChange={(value) => set('job_id', value)} options={[
-              { label: 'Select job', value: '' }, ...jobs.map((job) => ({ label: job.title, value: job.id })),
-            ]} />
-            <Select value={values.panel_id ?? ''} onChange={(value) => set('panel_id', value)} options={[
-              { label: 'Select panel', value: '' }, ...panels.map((panel) => ({ label: panel.panel_name, value: String(panel.id) })),
-            ]} />
-            <Select value={values.recommendation ?? ''} onChange={(value) => set('recommendation', value)} options={[
-              { label: 'Recommendation', value: '' }, { label: 'Hire', value: 'hire' },
-              { label: 'Maybe', value: 'maybe' }, { label: 'No Hire', value: 'no-hire' },
-            ]} />
-            <Input type="number" min={1} max={10} placeholder="Technical score (1–10)" value={values.technical_score ?? ''} onChange={(event) => set('technical_score', event.target.value)} />
-            <Input type="number" min={1} max={10} placeholder="Communication score (1–10)" value={values.communication_score ?? ''} onChange={(event) => set('communication_score', event.target.value)} />
-            <Textarea placeholder="Key strengths" value={values.key_strengths ?? ''} onChange={(event) => set('key_strengths', event.target.value)} />
-            <Textarea placeholder="Areas of concern" value={values.areas_of_concern ?? ''} onChange={(event) => set('areas_of_concern', event.target.value)} />
-            <Textarea className="sm:col-span-2" placeholder="Additional comments" value={values.comments ?? ''} onChange={(event) => set('comments', event.target.value)} />
+            <Field id="fb-candidate" label="Candidate">
+              <Select id="fb-candidate" value={values.candidate_id ?? ''} onChange={(value) => set('candidate_id', value)} options={[
+                { label: 'Select candidate', value: '' }, ...candidates.map((candidate) => ({ label: candidate.name, value: candidate.id })),
+              ]} />
+            </Field>
+            <Field id="fb-job" label="Job">
+              <Select id="fb-job" value={values.job_id ?? ''} onChange={(value) => set('job_id', value)} options={[
+                { label: 'Select job', value: '' }, ...jobs.map((job) => ({ label: job.title, value: job.id })),
+              ]} />
+            </Field>
+            <Field id="fb-panel" label="Interview panel">
+              <Select id="fb-panel" value={values.panel_id ?? ''} onChange={(value) => set('panel_id', value)} options={[
+                { label: 'Select panel', value: '' }, ...panels.map((panel) => ({ label: panel.panel_name, value: String(panel.id) })),
+              ]} />
+            </Field>
+            <Field id="fb-recommendation" label="Recommendation">
+              <Select id="fb-recommendation" value={values.recommendation ?? ''} onChange={(value) => set('recommendation', value)} options={[
+                { label: 'Select recommendation', value: '' }, { label: 'Hire', value: 'hire' },
+                { label: 'Maybe', value: 'maybe' }, { label: 'No Hire', value: 'no-hire' },
+              ]} />
+            </Field>
+            <Field id="fb-technical" label="Technical score (1–10)">
+              <Input id="fb-technical" type="number" inputMode="numeric" step={1} min={1} max={10} value={values.technical_score ?? ''} onChange={(event) => set('technical_score', event.target.value)} />
+            </Field>
+            <Field id="fb-communication" label="Communication score (1–10)">
+              <Input id="fb-communication" type="number" inputMode="numeric" step={1} min={1} max={10} value={values.communication_score ?? ''} onChange={(event) => set('communication_score', event.target.value)} />
+            </Field>
+            <Field id="fb-strengths" label="Key strengths (optional)">
+              <Textarea id="fb-strengths" value={values.key_strengths ?? ''} onChange={(event) => set('key_strengths', event.target.value)} />
+            </Field>
+            <Field id="fb-concerns" label="Areas of concern (optional)">
+              <Textarea id="fb-concerns" value={values.areas_of_concern ?? ''} onChange={(event) => set('areas_of_concern', event.target.value)} />
+            </Field>
+            <Field id="fb-comments" label="Additional comments (optional)" className="sm:col-span-2">
+              <Textarea id="fb-comments" value={values.comments ?? ''} onChange={(event) => set('comments', event.target.value)} />
+            </Field>
           </div>}
           {feedbackTab === 'view' && (
             <div className="space-y-4">
@@ -379,8 +435,8 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
                 return <div key={rowId} className="rounded-xl border bg-card p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="font-semibold">{row.candidate_name ?? `Candidate ${row.candidate_id}`}</p>
-                      <p className="text-xs text-muted-foreground">{row.job_title ?? `Job ${row.job_id}`} · {row.panel_name ?? `Panel ${row.panel_id}`}</p>
+                      <p className="font-semibold">{feedbackCandidate(row)}</p>
+                      <p className="text-xs text-muted-foreground">{feedbackJob(row)} · {feedbackPanel(row)}</p>
                       <div className="mt-2 flex gap-1"><Badge variant="secondary">{row.status ?? 'draft'}</Badge>{row.recommendation && <Badge variant="outline">{row.recommendation}</Badge>}</div>
                     </div>
                     <div className="flex gap-1">
@@ -405,9 +461,9 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
                   <Button className="mt-3 w-full" variant="outline" onClick={() => setExpandedFeedbackId(expanded ? null : rowId)}>{expanded ? 'Hide details' : 'View details'}</Button>
                   {expanded && <div className="mt-4 space-y-3 border-t pt-4 text-sm">
                     <div className="grid grid-cols-2 gap-3">{row.evaluation_criteria.map((criterion) => <div key={criterion.name} className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">{criterion.name}</p><p className="text-lg font-bold text-primary">{criterion.score}/10</p></div>)}</div>
-                    <div><p className="text-xs font-semibold uppercase text-muted-foreground">Key strengths</p><p className="mt-1">{row.key_strengths || 'Not provided'}</p></div>
-                    <div><p className="text-xs font-semibold uppercase text-muted-foreground">Areas of concern</p><p className="mt-1">{row.areas_of_concern || 'Not provided'}</p></div>
-                    <div><p className="text-xs font-semibold uppercase text-muted-foreground">Comments</p><p className="mt-1">{row.additional_comments || 'Not provided'}</p></div>
+                    <div><p className="text-xs font-medium text-muted-foreground">Key strengths</p><p className="mt-1">{row.key_strengths || 'Not provided'}</p></div>
+                    <div><p className="text-xs font-medium text-muted-foreground">Areas of concern</p><p className="mt-1">{row.areas_of_concern || 'Not provided'}</p></div>
+                    <div><p className="text-xs font-medium text-muted-foreground">Comments</p><p className="mt-1">{row.additional_comments || 'Not provided'}</p></div>
                   </div>}
                 </div>
               })}
@@ -415,19 +471,23 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
               {deletingFeedbackId && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
                 <p className="text-sm font-semibold">Delete this interview feedback?</p>
                 <p className="mt-1 text-xs text-muted-foreground">This action permanently removes the submitted feedback.</p>
-                <div className="mt-3 flex justify-end gap-2"><Button variant="outline" onClick={() => setDeletingFeedbackId(null)}>Cancel</Button><Button variant="destructive" onClick={() => void recruitmentService.deleteFeedback(deletingFeedbackId).then(async () => { setFeedbackRows(await recruitmentService.getFeedback()); setDeletingFeedbackId(null) })}>Delete feedback</Button></div>
+                <div className="mt-3 flex justify-end gap-2"><Button variant="outline" onClick={() => setDeletingFeedbackId(null)}>Cancel</Button><Button variant="destructive" onClick={() => void recruitmentService.deleteFeedback(deletingFeedbackId).then(async () => { setFeedbackRows(await recruitmentService.getFeedback()); setDeletingFeedbackId(null) }).catch((cause: unknown) => { setDeletingFeedbackId(null); setError(cause instanceof Error ? cause.message : 'The feedback could not be deleted.') })}>Delete feedback</Button></div>
               </div>}
             </div>
           )}
           </div>
         ) : (
           <div className="space-y-4">
-            <Select value={values.decision ?? ''} onChange={(value) => set('decision', value)} options={[
-              { label: 'Select decision', value: '' },
-              { label: 'Hire candidate', value: 'hired' },
-              { label: 'Reject candidate', value: 'rejected' },
-            ]} />
-            <Textarea placeholder="Manager notes" value={values.notes ?? ''} onChange={(event) => set('notes', event.target.value)} />
+            <Field id="dc-decision" label="Decision">
+              <Select id="dc-decision" value={values.decision ?? ''} onChange={(value) => set('decision', value)} options={[
+                { label: 'Select decision', value: '' },
+                { label: 'Hire candidate', value: 'hired' },
+                { label: 'Reject candidate', value: 'rejected' },
+              ]} />
+            </Field>
+            <Field id="dc-notes" label="Manager notes (optional)">
+              <Textarea id="dc-notes" value={values.notes ?? ''} onChange={(event) => set('notes', event.target.value)} />
+            </Field>
           </div>
         )}
 

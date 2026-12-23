@@ -31,7 +31,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  AlertTriangle, ArrowLeft, Briefcase, Building2, ChevronDown, Layers, MoreVertical, Pencil, Users,
+  AlertTriangle, ArrowLeft, Briefcase, Building2, ChevronDown, Layers, MoreVertical, Pencil, Trash2, Users,
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -40,7 +40,7 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/ui/status-badge'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { cn } from '@/lib/utils'
@@ -51,13 +51,23 @@ import type { ProjectRecord } from '@/types/task-management'
 interface RiskLoad { regulated: number; high: number; open: number }
 
 export function ProjectCommandBar({
-  project, workstreamCount, riskLoad, onBack, onEdit,
+  project, workstreamCount, riskLoad, onBack, onEdit, onDelete, compact = false,
 }: {
   project: ProjectRecord
   workstreamCount: number
   riskLoad: RiskLoad
   onBack: () => void
   onEdit?: () => void
+  /**
+   * Asks to delete the project for good. The "Delete permanently…" item is in the actions menu only when this is given, so a host that cannot take the answer (or a person who may not archive, where the
+   * screen knows) is never offered it. The server is the judge of the right: a refusal comes back as its sentence in the confirmation dialog.
+   */
+  onDelete?: () => void
+  /**
+   * The Timeline tab: the Gantt is the page there, so the band spends as little height as it can. The description is one line and the vitals are one slim line of plain words (percent, tasks,
+   * workstreams, open risks) instead of the bordered strip; nothing is taken away from the other tabs, which keep the strip.
+   */
+  compact?: boolean
 }) {
   const [factsOpen, setFactsOpen] = useState(false)
 
@@ -84,7 +94,7 @@ export function ProjectCommandBar({
             <span className="font-mono text-sm font-medium text-muted-foreground">{project.code}</span>
           </h1>
           {project.description && (
-            <p className="mt-0.5 max-w-3xl text-sm text-muted-foreground">{project.description}</p>
+            <p className={cn('mt-0.5 max-w-3xl text-sm text-muted-foreground', compact && 'truncate')} title={compact ? project.description : undefined}>{project.description}</p>
           )}
         </div>
 
@@ -119,17 +129,25 @@ export function ProjectCommandBar({
               cosmetic — this menu can open a Dialog, and two modal Radix
               layers overlapping their teardowns writes pointer-events:none
               back onto <body>. Same reason projects-list-view carries it. */}
-          {onEdit && (
+          {(onEdit || onDelete) && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="Project actions">
-                  <MoreVertical className="size-4" />
+                  <MoreVertical className="size-4" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={onEdit}>
-                  <Pencil className="mr-2 size-3.5" /> Edit project
-                </DropdownMenuItem>
+                {onEdit && (
+                  <DropdownMenuItem onClick={onEdit}>
+                    <Pencil className="mr-2 size-3.5" /> Edit project
+                  </DropdownMenuItem>
+                )}
+                {onEdit && onDelete && <DropdownMenuSeparator />}
+                {onDelete && (
+                  <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={onDelete}>
+                    <Trash2 className="mr-2 size-3.5" aria-hidden="true" /> Delete permanently…
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -140,8 +158,28 @@ export function ProjectCommandBar({
         </div>
       </div>
 
+      {compact && (
+        <ul aria-label="Project summary" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          <li className="flex items-center gap-2">
+            {basis?.source === 'NONE' ? (
+              <span>Nothing to measure yet</span>
+            ) : (
+              <>
+                <ProgressBar value={project.progress} size="sm" className="w-20" />
+                <span className="font-semibold tabular-nums text-foreground">{project.progress}%</span>
+              </>
+            )}
+          </li>
+          <li><span className="tabular-nums text-foreground">{project.tasks_completed}</span> of <span className="tabular-nums text-foreground">{project.tasks_total}</span> tasks done</li>
+          <li><span className="tabular-nums text-foreground">{workstreamCount}</span> {workstreamCount === 1 ? 'workstream' : 'workstreams'}</li>
+          <li className={riskLoad.regulated > 0 || riskLoad.high > 0 ? riskTone : undefined}>
+            <span className="tabular-nums">{riskLoad.open}</span> open {riskLoad.open === 1 ? 'risk' : 'risks'}{riskLoad.regulated > 0 && ` (${riskLoad.regulated} regulated)`}
+          </li>
+        </ul>
+      )}
+
       {/* ── vitals: one row of figures, not four bordered tiles ──── */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border bg-muted/30 px-3.5 py-2.5">
+      {!compact && <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border bg-muted/30 px-3.5 py-2.5">
         <div className="flex min-w-[14rem] flex-1 flex-col gap-1">
           <div className="flex items-center gap-2.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -186,7 +224,7 @@ export function ProjectCommandBar({
             </span>
           )}
         </Vital>
-      </div>
+      </div>}
 
       <Sheet open={factsOpen} onOpenChange={setFactsOpen}>
         <SheetContent side="right" className="overflow-y-auto sm:max-w-md">

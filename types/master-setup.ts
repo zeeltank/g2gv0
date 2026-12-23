@@ -1,0 +1,416 @@
+/**
+ * Master setup: the shapes the server sends and takes, exactly as the back-end contract writes them (docs/platform-services/master-setup, track 3).
+ *
+ * Base address `/api/platform/master-setup`. Nothing here is a guess except the two members marked "not in the contract yet" below: each is optional, so a server that does not
+ * send it changes nothing on screen.
+ */
+
+export type AreaStatus = 'not_set_up' | 'scheduled' | 'customised'
+
+/** Who a rule is written for. Names are the server's. */
+export type ScopeType = 'organisation' | 'department' | 'category' | 'employee'
+
+export interface ScopeRef {
+  scope_type: ScopeType
+  scope_id: number | string
+}
+
+/** One sentence the server wrote about a rule. `sentence` is the whole line, `short` the part that changes ("21 days a year"). */
+export interface PolicySentence {
+  key: string
+  label: string
+  sentence: string
+  short: string
+}
+
+export interface LiveState {
+  live: boolean
+  from: string | null
+}
+
+export interface AreaChange {
+  by: string | null
+  at: string | null
+  from: string
+}
+
+/** One point of the year strip: a month ("2027-04") and the balance at the end of it. */
+export interface StripPoint {
+  month: string
+  balance: number
+}
+
+export interface AreaSummary {
+  key: string
+  module: string
+  title: string
+  purpose: string
+  status: AreaStatus
+  scheduled_from: string | null
+  /** Null for an area that has no on / off. */
+  live: LiveState | null
+  headline: string | null
+  sentences: PolicySentence[]
+  more: number
+  overrides: number
+  changed: AreaChange | null
+  can_edit: boolean
+  /** Not in the contract yet: a typical person's year, for the small strip in the list row. Drawn only when the server sends it. */
+  strip?: StripPoint[] | null
+}
+
+export interface HubLink {
+  key: string
+  module: string
+  title: string
+  purpose: string
+  href: string
+}
+
+export interface AreasResponse {
+  today: string
+  areas: AreaSummary[]
+  hubs: HubLink[]
+}
+
+export interface SettingOption {
+  value: string
+  label: string
+}
+
+export interface AreaSetting {
+  key: string
+  label: string
+  type: string
+  unit: string | null
+  min: number | null
+  max: number | null
+  default: unknown
+  options: SettingOption[]
+  help: string | null
+}
+
+export interface AreaPickers {
+  months: Array<{ value: number | string; label: string }>
+  leave_types: Array<{ id: number | string; name: string }>
+  departments: Array<{ id: number | string; name: string }>
+  categories: Array<{ value: string; label: string }>
+  category_field: boolean
+}
+
+export interface LeaveTypeRules {
+  paid: boolean
+  arrives: 'yearly' | 'monthly'
+  amount: number
+  joiner_proration: 'none' | 'by_month' | 'by_day'
+  eligibility_after_months: number
+  unused: 'expire' | 'carry_cap' | 'keep_adding'
+  carry_cap: number
+  max_balance: number | null
+  carry_expiry_months: number | null
+  runs_out: 'block' | 'unpaid_extra' | 'allow_negative'
+  negative_limit: number
+  min_days: number | null
+  max_days: number | null
+  notice_days: number
+  half_day: boolean
+  backdate_days: number
+}
+
+export interface LeavePolicyPayload {
+  cycle_start_month: number
+  leave_types: Record<string, LeaveTypeRules>
+}
+
+/** What any versioned area stores. The leave form reads it as `LeavePolicyPayload`; another area reads its own. */
+export type PolicyPayload = Record<string, unknown>
+
+/**
+ * "Probation and notice" (`people.probation_notice`): nothing else is stored. `probation_months` is 1 to 24, or null when the organisation writes no default (HR types the dates);
+ * `notice_days` is 0 to 365 and is 30 until the organisation says otherwise.
+ */
+export interface ProbationNoticePayload {
+  probation_months: number | null
+  notice_days: number
+}
+
+/** The four task priorities the rule writes hours for, in the order the organisation reads them. The order and the four levels are fixed. */
+export type TaskSlaLevel = 'urgent' | 'high' | 'medium' | 'low'
+
+/**
+ * "Task priorities and deadlines" (`task.priority_sla`): the working day (`work_start`, `work_end`, both `HH:MM`) and, for each level, how many working hours a task of that
+ * level is meant to take (`sla_hours`, 1 to 720, or null for "no automatic due time"). Nothing else is stored.
+ */
+export interface TaskSlaPayload {
+  work_start: string
+  work_end: string
+  levels: Record<TaskSlaLevel, { sla_hours: number | null }>
+}
+
+/** The working day a task priority preview was worked out with. */
+export interface PreviewTaskSlaWork {
+  start: string
+  end: string
+}
+
+/**
+ * One worked example of "Task priorities and deadlines": a task of this level made at `made` is due at `due`, both worked out on the server by the function that fills in a real
+ * due date. `made` and `due` are `Y-m-d H:i` in the organisation's own clock. `due` is null for a level with no hours.
+ */
+export interface PreviewTaskSlaExample {
+  level: string
+  name: string
+  sla_hours: number | null
+  made: string
+  due: string | null
+}
+
+/** The four levels that have a score band, highest first. Level 1 is everything below Level 2 and has no number of its own. */
+export type CapabilityBandLevel = 5 | 4 | 3 | 2
+
+/**
+ * "Capability scale and scoring" (`capability.scale`): the lowest percent that gives each of Levels 5, 4, 3 and 2 (`bands`, keyed "5", "4", "3", "2", strictly descending, 1 to 100) and
+ * how many scored questions are needed before a level is proposed (`min_questions`, 1 to 10). The scale itself, five levels, is fixed. Nothing else is stored.
+ */
+export interface CapabilityScalePayload {
+  bands: Record<`${CapabilityBandLevel}`, number>
+  min_questions: number
+}
+
+/** One band of the capability scale preview: the scores from `from` to `to` give `level`. Worked out on the server, by the function that scores a test. */
+export interface PreviewCapabilityBand {
+  level: number
+  from: number
+  to: number
+}
+
+/** One worked example of the capability scale: a test score of `percent` gives `level`. The preview's `examples` member holds these for this area (and task examples for another). */
+export interface PreviewCapabilityExample {
+  percent: number
+  level: number
+}
+
+/**
+ * "Performance rating scale" (`performance.rating_scale`): how many points a NEW review cycle is rated on (`default_points`, a whole number from 3 to 10, 5 until the organisation says
+ * otherwise). A cycle can still choose its own, and a review already made keeps the scale it was made on. Nothing else is stored.
+ */
+export interface RatingScalePayload {
+  default_points: number
+}
+
+/** One worked example of the rating scale: a rating of `rating` on the scale comes to `label`. Worked out on the server, by the function that words every rating. */
+export interface PreviewRatingExample {
+  rating: number
+  label: string
+}
+
+/**
+ * "Credential reminders" (`capability.credential_reminders`): how many days before a credential lapses it reads as expiring soon (`expiring_days`, a whole number from 7 to 365, 90 until
+ * the organisation says otherwise) and how many days before it lapses people are reminded (`reminder_days`, one to four whole numbers from 1 to 365, each smaller than the one before,
+ * 90, 60 and 30 until the organisation says otherwise). Nothing else is stored.
+ */
+export interface CredentialRemindersPayload {
+  expiring_days: number
+  reminder_days: number[]
+}
+
+/**
+ * One worked example of the credential reminders: a credential with `days_left` days left reads as `state`, and is in the `reminder` day reminder (null when no reminder applies yet).
+ * Worked out on the server, by the reader the register and the daily reminder run use.
+ */
+export interface PreviewCredentialExample {
+  days_left: number
+  state: string
+  reminder: number | null
+}
+
+export interface PolicyPreset {
+  key: string
+  label: string
+  hint: string
+  rules: Record<string, unknown>
+}
+
+/** One saved change of a rule, as the area read returns the one in force and the one scheduled. */
+export interface SavedChange {
+  id: number
+  version: number
+  scope_type: ScopeType
+  scope_id: number | string
+  effective_from: string
+  state: 'set' | 'inherit'
+  payload: PolicyPayload | null
+  note: string | null
+  created_by: number | string | null
+  created_at: string
+  sentences: PolicySentence[]
+}
+
+export interface PolicyLevel {
+  scope_type: ScopeType
+  scope_id: number | string
+  /** "everyone", "the Sales department", "Contract staff", "Priya Shah". */
+  applies_to: string
+  status: 'in_force' | 'ended' | 'scheduled'
+  in_force: SavedChange | null
+  scheduled: SavedChange | null
+}
+
+export interface AreaDetail {
+  key: string
+  module: string
+  title: string
+  purpose: string
+  archetype: string
+  scopes: ScopeType[]
+  settings: AreaSetting[]
+  today: string
+  pickers: AreaPickers
+  presets: PolicyPreset[]
+  live: LiveState | null
+  levels: PolicyLevel[]
+  has_organisation_policy: boolean
+  can_edit: boolean
+}
+
+export interface HistoryEntry {
+  version: number
+  effective_from: string
+  state: 'set' | 'inherit'
+  payload: PolicyPayload | null
+  note: string | null
+  by: string | null
+  created_at: string
+  sentences: PolicySentence[]
+}
+
+export interface ImpactResult {
+  people: number
+  names: string[]
+  total_people: number
+  applies_to: string
+}
+
+export type ResolveSource = 'employee' | 'department' | 'category' | 'organisation' | 'none'
+
+export interface ResolveResult {
+  source: ResolveSource
+  has_policy: boolean
+  version: number | null
+  considered: Array<{ scope_type: ScopeType; scope_id: number | string; outcome: 'set' | 'inherit' | 'nothing' }>
+  applies_to: string | null
+  sentences: PolicySentence[]
+}
+
+export interface PreviewRequest {
+  payload: PolicyPayload
+  user_id?: number
+  as_of?: string
+}
+
+export interface PreviewLeaveType {
+  id: number | string
+  name: string
+  entitlement_to_date: number
+  used: number
+  balance: number
+  next_grant: { date: string; days: number } | null
+  year_end: { carry_days: number; expire_days: number }
+  series: StripPoint[]
+}
+
+export interface PreviewPerson {
+  id: number
+  name: string
+  joined: string | null
+}
+
+/** Probation and notice, for one person: when probation ends for a joining day, from the same function the onboarding journey uses. */
+export interface PreviewProbation {
+  months: number | null
+  joining: string
+  ends: string | null
+}
+
+/** Probation and notice, for one person: the last working day for a notice day, from the same function the exit screen uses. */
+export interface PreviewNotice {
+  days: number
+  notice_date: string
+  last_working_day: string
+}
+
+export interface PreviewResult {
+  payload: PolicyPayload
+  sentences: PolicySentence[]
+  person: {
+    /** Leave policy. An area that is not about leave sends none. */
+    leave_types: PreviewLeaveType[]
+    as_of: string
+    person: PreviewPerson | null
+    typical: boolean
+    /** Probation and notice only. */
+    probation?: PreviewProbation
+    notice?: PreviewNotice
+    /** Task priorities and deadlines only. */
+    work?: PreviewTaskSlaWork
+    examples?: PreviewTaskSlaExample[]
+    /** Capability scale and scoring only: the bands and the minimum the rule on screen comes to. Its `examples` are `PreviewCapabilityExample[]`, read as plain data. */
+    bands?: PreviewCapabilityBand[]
+    min_questions?: number
+    /** Performance rating scale only: the number of points the rule on screen gives a new review cycle. Its `examples` are `PreviewRatingExample[]`, read as plain data. */
+    points?: number
+    /** Credential reminders only: the two numbers the rule on screen comes to. Its `examples` are `PreviewCredentialExample[]`, read as plain data. */
+    expiring_days?: number
+    reminder_days?: number[]
+  }
+}
+
+export interface SaveRequest extends ScopeRef {
+  state: 'set' | 'inherit'
+  payload?: PolicyPayload
+  effective_from?: string
+  note?: string
+}
+
+export interface SaveResult {
+  version: number
+  sentences: PolicySentence[]
+  applies_to: string
+}
+
+export interface PersonHit {
+  id: number
+  name: string
+  department: string | null
+}
+
+/** How people start when an area is turned on: `legacy` = the days they have left now, `policy` = the new rules as if they had applied since the leave year began. */
+export type OpeningMode = 'legacy' | 'policy'
+
+/** One way to start, with the words the server gives it (shown as they arrive). */
+export interface OpeningChoice {
+  id: OpeningMode
+  label: string
+}
+
+/**
+ * What switching an area on would do. From the engine track: a 404 means this area has no on / off.
+ *
+ * `modes` are the ways people can start (an area with nothing to choose sends none) and `default_mode` the one to preselect. In each `opening` row `remaining` is what that person starts
+ * with in the `legacy` mode and `by_policy` what they start with in the `policy` mode.
+ */
+export interface LivePreview {
+  ready: boolean
+  blockers: string[]
+  people: number
+  modes: OpeningChoice[]
+  default_mode: OpeningMode | null
+  opening: Array<{ person: string; leave_type: string; remaining: number; by_policy: number }>
+  differences: Array<{ person: string; leave_type: string; old: number; new: number; reason: string }>
+}
+
+/** What turning an area on answers: where it stands now, and the way people started (null for an area with nothing to choose). */
+export interface TurnOnResult {
+  live: LiveState | null
+  opening_mode: OpeningMode | null
+}

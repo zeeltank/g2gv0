@@ -24,6 +24,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { useCycleRatingScale } from '@/hooks/use-performance'
 import type {
   AppraisalPayload,
   BonusDecisionAction,
@@ -63,6 +67,13 @@ import {
 } from './performance-shared'
 
 const ALL = 'all'
+
+/**
+ * What a save may hand back (the screen's `MutationResult`): `ok: false` keeps the dialog open with the server's own sentence, beside the custom question it is about. A save that answers nothing is
+ * taken as done, which is what these callbacks always were.
+ */
+type SaveOutcome = { ok: boolean; message: string; error?: Error } | void
+type SaveResult = SaveOutcome | Promise<SaveOutcome>
 
 function withAll(options: PerfOption[], allLabel: string) {
   return [{ value: ALL, label: allLabel }, ...options]
@@ -170,8 +181,8 @@ export interface GoalsTabProps {
   options: PerfFilterOptions | null
   filters: { search: string; department_id: string; category: string; goal_status: string; sort_by: string; sort_dir: 'asc' | 'desc'; page: number; per_page: number }
   onFilterChange: (patch: Partial<GoalsTabProps['filters']>) => void
-  onCreate: (payload: GoalPayload) => void
-  onUpdate: (id: number, payload: GoalUpdatePayload) => void
+  onCreate: (payload: GoalPayload) => SaveResult
+  onUpdate: (id: number, payload: GoalUpdatePayload) => SaveResult
   onDelete: (id: number) => void
   saving: boolean
   cycleId?: string
@@ -412,13 +423,15 @@ export function GoalsTab({
         cycleId={cycleId}
         saving={saving}
         onClose={() => setDialogOpen(false)}
-        onSubmit={(payload) => {
+        onSubmit={async (payload) => {
+          let outcome: SaveOutcome
           if (editing) {
             const { user_id_target: _ignored, ...rest } = payload
-            onUpdate(editing.id, rest)
+            outcome = await onUpdate(editing.id, rest)
           } else {
-            onCreate(payload)
+            outcome = await onCreate(payload)
           }
+          if (outcome && outcome.ok === false) return outcome
           setDialogOpen(false)
         }}
       />
@@ -443,8 +456,10 @@ function GoalDialog({
   cycleId?: string
   saving: boolean
   onClose: () => void
-  onSubmit: (payload: GoalPayload) => void
+  onSubmit: (payload: GoalPayload) => SaveResult
 }) {
+  // The organisation's own questions for this dialog (Platform Services > Field settings): loaded while it is open, sent with the save, where the server checks every one.
+  const custom = useCustomFields({ entity: 's_performance_goals', surface: goal ? 'edit' : 'create', recordId: goal?.id ?? null, enabled: open })
   const [form, setForm] = React.useState({
     user_id_target: '',
     title: '',
@@ -486,7 +501,7 @@ function GoalDialog({
     })
   }
 
-  const submit = () => {
+  const submit = async () => {
     if (!form.title.trim()) {
       setValidationError('A goal title is required.')
       return
@@ -497,7 +512,13 @@ function GoalDialog({
       return
     }
 
-    onSubmit({
+    if (custom.loading || !custom.validate()) {
+      setValidationError('Some custom fields need attention.')
+      return
+    }
+
+    setValidationError(null)
+    const outcome = await onSubmit({
       user_id_target: Number(form.user_id_target),
       title: form.title.trim(),
       description: form.description || null,
@@ -512,7 +533,13 @@ function GoalDialog({
       progress: Number(form.progress || 0),
       status: form.status as GoalPayload['status'],
       cycle_id: cycleId ? Number(cycleId) : null,
+      ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
     })
+
+    if (outcome && outcome.ok === false) {
+      custom.applyServerErrors(outcome.error)
+      setValidationError(outcome.message)
+    }
   }
 
   return (
@@ -634,6 +661,13 @@ function GoalDialog({
               onChange={(event) => setForm((state) => ({ ...state, description: event.target.value }))}
             />
           </Field>
+
+          {(custom.fields.length > 0 || custom.canManage) && (
+            <div className="flex flex-col gap-2 sm:col-span-2">
+              <CustomFieldsSection entity="s_performance_goals" surface={goal ? 'edit' : 'create'} recordId={goal?.id ?? null} fields={custom.fields} values={custom.values} onChange={custom.setValues} errors={custom.errors} />
+              {custom.canManage ? <ManageFieldsLink entity="s_performance_goals" surface={goal ? 'edit' : 'create'} /> : null}
+            </div>
+          )}
         </div>
 
         {validationError && <p className="text-xs font-semibold text-destructive">{validationError}</p>}
@@ -642,7 +676,7 @@ function GoalDialog({
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={saving}>
+          <Button onClick={submit} disabled={saving || custom.loading}>
             {goal ? 'Save Goal' : 'Add Goal'}
           </Button>
         </DialogFooter>
@@ -665,8 +699,8 @@ export interface AppraisalsTabProps {
   options: PerfFilterOptions | null
   filters: { search: string; department_id: string; recommendation: string; status: string; sort_by: string; sort_dir: 'asc' | 'desc'; page: number; per_page: number }
   onFilterChange: (patch: Partial<AppraisalsTabProps['filters']>) => void
-  onCreate: (payload: AppraisalPayload) => void
-  onUpdate: (id: number, payload: Partial<Omit<AppraisalPayload, 'user_id_target'>>) => void
+  onCreate: (payload: AppraisalPayload) => SaveResult
+  onUpdate: (id: number, payload: Partial<Omit<AppraisalPayload, 'user_id_target'>>) => SaveResult
   onDecide: (id: number, action: DecisionAction) => void
   onBulk: (ids: number[], action: DecisionAction) => void
   onDelete: (id: number) => void
@@ -942,13 +976,15 @@ export function AppraisalsTab({
         cycleId={cycleId}
         saving={saving}
         onClose={() => setDialogOpen(false)}
-        onSubmit={(payload) => {
+        onSubmit={async (payload) => {
+          let outcome: SaveOutcome
           if (editing) {
             const { user_id_target: _ignored, ...rest } = payload
-            onUpdate(editing.id, rest)
+            outcome = await onUpdate(editing.id, rest)
           } else {
-            onCreate(payload)
+            outcome = await onCreate(payload)
           }
+          if (outcome && outcome.ok === false) return outcome
           setDialogOpen(false)
         }}
       />
@@ -975,8 +1011,12 @@ function AppraisalDialog({
   cycleId?: string
   saving: boolean
   onClose: () => void
-  onSubmit: (payload: AppraisalPayload) => void
+  onSubmit: (payload: AppraisalPayload) => SaveResult
 }) {
+  // The organisation's own questions for this dialog (Platform Services > Field settings): loaded while it is open, sent with the save, where the server checks every one.
+  const custom = useCustomFields({ entity: 's_performance_appraisals', surface: appraisal ? 'edit' : 'create', recordId: appraisal?.id ?? null, enabled: open })
+  // The points the appraisal's cycle is rated on: the final rating box stops at it. The server checks it too, and says so in plain words.
+  const scaleMax = useCycleRatingScale(appraisal?.cycle_id ?? cycleId, open)
   const [form, setForm] = React.useState({
     user_id_target: '',
     final_rating: '',
@@ -1011,13 +1051,19 @@ function AppraisalDialog({
     })
   }
 
-  const submit = () => {
+  const submit = async () => {
     if (!appraisal && !form.user_id_target) {
       setValidationError('Choose the employee being appraised.')
       return
     }
 
-    onSubmit({
+    if (custom.loading || !custom.validate()) {
+      setValidationError('Some custom fields need attention.')
+      return
+    }
+
+    setValidationError(null)
+    const outcome = await onSubmit({
       user_id_target: Number(form.user_id_target),
       cycle_id: cycleId ? Number(cycleId) : null,
       final_rating: form.final_rating === '' ? null : Number(form.final_rating),
@@ -1029,7 +1075,13 @@ function AppraisalDialog({
       effective_date: form.effective_date || null,
       status: form.status as AppraisalPayload['status'],
       remarks: form.remarks || null,
+      ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
     })
+
+    if (outcome && outcome.ok === false) {
+      custom.applyServerErrors(outcome.error)
+      setValidationError(outcome.message)
+    }
   }
 
   return (
@@ -1054,12 +1106,12 @@ function AppraisalDialog({
             </Field>
           )}
 
-          <Field label="Final rating (0-5)">
+          <Field label={`Final rating (0-${scaleMax})`}>
             <Input
               type="number"
               step="0.1"
               min={0}
-              max={5}
+              max={scaleMax}
               value={form.final_rating}
               onChange={(event) => setForm((state) => ({ ...state, final_rating: event.target.value }))}
             />
@@ -1125,6 +1177,13 @@ function AppraisalDialog({
               onChange={(event) => setForm((state) => ({ ...state, remarks: event.target.value }))}
             />
           </Field>
+
+          {(custom.fields.length > 0 || custom.canManage) && (
+            <div className="flex flex-col gap-2 sm:col-span-2">
+              <CustomFieldsSection entity="s_performance_appraisals" surface={appraisal ? 'edit' : 'create'} recordId={appraisal?.id ?? null} fields={custom.fields} values={custom.values} onChange={custom.setValues} errors={custom.errors} />
+              {custom.canManage ? <ManageFieldsLink entity="s_performance_appraisals" surface={appraisal ? 'edit' : 'create'} /> : null}
+            </div>
+          )}
         </div>
 
         {validationError && <p className="text-xs font-semibold text-destructive">{validationError}</p>}
@@ -1133,7 +1192,7 @@ function AppraisalDialog({
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={saving}>
+          <Button onClick={submit} disabled={saving || custom.loading}>
             {appraisal ? 'Save Appraisal' : 'Create Appraisal'}
           </Button>
         </DialogFooter>
@@ -2579,6 +2638,8 @@ function CalibrationGridSheet({
 }) {
   const [editingRow, setEditingRow] = React.useState<number | null>(null)
   const [draftRating, setDraftRating] = React.useState('')
+  // The points the session's cycle is rated on: the calibrated rating box stops at it, and the dot beside a rating is read against it.
+  const scaleMax = useCycleRatingScale(grid?.session.cycle_id, open)
 
   return (
     <Sheet open={open} onOpenChange={(value) => !value && onClose()}>
@@ -2679,7 +2740,7 @@ function CalibrationGridSheet({
                           </StatusBadge>
                         </TableCell>
                         <TableCell>
-                          <RatingCell rating={participant.proposed_rating} label={participant.proposed_label} />
+                          <RatingCell rating={participant.proposed_rating} label={participant.proposed_label} scaleMax={scaleMax} />
                         </TableCell>
                         <TableCell>
                           {editingRow === participant.review_id ? (
@@ -2688,7 +2749,7 @@ function CalibrationGridSheet({
                                 type="number"
                                 step="0.1"
                                 min={0}
-                                max={5}
+                                max={scaleMax}
                                 className="h-8 w-20"
                                 value={draftRating}
                                 onChange={(event) => setDraftRating(event.target.value)}
@@ -2714,7 +2775,7 @@ function CalibrationGridSheet({
                               </Button>
                             </div>
                           ) : (
-                            <RatingCell rating={participant.calibrated_rating} label={participant.calibrated_label} />
+                            <RatingCell rating={participant.calibrated_rating} label={participant.calibrated_label} scaleMax={scaleMax} />
                           )}
                         </TableCell>
                         <TableCell>

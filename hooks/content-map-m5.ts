@@ -6,6 +6,7 @@ const LeaveManagementDashboard = createLazyComponent(() => import('@/domain/hrms
 const LeaveRequestsPage = createLazyComponent(() => import('@/domain/hrms/hrit/leave-management/leave-requests/page').then((m) => ({ default: m.default })))
 const LeaveReportsPage = createLazyComponent(() => import('@/domain/hrms/hrit/leave-management/leave-reports/page').then((m) => ({ default: m.default })))
 const LeaveConfigurationPage = createLazyComponent(() => import('@/domain/hrms/hrit/leave-management/leave-configuration/page').then((m) => ({ default: m.default })))
+const LeaveEncashmentPage = createLazyComponent(() => import('@/domain/hrms/hrit/leave-management/leave-encashment/page').then((m) => ({ default: m.default })))
 const PayrollTypePage = createLazyComponent(() => import('@/domain/hrms/hrit/payroll-management/payroll-type/page').then((m) => ({ default: m.default })))
 const SalaryStructurePage = createLazyComponent(() => import('@/domain/hrms/hrit/payroll-management/salary-structure/page').then((m) => ({ default: m.default })))
 const PayrollDeductionPage = createLazyComponent(() => import('@/domain/hrms/hrit/payroll-management/payroll-deduction/page').then((m) => ({ default: m.default })))
@@ -87,6 +88,7 @@ export const M5_CONTENT: ContentRoute[] = [
   { accessLink: '/module/hrit-solutions/leave-management/leave-requests', submenuId: '103', component: LeaveRequestsPage }, // Leave Requests
   { accessLink: '/module/hrit-solutions/leave-management/leave-reports', submenuId: '104', component: LeaveReportsPage }, // Leave Reports
   { accessLink: '/module/hrit-solutions/leave-management/leave-configuration', submenuId: '165', component: LeaveConfigurationPage }, // Leave Configuration
+  { accessLink: '/module/hrit-solutions/leave-management/leave-encashment', component: LeaveEncashmentPage }, // Leave Encashment (no submenuId: the menu row's id differs per host, it is found by access_link)
   { accessLink: '/module/hrit-solutions/payroll-management/payroll-type', submenuId: '105', component: PayrollTypePage }, // Payroll Type
   { accessLink: '/module/hrit-solutions/payroll-management/salary-structure', submenuId: '106', component: SalaryStructurePage }, // Salary Structure
   { accessLink: '/module/hrit-solutions/payroll-management/payroll-deduction', submenuId: '108', component: PayrollDeductionPage }, // Payroll Deduction

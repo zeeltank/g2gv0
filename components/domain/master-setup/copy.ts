@@ -1,0 +1,482 @@
+/**
+ * Master setup: every word a person reads, in one place.
+ *
+ * Plain words, sentence case, no exclamation marks, no trailing period on a short label. The maker's vocabulary never appears: nothing about the engine, a ledger, a version, an
+ * accrual, LOP (say "unpaid"), a resolver, a payload, a scope, a tenant, an id, null, JSON, an API, an endpoint or a migration. `copy.test.ts` reads this file and, in
+ * lib/master-setup/vocabulary.test.tsx, the words the screens draw, and fails if one of them gets in.
+ *
+ * What is NOT here: the server's own sentences ("Everyone gets 21 days on 1 April each year."), the names of leave types, departments, months, categories and people, and the
+ * examples a new rule starts from. Those come from the server and are shown as they arrive, so the screen teaches itself in the server's grammar.
+ *
+ * Unslop (CC BY 4.0, Damir Sokolovsky, github.com/heydamir/unslop) shaped the copy pass: sentence case, no hype, no greeting, a reference for every change.
+ */
+
+import type { ChipId } from '@/lib/master-setup/status'
+import type { FailureKind } from '@/lib/master-setup/failure'
+
+/** "one", "one and two", "one, two and three". */
+export function joinWords(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? ''
+
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
+
+/** "a" or "an" before a word: "an Urgent task", "a High task". */
+const article = (word: string) => (/^[aeiou]/i.test(word.trim()) ? 'an' : 'a')
+const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+
+/** What a change to leave rules leaves alone; the bar and the confirm say it in these words. */
+const APPROVED_UNCHANGED = 'Approved leave is not changed.'
+
+/** A day count as people say it: "21 days", "1 day", "1.5 days". */
+export function daysText(value: number): string {
+  const rounded = Math.round(value * 100) / 100
+
+  return `${rounded} ${rounded === 1 ? 'day' : 'days'}`
+}
+
+/** Days in a list as people say them: "90 days", "90, 60 and 30 days", "1 day". */
+export function daysListText(days: readonly number[]): string {
+  return `${joinWords(days.map((day) => String(Math.round(day * 100) / 100)))} ${days.length === 1 && days[0] === 1 ? 'day' : 'days'}`
+}
+
+/** What the server calls the state of a credential, in the words of a sentence ("expiring" is "expiring soon"). A state it has no word for is shown as the server sent it, in lower case. */
+const CREDENTIAL_STATES: Readonly<Record<string, string>> = {
+  compliant: 'compliant',
+  expiring: 'expiring soon',
+  'expiring soon': 'expiring soon',
+  'non compliant': 'not compliant',
+  'non-compliant': 'not compliant',
+}
+
+export function credentialStateWord(state: string): string {
+  const key = state.trim().toLowerCase().replace(/_+/g, ' ')
+
+  return CREDENTIAL_STATES[key] ?? key
+}
+
+export const COPY = {
+  // The page
+  noSettingsTitle: 'Nothing to set up here yet',
+  noSettings: 'No settings are open to you on this page yet.',
+  toServices: 'Go to Platform services',
+  loadingList: 'Loading your settings…',
+  loadFailedTitle: 'The settings could not be loaded',
+  retry: 'Try again',
+  signInAgain: 'Sign in again',
+  moduleFilter: 'Show settings for',
+  allModules: 'All',
+  noAreasHere: 'Nothing here is ready to set up on this screen yet.',
+  alsoElsewhere: 'Also set up elsewhere',
+  openElsewhere: (title: string) => `Open ${title}`,
+  groupLabel: (module: string) => `${module} settings`,
+
+  // A row of the list
+  more: (count: number) => `+${count} more`,
+  notSetUpLine: 'Nothing set yet',
+  viewOnly: 'View only',
+  changedBy: (by: string, day: string) => `Changed by ${by} on ${day}`,
+  changedOn: (day: string) => `Changed on ${day}`,
+  exceptions: (count: number) => `${count} ${plural(count, 'exception', 'exceptions')}`,
+  nextChange: (day: string) => `Next change on ${day}`,
+  openArea: (title: string) => `Open ${title}`,
+  rowStrip: (title: string) => `Balance through the year for ${title}`,
+
+  // The status chip
+  chip: {
+    not_set_up: 'Not set up',
+    customised: 'Customised',
+    not_live: 'Not turned on',
+  } as Record<Exclude<ChipId, 'scheduled' | 'live'>, string>,
+  chipScheduled: (day: string) => (day ? `Scheduled from ${day}` : 'Scheduled'),
+  chipLive: (day: string) => (day ? `On from ${day}` : 'On'),
+
+  // Why a read or a save could not be done: one sentence for each kind, never a status code
+  failure: {
+    signed_out: 'Your session has ended. Sign in again to continue.',
+    forbidden: 'You do not have access to this. Ask your administrator.',
+    not_found: 'This could not be found. It may have been removed.',
+    invalid: 'This could not be saved.',
+    busy: 'That was too fast. Wait a moment and try again.',
+    network: 'The server could not be reached. Check your connection and try again.',
+    other: 'That did not work. Try again in a moment.',
+  } as Record<FailureKind, string>,
+
+  // The area screen
+  noScreen: 'This setting cannot be opened on this screen yet.',
+  backToList: 'All settings',
+  loadingArea: 'Loading…',
+  areaFailedTitle: 'This setting could not be loaded',
+  lookNotChange: 'You can look but not change. Ask your administrator.',
+  appliesTo: (who: string, people: number | null) => (people === null ? `Applies to: ${who}` : `Applies to: ${who} (${people})`),
+  appliesToOpen: 'Who this applies to',
+  phoneWho: (who: string, people: number | null, from: string, change = false) => `${who}${people === null ? '' : ` (${people})`} · ${change ? 'change from' : 'from'} ${from}`,
+  history: 'History',
+  everyone: 'everyone',
+  close: 'Close',
+  notLiveHint: 'Saved, but not in use yet. People still get leave the old way.',
+
+  // Turning an area on and off
+  turnOn: 'Turn on',
+  turnOnFor: (people: number) => `Turn on for ${people} ${plural(people, 'person', 'people')}`,
+  turnOnTitle: (title: string) => `Turn on ${title}`,
+  turnOnIntro: 'From the day you choose, people get their leave from these rules.',
+  turnOnStartsToday: 'It starts today. People begin with the days they have left now.',
+  turnOnStartsTodayChoose: 'It starts today. Choose how people begin.',
+  turnOnChecking: 'Checking what turning it on would do…',
+  turnOnCheckFailed: 'What turning it on would do could not be worked out.',
+  notReadyTitle: 'Not ready to turn on',
+  openingChoiceTitle: 'How should people start?',
+  openingTitle: 'What people start with',
+  openingPerson: 'Person',
+  openingLeave: 'Leave',
+  openingLeft: 'Days left',
+  openingLeftNow: 'Left now',
+  openingByRules: 'By the new rules',
+  openingUsed: 'Used',
+  differencesTitle: 'Balances that change',
+  differencesIntro: 'The new rules give these people a different balance from today.',
+  differenceRow: (before: number, after: number) => `${daysText(before)} → ${daysText(after)}`,
+  differenceNote: (before: number, after: number, reason: string) => `Changes from ${daysText(before)} to ${daysText(after)}. ${reason}`,
+  showAllRows: (count: number) => `Show all ${count}`,
+  showFewerRows: 'Show fewer',
+  turnedOn: (title: string, people: number, day: string) => `${title} is on for ${people} ${plural(people, 'person', 'people')} from ${day}.`,
+  notNow: 'Not now',
+  turnOff: 'Turn off',
+  turnOffTitle: (title: string) => `Turn off ${title}?`,
+  turnOffBody: (title: string) => `${title} stops being used and leave works the way it did before you turned it on. Your saved rules are kept.`,
+  turnedOff: (title: string) => `${title} is off. Your saved rules are kept.`,
+
+  // The rules
+  leaveTypes: 'Leave types',
+  typeNotSet: 'not set',
+  unknownLeaveType: 'Another leave type',
+  startFromExample: 'Start from an example',
+  examplesNote: 'These are examples. You can change every number.',
+  noRulesYet: (name: string) => `${name} has no rules yet.`,
+  noLeaveTypes: 'Add a leave type in Leave types and holidays first. Then set its rules here.',
+  daysArrive: 'Days arrive',
+  arrivesYearly: 'Once a year',
+  arrivesMonthly: 'Every month',
+  startRules: (name: string) => `Set rules for ${name}`,
+  everyoneGets: 'Everyone gets',
+  daysOnThe: 'days on 1',
+  daysEveryMonth: 'days every month',
+  monthLabel: 'Month the leave year starts',
+  daysLabel: 'Days',
+  joiners: 'Joiners',
+  joinNone: 'Full amount',
+  joinMonth: 'Pro rata by month',
+  joinDay: 'Pro rata by day',
+  unusedDays: 'Unused days',
+  unusedExpire: 'Expire',
+  unusedCarry: 'Carry over',
+  unusedKeep: 'Keep adding',
+  upTo: 'up to',
+  toAMaximumOf: 'to a maximum of',
+  carryLimitLabel: 'Days that carry over',
+  maxBalanceLabel: 'Most days a person can hold',
+  carryExpiry: 'Carried days expire after',
+  carryExpiryUnit: 'months',
+  carryExpiryHint: 'Leave empty to keep them',
+  carryExpiryNone: 'Never',
+  runsOut: 'When days run out',
+  runsBlock: 'Block the request',
+  runsUnpaid: 'Extra days unpaid',
+  runsNegative: 'Allow below zero',
+  negativeLimitLabel: 'Days below zero allowed',
+  paid: 'This leave is paid',
+  paidOff: 'Days taken are not paid.',
+  moreRules: 'More rules',
+  moreRulesSet: (count: number) => (count === 0 ? 'none set' : `${count} set`),
+  eligibility: 'Can be taken after',
+  eligibilityUnit: 'months of service',
+  minDays: 'Fewest days at once',
+  maxDays: 'Most days at once',
+  noLimit: 'No limit',
+  noticeDays: 'Notice needed',
+  noticeUnit: 'days',
+  halfDay: 'Half days allowed',
+  backdate: 'Back-dating allowed',
+  backdateUnit: 'days back',
+  unitDays: 'days',
+  unitMonths: 'months',
+  chooseNumber: 'Enter a number such as 5 or 2.5.',
+
+  // What this does
+  previewTitle: 'What this does',
+  showFor: 'Show for',
+  typicalPerson: 'A typical person',
+  personPlaceholder: 'Search by name…',
+  personSearching: 'Searching…',
+  personNone: 'No one has that name',
+  personFailed: 'People could not be searched. Try again.',
+  personOption: (name: string, department: string | null) => (department ? `${name}, ${department}` : name),
+  backToTypical: 'Back to a typical person',
+  whyFollows: (name: string, appliesTo: string) => `${name} follows the rule for ${appliesTo}.`,
+  whyNone: (name: string) => `No rule applies to ${name} yet.`,
+  nowNew: (now: number, next: number) => `Now ${daysText(now)}, new ${daysText(next)}`,
+  newBalance: (next: number) => `New ${daysText(next)}`,
+  peopleTimes: (people: number, days: number) => `${people} ${plural(people, 'person', 'people')} × ${daysText(days)} a year`,
+  previewChecking: 'Checking…',
+  previewInvalid: 'Fix the rules marked on the left to see what this does.',
+  previewFailed: 'What this does could not be worked out.',
+  previewPickRule: 'Choose how days arrive to see what this does.',
+  showMoreLines: (count: number) => `Show ${count} more`,
+  showFewerLines: 'Show fewer',
+  previewShow: 'Show what this does',
+  previewHide: 'Hide what this does',
+  previewSummary: (name: string, line: string) => `${name}: ${line}`,
+
+  // The year strip
+  stripTitle: 'Balance through the year',
+  legendBalance: 'Balance',
+  legendCarried: 'Carried over',
+  legendUsed: 'Used',
+  stripToday: 'Today',
+  stripBalanceNow: (days: number) => `Balance today ${daysText(days)}`,
+  stripUsed: (days: number) => `${daysText(days)} used`,
+  stripGrant: (days: number, day: string) => `${daysText(days)} arrive on ${day}`,
+  stripCarry: (days: number) => `${daysText(days)} carry over`,
+  stripExpire: (days: number) => `${daysText(days)} expire`,
+  stripTableCaption: 'Balance at the end of each month',
+  stripMonth: 'Month',
+  stripBalance: 'Balance',
+  stripNoData: 'No balance to show yet',
+  stripBeforeAfter: (before: string, after: string) => `Before: ${before}. After: ${after}.`,
+
+  // The save bar
+  barPeople: (people: number) => `${people} ${plural(people, 'person', 'people')}`,
+  barFrom: 'from',
+  approvedUnchanged: APPROVED_UNCHANGED,
+  whenNext: (day: string) => `Next leave year (${day})`,
+  whenToday: 'Today',
+  whenDate: 'Pick a date',
+  whenLabel: 'From when',
+  dateLabel: 'Day',
+  dateNotBefore: 'Choose today or a later day.',
+  cancel: 'Cancel',
+  save: 'Save',
+  saving: 'Saving…',
+  checking: 'Checking…',
+  nothingChanged: 'Nothing has changed',
+  phoneBar: (people: number, day: string) => `${people} ${plural(people, 'person', 'people')} · from ${day}`,
+  confirmSaveTitle: 'Save these rules?',
+  confirmSaveBody: (people: number, day: string, note: string = APPROVED_UNCHANGED) => `${people} ${plural(people, 'person', 'people')}, from ${day}. ${note}`,
+  confirmSave: 'Save',
+  changeForEveryone: 'Change for everyone',
+  changeForAll: (people: number) => `Change for all ${people}`,
+  onlyFor: (who: string) => `Only for ${who}`,
+  whoGetsChange: 'Who gets this change',
+  savedLine: (who: string, day: string) => `Saved. The new rules apply to ${who} from ${day}.`,
+  saveFailedTitle: 'This could not be saved',
+  restored: 'The rules from that day are back in the form. Check them, then save.',
+
+  // The groups a rule applies to
+  appliesTitle: 'Who this applies to',
+  appliesIntro: 'The rule for everyone applies unless a group has a rule of its own.',
+  levelNow: 'Applies now',
+  levelStarts: (day: string) => `Starts ${day}`,
+  levelEnded: 'Ended',
+  levelPeople: (people: number) => `${people} ${plural(people, 'person', 'people')}`,
+  showWho: 'Show who',
+  hideWho: 'Hide names',
+  whoList: (names: readonly string[], rest: number) => (rest > 0 ? `${joinWords([...names, `${rest} more`])}` : joinWords(names)),
+  editRule: 'Edit',
+  editRuleFor: (who: string) => `Edit the rule for ${who}`,
+  editingNow: (who: string) => `You are changing the rule for ${who}.`,
+  endException: 'End exception',
+  endTitle: (who: string) => `End the exception for ${who}?`,
+  endBody: (who: string) => `${who} follows the rule for everyone again, from today. The exception stays in the history.`,
+  endConfirm: 'End exception',
+  endedLine: (who: string) => `The exception for ${who} has ended.`,
+  addException: 'Add an exception',
+  exceptionKind: 'Make an exception for',
+  kindDepartment: 'A department',
+  kindCategory: 'A category',
+  kindPerson: 'One person',
+  departmentWho: (name: string) => `the ${name} department`,
+  pickDepartment: 'Department',
+  pickCategory: 'Category',
+  pickPerson: 'Person',
+  choose: 'Choose',
+  addExceptionButton: 'Add exception',
+  needEveryoneFirst: 'Save the rule for everyone first. Then you can add exceptions.',
+  noMoreDepartments: 'Every department already has an exception.',
+  draftLevel: 'Not saved yet',
+  removeDraft: 'Remove',
+  draftAdded: (who: string) => `The form now shows a rule for ${who}. It is not saved yet.`,
+  fromWhenTitle: 'From when',
+  seeHistory: 'See history',
+
+  // History
+  historyTitle: 'History',
+  historyIntro: 'Every change, newest first. A change is never edited, only followed by a new one.',
+  historyEmpty: 'No changes have been saved yet.',
+  historyLoadFailed: 'The history could not be loaded.',
+  historyWhen: (day: string, by: string | null) => (by ? `${day}, ${by}` : day),
+  historyFrom: (day: string) => `Applies from ${day}`,
+  historyFirst: 'First saved',
+  historyEnded: 'The exception ended. This group follows the rule for everyone again.',
+  historyChange: (label: string, before: string | null, after: string | null) =>
+    before === null ? `${label}: ${after ?? ''}` : after === null ? `${label}: removed (was ${before})` : `${label}: ${before} → ${after}`,
+  historyNote: (note: string) => `Note: ${note}`,
+  useAgain: 'Use this again',
+  restoreFrom: (day: string) => `Use the rules from ${day} again`,
+  seeYear: 'See the year',
+  hideYear: 'Hide the year',
+  yearBefore: 'Before',
+  yearAfter: 'After',
+
+  // Probation and notice: how long a new joiner's probation lasts and how much notice someone gives
+  probationGroup: 'Probation',
+  probationMonthsLabel: 'Months of probation for a new joiner',
+  probationNoDefault: 'No default',
+  probationHint: 'Leave empty if HR types the dates',
+  noticeGroup: 'Notice period',
+  noticeDaysLabel: 'Days of notice',
+  noticeHint: 'Fills in the last working day when an exit is registered. HR can still change it there.',
+  probationNothingSaved: (days: number) => `Nothing is saved yet. Until you save, a new joiner has no probation length and the notice period is ${daysText(days)}.`,
+  useTheseValues: 'Use these values',
+  probationNothingToSet: 'Nothing can be set here yet.',
+  probationSaveNote: 'Probation and notice dates already set are not changed.',
+  probationExample: (joining: string, ends: string) => `Someone who joins on ${joining} is on probation until ${ends}.`,
+  probationExampleNone: (joining: string) => `Someone who joins on ${joining} has no probation dates filled in. HR types them.`,
+  noticeExample: (noticeDate: string, lastDay: string) => `Someone who gives notice on ${noticeDate} leaves on ${lastDay}.`,
+  probationExampleFor: (name: string, joining: string, ends: string) => `${name}, joining on ${joining}, is on probation until ${ends}.`,
+  probationExampleNoneFor: (name: string, joining: string) => `${name}, joining on ${joining}, has no probation dates filled in. HR types them.`,
+  noticeExampleFor: (name: string, noticeDate: string, lastDay: string) => `${name}, giving notice on ${noticeDate}, leaves on ${lastDay}.`,
+
+  // Task priorities and deadlines: how fast each priority is meant to be done, counted in working hours
+  taskSlaWorkGroup: 'Working hours',
+  taskSlaWorkHint: 'A task made before opening counts from opening. A task made after closing counts from the next working day.',
+  taskSlaOpens: 'Opens',
+  taskSlaCloses: 'Closes',
+  taskSlaOpensLabel: 'Time the working day opens',
+  taskSlaClosesLabel: 'Time the working day closes',
+  taskSlaFinishGroup: 'Time to finish',
+  taskSlaFinishHint: 'Counted in working hours. Weekly offs and holidays come from the Holiday calendar.',
+  taskSlaLevel: { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low' } as Record<'urgent' | 'high' | 'medium' | 'low', string>,
+  taskSlaHoursLabel: (level: string) => `Working hours to finish ${article(level)} ${level} task`,
+  taskSlaNoDue: 'No automatic due time',
+  taskSlaUnit: 'working hours',
+  taskSlaNothingSaved: (opens: string, closes: string) => `Nothing is saved yet. Until you save, the working day is ${opens} to ${closes} and no task gets an automatic due time.`,
+  taskSlaNothingToSet: 'Nothing can be set here yet.',
+  taskSlaSaveNote: 'Tasks already made are not changed.',
+  taskSlaWhen: (day: string, time: string) => `${day} at ${time}`,
+  taskSlaExample: (level: string, made: string, due: string) => `${capitalised(article(level))} ${level} task made on ${made} is due on ${due}.`,
+  taskSlaExampleFor: (person: string, level: string, made: string, due: string) => `${capitalised(article(level))} ${level} task made for ${person} on ${made} is due on ${due}.`,
+
+  // Capability scale and scoring: how a test score becomes a level from 1 to 5
+  capabilityScoreGroup: 'Score to level',
+  capabilityScoreHint: 'Each box is the lowest score that gives that level. A higher level needs a higher score.',
+  capabilityLevelFrom: (level: number) => `Level ${level} from`,
+  capabilityPercentLabel: (level: number) => `Lowest score for Level ${level}, in percent`,
+  capabilityUnitPercent: '% or more',
+  capabilityBelow: 'Below Level 2 is Level 1',
+  capabilityMinLabel: 'Scored questions needed before a level is proposed',
+  capabilityMinHint: 'With fewer scored questions, no level is proposed.',
+  capabilityMinUnit: (count: number) => plural(count, 'question', 'questions'),
+  capabilityNothingSaved: (scale: string, count: number) =>
+    `Nothing is saved yet. Until you save, Levels 5, 4, 3 and 2 start at ${scale}, and a level is proposed after ${count} scored ${plural(count, 'question', 'questions')}.`,
+  capabilityNothingToSet: 'Nothing can be set here yet.',
+  capabilitySaveNote: 'Ratings already given are not changed.',
+  capabilityNamesNote: 'Level names are set in Frameworks and requirements, under Levels.',
+  capabilityNamesOpen: 'Open Levels in a new tab',
+  capabilityExample: (percent: string, level: number) => `A score of ${percent} is Level ${level}.`,
+  capabilityExampleMin: (count: number) => `With fewer than ${count} scored ${plural(count, 'question', 'questions')}, no level is proposed.`,
+
+  // Performance rating scale: how many points a new review cycle is rated on
+  ratingGroup: 'Rating scale',
+  ratingPointsLabel: "Points on a new review cycle's rating scale",
+  ratingPointsHint: (min: number, max: number) => `Use a whole number from ${min} to ${max}. Each review cycle can still choose its own.`,
+  ratingPointsUnit: (count: number) => plural(count, 'point', 'points'),
+  ratingNothingSaved: (count: number) => `Nothing is saved yet. Until you save, a new review cycle is rated on ${count} ${plural(count, 'point', 'points')}.`,
+  ratingNothingToSet: 'Nothing can be set here yet.',
+  ratingSaveNote: 'Review cycles already made are not changed.',
+  ratingExample: (rating: string, label: string) => `A rating of ${rating} is ${label}.`,
+  ratingExampleOutOf: (rating: string, points: number, label: string) => `A rating of ${rating} out of ${points} is ${label}.`,
+
+  // Credential reminders: when a credential reads as expiring soon, and how many days before it lapses people are reminded
+  credentialGroup: 'Credential reminders',
+  credentialExpiringLabel: 'Show as expiring soon this many days before it lapses',
+  credentialExpiringHint: (min: number, max: number) => `Use a whole number from ${min} to ${max}.`,
+  credentialDaysUnit: (count: number) => plural(count, 'day', 'days'),
+  credentialRemindersLabel: 'Remind people this many days before',
+  credentialRemindersHint: (min: number, max: number, most: number) =>
+    `Use whole numbers from ${min} to ${max}, largest first, up to ${most} reminders. A requirement with its own reminder day keeps it.`,
+  credentialReminderBox: (position: number) => `Remind people this many days before, reminder ${position}`,
+  credentialAddReminder: 'Add a reminder',
+  credentialRemove: 'Remove',
+  credentialRemoveReminder: (position: number) => `Remove reminder ${position}`,
+  credentialNothingSaved: (expiring: number, reminders: readonly number[]) =>
+    `Nothing is saved yet. Until you save, a credential reads as expiring soon ${daysText(expiring)} before it lapses, and people are reminded ${daysListText(reminders)} before.`,
+  credentialNothingToSet: 'Nothing can be set here yet.',
+  credentialSaveNote: 'Reminders already sent are not changed.',
+  credentialExample: (daysLeft: number, state: string, reminder: number | null) =>
+    `A credential with ${daysText(daysLeft)} left reads as ${credentialStateWord(state)}. ${reminder === null ? 'No reminder applies yet.' : `The ${reminder}-day reminder applies to it.`}`,
+
+  // Leaving with unsaved rules
+  leaveTitle: 'Leave without saving?',
+  leaveBody: 'You changed rules that are not saved. Leaving discards them.',
+  leaveConfirm: 'Discard changes',
+
+  // Cash in days: the three settings of a paid leave type in Leave policy
+  cashInDays: 'Cash in days',
+  cashInSwitch: 'Days can be cashed in',
+  cashInHint: 'People can ask to be paid for days they have not used.',
+  cashKeepLabel: 'Days a person must keep',
+  cashMostLabel: 'Most days to cash in at a time',
+  cashMostHint: 'Leave empty for no limit',
+
+  // Leave encashment: the page where a person asks to be paid for unused days, and where an approver decides
+  cashTitle: 'Leave encashment',
+  cashIntro: 'Turn days you have not used into pay. The days are set aside while a request waits for a decision.',
+  cashLoading: 'Loading leave encashment…',
+  cashFailedTitle: 'Leave encashment could not be loaded',
+  cashCardTitle: 'Cash in leave',
+  cashTypeLabel: 'Leave type',
+  cashTypeOption: (name: string, balance: number) => `${name} (${daysText(balance)} left)`,
+  cashDaysLabel: 'Days to cash in',
+  cashDaysUpTo: (days: number) => `You can cash in up to ${daysText(days)}.`,
+  cashDaysNone: 'No days of this leave can be cashed in right now.',
+  cashKeepNote: (days: number) => `You must keep ${daysText(days)}.`,
+  cashMostNote: (days: number) => `Most ${daysText(days)} at a time.`,
+  cashDaysInvalid: 'Enter whole or half days, such as 2 or 2.5.',
+  cashDaysTooMany: (days: number) => `Enter ${daysText(days)} or fewer.`,
+  cashReasonLabel: 'Reason (optional)',
+  cashMoneyLine: (amount: string, month: string) => `About ${amount} will be added to your pay for ${month}.`,
+  cashSend: 'Send request',
+  cashSending: 'Sending…',
+  cashSent: 'Your request to cash in leave was sent.',
+  cashEmptyTitle: 'Nothing to cash in yet',
+  cashEmptyReason: 'No leave can be cashed in yet.',
+  cashYourRequests: 'Your requests',
+  cashNoRequests: 'You have not asked to cash in any leave yet.',
+  cashRequestLine: (days: number, leave: string) => `${daysText(days)} of ${leave}`,
+  cashAskedOn: (day: string) => `Asked on ${day}`,
+  cashStatus: { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' } as Record<'pending' | 'approved' | 'rejected' | 'cancelled', string>,
+  cashPaidIn: (month: string) => `Paid with ${month} pay`,
+  cashReasonLine: (reason: string) => `Reason: ${reason}`,
+  cashDecisionNote: (note: string) => `Note: ${note}`,
+  cashCancel: 'Cancel',
+  cashCancelFor: (leave: string, days: number) => `Cancel the request for ${daysText(days)} of ${leave}`,
+  cashCancelled: 'Your request was cancelled.',
+  cashWaitingTitle: 'Waiting for you',
+  cashWaitingLine: (name: string, days: number, leave: string) => `${name} asked to cash in ${daysText(days)} of ${leave}`,
+  cashApprove: 'Approve',
+  cashReject: 'Reject',
+  cashApproveFor: (name: string, days: number, leave: string) => `Approve ${daysText(days)} of ${leave} for ${name}`,
+  cashRejectFor: (name: string, days: number, leave: string) => `Reject ${daysText(days)} of ${leave} for ${name}`,
+  cashApproved: (name: string) => `Approved for ${name}.`,
+  cashRejected: (name: string) => `Rejected for ${name}.`,
+  cashWorking: 'Working…',
+
+  // The old leave screens, once the leave rules are on: they say where the days are set
+  leavePolicyTab: 'Leave policy',
+  managedInPolicy: 'Set in Leave policy',
+  managedWhileOn: 'Leave days are set in Leave policy while it is on.',
+  openLeavePolicy: 'Open Leave policy',
+} as const

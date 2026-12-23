@@ -20,7 +20,7 @@
  * `null`, never a guess. A timestamp is refused on purpose: reading only its date part would hide exactly the shifted-day bug above.
  */
 
-import type { DayString } from '@/types/support-projects'
+import type { DayString } from '@/types/gantt'
 
 /** Days since 1970-01-01, an integer. Plain `number`: the name says what it is, `Date` is not involved. */
 export type Day = number

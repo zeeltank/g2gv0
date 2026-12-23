@@ -39,7 +39,7 @@ import { platformServiceIcon } from '@/lib/platform/icons'
 import { SIGNALS_TABS } from '@/lib/signals-nav'
 import { usePlatformDestination } from '@/hooks/use-platform-destination'
 import { useCapabilityDestination } from '@/hooks/use-capability-destination'
-import { usePlatformServicesAccess } from '@/hooks/use-platform-services-access'
+import { usePlatformServicesAccess, type PlatformServicesAccessResult } from '@/hooks/use-platform-services-access'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { useAuth } from '@/components/auth/gtg-auth'
 import { isHrAdmin } from '@/types/role'
@@ -77,7 +77,7 @@ import type { AiCapability } from '@shared/ai-intelligence-core'
  *
  * No role check gates these: each is resolved per-screen against the
  * signed-in profile's own rights on its (pre-existing) tblmenumaster_g2g
- * row, exactly like RBAC/Onboarding/Mobile App Rights already are below. An
+ * row, exactly like RBAC/Mobile App Rights already are below. An
  * employee who was never granted view rights on these rows won't see them
  * here either — nothing new was seeded for this, so visibility is exactly
  * whatever it already was when these screens lived in the sidebar.
@@ -93,16 +93,30 @@ const AGENTIC_SCREENS = [
 ] as const
 
 /**
- * The single `ai.knowledge-graph` registry entry covers two distinct, now-real
- * screens, listed here as two menu rows the same way `ai.agents` is replaced by
+ * The single `ai.knowledge-graph` registry entry covers four distinct, now-real
+ * screens, listed here as four menu rows the same way `ai.agents` is replaced by
  * `AGENTIC_SCREENS` above: the Centralized Explorer (every entity family, browsable
- * by label) and the Context Graph (the evidence behind one recommendation, anchored
- * in the same canonical graph). Each carries its own `href` rather than both falling
- * back to the capability's generic description page.
+ * by label), the Context Graph (the evidence behind one recommendation, anchored in
+ * the same canonical graph), Enrichment Review (the quarantine queue for entities the
+ * Enrichment Engine could not auto-merge — Shared Graph Intelligence Epic 4) and
+ * Graph Health (per-product quality scoring and fix proposals — Epic 6). Each carries
+ * its own `href` rather than all four falling back to the capability's generic
+ * description page.
+ *
+ * A fifth row, Competency Relationships (Self-Evolving KG phase 2), reuses this same
+ * capability tile — its own write action is gated server-side by the dedicated
+ * `/ai/knowledge-graph-competency-relationships,edit` right, not by this panel.
  */
 const KNOWLEDGE_GRAPH_SCREENS = [
   { id: 'knowledge-graph.centralized', label: 'Knowledge Graph', href: '/ai/knowledge-graph' },
   { id: 'knowledge-graph.context', label: 'Context Graph', href: '/ai/context-graph' },
+  { id: 'knowledge-graph.quarantine', label: 'Enrichment Review', href: '/ai/graph-quarantine' },
+  { id: 'knowledge-graph.health', label: 'Graph Health', href: '/ai/graph-health' },
+  {
+    id: 'knowledge-graph.competency-relationships',
+    label: 'Competency Relationships',
+    href: '/ai/knowledge-graph-competency-relationships',
+  },
 ] as const
 
 /**
@@ -126,39 +140,7 @@ function useMenuSections(): MenuSection[] {
   const access = usePlatformServicesAccess()
   const { resolveAccessLink, signalsTabs } = useSidebarNavigation()
 
-  const isServiceVisible = (service: PlatformService): boolean => {
-    switch (service.slug) {
-      case 'rbac':
-      case 'mobile-app-rights':
-      case 'onboarding':
-        // Ride real, never-hidden menu rows (Role & Permissions / Talent
-        // Onboarding) — already correctly rights-gated, no change needed.
-        return resolveService(service).isRealScreen
-      case 'workflow':
-      case 'scheduler':
-      // Communication (accounts, wording, the record of every message, the rules) is what "Integrations" was for the four ways a message leaves. The old Integrations tile is no longer
-      // offered here: it falls to the default below, and its page stays reachable by address until the owner decides where its five non-communication tiles go.
-      case 'communication':
-      case 'fields-configuration':
-      case 'decentralized-knowledge-graph':
-        return access.anyModule
-      case 'add-process':
-        // The module rows say who may work on a module's processes; the Process builder's own row says who may open the screen, so a holder of that row alone finds the tile too.
-        return access.anyModule || access.processBuilder
-      case 'document-library':
-        return access.documentLibrary
-      case 'event-bus':
-        return access.eventBus
-      case 'audit':
-        return access.audit
-      case 'platform-administration':
-        return access.platformAdministration
-      case 'whats-coming':
-        return access.whatsComing
-      default:
-        return false
-    }
-  }
+  const isServiceVisible = (service: PlatformService): boolean => isPlatformServiceVisible(service, access, resolveService)
 
   // ai.agents has no case here — it's filtered out of the input list before
   // this runs (see the capabilityRows block below) and resolved separately via

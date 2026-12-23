@@ -64,8 +64,10 @@ export interface AttendanceDayCell {
   /** The rostered hours for this weekday. Null when the employee has no roster. */
   shift_in: string | null
   shift_out: string | null
-  /** From the monthly report only. */
+  /** From the monthly report and, since the shift/schedule merge, the HR grid. */
   is_late?: boolean
+  /** The server's own count of minutes late, when it sends one. */
+  late_minutes?: number
   leave_type?: string | null
   leave_reason?: string | null
   holiday_name?: string | null
@@ -106,23 +108,21 @@ export const STATUS_HELP: Record<AttendanceDayStatus, string> = {
 }
 
 /**
- * Both themes, through the existing colour idiom.
- *
- * Deliberately NOT `bg-success/10` and friends: globals.css documents those
- * tokens at 1.86:1 against white in dark mode. They are badge fills that carry
- * their own foreground, not tints meant to have readable text laid over them.
- * Using them here would look more designed and read worse.
+ * Both themes, from the design tokens only. A tint of the status token with the text mixed half-way
+ * towards the theme's own text colour (the idiom of `ui/status-badge`), so the label stays readable on the
+ * tint in light and dark. Leave and holiday have no status token of their own, so they borrow two chart
+ * tokens; a "no roster" day is an outline, not a colour, so it cannot be mistaken for any state with a fill.
  */
 export const STATUS_CLASS: Record<AttendanceDayStatus, string> = {
-  present: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
-  incomplete: 'bg-amber-500/20 text-amber-900 dark:text-amber-200',
-  recorded: 'bg-sky-500/15 text-sky-800 dark:text-sky-200',
-  absent: 'bg-rose-500/15 text-rose-800 dark:text-rose-200',
+  present: 'bg-success/15 text-[color-mix(in_oklab,var(--success)_50%,var(--foreground))] dark:text-success',
+  incomplete: 'bg-warning/20 text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))] dark:text-warning',
+  recorded: 'bg-primary/15 text-[color-mix(in_oklab,var(--primary)_50%,var(--foreground))]',
+  absent: 'bg-destructive/15 text-[color-mix(in_oklab,var(--destructive)_50%,var(--foreground))]',
   weekend: 'bg-muted text-muted-foreground',
-  unset: 'bg-violet-500/15 text-violet-800 dark:text-violet-200',
+  unset: 'bg-transparent text-muted-foreground ring-1 ring-inset ring-muted-foreground/40',
   upcoming: 'bg-transparent text-muted-foreground/50',
-  leave: 'bg-indigo-500/15 text-indigo-800 dark:text-indigo-200',
-  holiday: 'bg-teal-500/15 text-teal-800 dark:text-teal-200',
+  leave: 'bg-[color-mix(in_srgb,var(--chart-indigo)_20%,transparent)] text-[color-mix(in_oklab,var(--chart-indigo)_50%,var(--foreground))]',
+  holiday: 'bg-[color-mix(in_srgb,var(--chart-teal)_20%,transparent)] text-[color-mix(in_oklab,var(--chart-teal)_50%,var(--foreground))]',
   unknown: 'bg-muted/60 text-muted-foreground',
 }
 
@@ -233,6 +233,9 @@ export function sumDurations(cells: AttendanceDayCell[]): { minutes: number; mis
  * reintroduced the bug.
  */
 export function latenessMinutes(cell: AttendanceDayCell): number | null {
+  // The server's own verdict, when it sent one: one rule for every screen. It only speaks for LATE days;
+  // how early somebody was is still worked out from the punch and the rostered start below.
+  if (cell.is_late === true && typeof cell.late_minutes === 'number') return cell.late_minutes
   const actual = parseDuration(cell.in)
   const expected = parseDuration(cell.shift_in)
   if (actual === null || expected === null) return null

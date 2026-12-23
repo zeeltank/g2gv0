@@ -1,6 +1,8 @@
 import { apiClient } from '@/services/core'
 import { customFilterParams, customSortParams, type CustomListSort } from '@/lib/fields/list-params'
 import type { LaravelContext } from '@/lib/laravel-context'
+import type { ShiftCategory, ShiftDay } from '@/services/organization/shifts'
+import type { ScheduleSummaryData } from '@/services/hrms/schedules'
 
 /**
  * The Employee Directory's API client.
@@ -81,6 +83,8 @@ export type DirectoryEmployeeDetail = DirectoryEmployee & {
   bank_name: string | null
   branch_name: string | null
   qualification: string | null
+  /** What the person is on (a shift, own hours, or not set), from the roster writer. Added by the shift/schedule merge; absent on an older server. */
+  schedule_summary?: ScheduleSummaryData
 } & Record<WorkingDay, number>
   & Partial<Record<`${WorkingDay}_in_date` | `${WorkingDay}_out_date`, string | null>>
 
@@ -101,8 +105,21 @@ export type ScheduleEntry = {
 }
 
 export type ReferenceData = {
-  /** Active Shift Master shifts, for the Shift picker. Times are "HH:mm". */
-  shifts: { id: number; name: string; start_time: string; end_time: string }[]
+  /**
+   * Active Shift Master shifts, for the Shift picker. Times are "HH:mm". `color`, `category` and `days`
+   * are added by the shift/schedule merge (contract 3.5) and are absent on an older server.
+   */
+  shifts: {
+    id: number
+    name: string
+    start_time: string
+    end_time: string
+    color?: string | null
+    category?: ShiftCategory | null
+    days?: ShiftDay[]
+  }[]
+  /** department id -> the shift a new hire in it gets. Absent on an older server. */
+  department_default_shifts?: Record<string, number>
   /** `location_id` is the department's center: null/absent means institute-wide. */
   departments: { id: number; name: string; parent_id: number | null; location_id?: number | null }[]
   /** Active centers of this institute, for the Center picker. Empty when it has none; absent on a backend that has not got centers yet. */

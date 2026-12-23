@@ -46,19 +46,20 @@ function routeExists(path: string): boolean {
 const EXCLUDED_IDS = ['H9', 'H10', 'H11', 'H12', 'H13', 'H14', 'H15', 'H16', 'T9', 'T10', 'T16', 'O10']
 
 describe('the coverage registry reconciles with the matrix', () => {
-  it('lists all 132 functionalities, once each, with the matrix row counts per module', () => {
-    assert.equal(COVERAGE_REGISTRY.length, 132)
-    assert.equal(new Set(COVERAGE_REGISTRY.map((r) => r.id)).size, 132, 'ids are unique')
+  it('lists all 131 functionalities (the matrix 132 minus O11 Readiness gates, removed with its screen), once each, with the matrix row counts per module', () => {
+    assert.equal(COVERAGE_REGISTRY.length, 131)
+    assert.equal(new Set(COVERAGE_REGISTRY.map((r) => r.id)).size, 131, 'ids are unique')
+    assert.equal(COVERAGE_REGISTRY.some((r) => r.id === 'O11'), false, 'O11 Readiness gates has no screen any more')
     const counts: Record<string, number> = {}
     for (const r of COVERAGE_REGISTRY) counts[r.module] = (counts[r.module] ?? 0) + 1
-    assert.deepEqual(counts, { organization: 12, hrms: 21, talent: 17, lms: 15, competency: 8, task: 14, crm: 32, 'platform-services': 11, 'agentic-ai': 2 })
+    assert.deepEqual(counts, { organization: 11, hrms: 21, talent: 17, lms: 15, competency: 8, task: 14, crm: 32, 'platform-services': 11, 'agentic-ai': 2 })
     const prefix: Record<string, string> = { organization: 'O', hrms: 'H', talent: 'T', lms: 'L', competency: 'C', task: 'K', crm: 'S', 'platform-services': 'P', 'agentic-ai': 'A' }
     for (const r of COVERAGE_REGISTRY) assert.match(r.id, new RegExp(`^${prefix[r.module]}\\d+$`), `${r.id} is in ${r.module}`)
   })
 
-  it('splits as 36 partial + 12 excluded + 84 not yet assessed (29 + 7 platform/agentic partial rows by contract; 29/12/91 before the new detectors report)', () => {
+  it('splits as 36 partial + 12 excluded + 83 not yet assessed (29 + 7 platform/agentic partial rows by contract; 29/12/90 before the new detectors report)', () => {
     const s = summarise(COVERAGE_REGISTRY)
-    assert.deepEqual(s, { total: 132, partial: 36, not_assessed: 84, excluded: 12 })
+    assert.deepEqual(s, { total: 131, partial: 36, not_assessed: 83, excluded: 12 })
     assert.equal(s.partial + s.not_assessed + s.excluded, s.total)
     // Matrix baseline: the rows that depend only on pre-existing detectors are exactly the 29 the matrix counts as partially covered.
     const baseline = COVERAGE_REGISTRY.filter((r) => r.state === 'partial' && !r.detectors.some(isPendingDetector))
@@ -67,7 +68,7 @@ describe('the coverage registry reconciles with the matrix', () => {
     const shown = COVERAGE_REGISTRY.map((r) => displayState(r, reportedNothing))
     assert.equal(shown.filter((x) => x === 'partial').length, 29)
     assert.equal(shown.filter((x) => x === 'excluded').length, 12)
-    assert.equal(shown.filter((x) => x === 'not_assessed').length, 91)
+    assert.equal(shown.filter((x) => x === 'not_assessed').length, 90)
     const reportedAll = new Set(PLATFORM_DETECTOR_IDS)
     assert.equal(COVERAGE_REGISTRY.filter((r) => displayState(r, reportedAll) === 'partial').length, 36)
   })
@@ -75,7 +76,7 @@ describe('the coverage registry reconciles with the matrix', () => {
   it('per-module totals match the matrix section 3.10 (with the platform/agentic rows counted as not yet assessed until they report)', () => {
     const none = new Set<string>()
     const by = (m: string) => summarise(registryRows(m).map((r) => ({ ...r, state: displayState(r, none) })))
-    assert.deepEqual(by('organization'), { total: 12, partial: 2, not_assessed: 9, excluded: 1 })
+    assert.deepEqual(by('organization'), { total: 11, partial: 2, not_assessed: 8, excluded: 1 })
     assert.deepEqual(by('hrms'), { total: 21, partial: 4, not_assessed: 9, excluded: 8 })
     assert.deepEqual(by('talent'), { total: 17, partial: 7, not_assessed: 7, excluded: 3 })
     assert.deepEqual(by('lms'), { total: 15, partial: 5, not_assessed: 10, excluded: 0 })

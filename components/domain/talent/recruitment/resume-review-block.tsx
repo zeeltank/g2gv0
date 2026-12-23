@@ -73,7 +73,7 @@ export function ResumeReviewBlock({ applicationId }: { applicationId: number | n
         <div className="flex items-center gap-2">
           <ClipboardCheck className="size-4 text-muted-foreground" />
           <div className="flex flex-col">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-medium text-muted-foreground">
               Recruiter resume review
             </span>
             <span className="text-[11px] text-muted-foreground">
@@ -248,7 +248,7 @@ function ReviewForm({
           id="rr-keywords"
           value={keywords}
           onChange={(e) => setKeywords(e.target.value)}
-          placeholder="Laravel, MySQL, REST APIs"
+          placeholder="e.g. Excel, negotiation, reporting"
           className="h-8 text-xs"
         />
       </div>

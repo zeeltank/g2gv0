@@ -37,6 +37,9 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Textarea } from '@/components/ui/textarea'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { useHolidays } from '@/hooks/use-leave'
 import { toDateInput } from '@/domain/hrms/hrit/leave-management/services/leave-mappers'
 import type { LeaveHolidayRow, LeaveWeekday } from '@/services/hrms'
@@ -116,6 +119,13 @@ export default function HolidayCalendarTab({
   const [editing, setEditing] = useState<LeaveHolidayRow | null>(null)
   const [form, setForm] = useState<HolidayFormState>(emptyForm)
   const [formError, setFormError] = useState<string | null>(null)
+  // The organisation's own questions for this dialog (Platform Services > Field settings): loaded while the dialog is open, sent with the save, where the server checks every one.
+  const custom = useCustomFields({
+    entity: 'hrms_holidays',
+    surface: editing ? 'edit' : 'create',
+    recordId: editing?.id ?? null,
+    enabled: isDialogOpen,
+  })
   const [weekdayDraft, setWeekdayDraft] = useState<Record<string, string>>({})
   const [syncedWeekdays, setSyncedWeekdays] = useState<LeaveWeekday[]>([])
 
@@ -179,12 +189,15 @@ export default function HolidayCalendarTab({
       return
     }
 
+    if (!custom.validate()) return
+
     const result = await save(
       {
         holidayName: form.name.trim(),
         description: form.description.trim() || undefined,
         fromDate: toDateInput(form.date),
         dayType: form.dayType,
+        customFields: Object.keys(custom.payload).length > 0 ? custom.payload : undefined,
       },
       editing?.id,
     )
@@ -192,6 +205,7 @@ export default function HolidayCalendarTab({
     if (result.ok) {
       closeDialog()
     } else {
+      custom.applyServerErrors(result.error instanceof Error ? result.error : null)
       setFormError(result.message)
     }
   }
@@ -337,6 +351,17 @@ export default function HolidayCalendarTab({
               onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))}
             />
           </div>
+
+          <CustomFieldsSection
+            entity="hrms_holidays"
+            surface={editing ? 'edit' : 'create'}
+            recordId={editing?.id ?? null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
+          {custom.canManage ? <ManageFieldsLink entity="hrms_holidays" surface={editing ? 'edit' : 'create'} /> : null}
         </div>
         <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:gap-0">
           <Button variant="outline" className="w-full sm:w-auto" onClick={closeDialog}>

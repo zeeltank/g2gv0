@@ -16,6 +16,7 @@
  */
 
 import * as React from 'react'
+import { usePathname } from 'next/navigation'
 import {
   Bookmark,
   Calendar,
@@ -89,6 +90,7 @@ import {
   type ReviewStage,
 } from '@/services/talent/performance'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { POINTS_MAX, POINTS_MIN, scaleOf } from '@/lib/master-setup/rating-scale'
 import { useAuth } from '@/hooks/use-auth'
 
 import {
@@ -100,7 +102,11 @@ import {
 } from './performance-tabs'
 import { PerformanceSidebar, type SidebarTabId } from './performance-sidebar'
 import { NineBoxGrid } from './nine-box-grid'
+import { tabForPathname } from './performance-route'
+import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
 import { PerformanceWorkflowsPanel } from './performance-workflows-panel'
+import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
+import { MyPerformance } from './my-performance'
 import {
   EmployeeCell,
   PaginationBar,
@@ -223,13 +229,36 @@ function withAll(options: Array<{ value: string; label: string }>, allLabel: str
  * Screen
  * ================================================================== */
 
+/**
+ * The screen entry for Performance (menu 49) and Compensation (menu 50), which mount the same screen.
+ *
+ * Two audiences, two screens. An employee gets "My performance" and "My compensation": their own reviews, goals, appraisals, pay and bonuses, read only.
+ * Everyone else (HR, managers, executives, auditors) gets the management centre below, unchanged. The role only chooses the screen; what each person may read or
+ * write is decided by the server. This component calls ONLY useAuth(): every hook of the management centre stays inside PerformanceManagementCenter, so no
+ * hook is ever called conditionally. Which tab opens (Compensation for its own row, Performance otherwise) is decided inside each screen from the address.
+ */
 export function PerformanceCenter() {
   const { user } = useAuth()
+  return isTalentEmployeeMode(user?.role) ? <MyPerformance /> : <PerformanceManagementCenter />
+}
+
+export function PerformanceManagementCenter() {
+  const { user } = useAuth()
+  // Two sidebar rows (Reviews, Compensation) mount this screen; the address says which.
+  const pathname = usePathname()
 
   /* -- Header state -- */
   const [cycleId, setCycleId] = React.useState<string>('')
   const [cycleTouched, setCycleTouched] = React.useState(false)
-  const [activeTab, setActiveTab] = React.useState<MainTabId>('reviews')
+  const [activeTab, setActiveTab] = React.useState<MainTabId>(() => tabForPathname(pathname) ?? 'reviews')
+  // The shell can keep this screen mounted while the person moves between the two
+  // rows, so a CHANGE of address re-selects the tab; the same address does not.
+  const [seenPathname, setSeenPathname] = React.useState(pathname)
+  if (seenPathname !== pathname) {
+    setSeenPathname(pathname)
+    const requested = tabForPathname(pathname)
+    if (requested) setActiveTab(requested)
+  }
   const [viewMode, setViewMode] = React.useState<ViewModeId>('list')
   const [refreshKey, setRefreshKey] = React.useState(0)
   const [result, setResult] = React.useState<MutationResult | null>(null)
@@ -274,12 +303,12 @@ export function PerformanceCenter() {
    * equally heavy teaches people to click through the ones that matter.
    */
   const [confirmation, setConfirmation] = React.useState<
-    { title: string; description: string; run: () => Promise<unknown> } | null
+    { title: string; description: string; confirmLabel: string; run: () => Promise<unknown> } | null
   >(null)
 
-  /** Wrap a delete so it asks before it runs. */
-  const confirmThen = (title: string, description: string, run: () => Promise<unknown>) =>
-    setConfirmation({ title, description, run })
+  /** Wrap a destructive action so it asks before it runs. The button carries the action's own verb. */
+  const confirmThen = (title: string, description: string, run: () => Promise<unknown>, confirmLabel = 'Delete') =>
+    setConfirmation({ title, description, confirmLabel, run })
 
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false)
   const [actionsOpen, setActionsOpen] = React.useState(false)
@@ -518,6 +547,22 @@ export function PerformanceCenter() {
     return count
   }, [shared])
 
+  const refusal = [optionsError, kpisError, reviewsError].find((message) => isPermissionRefusal(message))
+
+  if (refusal) {
+    return (
+      <div className="flex h-full flex-col bg-background">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Performance &amp; Rewards Center</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage goals, performance reviews, ratings, appraisals and reward decisions.
+          </p>
+        </div>
+        <ScreenLoadError screen="Performance" message={refusal} />
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background">
       <div className="flex-1 overflow-y-auto pb-8 pr-2 custom-scrollbar">
@@ -587,7 +632,13 @@ export function PerformanceCenter() {
                       disabled={!effectiveCycleId || mutations.saving}
                       onSelect={() => {
                         setActionsOpen(false)
-                        report(mutations.closeCycle(Number(effectiveCycleId)))
+                        confirmThen(
+                          'Close this review cycle?',
+                          `${activeCycle?.label ?? 'The cycle'} is closed to further changes. `
+                            + 'It is refused while reviews are still open; nothing is deleted.',
+                          () => report(mutations.closeCycle(Number(effectiveCycleId))),
+                          'Close cycle',
+                        )
                       }}
                     />
                     <MenuItem
@@ -595,7 +646,13 @@ export function PerformanceCenter() {
                       disabled={!effectiveCycleId || mutations.saving}
                       onSelect={() => {
                         setActionsOpen(false)
-                        report(mutations.closeCycle(Number(effectiveCycleId), true))
+                        confirmThen(
+                          'Force-close this review cycle?',
+                          `${activeCycle?.label ?? 'The cycle'} is closed even though reviews in it are `
+                            + 'still unfinished. Those reviews stay as they are and can no longer move forward.',
+                          () => report(mutations.closeCycle(Number(effectiveCycleId), true)),
+                          'Force close cycle',
+                        )
                       }}
                     />
                     <MenuItem
@@ -652,7 +709,6 @@ export function PerformanceCenter() {
             Array.from({ length: 7 }).map((_, index) => (
               <Card key={index} className="min-w-[200px] flex-1 shadow-sm">
                 <CardContent className="flex flex-col gap-3 p-4">
-                  <Skeleton className="h-9 w-9 rounded-xl" />
                   <Skeleton className="h-3 w-24" />
                   <Skeleton className="h-7 w-12" />
                   <Skeleton className="h-2 w-20" />
@@ -672,18 +728,11 @@ export function PerformanceCenter() {
           {!kpisLoading &&
             !kpisError &&
             kpis.map((kpi) => {
-              const Icon = KPI_ICONS[kpi.icon] ?? Calendar
-
               return (
                 <Card key={kpi.id} className="min-w-[210px] flex-1 shadow-sm">
                   <CardContent className="relative flex h-full flex-col gap-2 p-4">
-                    <div className="flex items-start gap-3">
-                      <div className="rounded-xl border bg-muted/50 p-2 text-muted-foreground">
-                        <Icon className="size-5" />
-                      </div>
-                      <span className="text-sm font-semibold leading-tight text-foreground/80">{kpi.title}</span>
-                    </div>
-                    <div className="mt-2 flex flex-col gap-1 pl-[48px]">
+                    <span className="text-sm font-semibold leading-tight text-foreground/80">{kpi.title}</span>
+                    <div className="mt-2 flex flex-col gap-1">
                       <span className="text-3xl font-bold leading-none text-foreground">{kpi.value}</span>
                       <span className="text-[10px] text-muted-foreground">{kpi.subtitle}</span>
                     </div>
@@ -1191,7 +1240,9 @@ export function PerformanceCenter() {
               <div className="p-1">
                 {/* Self-contained: it owns its own fetch, because it shares no
                     filters, cycle or pagination with the review tabs. */}
-                <NineBoxGrid />
+                <NineBoxGrid
+                  names={Object.fromEntries((options?.employees ?? []).map((employee) => [employee.value, employee.label]))}
+                />
               </div>
             )}
 
@@ -1307,7 +1358,7 @@ export function PerformanceCenter() {
                 if (action) void action()
               }}
             >
-              Delete
+              {confirmation?.confirmLabel ?? 'Delete'}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1316,6 +1367,7 @@ export function PerformanceCenter() {
       <CreateCycleDialog
         open={cycleDialogOpen}
         cycleTypes={options?.cycle_types ?? []}
+        defaultPoints={scaleOf(options?.default_rating_scale_max)}
         saving={mutations.saving}
         onClose={() => setCycleDialogOpen(false)}
         onSubmit={async (payload, launchNow) => {
@@ -1509,7 +1561,7 @@ function ReviewRow({
                   }}
                 />
                 <MenuItem
-                  label="Send reminder"
+                  label="Record reminder activity"
                   disabled={saving}
                   onSelect={() => {
                     setMenuOpen(false)
@@ -1592,7 +1644,7 @@ function BulkActionsBar({
           options={[
             { value: 'advance', label: 'Advance stage' },
             { value: 'complete', label: 'Mark completed' },
-            { value: 'remind', label: 'Send reminders' },
+            { value: 'remind', label: 'Record reminder activity' },
             { value: 'assign_manager', label: 'Assign manager' },
             { value: 'set_due_date', label: 'Set due date' },
           ]}
@@ -2492,7 +2544,7 @@ function MoreFiltersSheet({
                 type="number"
                 step="0.1"
                 min={0}
-                max={5}
+                max={POINTS_MAX}
                 value={draft.rating_min}
                 onChange={(event) => setDraft((state) => ({ ...state, rating_min: event.target.value }))}
               />
@@ -2503,7 +2555,7 @@ function MoreFiltersSheet({
                 type="number"
                 step="0.1"
                 min={0}
-                max={5}
+                max={POINTS_MAX}
                 value={draft.rating_max}
                 onChange={(event) => setDraft((state) => ({ ...state, rating_max: event.target.value }))}
               />
@@ -2547,12 +2599,15 @@ function MoreFiltersSheet({
 function CreateCycleDialog({
   open,
   cycleTypes,
+  defaultPoints,
   saving,
   onClose,
   onSubmit,
 }: {
   open: boolean
   cycleTypes: Array<{ value: string; label: string }>
+  /** The points a new cycle starts on: the organisation's own number (Master setup > Performance rating scale), which the server sends with the options. */
+  defaultPoints: number
   saving: boolean
   onClose: () => void
   onSubmit: (payload: CyclePayload, launchNow: boolean) => void
@@ -2568,7 +2623,7 @@ function CreateCycleDialog({
     manager_review_due: '',
     calibration_due: '',
     final_review_due: '',
-    rating_scale_max: '5',
+    rating_scale_max: String(defaultPoints),
   })
   const [launchNow, setLaunchNow] = React.useState(true)
   const [validationError, setValidationError] = React.useState<string | null>(null)
@@ -2590,7 +2645,7 @@ function CreateCycleDialog({
         manager_review_due: '',
         calibration_due: '',
         final_review_due: '',
-        rating_scale_max: '5',
+        rating_scale_max: String(defaultPoints),
       })
     }
   }
@@ -2618,7 +2673,7 @@ function CreateCycleDialog({
         manager_review_due: form.manager_review_due || null,
         calibration_due: form.calibration_due || null,
         final_review_due: form.final_review_due || null,
-        rating_scale_max: Number(form.rating_scale_max || 5),
+        rating_scale_max: Number(form.rating_scale_max || defaultPoints),
         status: launchNow ? 'active' : 'draft',
       },
       launchNow,
@@ -2699,6 +2754,8 @@ function CreateCycleDialog({
           <LabelledInput
             label="Rating scale max"
             type="number"
+            min={POINTS_MIN}
+            max={POINTS_MAX}
             value={form.rating_scale_max}
             onChange={(value) => setForm((state) => ({ ...state, rating_scale_max: value }))}
           />
@@ -2924,17 +2981,21 @@ function LabelledInput({
   onChange,
   type = 'text',
   placeholder,
+  min,
+  max,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   type?: string
   placeholder?: string
+  min?: number
+  max?: number
 }) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label className="text-xs font-semibold text-muted-foreground">{label}</Label>
-      <Input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+      <Input type={type} value={value} placeholder={placeholder} min={min} max={max} onChange={(event) => onChange(event.target.value)} />
     </div>
   )
 }

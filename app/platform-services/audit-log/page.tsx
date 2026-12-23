@@ -14,9 +14,13 @@
  *
  * The page does not use `ServiceShell`: that shell adds an "Open Audit log" button for a service whose address differs from its slug, and here that button would open
  * this page.
+ *
+ * MODULE VIEW. The navigation bar's Audit Log opens this page as `?module=<module>` and, from a page inside one of its sections, `&section=<audit module key>`. Those two
+ * start the Audit log tab's filters (lib/audit/module-view.ts); nothing else on the page changes, and changing the address to another module starts the screen afresh.
  */
 
-import { useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { getPlatformServiceBySlug } from '@shared/platform-services-core'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusChip } from '@/components/shared/console-ui'
@@ -24,6 +28,7 @@ import { PLATFORM_SECTION_LABEL, PlatformShell } from '@/components/shell/platfo
 import { useAuditFacets } from '@/components/domain/audit/use-audit-facets'
 import { usePlatformServicesAccess } from '@/hooks/use-platform-services-access'
 import { EMPTY_FILTERS } from '@/lib/audit/format'
+import { initialFiltersFromUrl } from '@/lib/audit/module-view'
 import { PlatformServiceIcon } from '@/lib/platform/icons'
 import type { AuditFilters } from '@/services/audit'
 
@@ -48,16 +53,36 @@ export default function AuditLogPage() {
       status={service ? <StatusChip status={service.status} /> : undefined}
     >
       <div className="mt-6">
-        <AuditLogScreen />
+        {/* `useSearchParams()` needs a Suspense boundary, the same as every other page that reads `?module=`. */}
+        <Suspense fallback={null}>
+          <AuditLogFromAddress />
+        </Suspense>
       </div>
     </PlatformShell>
   )
 }
 
-function AuditLogScreen() {
+/** Reads the address once per module view: another `?module=` or `?section=` is another screen, with its own filters. */
+function AuditLogFromAddress() {
+  const searchParams = useSearchParams()
+  const initial = useMemo(() => initialFiltersFromUrl(searchParams), [searchParams])
+
+  return <AuditLogScreen key={`${initial.scope}|${initial.section}`} initial={initial} />
+}
+
+function AuditLogScreen({ initial }: { initial: AuditFilters }) {
   const access = usePlatformServicesAccess()
+  const router = useRouter()
+  const pathname = usePathname()
   const [picked, setPicked] = useState<TabKey | null>(null)
-  const [logFilters, setLogFilters] = useState<AuditFilters>(EMPTY_FILTERS)
+  const [logFilters, setLogFilters] = useState<AuditFilters>(initial)
+
+  // "All modules" leaves the module view, so the address must say so as well: with `?module=task` left in it, a refresh or a shared link would bring the module view back.
+  const changeLogFilters = (next: AuditFilters) => {
+    setLogFilters(next)
+
+    if (initial.scope !== '' && next.scope === '') router.replace(pathname)
+  }
   const [mineFilters, setMineFilters] = useState<AuditFilters>(EMPTY_FILTERS)
 
   // The module and action lists are the Audit right's to read; asking without it would only collect a refusal.
@@ -90,7 +115,7 @@ function AuditLogScreen() {
 
       <div role="tabpanel" id={panelId(BASE, active)} aria-labelledby={tabId(BASE, active)}>
         {active === 'log' && (
-          <AuditPanel key="log" kind="events" filters={logFilters} onFiltersChange={setLogFilters} facets={facets} hasAuditRight />
+          <AuditPanel key="log" kind="events" filters={logFilters} onFiltersChange={changeLogFilters} facets={facets} hasAuditRight />
         )}
 
         {active === 'mine' && (

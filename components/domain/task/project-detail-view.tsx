@@ -17,13 +17,15 @@
  * ── NAVIGATION IS IN-MEMORY, AND THAT IS A KNOWN LIMIT ──────────────────────
  *
  * This module has no file routes — every screen is a component swapped inside
- * the shell by the content map — so a project has no URL and a refresh returns
- * to the list. That is the same limitation `TalentProfileView` has. Stated here
- * rather than discovered later.
+ * the shell by the content map — so a project has no URL of its own and a refresh
+ * returns to the list. That is the same limitation `TalentProfileView` has. Stated
+ * here rather than discovered later. What does exist is a way IN: the list reads
+ * `?project=<id>` once on mount and opens that project (`project-link.ts`), which
+ * is how the Projects tab of a CRM organization opens the project on its row.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Info, Plus, X } from 'lucide-react'
+import { ArrowLeft, Plus, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -32,26 +34,25 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { Tooltip } from '@/components/ui/tooltip'
-import { GtgBreadcrumb } from '@/components/shell/gtg-breadcrumb'
+import { GtgBreadcrumb, useBreadcrumbItems } from '@/components/shell/gtg-breadcrumb'
+import { ProjectTimeline } from '@/components/domain/gantt'
+import { useFillHeight } from '@/components/domain/gantt/content-area'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { taskService } from '@/services/task'
 import { withoutOngoing } from '@/lib/task/task-kind'
 import { cn } from '@/lib/utils'
+import { DeleteProjectDialog } from './delete-project-dialog'
 import { WorkstreamDialog } from './workstream-form'
 import { ProjectCommandBar } from './project-command-bar'
 import { BacklogBoard } from './backlog-board'
 import { CreateTaskModal } from './create-task-modal'
 import { MemberPicker } from './member-picker'
-import { CustomerImplementations } from '@/components/domain/support-projects/customer-implementations'
-import { MainProjectTimeline } from '@/components/domain/support-projects/main-project-timeline'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { TaskSourceChip } from './task-source-chip'
-import { WorkstreamSchedule } from './workstream-schedule'
 import { WorkstreamListPane } from './workstream-list-pane'
 import { WorkstreamStage } from './workstream-stage'
 import type {
-  BacklogItem, LinkableTask, ProjectRecord, ScheduleItem, WorkstreamLink, WorkstreamOptions, WorkstreamSummary,
+  BacklogItem, LinkableTask, ProjectRecord, WorkstreamLink, WorkstreamOptions, WorkstreamSummary,
 } from '@/types/task-management'
 import type { WorkstreamPayload } from '@/services/task'
 
@@ -69,16 +70,25 @@ const TABS: Array<{ id: Tab; label: string }> = [
 ]
 
 export function ProjectDetailView({
-  projectId, onBack,
+  projectId, onBack, onDeleted,
 }: {
   projectId: string
   onBack: () => void
+  /**
+   * The project was deleted for good (its tasks stay, with no project). The host closes the page, says the sentence and reads its list again. Without it the page offers no delete: it would have
+   * nowhere to go afterwards.
+   */
+  onDeleted?: (message: string) => void
 }) {
   const [project, setProject] = useState<ProjectRecord | null>(null)
   const [workstreams, setWorkstreams] = useState<WorkstreamSummary[]>([])
   const [links, setLinks] = useState<WorkstreamLink[]>([])
-  const [schedule, setSchedule] = useState<ScheduleItem[]>([])
   const [tab, setTab] = useState<Tab>('workstreams')
+  // The Timeline tab is the Gantt and has all the room the page has: it ends at the foot of the content area (measured from the shell, see components/domain/gantt/content-area.ts), the
+  // progress strip is one slim line, and the page's own breadcrumb line is left out when the shell already draws one above the page.
+  const timelineTab = tab === 'timeline'
+  const { attach: attachFit, style: fitStyle } = useFillHeight(timelineTab)
+  const shellBreadcrumb = (useBreadcrumbItems()?.length ?? 0) > 0
   const [selectedWorkstream, setSelectedWorkstream] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -91,6 +101,7 @@ export function ProjectDetailView({
   const [linkError, setLinkError] = useState('')
   const [options, setOptions] = useState<WorkstreamOptions | null>(null)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const [taskSearch, setTaskSearch] = useState('')
   const [taskStatus, setTaskStatus] = useState('')
   const [taskAssignee, setTaskAssignee] = useState('')
@@ -142,7 +153,6 @@ export function ProjectDetailView({
       setProject(record.data)
       setWorkstreams(ws.data.workstreams)
       setLinks(ws.data.links)
-      setSchedule(ws.data.schedule ?? [])
       setOptions(opts.data)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to load this project.')
@@ -391,11 +401,17 @@ export function ProjectDetailView({
      * into 652px. Every width decision below is therefore keyed to
      * `@container/page`. Precedent: department-list.tsx:889.
      */
-    <div className="@container/page flex h-[calc(100vh-6rem)] min-h-[34rem] flex-col gap-4">
-      <GtgBreadcrumb items={[
-        { label: 'Projects & Workstreams' },
-        { label: project.name },
-      ]} />
+    <div
+      ref={attachFit}
+      style={fitStyle}
+      className={cn('@container/page flex flex-col gap-4', timelineTab ? 'h-[calc(100dvh-8.25rem)] min-h-[28rem]' : 'h-[calc(100vh-6rem)] min-h-[34rem]')}
+    >
+      {!(timelineTab && shellBreadcrumb) && (
+        <GtgBreadcrumb items={[
+          { label: 'Projects & Workstreams' },
+          { label: project.name },
+        ]} />
+      )}
 
       {/* Identity, status and vitals in one band. This replaced a metadata
           slab and four stat Cards — five bordered surfaces and ~450px that
@@ -406,10 +422,9 @@ export function ProjectDetailView({
         workstreamCount={workstreams.length}
         riskLoad={riskLoad}
         onBack={onBack}
+        onDelete={onDeleted ? () => setDeleteOpen(true) : undefined}
+        compact={timelineTab}
       />
-
-      {/* The Support Projects under this project (Docs/support-projects, CONTRACT D4): one quiet line, absent when there are none. */}
-      <CustomerImplementations projectId={projectId} />
 
       {/* ── tabs ────────────────────────────────────────────────────
           NOT sticky — the root is now a bounded flex column, so the bar is
@@ -745,35 +760,21 @@ export function ProjectDetailView({
         onLinked={(text) => { setTaskMessage(text); void load() }}
       />
 
+      {onDeleted && (
+        <DeleteProjectDialog
+          open={deleteOpen}
+          project={{ id: projectId, name: project.name }}
+          workstreamCount={workstreams.length}
+          taskCount={project.tasks?.length ?? project.tasks_total}
+          onClose={() => setDeleteOpen(false)}
+          remove={(id) => taskService.deleteProjectRecord(getLaravelContext(), id)}
+          onDeleted={(message) => onDeleted(message)}
+        />
+      )}
+
       {tab === 'timeline' && (
-        <div id="panel-timeline" role="tabpanel" aria-labelledby="tab-timeline" className="contents">
-        <div className="g2g-scrollbar min-h-0 flex-1 overflow-y-auto">
-          <Card><CardContent className="p-5">
-          <h2 className="mb-4 flex items-center gap-1.5 text-base font-semibold tracking-tight text-foreground">
-            Workstream timeline
-            <Tooltip
-              side="bottom"
-              content={(
-                <span className="block max-w-[15rem] text-left text-xs leading-relaxed">
-                  Each workstream against the project window.
-                </span>
-              )}
-            >
-              <Info role="img" aria-label="Each workstream against the project window."
-                className="size-3.5 text-muted-foreground" />
-            </Tooltip>
-          </h2>
-          <WorkstreamSchedule
-            project={project}
-            workstreams={workstreams}
-            schedule={schedule}
-            onOpenWorkstream={(id) => { setTab('workstreams'); setSelectedWorkstream(id) }}
-            onOpenTask={(id) => setOpenTaskId(id)}
-          />
-        </CardContent></Card>
-        {/* The shared Gantt with this project's Support Projects as groups: drawn only when it has some. */}
-        <MainProjectTimeline projectId={projectId} onOpenTask={(id) => setOpenTaskId(id)} />
-        </div>
+        <div id="panel-timeline" role="tabpanel" aria-labelledby="tab-timeline" className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <ProjectTimeline projectId={projectId} onOpenTask={(id) => setOpenTaskId(id)} />
         </div>
       )}
     </div>

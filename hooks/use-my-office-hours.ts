@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
 import {
   hrmsService,
+  type MyOfficeHoursResponse,
   type OfficeHoursDay,
   type OfficeHoursRequestPayload,
   type OfficeHoursRequestRow,
@@ -48,6 +49,9 @@ export function useMyOfficeHours() {
   const [departmentName, setDepartmentName] = useState<string | null>(null)
   const [pending, setPending] = useState<OfficeHoursRequestRow | null>(null)
   const [history, setHistory] = useState<OfficeHoursRequestRow[]>([])
+  /** The shift they are on, if any, and what kind of week they have (shift, own hours, not set). Absent on an older server. */
+  const [shift, setShift] = useState<NonNullable<NonNullable<MyOfficeHoursResponse['data']>['shift']> | null>(null)
+  const [kind, setKind] = useState<'shift' | 'custom' | 'unset' | null>(null)
 
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
@@ -70,6 +74,8 @@ export function useMyOfficeHours() {
       setDepartmentName(data?.department_name ?? null)
       setPending(data?.pending ?? null)
       setHistory(data?.history ?? [])
+      setShift(data?.shift ?? null)
+      setKind(data?.kind ?? null)
     } catch (caught) {
       setError(toMessage(caught, 'Could not load your office hours.'))
     } finally {
@@ -141,7 +147,7 @@ export function useMyOfficeHours() {
   )
 
   return {
-    current, template, hasSchedule, departmentName, pending, history,
+    current, template, hasSchedule, departmentName, pending, history, shift, kind,
     isLoading, isSaving, error, notice, setError, setNotice,
     refresh: load, submit, withdraw,
   }

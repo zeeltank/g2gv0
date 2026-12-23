@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import {
   Search,
   Plus,
@@ -42,6 +42,8 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { AdminService, type AdminAuditEvent, type AdminSummary, type AdminWorkflowsResponse } from '@/services/talent/admin-service'
 import { HiringTeamPanel } from './hiring-team-panel'
+import { OfferTemplatesPanel } from './offer-templates-panel'
+import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
 
 import {
   type Workflow
@@ -72,7 +74,12 @@ export function AdminCenter() {
   
   // Pagination & Filtering
   const [page, setPage] = useState(1)
+  // What is typed, and what has been applied to the list. The list is fetched for the
+  // APPLIED value only, 400 ms after typing stops (or at once on Enter), so a keystroke
+  // is not a request and a slow early answer cannot overwrite a newer one.
+  const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
+  const latestWorkflowRequest = useRef(0)
   const [module, setModule] = useState('all')
   /*
    * Modules the rows have actually contained.
@@ -121,57 +128,33 @@ export function AdminCenter() {
   const [auditLastPage, setAuditLastPage] = useState(1)
   const [auditTotal, setAuditTotal] = useState(0)
   const [auditLoading, setAuditLoading] = useState(false)
+  // Why the audit trail is not showing, when it is not. A failed load is never "Nothing recorded".
+  const [auditError, setAuditError] = useState<string | null>(null)
+  // Bumped by every click on the tab (and on "Try again"), so choosing the tab that is
+  // already open fetches again instead of leaving a spinner that nothing will clear.
+  const [auditRefresh, setAuditRefresh] = useState(0)
+  const [detailError, setDetailError] = useState<string | null>(null)
 
-
-  useEffect(() => {
-    if (activeTab === 'workflows') {
-      fetchWorkflows()
-    }
-  }, [activeTab, page, module]) // search handled by pressing enter or debounce in a real app, keeping simple here
-
-  /*
-   * Every setState here runs AFTER an await, which react-hooks/set-state-in-effect
-   * requires in this repo (it is an error, not a warning). `cancelled` keeps a
-   * slow response from a tab the user has already left out of the table.
-   */
-  useEffect(() => {
-    if (activeTab !== 'audit') return
-    const signal = { cancelled: false }
-    void (async () => {
-      try {
-        const res = await AdminService.getAuditLogs({
-          page: auditPage,
-          per_page: 25,
-          ...(auditType ? { type: auditType } : {}),
-        })
-        if (signal.cancelled) return
-        setAuditEvents(res.data ?? [])
-        setAuditTypes(res.types ?? [])
-        setAuditTotal(res.pagination?.total ?? 0)
-        setAuditLastPage(res.pagination?.last_page ?? 1)
-      } catch (cause) {
-        if (!signal.cancelled) console.error('Audit log failed to load:', cause)
-      } finally {
-        if (!signal.cancelled) setAuditLoading(false)
-      }
-    })()
-    return () => { signal.cancelled = true }
-  }, [activeTab, auditPage, auditType])
-
-  /** "candidate.assessment.graded" -> "Assessment graded". */
-  const readableEvent = (eventType: string) => {
-    const tail = eventType.split('.').slice(-2).join(' ').replace(/_/g, ' ')
-    return tail.charAt(0).toUpperCase() + tail.slice(1)
+  const openAuditLogs = () => {
+    setActiveTab('audit')
+    setAuditPage(1)
+    setAuditRefresh((count) => count + 1)
   }
 
-  const fetchWorkflows = async () => {
+  const fetchWorkflows = useCallback(async () => {
+    const mine = ++latestWorkflowRequest.current
     try {
+      // Yield before the loading transition when this is invoked by an effect.
+      await Promise.resolve()
+      if (mine !== latestWorkflowRequest.current) return
       setIsLoading(true)
-      const res = await AdminService.getWorkflows({ 
-        page, 
+      const res = await AdminService.getWorkflows({
+        page,
         module: module === 'all' ? undefined : module,
-        search: search || undefined
+        search: search || undefined,
       })
+      // A newer request has been made since this one left: its answer is the one to show.
+      if (mine !== latestWorkflowRequest.current) return
       if (res.status === 1) {
         setWorkflows(res.data)
         setSeenModules((known) => {
@@ -188,35 +171,101 @@ export function AdminCenter() {
         setLoadError((res as { message?: string })?.message || 'The workflow list could not be loaded.')
       }
     } catch (error) {
+      if (mine !== latestWorkflowRequest.current) return
       console.error('Failed to fetch workflows:', error)
       setLoadError(error instanceof Error ? error.message : 'The workflow list could not be loaded.')
     } finally {
-      setIsLoading(false)
+      if (mine === latestWorkflowRequest.current) setIsLoading(false)
     }
+  }, [module, page, search])
+
+  useEffect(() => {
+    if (activeTab === 'workflows') {
+      void (async () => {
+        await Promise.resolve()
+        await fetchWorkflows()
+      })()
+    }
+  }, [activeTab, fetchWorkflows])
+
+  /*
+   * Every setState here runs AFTER an await, which react-hooks/set-state-in-effect
+   * requires in this repo (it is an error, not a warning). `cancelled` keeps a
+   * slow response from a tab the user has already left out of the table.
+   */
+  useEffect(() => {
+    if (activeTab !== 'audit') return
+    const signal = { cancelled: false }
+    void (async () => {
+      await Promise.resolve()
+      if (signal.cancelled) return
+      setAuditLoading(true)
+      setAuditError(null)
+      try {
+        const res = await AdminService.getAuditLogs({
+          page: auditPage,
+          per_page: 25,
+          ...(auditType ? { type: auditType } : {}),
+        })
+        if (signal.cancelled) return
+        setAuditEvents(res.data ?? [])
+        setAuditTypes(res.types ?? [])
+        setAuditTotal(res.pagination?.total ?? 0)
+        setAuditLastPage(res.pagination?.last_page ?? 1)
+      } catch (cause) {
+        if (signal.cancelled) return
+        console.error('Audit log failed to load:', cause)
+        // Said, not swallowed: an empty table would read as "nothing happened".
+        setAuditEvents([])
+        setAuditError(cause instanceof Error && cause.message ? cause.message : 'The audit trail could not be loaded.')
+      } finally {
+        if (!signal.cancelled) setAuditLoading(false)
+      }
+    })()
+    return () => { signal.cancelled = true }
+  }, [activeTab, auditPage, auditType, auditRefresh])
+
+  // Typing waits 400 ms; the list is fetched once the applied value changes.
+  useEffect(() => {
+    if (searchInput === search) return
+    const handle = window.setTimeout(() => {
+      setSearch(searchInput)
+      setPage(1)
+    }, 400)
+    return () => window.clearTimeout(handle)
+  }, [searchInput, search])
+
+  /** "candidate.assessment.graded" -> "Assessment graded". */
+  const readableEvent = (eventType: string) => {
+    const tail = eventType.split('.').slice(-2).join(' ').replace(/_/g, ' ')
+    return tail.charAt(0).toUpperCase() + tail.slice(1)
   }
 
+  // Enter applies what is typed straight away. It does not fetch by itself: the list
+  // follows the applied value, so Enter plus the debounce can never fetch twice.
   const handleSearch = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
+      setSearch(searchInput)
       setPage(1)
-      fetchWorkflows()
     }
   }
 
   const loadWorkflowDetails = async (id: string) => {
     setActiveWorkflowId(id)
+    setActiveWorkflow(null)
+    setDetailError(null)
     setIsDetailLoading(true)
     try {
       const res = await AdminService.getWorkflowById(id)
       if (res.status === 1) {
         setActiveWorkflow(res.data)
-        setLoadError(null)
       } else {
         // This is the branch that hid the 404 for as long as it existed.
-        setLoadError((res as { message?: string })?.message || 'That workflow could not be opened.')
+        setDetailError((res as { message?: string })?.message || 'That workflow could not be opened.')
       }
     } catch (error) {
       console.error('Failed to load workflow details:', error)
-      setLoadError(error instanceof Error ? error.message : 'That workflow could not be opened.')
+      setDetailError(error instanceof Error ? error.message : 'That workflow could not be opened.')
     } finally {
       setIsDetailLoading(false)
     }
@@ -231,16 +280,21 @@ export function AdminCenter() {
     }
   }
 
-  const renderIcon = (iconStr: string) => {
-    const props = { className: "size-5 text-muted-foreground" }
-    switch (iconStr) {
-      case 'git-merge': return <GitMerge {...props} />
-      case 'file-text': return <FileText {...props} />
-      case 'users': return <Users {...props} />
-      case 'plug': return <Plug {...props} />
-      case 'shield-check': return <ShieldCheck {...props} />
-      default: return <Settings {...props} />
-    }
+  // A refusal is shown once, with nothing to press: "Try again" cannot produce a different answer.
+  if (loadError && isPermissionRefusal(loadError)) {
+    return (
+      <div className="flex-1 flex flex-col h-full bg-background">
+        <div className="flex flex-col gap-1 p-6 border-b border-border/40 bg-surface">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Administration & Governance</h1>
+          <p className="text-sm text-muted-foreground max-w-2xl mt-1">
+            Configure workflows, the hiring team and governance for the Talent Management module.
+          </p>
+        </div>
+        <div className="p-6">
+          <ScreenLoadError screen="Administration" message={loadError} />
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -250,13 +304,10 @@ export function AdminCenter() {
         <div className="flex items-start justify-between">
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-primary/10 rounded-lg text-primary border border-primary/20 shadow-sm">
-                <ShieldCheck className="size-5" />
-              </div>
               <h1 className="text-2xl font-bold tracking-tight text-foreground">Administration & Governance</h1>
             </div>
             <p className="text-sm text-muted-foreground max-w-2xl mt-1">
-              Configure workflows, templates, permissions, integrations and governance for the Talent Management module.
+              Configure workflows, the hiring team and governance for the Talent Management module.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -264,60 +315,31 @@ export function AdminCenter() {
             <Button
               variant="outline"
               className="gap-2 shadow-sm"
-              onClick={() => { setActiveTab('audit'); setAuditPage(1); setAuditLoading(true) }}
+              onClick={openAuditLogs}
             >
               <FileText className="size-4" /> Audit Logs
-            </Button>
-            {/* CREATE NEW IS DISABLED, NOT REMOVED. There is no POST for a
-                workflow - /talent/admin/workflows is GET-only - so a dialog here
-                could collect a name and stages and then have nowhere to send
-                them. Saying so beats a form that silently discards work. */}
-            <Button
-              className="gap-2 shadow-sm"
-              disabled
-              title="Not available yet - workflows are read-only; there is no create endpoint."
-            >
-              <Plus className="size-4" /> Create New <ChevronDown className="size-3.5 opacity-70" />
             </Button>
           </div>
         </div>
 
-        {/* KPIs */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-2">
+        {/* Counts only. These were four cards with "View all" links that went to
+            the tab strip a few pixels below them; what is worth keeping is the
+            number. "Templates" is not counted here: its own tab lists every
+            template and how many offers use it. */}
+        <dl className="mt-1 flex flex-wrap gap-x-8 gap-y-2" aria-label="Administration summary">
           {([
-            /*
-             * `tab` is what the link PROMISES. All four used to call
-             * setActiveTab('workflows') regardless of their own label, so
-             * "View all templates", "View all roles" and "View audit logs" each
-             * landed on Workflows - three of the four cards lied about where
-             * they went. The tab ids below match the strip further down exactly.
-             */
-            { id: 'kpi-1', title: 'Active Workflows', value: summary?.active_workflows, linkText: 'View all workflows', icon: 'git-merge', tab: 'workflows' },
-            { id: 'kpi-2', title: 'Templates', value: summary?.templates, linkText: 'View all templates', icon: 'file-text', tab: 'templates' },
-            { id: 'kpi-3', title: 'User Roles', value: summary?.user_roles, linkText: 'View all roles', icon: 'users', tab: 'permissions' },
-            { id: 'kpi-5', title: 'Audit Events (30 Days)', value: summary?.audit_events_30d, linkText: 'View audit logs', icon: 'shield-check', tab: 'audit' },
-          ] as const).map((kpi) => (
-            <Card key={kpi.id} className="p-4 flex flex-col justify-between border-border/60 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-semibold text-muted-foreground">{kpi.title}</span>
-                <div className="p-1.5 rounded-md bg-muted/50 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                  {renderIcon(kpi.icon)}
-                </div>
-              </div>
-              <div className="flex flex-col gap-2 mt-1">
-                <span className="text-3xl font-bold tabular-nums text-foreground">
-                  {kpi.value === undefined ? '—' : kpi.value.toLocaleString()}
-                </span>
-              <button
-                onClick={() => setActiveTab(kpi.tab)}
-                className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 w-fit text-left"
-              >
-                {kpi.linkText} <ArrowRight className="size-3" />
-              </button>
-              </div>
-            </Card>
+            { title: 'Active workflows', value: summary?.active_workflows },
+            { title: 'User roles', value: summary?.user_roles },
+            { title: 'Audit events, last 30 days', value: summary?.audit_events_30d },
+          ] as const).map((stat) => (
+            <div key={stat.title} className="flex items-baseline gap-2">
+              <dd className="order-first text-xl font-bold tabular-nums text-foreground">
+                {stat.value === undefined ? '—' : stat.value.toLocaleString()}
+              </dd>
+              <dt className="text-sm text-muted-foreground">{stat.title}</dt>
+            </div>
           ))}
-        </div>
+        </dl>
       </div>
 
       {/* Tabs */}
@@ -326,14 +348,14 @@ export function AdminCenter() {
           {[
             { id: 'workflows', label: 'Workflows', icon: GitMerge },
             { id: 'templates', label: 'Templates', icon: FileText },
-            { id: 'permissions', label: 'Permissions', icon: Users },
+            { id: 'hiring-team', label: 'Hiring team', icon: Users },
             { id: 'integrations', label: 'Integrations', icon: Plug },
             { id: 'configuration', label: 'Configuration', icon: Settings },
             { id: 'audit', label: 'Audit & Compliance', icon: ShieldCheck },
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => tab.id === 'audit' ? openAuditLogs() : setActiveTab(tab.id)}
               className={cn(
                 "flex items-center gap-2 py-4 text-sm font-semibold transition-all border-b-2",
                 activeTab === tab.id
@@ -382,10 +404,10 @@ export function AdminCenter() {
                   <div className="relative w-[250px]">
                     <Search className="absolute left-2.5 top-2 size-4 text-muted-foreground" />
                     <Input 
-                      placeholder="Search workflows... (Press Enter)" 
+                      placeholder="Search workflows" aria-label="Search workflows" 
                       className="pl-9 h-8 text-sm" 
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
+                      value={searchInput}
+                      onChange={(e) => setSearchInput(e.target.value)}
                       onKeyDown={handleSearch}
                     />
                   </div>
@@ -398,8 +420,8 @@ export function AdminCenter() {
                     size="icon"
                     className="h-8 w-8"
                     title="Clear search and module filter"
-                    disabled={!search && module === 'all'}
-                    onClick={() => { setSearch(''); setModule('all'); setPage(1) }}
+                    disabled={!search && !searchInput && module === 'all'}
+                    onClick={() => { setSearch(''); setSearchInput(''); setModule('all'); setPage(1) }}
                   >
                     <Filter className="size-4" />
                   </Button>
@@ -425,10 +447,7 @@ export function AdminCenter() {
                     {!isLoading && loadError ? (
                       <TableRow>
                         <TableCell colSpan={6} className="h-24 text-center">
-                          <p className="text-sm font-semibold text-destructive">{loadError}</p>
-                          <Button variant="outline" size="sm" className="mt-2" onClick={() => fetchWorkflows()}>
-                            Try again
-                          </Button>
+                          <ScreenLoadError compact screen="Administration" message={loadError} onRetry={() => void fetchWorkflows()} />
                         </TableCell>
                       </TableRow>
                     ) : isLoading ? (
@@ -496,7 +515,7 @@ export function AdminCenter() {
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={() => setActiveWorkflowId(workflow.id)}>
+                                <DropdownMenuItem onSelect={() => void loadWorkflowDetails(workflow.id)}>
                                   View workflow
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
@@ -583,6 +602,12 @@ export function AdminCenter() {
                           Loading the audit trail...
                         </TableCell>
                       </TableRow>
+                    ) : auditError ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="py-8">
+                          <ScreenLoadError compact screen="the audit log" message={auditError} onRetry={() => setAuditRefresh((count) => count + 1)} />
+                        </TableCell>
+                      </TableRow>
                     ) : auditEvents.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
@@ -655,54 +680,25 @@ export function AdminCenter() {
               Append-only. Entries cannot be edited or deleted - a correction is recorded as its own event.
             </p>
           </div>
-        ) : activeTab === 'permissions' ? (
-          /* The hiring team roster. This tab showed "Module Under Construction"
-             like the four below it; it is real now. The others still are not,
-             and still say so. */
+        ) : activeTab === 'hiring-team' ? (
+          /* The hiring team roster. It was labelled "Permissions" and is not one:
+             it lists who recruits, screens and interviews, and grants nothing. */
           <HiringTeamPanel />
+        ) : activeTab === 'templates' ? (
+          /* The offer letter templates: what a candidate's offer letter is written from. */
+          <OfferTemplatesPanel />
         ) : (
           /*
-           * WHAT THESE THREE TABS ACTUALLY ARE.
-           *
-           * Templates, Integrations and Configuration all rendered one shared
-           * card reading "Module Under Construction ... will provide advanced
-           * configuration capabilities in a future update". Three tabs, one
-           * message, no way to tell which was which.
-           *
-           * Unlike the four campaign tabs and the six write paths fixed
-           * alongside them, these genuinely have NO backend: there is no
-           * integrations or configuration endpoint under /talent/admin at all,
-           * and talent_offer_templates - the one templates table - is empty on
-           * every tenant in the database, with only a read endpoint.
-           *
-           * So this does not pretend work is imminent. It says what the tab is
-           * for, states plainly that it is not built, and - where the thing
-           * exists elsewhere today - points at where it actually lives. A
-           * signpost is worth more than a promise.
+           * Integrations and Configuration have NO backend: there is no
+           * integrations or configuration endpoint under /talent/admin. So each
+           * says so in one line and nothing more - no card, no illustration,
+           * no promise.
            */
-          <div className="flex flex-col items-center justify-center h-[500px] text-center max-w-[1400px] bg-surface rounded-xl border border-dashed border-border p-8">
-            <div className="p-4 bg-muted/50 rounded-full mb-4">
-              <Settings className="size-8 text-muted-foreground" />
-            </div>
-            <h3 className="text-lg font-semibold text-foreground mb-2">
-              {activeTab === 'templates' ? 'Offer letter templates'
-                : activeTab === 'integrations' ? 'Integrations'
-                : 'Module configuration'}
-            </h3>
-            <p className="text-sm text-muted-foreground max-w-md mb-2">
-              {activeTab === 'templates'
-                ? 'This tab would list the offer and letter templates this organisation sends. No template has been created on any organisation yet, and there is no endpoint here to create one - templates are attached to an offer when it is drafted in Recruitment.'
-                : activeTab === 'integrations'
-                  ? 'This tab would show connections to external HR and payroll systems. Nothing in Talent Management reads or writes integration settings today.'
-                  : 'This tab would hold Talent-specific settings. Organisation-wide configuration lives in Settings, not here.'}
-            </p>
-            <p className="text-xs text-muted-foreground mb-6">
-              Not built — this is a placeholder, not a feature in progress.
-            </p>
-            <Button variant="outline" onClick={() => setActiveTab('workflows')}>
-              Back to Workflows
-            </Button>
-          </div>
+          <p className="max-w-[1400px] text-sm text-muted-foreground">
+            {activeTab === 'integrations'
+              ? 'Integrations: not available yet. Talent Management does not read or write integration settings.'
+              : 'Configuration: not available yet. Organisation-wide settings live in Settings.'}
+          </p>
         )}
       </div>
 
@@ -711,6 +707,7 @@ export function AdminCenter() {
         if (!open) {
           setActiveWorkflowId(null);
           setActiveWorkflow(null);
+          setDetailError(null);
         }
       }}>
         <SheetContent side="right" className="w-[95vw] sm:max-w-4xl p-0 flex flex-col gap-0 border-l border-border/80">
@@ -718,7 +715,16 @@ export function AdminCenter() {
             <div className="flex h-full items-center justify-center">
               <Loader2 className="size-8 animate-spin text-primary" />
             </div>
-          ) : activeWorkflow && (
+          ) : !activeWorkflow ? (
+            <div className="p-6">
+              <ScreenLoadError
+                compact
+                screen="this workflow"
+                message={detailError ?? 'That workflow could not be opened.'}
+                onRetry={activeWorkflowId ? () => void loadWorkflowDetails(activeWorkflowId) : undefined}
+              />
+            </div>
+          ) : (
             <div className="flex flex-col h-full bg-background overflow-hidden">
               {/* Header */}
               <div className="px-6 py-5 border-b flex items-center justify-between bg-surface relative">
@@ -763,7 +769,7 @@ export function AdminCenter() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => { setActiveTab('audit'); setAuditPage(1); setAuditLoading(true) }}>
+                      <DropdownMenuItem onSelect={openAuditLogs}>
                         View audit trail
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => setActiveTab('workflows')}>

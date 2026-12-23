@@ -5,6 +5,7 @@ import { Star, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { Candidate, CandidateStage } from './recruitment-data'
+import { CandidateTags } from './bulk-tag-chips'
 
 interface CandidateCardProps {
   candidate: Candidate
@@ -43,6 +44,9 @@ export function CandidateCard({ candidate, onClick }: CandidateCardProps) {
           {candidate.starred && <Star className="size-3.5 text-warning fill-warning" />}
         </div>
       </div>
+      {/* Who the candidate was assigned to and what they are tagged with (Assign Recruiter and Add Tag on the table); nothing is drawn for either when there is none. */}
+      {candidate.recruiterName && <span className="truncate text-[11px] text-muted-foreground">{`Recruiter: ${candidate.recruiterName}`}</span>}
+      <CandidateTags tags={candidate.tags} max={2} dashWhenEmpty={false} />
       <span className="text-[11px] text-muted-foreground">{candidate.appliedOn}</span>
     </div>
   )

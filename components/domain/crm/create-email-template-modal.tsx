@@ -13,6 +13,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { answersNotice } from '@/lib/fields/answers-notice'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
 import type { CrmEmailTemplate, CrmEmailTemplatePayload } from '@/types/crm'
@@ -32,6 +37,8 @@ const EMPTY: CrmEmailTemplatePayload = {
 export function CreateEmailTemplateModal({ isOpen, onClose, onSaved, template }: Props) {
   const context = useMemo(() => getLaravelContext(), [])
   const employees = useAssignableEmployees(context, isOpen)
+  // The organisation's own questions for this form (Platform Services > Field settings): loaded when the dialog opens, sent with the save, where the server checks every one.
+  const custom = useCustomFields({ entity: 'crm_email_templates', surface: template ? 'edit' : 'create', recordId: template ? Number(template.id) : null, enabled: isOpen })
 
   const [seededFrom, setSeededFrom] = useState<CrmEmailTemplate | null | 'unset'>('unset')
   const [form, setForm] = useState<CrmEmailTemplatePayload>(EMPTY)
@@ -46,6 +53,7 @@ export function CreateEmailTemplateModal({ isOpen, onClose, onSaved, template }:
           body: template.body, assignedTo: template.assignedTo ?? '',
         }
       : EMPTY)
+    custom.setValues({})
     setError('')
   } else if (!isOpen && seededFrom !== 'unset') {
     setSeededFrom('unset')
@@ -62,16 +70,24 @@ export function CreateEmailTemplateModal({ isOpen, onClose, onSaved, template }:
       setError('Your ERP session is unavailable. Please sign in again.')
       return
     }
+    if (!custom.validate()) {
+      setError('Some custom fields need attention.')
+      return
+    }
 
     setSubmitting(true)
     setError('')
     try {
+      // The answers go WITH the request, so the server checks them before the template is saved and stores them with it.
+      const body: CrmEmailTemplatePayload & { custom_fields?: CustomFieldsPayload } = { ...form }
+      if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
       const response = template
-        ? await crmService.updateEmailTemplate(context, template.id, form)
-        : await crmService.createEmailTemplate(context, form)
-      onSaved(response.message)
+        ? await crmService.updateEmailTemplate(context, template.id, body)
+        : await crmService.createEmailTemplate(context, body)
+      onSaved(response.message + answersNotice(response))
       onClose()
     } catch (reason) {
+      custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that email template.')
     } finally {
       setSubmitting(false)
@@ -119,7 +135,18 @@ export function CreateEmailTemplateModal({ isOpen, onClose, onSaved, template }:
             />
           </div>
 
-          {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+          <CustomFieldsSection
+            entity="crm_email_templates"
+            surface={template ? 'edit' : 'create'}
+            recordId={template ? Number(template.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
+          {custom.canManage ? <ManageFieldsLink entity="crm_email_templates" surface={template ? 'edit' : 'create'} /> : null}
+
+          {error &&<p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>
 
         <DialogFooter className="shrink-0">

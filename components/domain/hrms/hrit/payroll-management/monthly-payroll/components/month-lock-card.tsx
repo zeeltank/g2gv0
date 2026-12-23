@@ -32,12 +32,19 @@ export function MonthLockCard({
   month,
   year,
   onChange,
+  onToggled,
   className,
 }: {
   month: string
   year: number
-  /** Told after a successful lock or reopen, so the register can refresh. */
+  /** Told the lock state on load AND after a lock/reopen. Safe to pass inline. */
   onChange?: (locked: boolean) => void
+  /**
+   * Told ONLY after a successful lock or reopen action - never on load - so the
+   * register can refresh. Splitting this from onChange is what stops the page
+   * refreshing itself every time the card reads the lock.
+   */
+  onToggled?: (locked: boolean) => void
   className?: string
 }) {
   const { user } = useAuth()
@@ -51,12 +58,28 @@ export function MonthLockCard({
   const [reason, setReason] = React.useState('')
   const [error, setError] = React.useState<string | null>(null)
 
+  /*
+   * The callbacks and the signed-in user live in a ref, NOT in load()'s
+   * dependencies. The page passes an inline onChange, which is a new function on
+   * every render; with it in the deps, load() was a new function on every render,
+   * the effect below re-ran, re-read the lock, called onChange, and the page
+   * re-rendered - the Monthly Payroll page refreshed itself forever. load() is
+   * keyed on the month and year alone: re-read the lock when the period changes.
+   */
+  const latest = React.useRef({ user, onChange, onToggled })
+  React.useEffect(() => {
+    latest.current = { user, onChange, onToggled }
+  })
+
   const load = React.useCallback(async () => {
     if (!month || !year) return
     setLoading(true)
     setError(null)
     try {
-      const next = await payrollService.getMonthLock(getLaravelContext(user), { month, year })
+      const next = await payrollService.getMonthLock(getLaravelContext(latest.current.user), {
+        month,
+        year,
+      })
       setState(next)
       /*
        * Report the lock state on LOAD, not only after a lock/reopen action.
@@ -66,7 +89,7 @@ export function MonthLockCard({
        * stayed enabled on a month the server was going to refuse. The person
        * reads that refusal as a bug in the button, not as the lock working.
        */
-      onChange?.(Boolean(next?.locked))
+      latest.current.onChange?.(Boolean(next?.locked))
     } catch {
       // A month whose lock state cannot be read is NOT reported as open — that
       // would invite a save the server is about to refuse, and the person would
@@ -76,7 +99,7 @@ export function MonthLockCard({
     } finally {
       setLoading(false)
     }
-  }, [month, year, user, onChange])
+  }, [month, year])
 
   React.useEffect(() => {
     void load()
@@ -102,6 +125,7 @@ export function MonthLockCard({
       setReopening(false)
       setReason('')
       onChange?.(Boolean(response.locked))
+      onToggled?.(Boolean(response.locked))
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : 'That did not work.')
     } finally {

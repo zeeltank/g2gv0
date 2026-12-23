@@ -40,6 +40,11 @@ import { DataTable, type Column } from '@/components/ui/data-table'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLeaveOptions, useLeaveTypes } from '@/hooks/use-leave'
+import { useLeaveEngineState } from '@/hooks/use-leave-engine-state'
+import { COPY } from '@/components/domain/master-setup/copy'
+import { Notice } from '@/components/domain/master-setup/notice'
+import { managedRefusal, plainMessage } from '@/lib/master-setup/leave-door'
+import { ManagedInLeavePolicy } from '@/domain/hrms/hrit/leave-management/leave-configuration/components/ManagedInLeavePolicy'
 import type { LeaveTypeConfig } from '@/services/hrms'
 
 const statusOptions = [
@@ -74,7 +79,17 @@ function quotaLabel(leaveType: LeaveTypeConfig) {
   return String(leaveType.annual_quota)
 }
 
-export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
+export default function LeaveTypesTab({
+  isLoading,
+  onOpenLeavePolicy,
+}: {
+  isLoading: boolean
+  /**
+   * Opens the Leave policy tab. Given only when the person may open it: without it the "Set in Leave policy" line is plain text, because a link to a tab they cannot see would go
+   * nowhere.
+   */
+  onOpenLeavePolicy?: () => void
+}) {
   const {
     loading,
     processing,
@@ -88,6 +103,13 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
     remove,
   } = useLeaveTypes()
   const { options } = useLeaveOptions()
+  /*
+   * While the organisation's leave policy is on, the days a leave type gives (the annual quota) and whether unused days carry forward are set in Leave policy, and the server
+   * refuses a save of either (HTTP 409). Those two controls stop here, each with one line saying where the days are set; the name, order and active flag work as before.
+   * A read that failed counts as "not on": the server still refuses the wrong save, so nothing slips through.
+   */
+  const engine = useLeaveEngineState()
+  const policyOwnsDays = engine.on
 
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
@@ -108,6 +130,14 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
     setEditing(null)
     setFormError(null)
   }
+
+  /** The line "Set in Leave policy" opens the tab, so the dialog that holds it is closed first. */
+  const openLeavePolicy = onOpenLeavePolicy
+    ? () => {
+        closeDialog()
+        onOpenLeavePolicy()
+      }
+    : undefined
 
   const departmentOptions = [
     { label: 'All departments', value: '' },
@@ -157,13 +187,16 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
       return
     }
 
-    if (form.annualQuota.trim() && !Number.isFinite(Number(form.annualQuota))) {
+    // While the leave policy is on no quota is sent: the server refuses one (409).
+    const quota = policyOwnsDays ? '' : form.annualQuota.trim()
+
+    if (quota && !Number.isFinite(Number(quota))) {
       setFormError('Annual quota must be a number of days')
       return
     }
 
     // F-186. The combination that silently flattened per-department grants.
-    if (editing?.annual_quota_varies && form.annualQuota.trim() && !form.departmentId) {
+    if (editing?.annual_quota_varies && quota && !form.departmentId) {
       const departments = (editing.allocations ?? [])
         .map((allocation) => `${allocation.department} (${allocation.value})`)
         .join(', ')
@@ -181,9 +214,10 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
       leaveType: form.name.trim(),
       sortOrder: editing?.sort_order ?? leaveTypes.length + 1,
       status: form.status === 'Active',
-      carryForward: form.carryForward,
-      annualQuota: form.annualQuota.trim() || null,
-      departmentId: form.departmentId || undefined,
+      // While the leave policy is on the flag goes back as it was stored: the server refuses a change of it (409).
+      carryForward: policyOwnsDays ? (editing?.carry_forward ?? false) : form.carryForward,
+      annualQuota: quota || null,
+      departmentId: policyOwnsDays ? undefined : form.departmentId || undefined,
       customFields: Object.keys(custom.payload).length > 0 ? custom.payload : undefined,
     })
 
@@ -191,7 +225,13 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
       closeDialog()
     } else {
       custom.applyServerErrors(result.error)
-      setFormError(result.message)
+      /*
+       * A race: someone turned the leave policy on while this tab was open, so the server refused (409). Its own sentence goes in the dialog's error line, never a bare status,
+       * and the tab asks again, so the two controls it owns stop being offered.
+       */
+      const refused = managedRefusal(result.error)
+      setFormError(refused ?? result.message)
+      if (refused) engine.reload()
     }
   }
 
@@ -307,16 +347,21 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
               id="annualQuota"
               placeholder="Enter number of days"
               value={form.annualQuota}
+              disabled={policyOwnsDays}
+              aria-describedby={policyOwnsDays ? 'annualQuotaManaged' : undefined}
               onChange={(event) => setForm((prev) => ({ ...prev, annualQuota: event.target.value }))}
             />
-            <p className="text-xs text-muted-foreground">
-              Saved as this leave year&apos;s allocation. Leave blank to keep the existing allocation.
-            </p>
+            {policyOwnsDays && <ManagedInLeavePolicy id="annualQuotaManaged" onOpen={openLeavePolicy} />}
+            {!policyOwnsDays && (
+              <p className="text-xs text-muted-foreground">
+                Saved as this leave year&apos;s allocation. Leave blank to keep the existing allocation.
+              </p>
+            )}
             {/*
               F-186. The per-department grants this dialog used to overwrite
               without ever showing them.
             */}
-            {editing?.annual_quota_varies && (editing.allocations?.length ?? 0) > 0 && (
+            {!policyOwnsDays && editing?.annual_quota_varies && (editing.allocations?.length ?? 0) > 0 && (
               <div className="rounded-lg border border-warning/40 bg-warning/5 p-3">
                 <p className="text-xs font-semibold text-foreground">
                   Allocated per department:
@@ -336,24 +381,30 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
             )}
           </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="quotaDepartment">Apply Quota To</Label>
-            <Select
-              value={form.departmentId}
-              onChange={(value) => setForm((prev) => ({ ...prev, departmentId: value }))}
-              options={departmentOptions}
-              placeholder="All departments"
-            />
-          </div>
+          {/* The department the quota is for: with no quota to set here (the leave policy is on) there is nothing to choose. */}
+          {!policyOwnsDays && (
+            <div className="grid gap-2">
+              <Label htmlFor="quotaDepartment">Apply Quota To</Label>
+              <Select
+                value={form.departmentId}
+                onChange={(value) => setForm((prev) => ({ ...prev, departmentId: value }))}
+                options={departmentOptions}
+                placeholder="All departments"
+              />
+            </div>
+          )}
 
           <div className="flex items-center justify-between">
             <Label htmlFor="carryForward">Carry Forward</Label>
             <Switch
               id="carryForward"
               checked={form.carryForward}
+              disabled={policyOwnsDays}
+              aria-describedby={policyOwnsDays ? 'carryForwardManaged' : undefined}
               onChange={(event) => setForm((prev) => ({ ...prev, carryForward: event.target.checked }))}
             />
           </div>
+          {policyOwnsDays && <ManagedInLeavePolicy id="carryForwardManaged" className="-mt-2" onOpen={openLeavePolicy} />}
 
           <div className="grid gap-2">
             <Label htmlFor="status">Status</Label>
@@ -443,12 +494,26 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
         <CardContent className="pt-0">
           <Alert variant={error ? 'destructive' : undefined}>
             <AlertDescription className="flex items-center justify-between gap-4">
-              <span>{error ?? actionMessage}</span>
+              <span>{plainMessage(error) ?? actionMessage}</span>
               <Button variant="ghost" size="sm" onClick={clearMessages}>
                 Dismiss
               </Button>
             </AlertDescription>
           </Alert>
+        </CardContent>
+      )}
+
+      {/* The table's own Annual Quota and Carry Forward columns are the older yearly numbers; while the leave policy is on, the days a leave type gives are set there. */}
+      {policyOwnsDays && (
+        <CardContent className="pt-0">
+          <Notice tone="info">
+            <span className="min-w-0 break-words">{COPY.managedWhileOn}</span>
+            {onOpenLeavePolicy && (
+              <Button type="button" variant="outline" size="sm" className="h-10 sm:h-8" onClick={onOpenLeavePolicy}>
+                {COPY.openLeavePolicy}
+              </Button>
+            )}
+          </Notice>
         </CardContent>
       )}
 
@@ -478,7 +543,7 @@ export default function LeaveTypesTab({ isLoading }: { isLoading: boolean }) {
           */}
           {error && (
             <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>{plainMessage(error)}</AlertDescription>
             </Alert>
           )}
           <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:gap-0">

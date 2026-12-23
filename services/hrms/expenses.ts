@@ -1,5 +1,6 @@
 import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
+import type { CustomFieldsPayload } from '@/lib/fields/types'
 
 /**
  * Expense Management's API client: /api/expenses (HRMS\ExpenseCategoryController
@@ -34,6 +35,8 @@ export type ExpenseCategoryInput = {
   max_amount?: number | null
   requires_receipt: boolean
   status: 0 | 1
+  /** The organisation's own questions (Field settings), checked and saved by the server with the category. */
+  custom_fields?: CustomFieldsPayload
 }
 
 export type ExpenseItem = {

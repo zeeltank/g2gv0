@@ -40,17 +40,17 @@ export function AttendanceMonthSummary({
   if (!summary) return null
 
   const cells: Array<{ label: string; value: string; tone?: string; help?: string }> = [
-    { label: 'Present', value: String(summary.present_days), tone: 'text-emerald-700 dark:text-emerald-300' },
-    { label: 'Absent', value: String(summary.absent_days), tone: 'text-rose-700 dark:text-rose-300' },
+    { label: 'Present', value: String(summary.present_days), tone: 'text-[color-mix(in_oklab,var(--success)_50%,var(--foreground))] dark:text-success' },
+    { label: 'Absent', value: String(summary.absent_days), tone: 'text-[color-mix(in_oklab,var(--destructive)_50%,var(--foreground))]' },
     {
       label: 'Late',
       // Not the server's 0 when there is nothing to be late against.
       value: hasRoster === false ? '—' : String(summary.late_days),
-      tone: 'text-amber-700 dark:text-amber-300',
+      tone: 'text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))] dark:text-warning',
       help: hasRoster === false ? 'No roster, so lateness cannot be calculated' : undefined,
     },
-    { label: 'Leave', value: String(summary.leave_days), tone: 'text-indigo-700 dark:text-indigo-300' },
-    { label: 'Holiday', value: String(summary.holiday_days), tone: 'text-teal-700 dark:text-teal-300' },
+    { label: 'Leave', value: String(summary.leave_days), tone: 'text-[color-mix(in_oklab,var(--chart-indigo)_50%,var(--foreground))]' },
+    { label: 'Holiday', value: String(summary.holiday_days), tone: 'text-[color-mix(in_oklab,var(--chart-teal)_50%,var(--foreground))]' },
     { label: 'Non-working', value: String(summary.weekend_days), tone: 'text-muted-foreground' },
   ]
 
@@ -79,7 +79,7 @@ export function AttendanceMonthSummary({
       </dl>
 
       {hasRoster === false && (
-        <p className="mt-3 text-xs text-violet-700 dark:text-violet-300">
+        <p className="mt-3 text-xs text-muted-foreground">
           This employee has no rostered working days, so &ldquo;Absent&rdquo; and
           &ldquo;Non-working&rdquo; above are the server&apos;s best guess rather than a
           measurement, and lateness cannot be calculated at all.

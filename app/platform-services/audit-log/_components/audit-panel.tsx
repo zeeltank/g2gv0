@@ -10,6 +10,7 @@ import { AuditHealthStrip } from '@/components/domain/audit/audit-health'
 import { useAuditFeed } from '@/components/domain/audit/use-audit-feed'
 import type { AuditFacetsState } from '@/components/domain/audit/use-audit-facets'
 import { EMPTY_FILTERS, filtersToParams, hasActiveFilters } from '@/lib/audit/format'
+import { UNAVAILABLE_LINE, effectiveFilters, emptyCopyFor, resolveModuleView } from '@/lib/audit/module-view'
 import { useDebounced } from '@/lib/audit/use-debounced'
 import type { AuditFilters, AuditSource } from '@/services/audit'
 
@@ -36,6 +37,9 @@ const COPY = {
  *
  * The filters live in the screen, not here, so a person who looks at another tab and comes back finds them as they left them. The search box is applied after a short
  * pause, so typing a name is one request, not one per letter.
+ *
+ * A module view (`filters.scope`, from `?module=` in the address) is the same list asked a narrower question. It is requested only once the server's own facets list that
+ * module; until then nothing is requested, and if the server does not list it the central list is shown with one line saying so (lib/audit/module-view.ts).
  */
 export function AuditPanel({
   kind,
@@ -50,26 +54,34 @@ export function AuditPanel({
   facets: AuditFacetsState
   hasAuditRight: boolean
 }) {
-  const settledSearch = useDebounced(filters.q, 350)
+  const view = useMemo(() => resolveModuleView(filters.scope, facets), [filters.scope, facets])
+  const shown = useMemo(() => effectiveFilters(filters, view), [filters, view])
+  const settledSearch = useDebounced(shown.q, 350)
   // Clearing the box is applied at once: waiting a third of a second to react to "I deleted it" feels like the screen ignored you.
   const params = useMemo(
-    () => filtersToParams({ ...filters, q: filters.q.trim() === '' ? '' : settledSearch }),
-    [filters, settledSearch],
+    () => filtersToParams({ ...shown, q: shown.q.trim() === '' ? '' : settledSearch }),
+    [shown, settledSearch],
   )
-  const feed = useAuditFeed(SOURCES[kind], params)
+  const feed = useAuditFeed(SOURCES[kind], params, view.state !== 'resolving')
   const canExport = kind === 'events' && facets.facets?.can_export === true
+
+  // While the server's answer about the module is unknown or negative the bar shows the central filters, but the module that was asked for is remembered, so the line
+  // that says why stays until the person leaves the page.
+  const change = (next: AuditFilters) =>
+    onFiltersChange(view.state === 'unavailable' ? { ...next, scope: filters.scope, section: filters.section } : next)
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-muted-foreground">{COPY[kind].intro}</p>
+      {view.state !== 'ready' && <p className="text-sm text-muted-foreground">{COPY[kind].intro}</p>}
 
       {kind === 'events' && <AuditHealthStrip />}
 
       <AuditFilterBar
         idPrefix={`audit-${kind}`}
-        filters={filters}
-        onChange={onFiltersChange}
+        filters={shown}
+        onChange={change}
         facets={facets.facets}
+        view={view}
         showModuleAndAction={hasAuditRight}
         showPerson={kind === 'events'}
         actions={
@@ -82,15 +94,23 @@ export function AuditPanel({
         }
       />
 
-      {kind === 'events' && facets.failed && (
+      {view.state === 'unavailable' && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {UNAVAILABLE_LINE[view.why]}
+        </p>
+      )}
+
+      {kind === 'events' && facets.failed && view.state !== 'unavailable' && (
         <p className="text-xs text-muted-foreground">The module and action lists could not be loaded. The other filters still work.</p>
       )}
 
       <AuditEntries
-        feed={feed}
+        // Nothing is requested while the server has not said it offers the module, so the list is its loading skeleton, never an empty "nothing here".
+        feed={view.state === 'resolving' ? { ...feed, firstLoad: true } : feed}
         label={COPY[kind].label}
-        filtered={hasActiveFilters(filters)}
-        onResetFilters={() => onFiltersChange(EMPTY_FILTERS)}
+        filtered={hasActiveFilters(shown)}
+        onResetFilters={() => change({ ...EMPTY_FILTERS, scope: shown.scope })}
+        emptyCopy={view.state === 'ready' ? emptyCopyFor(view.scope) : undefined}
       />
     </div>
   )

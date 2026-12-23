@@ -48,7 +48,12 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { answersNotice } from '@/lib/fields/answers-notice'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { FALLBACK_PRIORITY_NAMES, priorityWeight } from '@/lib/task/priority-choices'
 import { formatServerDate } from '@/lib/task/server-time'
 import { taskService } from '@/services/task'
 import { cn } from '@/lib/utils'
@@ -72,8 +77,6 @@ const SORTS = [
   { value: 'priority', label: 'Priority' },
   { value: 'newest', label: 'Newest first' },
 ] as const
-
-const PRIORITY_WEIGHT: Record<string, number> = { High: 0, Medium: 1, Low: 2 }
 
 /** Mirrors BacklogController::RANK_STEP — the optimistic local reorder below
  *  computes the same midpoint the backend will, so the one display re-sort
@@ -111,6 +114,8 @@ export function BacklogBoard({
   autoOpenAdd?: boolean
 }) {
   const [items, setItems] = useState<BacklogItem[]>([])
+  /** The priorities the server offers an item (Urgent, High, Medium, Low and any the organisation added), most pressing first; null until it has said. */
+  const [priorityNames, setPriorityNames] = useState<string[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -133,6 +138,8 @@ export function BacklogBoard({
     try {
       const response = await taskService.getBacklog(context, projectId ?? undefined)
       setItems(response.data.items)
+      const offered = response.data.options?.priorities
+      if (Array.isArray(offered) && offered.length > 0) setPriorityNames(offered)
     } catch (reason) {
       /*
        * A 404 on the COLLECTION is not "not found" in the way a 404 on an item
@@ -170,16 +177,17 @@ export function BacklogBoard({
   const openCount = items.filter((i) => i.status === 'OPEN').length
   useEffect(() => { countReporter.current?.(openCount) }, [openCount])
 
-  const run = async (action: () => Promise<{ message: string }>) => {
+  const run = async (action: () => Promise<{ message: string }>): Promise<{ ok: boolean; error?: unknown }> => {
     setSaving(true)
     try {
       const response = await action()
-      setMessage(response.message)
+      // An item saved together with its custom fields says so when the answers could not be written (`custom_fields.error` in the reply).
+      setMessage(response.message + answersNotice(response))
       await load()
-      return true
+      return { ok: true }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to save.')
-      return false
+      return { ok: false, error: reason }
     } finally {
       setSaving(false)
     }
@@ -188,10 +196,11 @@ export function BacklogBoard({
   const save = async (payload: BacklogPayload) => {
     const context = getLaravelContext()
     const editing = dialog.item
-    const done = await run(() => editing
+    const outcome = await run(() => editing
       ? taskService.updateBacklogItem(context, editing.id, payload)
       : taskService.createBacklogItem(context, { ...payload, project_id: projectId ?? payload.project_id ?? null }))
-    if (done) setDialog({ open: false, item: null })
+    if (outcome.ok) setDialog({ open: false, item: null })
+    return outcome
   }
 
   const remove = async (item: BacklogItem) => {
@@ -230,14 +239,14 @@ export function BacklogBoard({
   const sorted = useMemo(() => {
     const rows = [...items]
     if (sort === 'priority') {
-      rows.sort((a, b) => (PRIORITY_WEIGHT[a.priority] ?? 9) - (PRIORITY_WEIGHT[b.priority] ?? 9))
+      rows.sort((a, b) => priorityWeight(a.priority, priorityNames ?? []) - priorityWeight(b.priority, priorityNames ?? []))
     } else if (sort === 'newest') {
       rows.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
     } else {
       rows.sort((a, b) => a.rank - b.rank)
     }
     return rows
-  }, [items, sort])
+  }, [items, sort, priorityNames])
 
   /*
    * Counted on ALL of `items`, not the sub-tab's own rows — a tab's own count
@@ -360,6 +369,7 @@ export function BacklogBoard({
         open={dialog.open}
         item={dialog.item}
         workstreams={workstreams ?? []}
+        priorities={priorityNames ?? FALLBACK_PRIORITY_NAMES}
         saving={saving}
         onClose={() => setDialog({ open: false, item: null })}
         onSave={save}
@@ -492,15 +502,24 @@ function BacklogRow({
 
 /** One required field and three optional ones — a note, not a form. */
 function BacklogDialog({
-  open, item, workstreams, saving, onClose, onSave,
+  open, item, workstreams, priorities, saving, onClose, onSave,
 }: {
   open: boolean
   item: BacklogItem | null
   workstreams: WorkstreamSummary[]
+  /** The names the server offers, most pressing first. An item that already holds a name that is not here still shows it, so editing it does not silently change it. */
+  priorities: readonly string[]
   saving: boolean
   onClose: () => void
-  onSave: (payload: BacklogPayload) => void
+  onSave: (payload: BacklogPayload) => Promise<{ ok: boolean; error?: unknown }>
 }) {
+  // The organisation's own questions for this dialog (Platform Services > Field settings): loaded while the dialog is open, sent with the save, where the server checks every one.
+  const custom = useCustomFields({
+    entity: 'task_management_backlog_items',
+    surface: item ? 'edit' : 'create',
+    recordId: item ? Number(item.id) : null,
+    enabled: open,
+  })
   const [form, setForm] = useState(() => empty())
   const seedKey = open ? (item?.id ?? 'new') : null
   const [lastSeed, setLastSeed] = useState<string | null>(null)
@@ -545,7 +564,7 @@ function BacklogDialog({
             </Field>
             <Field label="Priority">
               <Select value={form.priority} onChange={(v) => set('priority', v)} size="sm"
-                options={['High', 'Medium', 'Low'].map((p) => ({ value: p, label: p }))} />
+                options={(priorities.includes(form.priority) ? [...priorities] : [...priorities, form.priority]).map((p) => ({ value: p, label: p }))} />
             </Field>
           </div>
 
@@ -557,19 +576,35 @@ function BacklogDialog({
                   ...workstreams.map((w) => ({ value: w.id, label: w.name }))]} />
             </Field>
           )}
+
+          <CustomFieldsSection
+            entity="task_management_backlog_items"
+            surface={item ? 'edit' : 'create'}
+            recordId={item ? Number(item.id) : null}
+            fields={custom.fields}
+            values={custom.values}
+            onChange={custom.setValues}
+            errors={custom.errors}
+          />
+          {custom.canManage ? <ManageFieldsLink entity="task_management_backlog_items" surface={item ? 'edit' : 'create'} /> : null}
         </div>
 
         <DialogFooter className="shrink-0">
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button
-            disabled={saving || form.title.trim() === ''}
-            onClick={() => onSave({
-              title: form.title.trim(),
-              notes: form.notes.trim() || null,
-              type: form.type,
-              priority: form.priority,
-              workstream_id: form.workstream_id || null,
-            })}>
+            disabled={saving || custom.loading || form.title.trim() === ''}
+            onClick={async () => {
+              if (!custom.validate()) return
+              const outcome = await onSave({
+                title: form.title.trim(),
+                notes: form.notes.trim() || null,
+                type: form.type,
+                priority: form.priority,
+                workstream_id: form.workstream_id || null,
+                ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
+              })
+              if (!outcome.ok) custom.applyServerErrors(outcome.error instanceof Error ? outcome.error : null)
+            }}>
             {saving ? 'Saving…' : item ? 'Save changes' : 'Add to backlog'}
           </Button>
         </DialogFooter>

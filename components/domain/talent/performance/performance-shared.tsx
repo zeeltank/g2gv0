@@ -119,18 +119,25 @@ export function calibrationStatusVariant(status: CalibrationStatus): BadgeVarian
   }
 }
 
-/** The coloured dot + label the Overall Rating column shows. */
-export function RatingCell({ rating, label }: { rating: number | null; label: string | null }) {
+/**
+ * The coloured dot + label the Overall Rating column shows.
+ *
+ * The dot is green from four fifths of the cycle's scale up, blue from three fifths, amber below: on the 5-point scale that is 4 and 3, as it has always been. `scaleMax` is the
+ * points the rating's cycle is rated on (5 when the screen does not know). The label is the server's own word and is never worked out here.
+ */
+export function RatingCell({ rating, label, scaleMax = 5 }: { rating: number | null; label: string | null; scaleMax?: number }) {
   if (rating === null) {
     return <span className="text-sm text-foreground/50">—</span>
   }
+
+  const share = rating / scaleMax
 
   return (
     <div className="flex items-center gap-1.5">
       <span
         className={cn(
           'size-2 shrink-0 rounded-full',
-          rating >= 4 ? 'bg-success' : rating >= 3 ? 'bg-primary' : 'bg-warning',
+          share >= 0.8 ? 'bg-success' : share >= 0.6 ? 'bg-primary' : 'bg-warning',
         )}
       />
       <span className="text-sm font-medium text-foreground">{label ?? rating.toFixed(1)}</span>

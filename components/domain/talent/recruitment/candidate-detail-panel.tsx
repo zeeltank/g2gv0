@@ -6,7 +6,6 @@ import {
   Mail,
   Phone,
   CalendarDays,
-  MoreHorizontal,
   Star,
   Download,
   FileText,
@@ -31,10 +30,12 @@ import { cn } from '@/lib/utils'
 import type { Candidate, CandidateStage } from './recruitment-data'
 import { canProgressCandidate, PIPELINE_STAGES } from './recruitment-data'
 import { recruitmentService } from '@/services/talent'
-import type { FeedbackApi, TalentOfferApi } from '@/types/recruitment'
+import type { FeedbackApi, InterviewApi, TalentOfferApi } from '@/types/recruitment'
+import { formatAmount, formatDay } from './recruitment-format'
 import { useCandidateScreeningResult } from '@/hooks/use-recruitment'
 import { ResumeReviewBlock } from './resume-review-block'
 import { CandidateAssessmentBlock } from './candidate-assessment-block'
+import { CandidateTags } from './bulk-tag-chips'
 
 interface CandidateDetailPanelProps {
   candidate: Candidate | null
@@ -44,6 +45,14 @@ interface CandidateDetailPanelProps {
   onSchedule?: (candidate: Candidate) => void
   /** Opens the offer drawer for THIS candidate, so the form pre-fills. */
   onCreateOffer?: (candidate: Candidate) => void
+  /** Every interview of the organisation; this panel lists the ones for its own candidate. */
+  interviewRecords?: InterviewApi[]
+  /**
+   * The stage was changed in the panel. The screen owns what that means (Offer and
+   * Hired are not places a card can be put, and a refused move has to be shown), so
+   * the panel hands the choice up instead of writing the status itself.
+   */
+  onMoveStage?: (candidate: Candidate, stage: CandidateStage) => Promise<void> | void
 }
 
 const stageOptions = PIPELINE_STAGES.map((s) => ({ label: s.label, value: s.id }))
@@ -66,20 +75,19 @@ const timelineIconMap: Record<string, React.ElementType> = {
   email: Mail,
 }
 
-export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSaved, onSchedule, onCreateOffer }: CandidateDetailPanelProps) {
-  const [activeTab, setActiveTab] = useState<'timeline' | 'interviews' | 'assessments' | 'offer' | 'notes'>('timeline')
+export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSaved, onSchedule, onCreateOffer, interviewRecords = [], onMoveStage }: CandidateDetailPanelProps) {
+  const [activeTab, setActiveTab] = useState<'timeline' | 'interviews' | 'assessments' | 'offer' | 'notes'>(() =>
+    candidate?.stage === 'Screened' ? 'assessments' : 'timeline',
+  )
   const [feedback, setFeedback] = useState<FeedbackApi | null>(null)
   const [offer, setOffer] = useState<TalentOfferApi | null>(null)
   const [loadingDetails, setLoadingDetails] = useState(false)
+  const [moveError, setMoveError] = useState<string | null>(null)
   /** Widens the drawer. Drives the dead Maximize button in the header. */
   const [expanded, setExpanded] = useState(false)
   const profileQuery = useCandidateScreeningResult(candidate?.id ?? null)
   const application = profileQuery.data?.application ?? null
   const screening = profileQuery.data?.screening ?? null
-
-  useEffect(() => {
-    if (candidate?.stage === 'Screened') setActiveTab('assessments')
-  }, [candidate?.id, candidate?.stage])
 
   useEffect(() => {
     if (!candidate) return
@@ -116,26 +124,23 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
     { id: 'notes' as const, label: 'Notes' },
   ]
 
+  const myInterviews = interviewRecords.filter((record) => String(record.applicant_id) === candidate.id)
+  // Notice period is not held anywhere in the data (it was an em dash on every candidate), so it is not drawn.
   const detailRows = [
     { label: 'Current Stage', value: candidate.stage, isStage: true },
     { label: 'Recruiter', value: candidate.recruiter },
+    { label: 'Tags', value: '', isTags: true },
     { label: 'Source', value: candidate.source },
     { label: 'Location', value: application?.current_location ?? candidate.location },
     { label: 'Experience', value: application?.experience ?? candidate.experience },
     { label: 'Qualification', value: application?.qualification ?? application?.education ?? '—' },
-    { label: 'Notice Period', value: candidate.noticePeriod },
-    { label: 'Expected CTC', value: candidate.expectedCtc },
+    { label: 'Expected CTC', value: candidate.expectedCtc === '—' ? '—' : formatAmount(candidate.expectedCtc) },
     { label: 'Resume', value: application?.resume_path ?? candidate.resume, isResume: true },
   ]
   const screeningMetrics = [
     { label: 'Skills Match', value: screening?.scoringPipeline?.detailed_matches?.skills_match, color: 'bg-primary' },
     { label: 'Experience', value: screening?.scoringPipeline?.detailed_matches?.experience_match, color: 'bg-success' },
     { label: 'Education', value: screening?.scoringPipeline?.detailed_matches?.education_match, color: 'bg-warning' },
-    {
-      label: 'Cultural Fit',
-      value: screening?.scoringPipeline?.competency_scoring?.culturalFitIndex ?? screening?.cultural_fit,
-      color: 'bg-purple-500',
-    },
   ]
   const candidateSkills = (application?.skills ?? '').split(/[,;|\n]/).map((skill) => skill.trim()).filter(Boolean)
   const resumeUrl = application?.resume_path ?? candidate.resume
@@ -159,7 +164,6 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
               <h3 className="text-lg font-bold text-foreground">{candidate.name}</h3>
-              <div className="size-2 rounded-full bg-success" title="Active" />
             </div>
             <p className="text-sm text-muted-foreground font-medium">{candidate.role}</p>
             <p className="text-xs text-muted-foreground">Applied on {candidate.appliedOn}</p>
@@ -195,7 +199,6 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
           { icon: Mail, label: 'Email', href: `mailto:${candidate.email}` },
           { icon: Phone, label: 'Call', href: `tel:${candidate.phone}` },
           { icon: CalendarDays, label: 'Schedule' },
-          { icon: MoreHorizontal, label: 'More' },
         ].filter((action) => action.label !== 'Schedule' || canProgressCandidate(candidate)).map((action) => (
           <a
             key={action.label}
@@ -222,21 +225,38 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
             <div key={row.label} className="flex items-center justify-between gap-4">
               <span className="text-xs font-semibold text-muted-foreground whitespace-nowrap">{row.label}</span>
               {'isStage' in row && row.isStage ? (
-                <Select
-                  value={candidate.stage}
-                  onChange={(stage) => {
-                    void recruitmentService.moveCandidate(candidate.id, stage).then(() => onSaved?.())
-                  }}
-                  options={stageOptions}
-                  size="sm"
-                  className="w-32"
-                />
+                <div className="flex flex-col items-end gap-1">
+                  <Select
+                    value={candidate.stage}
+                    aria-label="Current stage"
+                    onChange={(stage) => {
+                      setMoveError(null)
+                      if (onMoveStage) {
+                        void onMoveStage(candidate, stage as CandidateStage)
+                        return
+                      }
+                      // Standalone use: the move is saved here, and a refusal is shown rather than swallowed.
+                      void recruitmentService.moveCandidate(candidate.id, stage)
+                        .then(() => onSaved?.())
+                        .catch((cause: unknown) => setMoveError(cause instanceof Error ? cause.message : 'The stage could not be changed.'))
+                    }}
+                    options={candidate.stage === 'Rejected' ? [...stageOptions, { label: 'Rejected', value: 'Rejected' }] : stageOptions}
+                    size="sm"
+                    className="w-32"
+                  />
+                  {moveError && <span role="alert" className="max-w-[180px] text-right text-[11px] text-destructive">{moveError}</span>}
+                </div>
+              ) : 'isTags' in row && row.isTags ? (
+                <CandidateTags tags={candidate.tags} max={6} className="max-w-[220px] justify-end" />
               ) : 'isResume' in row && row.isResume ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-sm text-primary font-medium truncate max-w-[160px]">{row.value as string}</span>
-                  <button onClick={() => row.value && window.open(row.value as string, '_blank', 'noopener,noreferrer')} className="text-muted-foreground hover:text-primary transition-colors">
-                    <Download className="size-3.5" />
-                  </button>
+                  {/* The file name, not the storage path it lives under. */}
+                  <span className="text-sm text-primary font-medium truncate max-w-[160px]">{row.value ? String(row.value).split('?')[0].split('/').pop() : '—'}</span>
+                  {row.value ? (
+                    <button type="button" aria-label="Open resume" onClick={() => window.open(row.value as string, '_blank', 'noopener,noreferrer')} className="text-muted-foreground hover:text-primary transition-colors">
+                      <Download className="size-3.5" />
+                    </button>
+                  ) : null}
                 </div>
               ) : (
                 <span className="text-sm text-foreground font-medium text-right truncate max-w-[180px]">{row.value as string}</span>
@@ -295,11 +315,27 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
             </div>
           )}
           {activeTab === 'interviews' && (
-            <div className="flex flex-col items-center justify-center py-8 text-center">
-              <CalendarDays className="size-8 text-muted-foreground/40 mb-2" />
-              <p className="text-sm font-medium">{application?.status ?? candidate.stage}</p>
-              <p className="text-xs text-muted-foreground">Use the Interviews tab to schedule or manage rounds.</p>
-            </div>
+            myInterviews.length ? (
+              <ul className="flex flex-col gap-3">
+                {myInterviews.map((record) => (
+                  <li key={String(record.id)} className="flex items-start justify-between gap-3 rounded-lg border border-border/60 p-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-foreground">{record.round_no ? `Round ${record.round_no}` : 'Interview'} · {formatDay(record.interview_date)}{record.time ? `, ${record.time}` : ''}</p>
+                      <p className="truncate text-xs text-muted-foreground">{record.location?.trim() || 'No location entered'}</p>
+                    </div>
+                    <StatusBadge variant={record.status?.toLowerCase() === 'completed' ? 'active' : record.status?.toLowerCase() === 'cancelled' ? 'error' : 'processing'} size="sm">{record.status || 'Scheduled'}</StatusBadge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
+                <CalendarDays className="size-8 text-muted-foreground/40" />
+                <p className="text-sm font-medium text-muted-foreground">No interviews scheduled yet</p>
+                {onSchedule && canProgressCandidate(candidate) && (
+                  <Button size="sm" onClick={() => onSchedule(candidate)}>Schedule interview</Button>
+                )}
+              </div>
+            )
           )}
           {activeTab === 'assessments' && (
             <div className="py-2">
@@ -342,10 +378,12 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
                       </div>
                     })}
                   </div>
-                  <div className="flex gap-6">
-                    <div><strong>{screening.predicted_success ?? '—'}</strong><p className="text-xs text-muted-foreground">Predicted Success</p></div>
+                  <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    <div><strong>{screening.predicted_success ?? '—'}</strong><p className="text-xs text-muted-foreground">Model estimate · review required</p></div>
+                    <div><strong>{screening.cultural_fit ?? '—'}</strong><p className="text-xs text-muted-foreground">Cultural-fit model output</p></div>
                     <div><strong>{screening.ranking_score ?? screening.scoringPipeline?.competency_scoring?.rankingScore ?? '—'}/100</strong><p className="text-xs text-muted-foreground">Ranking Score</p></div>
                   </div>
+                  <p className="text-xs text-muted-foreground">Screening uses the recorded application fields and configured provider. It supports review; it does not decide whether to hire.</p>
                   {!!screening.skill_gaps?.length && <div><p className="mb-2 font-semibold">Skill Gaps</p><div className="flex flex-wrap gap-1.5">{screening.skill_gaps.map((gap, index) => <span key={`${gap}-${index}`} className="rounded-full bg-destructive/10 px-2 py-1 text-[10px] font-semibold text-destructive">{gap}</span>)}</div></div>}
                   {!!screening.strengths?.length && <div><p className="mb-2 font-semibold">Key Strengths</p><div className="flex flex-wrap gap-1.5">{screening.strengths.map((strength, index) => <span key={`${strength}-${index}`} className="rounded-full bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground">{strength}</span>)}</div></div>}
                   {!!candidateSkills.length && <div><p className="mb-2 font-semibold">Candidate Key Skills</p><div className="flex flex-wrap gap-1.5">{candidateSkills.map((skill, index) => <span key={`${skill}-${index}`} className="rounded-full bg-muted px-2 py-1 text-[10px] font-semibold">{skill}</span>)}</div></div>}
@@ -373,7 +411,7 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
               {offer ? (
                 <div className="space-y-1 text-sm">
                   <p className="font-semibold">{offer.position}</p>
-                  <p>{offer.salary ?? '—'}</p>
+                  <p>{formatAmount(offer.salary)}</p>
                   <StatusBadge variant="processing">{offer.status}</StatusBadge>
                 </div>
               ) : (

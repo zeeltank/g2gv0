@@ -22,8 +22,6 @@ const AI_SCREENS = [
   'AI Providers', 'Model Management', 'Template Management', 'AI Policies', 'Conversational AI', 'Knowledge & RAG',
   'Recommendation Engine', 'Knowledge Graph', 'Context Graph', 'AI Evaluation', 'Usage & Cost', 'AI Audit',
 ]
-const PLATFORM_SCREENS = ['Roles and permissions', 'Workflows', 'Schedules', 'Integrations', 'Audit log', 'Documents', 'Activity feed']
-const SETUP_SCREENS = ['Onboarding', 'Process builder', 'Field settings', 'Knowledge Graph', 'Mobile app rights', 'Platform administration', "What's coming"]
 const SIGNAL_SCREENS = ['Market Signals', 'Ingestion Engine', 'Product Portfolio']
 
 const AGENT_GROUP = {
@@ -33,17 +31,36 @@ const AGENT_GROUP = {
   items: AGENT_SCREENS.map((label) => link(`agentic.${slug(label)}`, label, `/agentic/${slug(label)}`)),
 }
 
+/**
+ * The tiles of the Platform services section for a person holding every right, read from the REAL registry and the launcher's own visibility rule. The fixture used to be a typed-in
+ * list that still offered Integrations and the Activity feed, so it described a menu the launcher no longer draws and could not notice the next change to the registry.
+ */
+type Access = Parameters<typeof import('../../components/shell/gtg-platform-services-launcher').isPlatformServiceVisible>[1]
+// Cast, not spelled out: another session adds a flag here whenever it adds a tile, and a flag this fixture does not name is read as false.
+const ALL_RIGHTS = { anyModule: true, processBuilder: true, documentLibrary: true, eventBus: true, audit: true, platformAdministration: true, whatsComing: true, helpGuide: true } as Access
+
+async function platformColumns(access: Access = ALL_RIGHTS, screensInMenu = true) {
+  const { isPlatformServiceVisible } = await import('../../components/shell/gtg-platform-services-launcher')
+  const { PLATFORM_MENU_SECTION } = await import('../../packages/platform-services-core/src/sections')
+  const everyScreenIsInTheMenu = () => ({ isRealScreen: screensInMenu })
+
+  return PLATFORM_MENU_SECTION.columns
+    .map((column) => ({ label: column.label, labels: column.items.filter((service) => isPlatformServiceVisible(service, access, everyScreenIsInTheMenu)).map((service) => service.name) }))
+    .filter((column) => column.labels.length > 0)
+}
+
 /** The sections an administrator sees, built the way the launcher builds them. */
 async function adminSections() {
   const { splitIntoColumns, MAX_ROWS_PER_COLUMN } = await import('../../components/shell/platform-launcher-panel')
+  const columns = (await platformColumns()).map((column) => ({
+    label: column.label,
+    items: column.labels.map((label) => link(`p.${slug(label)}`, label, `/platform/${slug(label)}`)),
+  }))
   const aiRows = [AGENT_GROUP, ...AI_SCREENS.map((label) => link(`ai.${slug(label)}`, label, `/ai/${slug(label)}`))]
   return [
     {
       id: 'platform-services', label: 'Platform services', href: '/platform-services',
-      columns: [
-        { items: PLATFORM_SCREENS.map((label) => link(`p.${slug(label)}`, label, `/platform/${slug(label)}`)) },
-        { label: 'Setup and configuration', items: SETUP_SCREENS.map((label) => link(`s.${slug(label)}`, label, `/setup/${slug(label)}`)) },
-      ],
+      columns,
     },
     {
       id: 'ai-intelligence', label: 'AI and insights', href: '/ai',
@@ -131,10 +148,28 @@ describe('the panel layout', () => {
     const [platform, ai, signals] = k.all('nav')
     const heights = (nav: Element) => Array.from(nav.children[1].children).map((column) => column.querySelectorAll(':scope > ul > li').length)
 
-    assert.deepEqual(heights(platform), [7, 7])
+    const expected = (await platformColumns()).map((column) => column.labels.length)
+    assert.deepEqual(heights(platform), expected, 'one row per tile the registry gives an administrator, in its two columns')
+    // Nine, not eight, since Releases joined the Setup column (Releases effort, 23 Dec 2026); it was eight, not seven, when Master setup joined it (Master Setup plan, decision D8). The AI list beside it is still cut 7 + 6 and the panel is still two columns.
+    assert.ok(expected.length === 2 && expected.every((n) => n >= 1 && n <= 9), `${expected} rows: no column of the platform section is taller than nine`)
     assert.deepEqual(heights(ai), [7, 6])
     assert.deepEqual(heights(signals), [3])
     assert.ok(Math.max(...heights(ai)) <= Math.max(...heights(platform)))
+  })
+
+  it('gives a person with no Platform Services right two tiles, Onboarding and Releases, and the panel draws them', async () => {
+    const NO_RIGHTS = { anyModule: false, processBuilder: false, documentLibrary: false, eventBus: false, audit: false, platformAdministration: false, whatsComing: false, helpGuide: false } as Access
+    const columns = await platformColumns(NO_RIGHTS, false)
+    assert.deepEqual(columns.map((column) => column.labels), [['Onboarding', 'Releases']])
+
+    const { k } = await mount([{
+      id: 'platform-services', label: 'Platform services', href: '/platform-services',
+      columns: columns.map((column) => ({ label: column.label, items: column.labels.map((label) => link(`p.${slug(label)}`, label, `/platform-services/${slug(label)}`)) })),
+    }])
+    assert.deepEqual(k.all('nav').map((nav) => k.w.document.getElementById(nav.getAttribute('aria-labelledby')!)?.textContent), ['Platform services'])
+    assert.ok(k.one('button[title="Onboarding"]'), 'the Onboarding tile is on the page')
+    assert.ok(k.one('button[title="Releases"]'), 'and so is the Releases tile')
+    assert.equal(k.all('button[title]').length, 2, 'and they are the only two')
   })
 
   it('says so when there is nothing to show', async () => {

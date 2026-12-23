@@ -1,5 +1,6 @@
 /**
- * The coverage registry: EVERY functionality of the source-derived coverage matrix (G2G_Intelligence_Coverage_Matrix.md, section 3.1 to 3.9), 132 rows, each
+ * The coverage registry: EVERY functionality of the source-derived coverage matrix (G2G_Intelligence_Coverage_Matrix.md, section 3.1 to 3.9), 131 rows (the
+ * matrix had 132; O11 "Readiness gates" was removed on 22 Dec 2026 with its screen, so the organization ids run O1..O10, O12), each
  * with the module that owns it, its matrix id, its name, the screen that serves it (only a route verified to exist, otherwise null) and its coverage state:
  *
  *   partial       a detector assesses a slice of it (the detector ids are listed); NEVER "covered": every detector looks at a narrow slice
@@ -70,7 +71,6 @@ export const COVERAGE_REGISTRY: readonly CoverageRow[] = [
   row('organization', 'O8', 'Role and permissions', `${ORG}/user-management/role-and-permissions`),
   row('organization', 'O9', 'Compliance library', `${ORG}/compliance-and-discipline/compliance-library`),
   excluded('organization', 'O10', 'Disciplinary library'),
-  row('organization', 'O11', 'Readiness gates', `${ORG}/readiness-gates`),
   row('organization', 'O12', 'Organisation graph views', null),
 
   // 3.2 HRIT Management (21)
@@ -200,7 +200,8 @@ export const COVERAGE_REGISTRY: readonly CoverageRow[] = [
   row('platform-services', 'P1', 'Hub and registry', '/platform-services'),
   row('platform-services', 'P2', 'Workflow (approval chains)', '/platform-services/workflow'),
   partial('platform-services', 'P3', 'Scheduler', '/platform-services/scheduler', 'platform.scheduler_reliability'),
-  partial('platform-services', 'P4', 'Integrations', '/platform-services/integration', 'platform.integration_status'),
+  // P4 was the Integrations page, removed on 21 Dec 2026. What the detector assesses (the saved mail, SMS and WhatsApp connections) is real and is fixed under Communication > Accounts, so the row stays and points there.
+  partial('platform-services', 'P4', 'Saved connections (Communication accounts)', '/platform-services/communication', 'platform.integration_status'),
   row('platform-services', 'P5', 'Communication', '/platform-services/communication'),
   partial('platform-services', 'P6', 'AI Stack', '/platform-services/ai-stack', 'platform.ai_usage'),
   row('platform-services', 'P7', 'Field settings', '/platform-services/fields-configuration'),

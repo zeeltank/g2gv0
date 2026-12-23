@@ -5,7 +5,7 @@
  * milestone, a ticket with a task and a ticket without, three kinds of edge and one broken. `extras()` adds what the scenario lacks: a one-day task and a project with no window.
  */
 
-import type { GanttFeedData, GanttGroupRowWire, GanttRowWire, GanttTaskRowWire } from '../../types/support-projects'
+import type { GanttFeedData, GanttGroupRowWire, GanttRowWire, GanttTaskRowWire } from '../../types/gantt'
 import { producerFeed } from '../gantt/fixtures'
 
 export function scenario(): GanttFeedData {

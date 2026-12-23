@@ -385,9 +385,9 @@ describe('the scale, the toolbar and the filters', () => {
     await g.rerender({ params: { projectId: 31 } })
     await g.rerender({ params: { projectId: 31 } })
     assert.equal(g.feedRequests.length, 1)
-    await g.rerender({ params: { projectId: 31, includeChildren: true } })
+    await g.rerender({ params: { projectId: 31, includeArchived: true } })
     assert.equal(g.feedRequests.length, 2)
-    assert.equal(g.feedRequests[1].includeChildren, true)
+    assert.equal(g.feedRequests[1].includeArchived, true)
   })
 
   it('draws the host\'s buttons at the right end of the toolbar', async () => {
@@ -415,7 +415,7 @@ describe('loading, empty, error and read-only', () => {
   it('keeps the previous frame, dimmed and marked busy, while a changed query is read, and does not blank it', async () => {
     const g = await mountGantt({ feed: scenario() })
     g.feedGate.hold = true
-    await g.rerender({ params: { projectId: 31, includeChildren: true } })
+    await g.rerender({ params: { projectId: 31, includeArchived: true } })
     const grid = g.q('[role="treegrid"]')!
     assert.ok(grid, 'the chart is still there')
     assert.equal(grid.getAttribute('aria-busy'), 'true')

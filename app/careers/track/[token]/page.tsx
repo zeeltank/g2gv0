@@ -108,7 +108,7 @@ export default function TrackApplicationPage({ params }: { params: Promise<{ tok
               <CardContent className="flex flex-col gap-4 p-6 @2xl/track:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 flex-col gap-1">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                    <span className="text-xs font-medium text-muted-foreground">
                       Your application
                     </span>
                     <h1 className="text-2xl font-bold leading-tight tracking-tight text-foreground">
@@ -152,7 +152,7 @@ export default function TrackApplicationPage({ params }: { params: Promise<{ tok
             <Card className="shadow-sm">
               <CardContent className="flex flex-col gap-5 p-6 @2xl/track:p-8">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                  <h2 className="text-xs font-medium text-muted-foreground">
                     Progress
                   </h2>
                   {data.timeline.closed ? (
@@ -228,7 +228,7 @@ export default function TrackApplicationPage({ params }: { params: Promise<{ tok
             {/* ── Anything waiting on them ─────────────────────────────── */}
             {(data.assessment || data.offer) && (
               <div className="flex flex-col gap-3">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                <h2 className="text-xs font-medium text-muted-foreground">
                   Next steps
                 </h2>
 

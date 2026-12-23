@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { Flag, Keyboard, Lock, Ticket, TriangleAlert } from 'lucide-react'
+import { CalendarDays, Flag, Keyboard, Lock, Ticket, TriangleAlert, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BAR_KEY_HELP } from '@/lib/gantt/keyboard'
@@ -14,7 +14,7 @@ import { StatusIcon } from './status-icon'
 
 function Entry({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <li className="flex items-center gap-1.5">
+    <li className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
       <span aria-hidden="true" className="flex h-4 min-w-5 items-center justify-center">
         {children}
       </span>
@@ -38,8 +38,9 @@ function Line({ dotted, red }: { dotted?: boolean; red?: boolean }) {
 
 export function GanttLegend() {
   return (
-    <section aria-label="Legend" data-gantt-legend className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs text-muted-foreground">
-      <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+    <section aria-label="Legend" data-gantt-legend className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs text-muted-foreground max-sm:flex-nowrap max-sm:gap-x-3">
+      {/* On a phone the sixteen marks are one line that scrolls sideways (focusable, so a keyboard can scroll it) instead of six lines that take the chart's height. */}
+      <ul tabIndex={0} aria-label="Marks" className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-1">
         <Entry label="Pending">
           <StatusIcon kind="pending" late={false} />
         </Entry>
@@ -66,6 +67,15 @@ export function GanttLegend() {
         </Entry>
         <Entry label="Ticket task">
           <Ticket className="size-4" strokeWidth={1.5} />
+        </Entry>
+        <Entry label="Event">
+          <span className="flex items-center gap-1">
+            <Swatch className="border border-foreground/70 bg-card" />
+            <CalendarDays className="size-4" strokeWidth={1.5} />
+          </span>
+        </Entry>
+        <Entry label="Tasks of no project">
+          <UserRound className="size-4" strokeWidth={1.5} />
         </Entry>
         <Entry label="Locked">
           <Lock className="size-4" strokeWidth={1.5} />

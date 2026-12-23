@@ -48,6 +48,9 @@ import type { CampaignDetailTab } from './campaign-detail-tabs'
 import { RecordReadersOnly } from './record-readers-only'
 import { useRecordReadersGate } from '@/hooks/use-record-readers-gate'
 import { MY_ASSESSMENT_LINK } from '@/lib/competency/record-readers'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 
 /**
  * THE SIX TABS, IN PLAIN WORDS. The `help` line is shown under the strip for the open tab, so nobody has to guess what a tab holds.
@@ -268,6 +271,10 @@ function AssessmentWorkspaceScreen() {
   const [newCampaignFramework, setNewCampaignFramework] = useState('')
   const [newCampaignStartDate, setNewCampaignStartDate] = useState('')
   const [newCampaignEndDate, setNewCampaignEndDate] = useState('')
+  // The organisation's own questions for this dialog (Platform Services > Field settings): loaded while it is open, sent with the save, where the server checks every one.
+  const customFields = useCustomFields({ entity: 's_competency_assessment_cycles', surface: 'create', enabled: createDialogOpen })
+  // What the server said about the answers of a cycle it did make (they could not be written): shown on the screen, because the dialog has closed by then.
+  const [createNotice, setCreateNotice] = useState<string | null>(null)
 
   const [builder, setBuilder] = useState<{ mode: BuilderMode; opened: BuilderMode[]; open: boolean } | null>(null)
   // Changes when a draft is saved or published, so the list under the form is read again and shows it.
@@ -346,7 +353,7 @@ function AssessmentWorkspaceScreen() {
   const datesBackwards = Boolean(newCampaignStartDate && newCampaignEndDate && newCampaignEndDate < newCampaignStartDate)
 
   const handleCreateSubmit = async () => {
-    if (!newCampaignName.trim() || datesBackwards) return
+    if (!newCampaignName.trim() || datesBackwards || customFields.loading || !customFields.validate()) return
     setCreateError(null)
     const res = await createCampaign({
       name: newCampaignName,
@@ -354,8 +361,10 @@ function AssessmentWorkspaceScreen() {
       framework_id: newCampaignFramework ? Number(newCampaignFramework) : undefined,
       start_date: newCampaignStartDate || undefined,
       end_date: newCampaignEndDate || undefined,
+      ...(Object.keys(customFields.payload).length > 0 ? { custom_fields: customFields.payload } : {}),
     })
     if (res.ok) {
+      setCreateNotice(res.message || null)
       setCreateDialogOpen(false)
       setNewCampaignName('')
       setNewCampaignType('self')
@@ -364,6 +373,7 @@ function AssessmentWorkspaceScreen() {
       setNewCampaignEndDate('')
       setTab('cycles')
     } else {
+      customFields.applyServerErrors(res.error)
       setCreateError(res.message ?? 'The review cycle could not be created.')
     }
   }
@@ -507,6 +517,15 @@ function AssessmentWorkspaceScreen() {
         {help}
         {listKey && listKey !== 'closed' && tabRows.length >= SERVER_LIMIT ? ` Showing the latest ${SERVER_LIMIT}.` : ''}
       </p>
+
+      {createNotice && (
+        <p role="status" className="flex items-start justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          The review cycle was created.{' '}{createNotice}
+          <button type="button" onClick={() => setCreateNotice(null)} aria-label="Dismiss this message" className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </p>
+      )}
 
       {reviewError && (
         <p role="alert" className="flex items-start justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -941,13 +960,15 @@ function AssessmentWorkspaceScreen() {
             {datesBackwards && (
               <p role="alert" className="text-xs text-destructive">The end date is before the start date. Choose an end date on or after it.</p>
             )}
+            <CustomFieldsSection entity="s_competency_assessment_cycles" surface="create" fields={customFields.fields} values={customFields.values} onChange={customFields.setValues} errors={customFields.errors} />
+            {customFields.canManage ? <ManageFieldsLink entity="s_competency_assessment_cycles" surface="create" /> : null}
             {createError && (
               <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{createError}</p>
             )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreateSubmit} disabled={!newCampaignName.trim() || datesBackwards || creating}>
+            <Button onClick={handleCreateSubmit} disabled={!newCampaignName.trim() || datesBackwards || creating || customFields.loading}>
               {creating ? 'Creating…' : 'Create review cycle'}
             </Button>
           </DialogFooter>
