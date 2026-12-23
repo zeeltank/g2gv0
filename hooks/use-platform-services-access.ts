@@ -15,6 +15,8 @@ export interface PlatformServicesAccessResult {
   whatsComing: boolean
   documentLibrary: boolean
   processBuilder: boolean
+  /** The Help Guide row's view right: who sees the tile, the strip's Help guide pill and the Document Library's Help guides entry. */
+  helpGuide: boolean
   ai: PlatformServicesAccess['ai']
   /** At least one of the six module rows — what the unscoped backend calls (e.g. `/api/platform/registry`) also grant on. */
   anyModule: boolean
@@ -79,6 +81,7 @@ export function usePlatformServicesAccess(): PlatformServicesAccessResult {
       whatsComing: data?.whats_coming ?? false,
       documentLibrary: data?.document_library ?? false,
       processBuilder: data?.process_builder ?? false,
+      helpGuide: data?.help_guide ?? false,
       ai: data?.ai ?? EMPTY_AI,
       anyModule: Object.values(modules).some(Boolean),
       loading: ready && query.isLoading,

@@ -112,7 +112,7 @@ export function isPlatformServiceVisible(
   service: PlatformService,
   access: Pick<
     PlatformServicesAccessResult,
-    'anyModule' | 'processBuilder' | 'documentLibrary' | 'eventBus' | 'audit' | 'platformAdministration' | 'whatsComing'
+    'anyModule' | 'processBuilder' | 'documentLibrary' | 'eventBus' | 'audit' | 'platformAdministration' | 'whatsComing' | 'helpGuide'
   >,
   resolveService: (service: PlatformService) => { isRealScreen: boolean },
 ): boolean {
@@ -143,6 +143,9 @@ export function isPlatformServiceVisible(
       return access.anyModule || access.processBuilder
     case 'document-library':
       return access.documentLibrary
+    case 'help-guide':
+      // Its own menu row (view right), granted to every profile by the migration that adds it; authoring is a separate right the screens ask the server about.
+      return access.helpGuide
     case 'event-bus':
       return access.eventBus
     case 'audit':
