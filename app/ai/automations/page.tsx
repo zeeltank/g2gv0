@@ -19,14 +19,15 @@ import { AlertTriangle, ArrowLeft, Check, Loader2, X } from 'lucide-react'
 
 import { describeAiError } from '@/lib/intelligence/client'
 import {
+  askAutomation,
   fetchAutomationModules,
   fetchAutomations,
   previewAutomation,
   proposeChange,
   stepChange,
-  proposeAutomation,
   removeAutomation,
   stepAutomation,
+  type AskResult,
   type Automation,
   type AutomationModule,
   type AutomationReport,
@@ -151,6 +152,8 @@ export default function AutomationsPage() {
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [reports, setReports] = useState<Record<string, AutomationReport>>({})
+  const [answer, setAnswer] = useState<AskResult | null>(null)
+  const [replies, setReplies] = useState<string[]>([])
 
   const reload = useCallback(async () => {
     const res = await fetchAutomations()
@@ -189,6 +192,24 @@ export default function AutomationsPage() {
     }
   }
 
+  async function ask(answers: { question: string; answer: string }[], buildAnyway: boolean) {
+    setBusy('ask')
+    setError('')
+    try {
+      const res = await askAutomation(module, instruction.trim(), answers, buildAnyway)
+      setAnswer(res)
+      setReplies([])
+      if (res.decision === 'proposal') {
+        await reload()
+        setInstruction('')
+      }
+    } catch (cause) {
+      setError(describeAiError(cause, 'That did not work.'))
+    } finally {
+      setBusy('')
+    }
+  }
+
   const canPropose = module !== '' && instruction.trim().length >= 10 && busy === ''
 
   return (
@@ -203,8 +224,8 @@ export default function AutomationsPage() {
 
       <h1 className="mt-3 text-2xl font-semibold text-foreground">Automations</h1>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-        Choose a module and say what you want to know. The AI proposes a report, you try it on your own data, and only
-        then switch it on. It reports first; to change data you must approve every change, and it can be undone.
+        Choose a module and say what you want to know. The AI uses an agent that already exists, asks you if something is
+        missing, or builds a new one from your own data. You try it first, and only then switch it on. It reports first; to change data you must approve every change, and it can be undone.
       </p>
 
       {error && (
@@ -215,7 +236,7 @@ export default function AutomationsPage() {
       )}
 
       <section className="mt-6 rounded-lg border border-border bg-card p-4">
-        <h2 className="text-sm font-semibold text-card-foreground">1. New automation</h2>
+        <h2 className="text-sm font-semibold text-card-foreground">1. Tell the AI what you need</h2>
         <label className="mt-3 block text-xs font-medium text-muted-foreground" htmlFor="auto-module">
           Module
         </label>
@@ -250,17 +271,61 @@ export default function AutomationsPage() {
         <button
           type="button"
           disabled={!canPropose}
-          onClick={() =>
-            act('propose', async () => {
-              await proposeAutomation(module, instruction.trim())
-              setInstruction('')
-            })
-          }
+          onClick={() => void ask([], false)}
           className="mt-3 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
         >
-          {busy === 'propose' && <Loader2 className="size-4 animate-spin" />}
-          Propose
+          {busy === 'ask' && <Loader2 className="size-4 animate-spin" />}
+          Ask the AI
         </button>
+
+        {answer && (
+          <div className="mt-4 rounded-lg border border-border bg-muted/40 p-3 text-sm" data-testid="ask-answer">
+            <p className="font-medium text-foreground">{answer.message}</p>
+
+            {answer.decision === 'use_existing' && (
+              <div className="mt-2">
+                <p className="text-muted-foreground">
+                  <span className="font-medium text-foreground">{answer.agent.name}</span> — {answer.agent.purpose}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Link href="/ai/agent-engine" className="rounded-md border border-border px-3 py-1.5">Open AI agents</Link>
+                  <button type="button" disabled={busy !== ''} onClick={() => void ask([], true)} className="rounded-md border border-border px-3 py-1.5 disabled:opacity-50">
+                    Build a new one anyway
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {answer.decision === 'need_info' && (
+              <div className="mt-2 space-y-2">
+                {answer.questions.map((q, i) => (
+                  <label key={q.question} className="block text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">{q.question}</span>
+                    {q.why && <span> — {q.why}</span>}
+                    <input
+                      value={replies[i] ?? ''}
+                      onChange={(e) => setReplies((r) => Object.assign([...r], { [i]: e.target.value }))}
+                      maxLength={400}
+                      className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+                    />
+                  </label>
+                ))}
+                <button
+                  type="button"
+                  disabled={busy !== '' || answer.questions.some((_, i) => !(replies[i] ?? '').trim())}
+                  onClick={() => void ask(answer.questions.map((q, i) => ({ question: q.question, answer: (replies[i] ?? '').trim() })), false)}
+                  className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+                >
+                  Continue
+                </button>
+              </div>
+            )}
+
+            {answer.decision === 'proposal' && (
+              <p className="mt-1 text-xs text-muted-foreground">Built from: {answer.tables.join(', ')}. See it below, try it on your data, then switch it on.</p>
+            )}
+          </div>
+        )}
       </section>
 
       <h2 className="mt-8 text-sm font-semibold text-foreground">2. Your automations</h2>
