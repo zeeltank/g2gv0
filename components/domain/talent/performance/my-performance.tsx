@@ -12,8 +12,10 @@
  * The self-review (my-self-review-sheet.tsx): a review that says `can_self_review` (the server's word: it is the caller's own, at the self-review stage) has one button,
  * "Write your self-review" ("Edit your self-review" once a rating or comments are saved), which opens a side sheet for the rating and the comments. A review that does not
  * say so, a review past the self-review stage, and every review from an older server that sends no flag offer nothing and show "Your rating" and "Your comments" read only,
- * as before. After a save the row shows what the server stored at once, and the list is asked again behind it without being blanked, so the button that opened the sheet
- * is still there to take focus back.
+ * as before. The sheet saves the words (the row then says "Saved, not sent to your manager yet") and, with "Send to my manager", hands the review to the manager. After a save the
+ * row shows what the server stored at once, and the list is asked again behind it without being blanked, so the button that opened the sheet is still there to take focus back.
+ * After a send the row is patched at once to what the server says (the manager has it: the row shows the review read only, as any review past the self-review stage), the list is
+ * asked again behind it, and focus goes to the review's heading, because the button that opened the sheet is gone.
  *
  * What is NOT here, on purpose:
  *   - HR's tabs, calibration, force-close, the nine-box, the activity feed, and anyone else's name or figure;
@@ -21,7 +23,8 @@
  *     not drawn at all (lib/talent/my-pay.ts). The calibrated rating, the potential rating and the manager's own rating a review row carries are never drawn, and the
  *     final rating and the manager's comments appear only once the review is completed;
  *   - an "Acknowledge" button: the server accepts no write from an employee on an appraisal, so there is nothing to acknowledge against;
- *   - any other write. The self-review sends the rating and the comments of the person's own review and nothing else (no manager rating, no status, no draft flag).
+ *   - any other write. The self-review sends the rating and the comments of the person's own review and nothing else (no manager rating, no status, no draft flag), and handing
+ *     it to the manager is a request with no body.
  *
  * Every figure is one the server sent (money in the currency the row carries, through the same formatter the management centre uses).
  */
@@ -40,11 +43,18 @@ import {
   formatDay,
   formatRating,
   goalStatusWords,
-  reviewStageWords,
   todayIso,
 } from '@/lib/talent/my-format'
 import { revisionInForce } from '@/lib/talent/my-pay'
-import { SAVED_NOTICE, canSelfReview, selfReviewButtonWords, type SelfReviewPayload } from '@/lib/talent/my-self-review'
+import {
+  SAVED_NOTICE,
+  SENT_NOTICE,
+  canSelfReview,
+  reviewPillWords,
+  selfReviewButtonWords,
+  type SelfReviewPayload,
+  type SentReview,
+} from '@/lib/talent/my-self-review'
 import type { PerfAppraisal, PerfBonus, PerfCompensation, PerfGoal, PerfReview } from '@/services/talent/performance'
 import { MyBadge, MyEmpty, MyFacts, MySection, MyState, MyTabPanel, MyTabs } from '../my-parts'
 import { ScreenLoadError } from '../onboarding/screen-access'
@@ -146,9 +156,21 @@ function Reviews() {
     setOpen(review)
   }
 
+  // What the server just said about a review goes onto its row at once, so the row is right before the list is back.
+  const patchRow = (review: PerfReview, change: Partial<PerfReview>) => {
+    setListed((now) => now && now.map((row) => (row.id === review.id ? { ...row, ...change } : row)))
+  }
+
   const saved = (review: PerfReview, words: SelfReviewPayload) => {
-    setListed((now) => now && now.map((row) => (row.id === review.id ? { ...row, ...words } : row)))
+    patchRow(review, words)
     setNotice(SAVED_NOTICE)
+    setOpen(null)
+    load.retry()
+  }
+
+  const sent = (review: PerfReview, patch: SentReview) => {
+    patchRow(review, patch)
+    setNotice(SENT_NOTICE)
     setOpen(null)
     load.retry()
   }
@@ -196,6 +218,8 @@ function Reviews() {
           review={current}
           onClose={() => setOpen(null)}
           onSaved={(words) => saved(current, words)}
+          onStored={(words) => patchRow(current, words)}
+          onSent={(patch) => sent(current, patch)}
           onRefused={load.retry}
           onCloseAutoFocus={giveFocusBack}
         />
@@ -232,7 +256,7 @@ function ReviewRow({ review, onWrite }: { review: PerfReview; onWrite: (review: 
             </p>
           ) : null}
         </div>
-        <MyBadge words={reviewStageWords(review.stage)} />
+        <MyBadge words={reviewPillWords(review)} />
       </div>
       <MyFacts
         items={[
