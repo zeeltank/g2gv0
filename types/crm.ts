@@ -1123,6 +1123,9 @@ export interface CrmOpportunityPipelineResponse {
     }>
     /** Slice 11b: the loss-reason codes the server accepts. OPTIONAL: an older server does not send it (the screens then ask for free text only). */
     lossReasons?: OpportunityLossReasonOption[]
+    /** Master Setup > Won and lost stages: the stage values this organisation chose for won and for lost. OPTIONAL: said only once the organisation has chosen words that are not `Closed Won` / `Closed Lost`, and the screens read the standard words when they are missing. */
+    won?: string
+    lost?: string
   }
 }
 

@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'react'
 import { isLaravelContextReady, type LaravelContext } from '@/lib/laravel-context'
+import { CLOSED_LOST, lostStageOf } from '@/lib/opportunities/model'
 import { crmService } from '@/services/crm'
 import { useProductChoices } from '@/lib/product-picker/use-product-choices'
 import type { PmOption } from '@/services/product-master/types'
@@ -17,18 +18,26 @@ export function useProductOptions(context: LaravelContext, enabled: boolean): Pm
   return useProductChoices(enabled && isLaravelContextReady(context))
 }
 
-/** The coded reasons the server accepts, from the stage list the board reads; an older server does not send them, and then the form asks for words only. */
-export function useLossReasons(context: LaravelContext, enabled: boolean): OpportunityLossReasonOption[] {
-  const [reasons, setReasons] = useState<OpportunityLossReasonOption[]>([])
+/**
+ * What the pipeline answer tells the form about losing a deal: the coded reasons the server accepts and the stage that means lost for this organisation (Master Setup > Won and lost stages).
+ * An older server does not send the reasons, and then the form asks for words only; the stage is `Closed Lost` until the organisation chooses another, and while the answer has not arrived.
+ */
+export function useDealOutcomes(context: LaravelContext, enabled: boolean): { reasons: OpportunityLossReasonOption[]; lostStage: string } {
+  const [answer, setAnswer] = useState<{ reasons: OpportunityLossReasonOption[]; lostStage: string }>({ reasons: [], lostStage: CLOSED_LOST })
 
   useEffect(() => {
     if (!enabled || !isLaravelContextReady(context)) return
     let active = true
     crmService.getOpportunityPipeline(context)
-      .then((response) => { if (active) setReasons(response.data.lossReasons ?? []) })
+      .then((response) => { if (active) setAnswer({ reasons: response.data.lossReasons ?? [], lostStage: lostStageOf(response.data) }) })
       .catch(() => { /* the form asks for words only */ })
     return () => { active = false }
   }, [context, enabled])
 
-  return reasons
+  return answer
+}
+
+/** The coded reasons the server accepts, from the stage list the board reads; an older server does not send them, and then the form asks for words only. */
+export function useLossReasons(context: LaravelContext, enabled: boolean): OpportunityLossReasonOption[] {
+  return useDealOutcomes(context, enabled).reasons
 }

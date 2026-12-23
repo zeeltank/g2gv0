@@ -14,6 +14,8 @@ import { COPY } from './copy'
 import { AreaList } from './area-list'
 import { capabilityScaleKind } from './capability-scale-form'
 import { credentialRemindersKind } from './credential-reminders-form'
+import { dealOutcomesKind } from './deal-outcomes-form'
+import { designationGradesKind } from './designation-grades-form'
 import { documentNumbersKind } from './document-numbers-form'
 import { hiringStagesKind } from './hiring-stages-form'
 import { leavePolicyKind } from './leave-policy-form'
@@ -47,6 +49,8 @@ const OPENERS: Readonly<Record<string, Opener>> = {
   'crm.document_numbers': opener(documentNumbersKind),
   'crm.sales_terms': opener(salesTermsKind),
   'crm.loss_reasons': opener(lossReasonsKind),
+  'crm.deal_outcomes': opener(dealOutcomesKind),
+  'org.grades': opener(designationGradesKind),
 }
 
 export interface MasterSetupConsoleProps {

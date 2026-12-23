@@ -96,6 +96,8 @@ export interface AreaPickers {
   departments: Array<{ id: number | string; name: string }>
   categories: Array<{ value: string; label: string }>
   category_field: boolean
+  /** Won and lost stages only: the active stages of the shared stage list, in the board's order (`value` is what a deal stores, `label` what people read). The other areas send none. */
+  stages?: Array<{ value: string; label: string }>
 }
 
 export interface LeaveTypeRules {
@@ -354,6 +356,46 @@ export interface LossReasonsPayload {
   required: boolean
 }
 
+/**
+ * "Won and lost stages" (`crm.deal_outcomes`): which stage of the shared stage list means a deal was won (`won_stage`) and which means it was lost (`lost_stage`). Each is the `value` of an
+ * active stage the server lists (`pickers.stages`), the two are different, and until an organisation saves a version they are `Closed Won` and `Closed Lost`. Every key is always sent and nothing
+ * else is stored.
+ */
+export interface DealOutcomesPayload {
+  won_stage: string
+  lost_stage: string
+}
+
+/** One of the two stages on screen in the preview of "Won and lost stages": the stage a deal stores, the words people read, and how many deals of the organisation are in it now. */
+export interface PreviewOutcomeStage {
+  stage: string
+  label: string
+  deals: number
+}
+
+/** How many deals would count differently the moment the stages on screen are saved: start to count as won, as lost, and as open (they count as won or lost now). */
+export interface PreviewOutcomeChanges {
+  to_won: number
+  to_lost: number
+  to_open: number
+}
+
+/** One step of the grade ladder as the server sends it: the grade ("G2"), the designation that goes with it (null when there is none) and the code the server made. The code is the server's and is never shown. */
+export interface GradeStepApi {
+  code: string
+  grade: string
+  designation: string | null
+}
+
+/**
+ * "Designations and grades" (`org.grades`): the organisation's own ladder, in order (`grades`: up to 30 rows, each a grade of one to 20 characters, no `<` or `>`, no two the same, and a
+ * designation of up to 60 characters or none). A row that came from the server carries its `code` and sends it back; a row that was just added has none and the server makes it. An empty
+ * list is no list: Mobility offers the grades already typed. Nothing is enforced and nobody's grade changes. Every key is always sent and nothing else is stored.
+ */
+export interface DesignationGradesPayload {
+  grades: Array<{ code?: string; grade: string; designation: string | null }>
+}
+
 export interface PolicyPreset {
   key: string
   label: string
@@ -510,6 +552,13 @@ export interface PreviewResult {
     /** Loss reasons only: the reasons a lost deal will offer under the rule on screen, in order (`{code, label}`: the code is the server's and is never shown), and whether choosing one is required. */
     reasons?: LossReasonApi[]
     required?: boolean
+    /** Won and lost stages only: the two stages on screen with the deals in each, how many deals would count differently once they are saved, and the server's plain sentences about it (empty when nothing would change). */
+    won?: PreviewOutcomeStage
+    lost?: PreviewOutcomeStage
+    changes?: PreviewOutcomeChanges
+    notes?: string[]
+    /** Designations and grades only: the grades Mobility will offer under the rule on screen, in order (`{code, grade, designation}`: the code is the server's and is never shown). */
+    steps?: GradeStepApi[]
   }
 }
 

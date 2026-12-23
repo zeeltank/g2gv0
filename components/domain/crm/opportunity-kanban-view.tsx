@@ -21,7 +21,7 @@ import { Loader2 } from 'lucide-react'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { cn } from '@/lib/utils'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
-import { entersClosedLost, readRefusal, stageChangePayload, type Refusal } from '@/lib/opportunities/model'
+import { CLOSED_LOST, entersClosedLost, lostStageOf, readRefusal, stageChangePayload, type Refusal } from '@/lib/opportunities/model'
 import { crmService } from '@/services/crm'
 import type { CrmOpportunity, CrmOpportunityPipelineResponse, OpportunityLossReasonOption } from '@/types/crm'
 import { LossReasonDialog } from './opportunity-parts'
@@ -125,6 +125,8 @@ export function OpportunityKanbanView() {
   const [movingId, setMovingId] = useState<string | null>(null)
   // Slice 11b: the coded loss reasons the server lists, the card waiting for its reason, and what the server said to the last attempt.
   const [lossReasons, setLossReasons] = useState<OpportunityLossReasonOption[]>([])
+  // The stage that means lost for this organisation (Master Setup > Won and lost stages); `Closed Lost` until it chooses another.
+  const [lostStage, setLostStage] = useState<string>(CLOSED_LOST)
   const [asking, setAsking] = useState<AskingAbout | null>(null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const boardRef = useRef<HTMLDivElement>(null)
@@ -142,6 +144,7 @@ export function OpportunityKanbanView() {
       ])
       setStages(pipelineResponse.data.stages)
       setLossReasons(pipelineResponse.data.lossReasons ?? [])
+      setLostStage(lostStageOf(pipelineResponse.data))
       setOpportunities(listResponse.data.items)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to load the pipeline.')
@@ -203,8 +206,8 @@ export function OpportunityKanbanView() {
     const current = opportunities.find((o) => o.id === opportunityId)
     if (!current || current.salesStage === stage || movingId || asking) return
 
-    // A move into Closed Lost asks why first, and nothing moves until the person has answered: Cancel and Escape leave the card where it was.
-    if (entersClosedLost(current.salesStage, stage)) {
+    // A move into the lost stage asks why first, and nothing moves until the person has answered: Cancel and Escape leave the card where it was.
+    if (entersClosedLost(current.salesStage, stage, lostStage)) {
       setError('')
       setRefusal(null)
       askedId.current = opportunityId
@@ -217,7 +220,7 @@ export function OpportunityKanbanView() {
     setOpportunities((prev) => prev.map((o) => (o.id === opportunityId ? { ...o, salesStage: stage } : o)))
 
     try {
-      await crmService.changeOpportunityStage(context, opportunityId, stageChangePayload(stage))
+      await crmService.changeOpportunityStage(context, opportunityId, stageChangePayload(stage, undefined, lostStage))
       void load()
     } catch (reason) {
       setOpportunities((prev) => prev.map((o) => (o.id === opportunityId ? { ...o, salesStage: current.salesStage } : o)))
@@ -233,7 +236,7 @@ export function OpportunityKanbanView() {
     setMovingId(target.id)
     setRefusal(null)
     try {
-      await crmService.changeOpportunityStage(context, target.id, stageChangePayload(target.stage, answer))
+      await crmService.changeOpportunityStage(context, target.id, stageChangePayload(target.stage, answer, lostStage))
       focusAfterLoad.current = target.id
       setAsking(null)
       void load()
