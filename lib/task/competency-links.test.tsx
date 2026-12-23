@@ -87,13 +87,32 @@ describe('the words', () => {
     assert.equal(levelWord(4), '4 - Advanced Practice')
   })
 
+  it('names a level with the organisation\'s own word, and the default set when it has none', () => {
+    const own = { 1: 'Novice', 2: 'Apprentice', 3: 'Practitioner', 4: 'Senior', 5: 'Principal' }
+    assert.equal(levelWord(3, own), '3 - Practitioner')
+    assert.equal(levelWord(4, own), '4 - Senior')
+    assert.equal(levelWord(null, own), 'No level')
+    assert.equal(levelWord(4, {}), '4 - Advanced Practice', 'a level the organisation has not named has the default word')
+    assert.equal(levelWord(4, { 4: '' }), '4 - Advanced Practice', 'and so has one whose word is empty')
+  })
+
+  it('says the highest level a task can reach in the organisation\'s own word', () => {
+    const rule = { task_moves_level: true, min_verified: 3, window_days: 180 }
+    assert.match(ruleSentence(rule, { 4: 'Senior' }), /their level can rise to the highest level set here, never above Senior\. It never lowers a level/)
+    assert.match(ruleSentence(rule, {}), /never above Advanced Practice\./, 'no word of its own: the default word')
+    assert.match(ruleSentence(rule, { 4: '' }), /never above Advanced Practice\./)
+    assert.match(ruleSentence(rule), /never above Advanced Practice\./, 'no words given at all: the default set')
+    assert.doesNotMatch(ruleSentence({ ...rule, task_moves_level: false }, { 4: 'Senior' }), /Senior/, 'a rule that is off names no level')
+    assert.doesNotMatch(ruleSentence(rule, { 4: 'Senior', 5: 'Principal' }), /Principal/, 'level 5 is not named: a task never reaches it')
+  })
+
   it('says a task changes no level while the rule is off, and says exactly when it can once it is on', () => {
     const off = ruleSentence({ task_moves_level: false, min_verified: 3, window_days: 180 })
     assert.match(off, /does not change anyone's level/)
     assert.doesNotMatch(off, /rise/)
     const on = ruleSentence({ task_moves_level: true, min_verified: 3, window_days: 180 })
     assert.match(on, /3 verified tasks for a competency within 180 days/)
-    assert.match(on, /never above Advanced/)
+    assert.match(on, /never above Advanced Practice\./)
     assert.match(on, /never lowers a level or replaces a rating a person set/)
     assert.match(ruleSentence({ task_moves_level: true, min_verified: 1, window_days: 30 }), /1 verified task for a competency within 30 days/)
     assert.match(emptySentence(true), /Add one below/)
@@ -147,6 +166,27 @@ describe('the drawing', () => {
     await k.click(k.withText('Save')!)
     await k.click(k.withText('Undo')!)
     assert.deepEqual(calls, [['save'], ['undo']])
+  })
+
+  it('draws the levels in the organisation\'s own words: the rule, the tooltips of the level buttons and the read-only level', async () => {
+    const own = { 1: 'Novice', 2: 'Apprentice', 3: 'Practitioner', 4: 'Senior', 5: 'Principal' }
+    const edit = await draw(view({ rule: { task_moves_level: true, min_verified: 3, window_days: 180 } }), { levelNames: own })
+    assert.match(edit.k.bodyText(), /never above Senior\./)
+    const group = edit.k.one('[role="radiogroup"][aria-label="Level for Report writing"]')
+    assert.deepEqual(
+      Array.from(group!.querySelectorAll('[role="radio"]')).map((b) => b.getAttribute('title')),
+      ['No level', '1 - Novice', '2 - Apprentice', '3 - Practitioner', '4 - Senior'],
+      'five buttons and no level 5',
+    )
+    await disposeAll()
+
+    const readOnly = await draw(view({ can_edit: false, suggestions: [] }), { levelNames: own })
+    assert.match(readOnly.k.bodyText(), /3 - Practitioner/)
+    assert.doesNotMatch(readOnly.k.bodyText(), /Applied Expertise/)
+    await disposeAll()
+
+    const plain = await draw(view({ rule: { task_moves_level: true, min_verified: 3, window_days: 180 } }))
+    assert.match(plain.k.bodyText(), /never above Advanced Practice\./, 'no words given: the default set')
   })
 
   it('is read-only for a person who cannot edit: the levels are words, and there is no control, picker or Save', async () => {
