@@ -37,6 +37,8 @@ function CourseAgent() {
   const given = useSearchParams().get('requirement')
   const [departments, setDepartments] = useState<CatalogDepartment[]>([])
   const [jobRoles, setJobRoles] = useState<CatalogJobRole[]>([])
+  const [languages, setLanguages] = useState<string[]>([])
+  const [language, setLanguage] = useState('')
   const [requirement, setRequirement] = useState((given ?? '').slice(0, 2000))
   const [departmentId, setDepartmentId] = useState('')
   const [jobrole, setJobrole] = useState('')
@@ -58,6 +60,7 @@ function CourseAgent() {
         if (cancelled) return
         setDepartments(res.data?.departments ?? [])
         setJobRoles(res.data?.job_roles ?? [])
+        setLanguages(res.data?.languages ?? [])
       })
       .catch((cause: unknown) => !cancelled && setError(describeAiError(cause, 'Departments could not be loaded.')))
     return () => {
@@ -77,7 +80,7 @@ function CourseAgent() {
     setDone(null)
     setPlan(null)
     try {
-      const res = await planCourse({ requirement: requirement.trim(), department_id: Number(departmentId), jobrole: jobrole || undefined, modules, lessons, questions })
+      const res = await planCourse({ requirement: requirement.trim(), department_id: Number(departmentId), jobrole: jobrole || undefined, language: language || undefined, modules, lessons, questions })
       setPlan(res.plan)
     } catch (cause) {
       setError(describeAiError(cause, 'The course could not be planned.'))
@@ -167,6 +170,14 @@ function CourseAgent() {
             </select>
           </label>
         </div>
+
+        <label className="mt-3 block text-xs font-medium text-muted-foreground">
+          Course language (the same choice as in the Course Builder — you can write your requirement in any language)
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} className="mt-1 w-full rounded-md border border-border bg-background px-2 py-2 text-sm text-foreground">
+            <option value="">Same as my requirement</option>
+            {languages.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
+        </label>
 
         <div className="mt-3 grid grid-cols-3 gap-3">
           {num(modules, setModules, 1, 6, 'Modules')}

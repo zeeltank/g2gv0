@@ -37,6 +37,8 @@ export interface PlanInput {
   requirement: string
   department_id: number
   jobrole?: string
+  /** One of the Course Builder's own languages; blank = the language of the requirement. */
+  language?: string
   modules: number
   lessons: number
   questions: number
