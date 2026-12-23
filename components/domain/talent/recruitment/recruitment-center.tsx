@@ -3,6 +3,7 @@
 import React, { lazy, Suspense, useState, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/hooks/use-auth'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { TALENT_ONBOARDING_ACCESS_LINK } from '@/lib/gtg-navigation'
 import {
@@ -346,6 +347,8 @@ export function RecruitmentCenter() {
   const [selectedTag, setSelectedTag] = useState('')
   /** Which bulk dialog is open on the ticked candidates (Assign recruiter, Add tag, Send email); each is drawn only while open, so it starts fresh. */
   const [bulkDialog, setBulkDialog] = useState<'recruiter' | 'tags' | 'email' | null>(null)
+  /** The bulk dialogs are opened from state, so Radix has no trigger to give focus back to: the bar button that opened one is remembered here. */
+  const bulkFocus = useReturnFocus()
   /*
    * THE STATUS FILTER IS PER TAB, NOT SHARED.
    *
@@ -758,9 +761,9 @@ export function RecruitmentCenter() {
         {/* The server's own count of every requisition that is open or awaiting approval - not the length of the page on screen. */}
         <KpiCard label="Open Requisitions" value={requisitionsLoading ? '—' : requisitionTotal} subtitle="open or awaiting approval" />
         <KpiCard label="Open Positions" value={jobs.filter((item) => item.status === 'Open').length} subtitle={`${jobs.length} job postings`} />
-        <KpiCard label="Applications" value={candidates.length} subtitle={`${stageCounts.Applied} newly applied`} subtitleColor="text-success" />
+        <KpiCard label="Applications" value={candidates.length} subtitle={`${stageCounts.Applied} newly applied`} subtitleColor="text-emerald-700 dark:text-emerald-400" />
         <KpiCard label="In Pipeline" value={candidates.filter((item) => !['Hired', 'Rejected'].includes(item.stage)).length} subtitle={`${stageCounts.Interview} interviewing`} subtitleColor="text-primary" />
-        <KpiCard label="Offers" value={offers.length} subtitle={`${offers.filter((item) => item.status === 'Accepted').length} accepted · ${pendingFeedbackCount} feedback pending`} subtitleColor="text-success" />
+        <KpiCard label="Offers" value={offers.length} subtitle={`${offers.filter((item) => item.status === 'Accepted').length} accepted · ${pendingFeedbackCount} feedback pending`} subtitleColor="text-emerald-700 dark:text-emerald-400" />
       </div>
 
       {/* Main Tabs */}
@@ -948,7 +951,7 @@ export function RecruitmentCenter() {
             {candidateView === 'table' && (
               <div className="mt-4">
                 {/* Bulk Actions Bar */}
-              <div className="flex items-center gap-3 px-1 py-2 mb-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 py-2 mb-2">
                 <span className="text-xs font-bold text-muted-foreground">{selectedIds.length} selected</span>
                 <div className="h-4 w-px bg-border" />
 
@@ -958,7 +961,7 @@ export function RecruitmentCenter() {
                     row checkboxes below meaningless. */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className="flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-primary transition-colors">
+                    <button type="button" className="flex min-h-6 items-center gap-1 rounded px-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <MoveRight className="size-3.5" /> Move Stage
                     </button>
                   </DropdownMenuTrigger>
@@ -1015,7 +1018,7 @@ export function RecruitmentCenter() {
                     type="button"
                     disabled={selectedIds.length === 0}
                     title={selectedIds.length === 0 ? 'Tick one or more candidates first.' : undefined}
-                    onClick={() => setBulkDialog(action.id)}
+                    onClick={(event) => { bulkFocus.remember(event.currentTarget); setBulkDialog(action.id) }}
                     className="flex min-h-6 items-center gap-1 rounded px-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground/40 disabled:hover:text-muted-foreground/40"
                   >
                     <action.icon className="size-3.5" /> {action.label}
@@ -1026,7 +1029,7 @@ export function RecruitmentCenter() {
                     that needs no backend. */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className="flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-primary transition-colors">
+                    <button type="button" className="flex min-h-6 items-center gap-1 rounded px-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <MoreHorizontal className="size-3.5" /> More
                     </button>
                   </DropdownMenuTrigger>
@@ -1152,7 +1155,7 @@ export function RecruitmentCenter() {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
-                            <div className="size-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold shrink-0">
+                            <div className="size-6 rounded-full bg-primary/5 text-primary flex items-center justify-center text-[10px] font-bold shrink-0">
                               {candidate.recruiterInitials}
                             </div>
                             <span className="text-sm text-foreground">{candidate.recruiter}</span>
@@ -1169,7 +1172,7 @@ export function RecruitmentCenter() {
                         </TableCell>
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <DropdownMenu modal={false}>
-                            <DropdownMenuTrigger className="p-1 rounded text-muted-foreground hover:bg-muted transition-colors outline-none cursor-pointer">
+                            <DropdownMenuTrigger aria-label={`Actions for ${candidate.name}`} className="p-1 rounded text-muted-foreground hover:bg-muted transition-colors outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-ring">
                                 <MoreHorizontal className="size-4" />
                             </DropdownMenuTrigger>
                             <DropdownMenuContent>
@@ -1302,7 +1305,7 @@ export function RecruitmentCenter() {
                         tab; this reuses them rather than adding a second path. */}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button size="icon" variant="ghost" className="p-1 text-muted-foreground">
+                        <Button size="icon" variant="ghost" aria-label={`Actions for ${req.title}`} className="p-1 text-muted-foreground">
                           <MoreHorizontal className="size-4" />
                         </Button>
                       </DropdownMenuTrigger>
@@ -1422,7 +1425,7 @@ export function RecruitmentCenter() {
                   <TableCell><span className="text-sm text-muted-foreground">{job.closingDate}</span></TableCell>
                   <TableCell>
                     <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+                      <DropdownMenuTrigger aria-label={`Actions for ${job.title}`} className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
                       <DropdownMenuContent>
                         <DropdownMenuItem onClick={() => { setSelectedJobRecord(jobRecords.find((record) => String(record.id) === job.id) ?? null); setActiveAction('job-view') }}>View details</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => { setSelectedJobRecord(jobRecords.find((record) => String(record.id) === job.id) ?? null); setActiveAction('candidate') }}>Apply</DropdownMenuItem>
@@ -1526,7 +1529,7 @@ export function RecruitmentCenter() {
                   </TableCell>
                   <TableCell>
                     <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+                      <DropdownMenuTrigger aria-label={`Actions for the interview with ${interview.candidateName}`} className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
                       <DropdownMenuContent>
                         <DropdownMenuItem onClick={() => setInterviewTool('feedback')}>Submit feedback</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => { setDecisionInterviewId(interview.id); setInterviewTool('decision') }}>Hiring decision</DropdownMenuItem>
@@ -1589,7 +1592,7 @@ export function RecruitmentCenter() {
                   </TableCell>
                   <TableCell>
                     <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+                      <DropdownMenuTrigger aria-label={`Actions for the offer to ${offer.candidateName}`} className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
                       <DropdownMenuContent>
                         <DropdownMenuItem onClick={() => { setSelectedOfferRecord(offerRecords.find((record) => String(record.id) === offer.id) ?? null); setActiveAction('offer-view') }}>View details</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => window.open(recruitmentService.offerLetterUrl(offer.id), '_blank', 'noopener,noreferrer')}>View offer letter</DropdownMenuItem>
@@ -1647,9 +1650,9 @@ export function RecruitmentCenter() {
       <RecruitmentActionDrawer action={activeAction} jobs={jobs} jobRecords={jobRecords} peopleById={peopleById} candidates={candidates} selectedJob={selectedJobRecord} selectedInterview={selectedInterviewRecord} selectedOffer={selectedOfferRecord} preselectedCandidate={interviewCandidate} onClose={() => { setActiveAction(null); setSelectedJobRecord(null); setSelectedInterviewRecord(null); setSelectedOfferRecord(null); setInterviewCandidate(null) }} onSaved={refresh} onEditJob={() => setActiveAction('job-edit')} />
       <InterviewToolsDrawer open={Boolean(interviewTool)} mode={interviewTool ?? 'panels'} interviewId={decisionInterviewId} jobs={jobs} candidates={candidates} onClose={() => { setInterviewTool(null); setDecisionInterviewId(null) }} onSaved={refresh} />
       {/* The bulk dialogs on the ticked candidates: drawn only while open, so each starts fresh. A success asks the list again (hooks/use-recruitment-bulk.ts). */}
-      {bulkDialog === 'recruiter' && <BulkRecruiterDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} />}
-      {bulkDialog === 'tags' && <BulkTagDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} />}
-      {bulkDialog === 'email' && <BulkEmailDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} />}
+      {bulkDialog === 'recruiter' && <BulkRecruiterDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} onCloseAutoFocus={bulkFocus.onCloseAutoFocus} />}
+      {bulkDialog === 'tags' && <BulkTagDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} onCloseAutoFocus={bulkFocus.onCloseAutoFocus} />}
+      {bulkDialog === 'email' && <BulkEmailDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} onCloseAutoFocus={bulkFocus.onCloseAutoFocus} />}
       {/* The button says what it does and looks like it: Reject and Delete are red, Approve, Accept and Move are not. It stays disabled while the request runs. */}
       <ConfirmDialog
         open={Boolean(confirmation)}

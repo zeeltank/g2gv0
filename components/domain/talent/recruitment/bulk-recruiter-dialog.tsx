@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAssignRecruiter, useBulkRecruiters } from '@/hooks/use-recruitment-bulk'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import { candidatesIn, selectionSentence } from '@/services/talent/recruitment-bulk'
 import {
   BulkDialogFrame,
@@ -34,11 +35,11 @@ const NOBODY = 'nobody'
 
 export function BulkRecruiterDialog(props: BulkDialogProps) {
   const refusal = selectionSentence('recruiter', props.candidates.length)
-  if (refusal) return <BulkRefusal title="Assign recruiter" sentence={refusal} onClose={props.onClose} />
+  if (refusal) return <BulkRefusal title="Assign recruiter" sentence={refusal} onClose={props.onClose} onCloseAutoFocus={props.onCloseAutoFocus} />
   return <RecruiterForm {...props} />
 }
 
-function RecruiterForm({ candidates, onClose }: BulkDialogProps) {
+function RecruiterForm({ candidates, onClose, onCloseAutoFocus }: BulkDialogProps) {
   const ids = React.useId()
   const selectId = `${ids}-recruiter`
   const errorId = `${ids}-recruiter-error`
@@ -46,6 +47,7 @@ function RecruiterForm({ candidates, onClose }: BulkDialogProps) {
   const assign = useAssignRecruiter()
   const [choice, setChoice] = React.useState('')
   const [confirming, setConfirming] = React.useState(false)
+  const confirmFocus = useReturnFocus()
 
   const people = roster.data ?? []
   const options = [
@@ -76,6 +78,7 @@ function RecruiterForm({ candidates, onClose }: BulkDialogProps) {
       description={selectedSentence(count)}
       busy={assign.busy}
       onClose={onClose}
+      onCloseAutoFocus={onCloseAutoFocus}
       footer={
         done ? (
           <Button type="button" onClick={onClose}>
@@ -86,7 +89,7 @@ function RecruiterForm({ candidates, onClose }: BulkDialogProps) {
             <Button type="button" variant="outline" disabled={assign.busy} onClick={onClose}>
               Cancel
             </Button>
-            <Button type="button" disabled={assign.busy || choice === '' || roster.loading} onClick={() => setConfirming(true)}>
+            <Button type="button" disabled={assign.busy || choice === '' || roster.loading} onClick={(event) => { confirmFocus.remember(event.currentTarget); setConfirming(true) }}>
               Assign recruiter
             </Button>
           </>
@@ -149,6 +152,7 @@ function RecruiterForm({ candidates, onClose }: BulkDialogProps) {
         tone="default"
         busy={assign.busy}
         onConfirm={() => void submit()}
+        onCloseAutoFocus={confirmFocus.onCloseAutoFocus}
       />
     </BulkDialogFrame>
   )

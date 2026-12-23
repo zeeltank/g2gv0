@@ -71,11 +71,11 @@ function listOf(tags: string[]): string {
 
 export function BulkTagDialog(props: BulkDialogProps) {
   const refusal = selectionSentence('tags', props.candidates.length)
-  if (refusal) return <BulkRefusal title="Add or remove tags" sentence={refusal} onClose={props.onClose} />
+  if (refusal) return <BulkRefusal title="Add or remove tags" sentence={refusal} onClose={props.onClose} onCloseAutoFocus={props.onCloseAutoFocus} />
   return <TagForm {...props} />
 }
 
-function TagForm({ candidates, onClose }: BulkDialogProps) {
+function TagForm({ candidates, onClose, onCloseAutoFocus }: BulkDialogProps) {
   const ids = React.useId()
   const inputId = `${ids}-tag`
   const hintId = `${ids}-tag-hint`
@@ -152,6 +152,7 @@ function TagForm({ candidates, onClose }: BulkDialogProps) {
       description={selectedSentence(count)}
       busy={change.busy}
       onClose={onClose}
+      onCloseAutoFocus={onCloseAutoFocus}
       footer={
         done && applied ? (
           <Button type="button" onClick={onClose}>

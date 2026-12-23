@@ -13,6 +13,7 @@ import {
   checkTag,
   describeBulkFailure,
   limitSentence,
+  newBatchId,
   recruitmentBulkService,
   sameTag,
   selectionSentence,
@@ -202,6 +203,82 @@ describe('sending e-mail', () => {
     const loose = await recruitmentBulkService.sendEmail(['1'], { subject: 'a', body: 'b' })
     assert.equal(loose.mail_open, true)
     assert.deepEqual(loose.results, [{ application_id: 1, name: 'A candidate', result: 'not_sent', reason: null }], 'an unknown result is "not sent", never "sent"')
+  })
+
+  it('the reference of the message is sent when there is one, and left out when there is not (an older caller)', async () => {
+    answer = () => ({ body: envelope(outcome) })
+    await recruitmentBulkService.sendEmail(['5101'], { subject: 'a', body: 'b', batchId: '7f9c24e8-3b1a-4c55-8f0e-0d2f6a1b9c11' })
+    await recruitmentBulkService.sendEmail(['5101'], { subject: 'a', body: 'b' })
+
+    assert.deepEqual(seen[0].body, { application_ids: [5101], subject: 'a', body: 'b', batch_id: '7f9c24e8-3b1a-4c55-8f0e-0d2f6a1b9c11' })
+    assert.deepEqual(seen[1].body, { application_ids: [5101], subject: 'a', body: 'b' })
+    assertNoSubject(seen[0])
+  })
+
+  it('reads what a repeat and a stopped batch add to the answer; an older answer without them says "not repeated, nobody left alone, no state"', async () => {
+    answer = () => ({ body: envelope({ ...outcome, replayed: true, not_attempted: [{ application_id: 5104, name: 'Nila Verma' }, { application_id: 5105 }], state: 'interrupted' }) })
+    const repeated = await recruitmentBulkService.sendEmail(['5101'], { subject: 'a', body: 'b' })
+    assert.equal(repeated.replayed, true)
+    assert.deepEqual(repeated.not_attempted, [{ application_id: 5104, name: 'Nila Verma' }, { application_id: 5105, name: 'A candidate' }])
+    assert.equal(repeated.state, 'interrupted')
+
+    answer = () => ({ body: envelope(outcome) })
+    const older = await recruitmentBulkService.sendEmail(['5101'], { subject: 'a', body: 'b' })
+    assert.equal(older.replayed, false)
+    assert.deepEqual(older.not_attempted, [])
+    assert.equal(older.state, null)
+
+    answer = () => ({ body: envelope({ ...outcome, replayed: 'yes', state: 'weird' }) })
+    const odd = await recruitmentBulkService.sendEmail(['5101'], { subject: 'a', body: 'b' })
+    assert.equal(odd.replayed, false, 'only a real true counts')
+    assert.equal(odd.state, null, 'an unknown state is no state')
+  })
+
+  it('GET /talent/applications/bulk/email/{reference} asks what a batch has sent, and sends nothing', async () => {
+    answer = () => ({ body: envelope({ ...outcome, state: 'finished', replayed: false, not_attempted: [] }) })
+    const found = await recruitmentBulkService.emailBatch('7f9c24e8-3b1a-4c55-8f0e-0d2f6a1b9c11')
+
+    assert.equal(seen.length, 1)
+    assert.equal(seen[0].method, 'GET')
+    assert.equal(tail(seen[0], '/talent/applications/bulk'), '/talent/applications/bulk/email/7f9c24e8-3b1a-4c55-8f0e-0d2f6a1b9c11')
+    assert.equal(seen[0].body, undefined)
+    assertNoSubject(seen[0])
+    assert.equal(found?.state, 'finished')
+    assert.deepEqual(found?.counts, { sent: 1, not_sent: 1, failed: 0 })
+  })
+
+  it('a reference the server does not know (404) is "no record", not a failure; any other failure is thrown', async () => {
+    answer = () => ({ status: 404, body: { status: 0, message: 'No batch with this reference was found. A batch is kept for 24 hours.', data: null } })
+    assert.equal(await recruitmentBulkService.emailBatch('7f9c24e8-3b1a-4c55-8f0e-0d2f6a1b9c11'), null)
+
+    // a 404 in other words is a server that does not know the route: it says nothing about what was sent
+    answer = () => ({ status: 404, body: { message: 'The route talent/applications/bulk/email/x could not be found.' } })
+    await assert.rejects(() => recruitmentBulkService.emailBatch('7f9c24e8-3b1a-4c55-8f0e-0d2f6a1b9c11'), (error: unknown) => error instanceof ApiError && error.status === 404)
+
+    answer = () => ({ status: 403, body: { status: 0, message: 'You do not have permission to perform this action.', data: null } })
+    await assert.rejects(() => recruitmentBulkService.emailBatch('7f9c24e8-3b1a-4c55-8f0e-0d2f6a1b9c11'), (error: unknown) => error instanceof ApiError && error.status === 403)
+
+    answer = () => ({ status: 500, body: { status: 0, message: 'Boom.', data: null } })
+    await assert.rejects(() => recruitmentBulkService.emailBatch('7f9c24e8-3b1a-4c55-8f0e-0d2f6a1b9c11'), (error: unknown) => error instanceof ApiError && error.status === 500)
+  })
+
+  it('a reference is a version 4 UUID, a new one every time, and still one where crypto.randomUUID does not exist', () => {
+    const shape = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    const first = newBatchId()
+    const second = newBatchId()
+    assert.match(first, shape)
+    assert.notEqual(first, second)
+
+    const real = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+    try {
+      Object.defineProperty(globalThis, 'crypto', { value: { getRandomValues: (bytes: Uint8Array) => bytes.fill(255) }, configurable: true })
+      assert.match(newBatchId(), shape)
+      Object.defineProperty(globalThis, 'crypto', { value: {}, configurable: true })
+      assert.match(newBatchId(), shape)
+    } finally {
+      if (real) Object.defineProperty(globalThis, 'crypto', real)
+      else delete (globalThis as { crypto?: unknown }).crypto
+    }
   })
 
   it('offers exactly the three details the server merges in', () => {

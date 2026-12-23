@@ -200,7 +200,7 @@ export type PanelScreen = Awaited<ReturnType<typeof openPanel>>
  * `respond` answers first, so a test can fail one call and leave the rest to the stand-in back end.
  */
 export async function openPanel(
-  options: { records?: TemplateRecord[]; canWrite?: boolean; respond?: (call: Call) => unknown | Promise<unknown>; settle?: number } = {},
+  options: { records?: TemplateRecord[]; canWrite?: boolean; respond?: (call: Call) => unknown | Promise<unknown>; settle?: number; role?: string } = {},
 ) {
   const { myTalentScreen } = await import('./my-talent-kit')
   const backend = fakeBackend(options.records ?? [TEACHER, VISITING, SINGLE], { canWrite: options.canWrite })
@@ -211,7 +211,8 @@ export async function openPanel(
     },
   })
   const { OfferTemplatesPanel } = await import('../../components/domain/talent/administration/offer-templates-panel')
-  await screen.mount(screen.k.h(OfferTemplatesPanel, null), options.settle ?? 60)
+  // An administrator unless a test says otherwise: the panel offers writing only to the roles the server lets write.
+  await screen.mount(screen.k.h(OfferTemplatesPanel, null), options.settle ?? 60, options.role ?? 'administrator')
   return { screen, backend, k: screen.k }
 }
 

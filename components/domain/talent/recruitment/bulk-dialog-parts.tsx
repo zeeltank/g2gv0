@@ -22,6 +22,8 @@ export interface BulkDialogProps {
   /** The ticked candidates. The dialog is drawn only while the person wants it, so it starts fresh each time. */
   candidates: BulkCandidate[]
   onClose: () => void
+  /** Where focus goes when the dialog closes: the bar button that opened it (hooks/use-return-focus.ts). Radix only knows a trigger, and this dialog is opened from state. */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 export function BulkDialogFrame({
@@ -29,6 +31,7 @@ export function BulkDialogFrame({
   description,
   busy = false,
   onClose,
+  onCloseAutoFocus,
   children,
   footer,
 }: {
@@ -37,6 +40,7 @@ export function BulkDialogFrame({
   /** While a request is on its way the dialog cannot be dismissed: the answer would have nowhere to go. */
   busy?: boolean
   onClose: () => void
+  onCloseAutoFocus?: (event: Event) => void
   children: React.ReactNode
   footer: React.ReactNode
 }) {
@@ -47,7 +51,7 @@ export function BulkDialogFrame({
         if (!open && !busy) onClose()
       }}
     >
-      <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader className="mb-0">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -60,12 +64,13 @@ export function BulkDialogFrame({
 }
 
 /** A selection that cannot start the action (nobody ticked, or too many): a sentence and a Close button, and nothing was asked of the server. */
-export function BulkRefusal({ title, sentence, onClose }: { title: string; sentence: string; onClose: () => void }) {
+export function BulkRefusal({ title, sentence, onClose, onCloseAutoFocus }: { title: string; sentence: string; onClose: () => void; onCloseAutoFocus?: (event: Event) => void }) {
   return (
     <BulkDialogFrame
       title={title}
       description="This cannot be started yet."
       onClose={onClose}
+      onCloseAutoFocus={onCloseAutoFocus}
       footer={
         <Button type="button" onClick={onClose}>
           Close

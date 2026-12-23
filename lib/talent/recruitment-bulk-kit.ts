@@ -75,6 +75,8 @@ export function fakeBulkBackend(options: Options = {}) {
     canWrite: options.canWrite ?? true,
     /** What the stand-in was asked to send: never sent anywhere. */
     mails: [] as Array<{ application_id: number; subject: string; body: string }>,
+    /** The e-mail batches it remembers (the server keeps them for 24 hours): the same reference with the same message is answered from here and mails nothing. */
+    batches: new Map<string, { fingerprint: string; answer: Record<string, unknown> }>(),
   }
 
   const rowOf = (row: AppRow) => {
@@ -112,6 +114,12 @@ export function fakeBulkBackend(options: Options = {}) {
 
     if (method === 'GET' && path.endsWith('/talent/recruiters')) return state.canWrite ? envelope(ROSTER) : failure(403, NOT_ALLOWED)
     if (method === 'GET' && path.endsWith('/talent/application-tags')) return state.canWrite ? envelope(TAGS_IN_USE) : failure(403, NOT_ALLOWED)
+
+    if (method === 'GET' && path.includes('/talent/applications/bulk/email/')) {
+      if (!state.canWrite) return failure(403, NOT_ALLOWED)
+      const known = state.batches.get(decodeURIComponent(path.slice(path.lastIndexOf('/') + 1)))
+      return known ? envelope({ ...known.answer, replayed: false, state: 'finished' }) : failure(404, 'No batch with this reference was found. A batch is kept for 24 hours.')
+    }
 
     if (method !== 'POST' || !path.includes('/talent/applications/bulk/')) return undefined
     if (!state.canWrite) return failure(403, NOT_ALLOWED)
@@ -161,6 +169,13 @@ export function fakeBulkBackend(options: Options = {}) {
     if (path.endsWith('/bulk/email')) {
       const subject = String(body.subject ?? '')
       const text = String(body.body ?? '')
+      const batchId = typeof body.batch_id === 'string' && body.batch_id !== '' ? body.batch_id : null
+      const fingerprint = JSON.stringify([ids, subject, text])
+      const remembered = batchId ? state.batches.get(batchId) : undefined
+      if (remembered) {
+        if (remembered.fingerprint !== fingerprint) return failure(409, 'This reference was already used for a different e-mail. Please close this window and try again.')
+        return envelope({ ...remembered.answer, replayed: true }, 'This batch had already been processed, so nothing was sent again.')
+      }
       const unknown = Array.from(new Set(Array.from(`${subject} ${text}`.matchAll(/\{([A-Za-z0-9_]+)\}/g)).map((match) => match[1]))).filter((name) => !['candidate_name', 'position', 'company_name'].includes(name))
       if (unknown.length > 0) return failure(422, `These details are not known: ${unknown.map((name) => `{${name}}`).join(', ')}. You can use {candidate_name}, {position} and {company_name}.`)
       const results = ids.map((id) => {
@@ -173,7 +188,9 @@ export function fakeBulkBackend(options: Options = {}) {
         return { application_id: id, name, result: 'sent', reason: null }
       })
       const tally = (kind: string) => results.filter((row) => row.result === kind).length
-      return envelope({ batch_id: 'batch-0001', counts: { sent: tally('sent'), not_sent: tally('not_sent'), failed: tally('failed') }, mail_open: state.mailOpen, results, logged: true }, 'Done.')
+      const answer = { batch_id: batchId ?? 'batch-0001', counts: { sent: tally('sent'), not_sent: tally('not_sent'), failed: tally('failed') }, mail_open: state.mailOpen, results, logged: true, replayed: false, not_attempted: [] }
+      if (batchId) state.batches.set(batchId, { fingerprint, answer })
+      return envelope(answer, 'Done.')
     }
 
     return failure(404, `No such route: ${method} ${path}`)
