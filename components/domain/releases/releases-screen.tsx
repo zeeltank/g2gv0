@@ -46,6 +46,9 @@ export function ReleasesScreen({ now }: { now?: Date }) {
   const [editing, setEditing] = useState<Editing | null>(null)
   const [searching, setSearching] = useState(false)
   const opener = useReturnFocus()
+  // When the editor closes, the page it leaves comes back without the button that opened it: the keyboard goes to the heading of the version (or to the sentence of an empty page), once.
+  const [returning, setReturning] = useState(false)
+  const arrived = useCallback(() => setReturning(false), [])
 
   const data = summary.data
   const canManage = data?.viewer.can_manage === true
@@ -114,6 +117,7 @@ export function ReleasesScreen({ now }: { now?: Date }) {
 
   const leave = (show: string | null) => {
     setEditing(null)
+    setReturning(true)
     if (show) go({ v: show }, 'replace')
   }
 
@@ -141,7 +145,7 @@ export function ReleasesScreen({ now }: { now?: Date }) {
             message={isUnavailable(editRead.error) ? 'This release could not be opened for editing' : sentenceOf(editRead.error, 'This release could not be opened for editing')}
             action={{ label: 'Try again', onClick: () => void editRead.refetch() }}
           />
-          <Button type="button" variant="ghost" className={`${HEIGHT} mt-3`} onClick={() => setEditing(null)}>
+          <Button type="button" variant="ghost" className={`${HEIGHT} mt-3`} onClick={() => leave(null)}>
             Back to the release
           </Button>
         </Frame>
@@ -173,7 +177,7 @@ export function ReleasesScreen({ now }: { now?: Date }) {
   }
 
   if (nothing) {
-    return <Frame><EmptyReleases canManage={canManage} onNew={() => setEditing({ mode: 'create' })} /></Frame>
+    return <Frame><EmptyReleases canManage={canManage} onNew={() => setEditing({ mode: 'create' })} takeFocus={returning} onFocused={arrived} /></Frame>
   }
 
   const filter: LineFilter = { module: params.module, kind: params.kind }
@@ -227,7 +231,7 @@ export function ReleasesScreen({ now }: { now?: Date }) {
 
           {release && (
             <>
-              <ReleaseStrip release={release} canManage={canManage} onEdit={() => setEditing({ mode: 'edit', version: release.version })} now={now} />
+              <ReleaseStrip release={release} canManage={canManage} onEdit={() => setEditing({ mode: 'edit', version: release.version })} now={now} takeFocus={returning} onFocused={arrived} />
 
               <div className="mt-6">
                 <PageTabs

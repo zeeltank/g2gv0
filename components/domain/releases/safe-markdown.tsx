@@ -12,6 +12,10 @@ import { parseMarkdown, type Align, type Block, type Inline, type ListBlock } fr
  *
  * Headings get an id (`idPrefix` + the heading's own slug), and an `#anchor` link is pointed at the same prefix, so "On this page" and the author's own anchors meet. The prefix also
  * keeps an author's heading from ever sharing an id with something else on the page.
+ *
+ * A doc's `#` is read as an h2, which suits a doc that has only the page's own heading above it. Where the doc sits under a heading of its own (the reader puts the doc's title in an
+ * h3, the editor's preview sits under the h3 "Docs") `headingOffset` moves every heading of the doc down by that many levels, so the page's outline nests and never goes back up. The
+ * tag stops at h6, and the look follows the level the author wrote, not the tag.
  */
 
 const ALIGN: Record<'left' | 'center' | 'right', string> = { left: 'text-left', center: 'text-center', right: 'text-right' }
@@ -71,17 +75,17 @@ function list(block: ListBlock, idPrefix: string, key?: number): ReactNode {
   )
 }
 
-function blocksOf(blocks: readonly Block[], idPrefix: string): ReactNode {
+function blocksOf(blocks: readonly Block[], idPrefix: string, offset: number): ReactNode {
   return blocks.map((block, index) => {
     switch (block.type) {
       case 'heading':
-        return createElement(`h${block.level}`, { key: index, id: `${idPrefix}${block.id}`, className: HEADING_CLASS[block.level] }, inlines(block.children, idPrefix))
+        return createElement(`h${Math.min(6, block.level + offset)}`, { key: index, id: `${idPrefix}${block.id}`, className: HEADING_CLASS[block.level] }, inlines(block.children, idPrefix))
       case 'paragraph':
         return <p key={index} className="my-4 text-base leading-7 text-foreground">{inlines(block.children, idPrefix)}</p>
       case 'list':
         return list(block, idPrefix, index)
       case 'quote':
-        return <blockquote key={index} className="my-4 border-s-2 border-border ps-4 text-muted-foreground">{blocksOf(block.children, idPrefix)}</blockquote>
+        return <blockquote key={index} className="my-4 border-s-2 border-border ps-4 text-muted-foreground">{blocksOf(block.children, idPrefix, offset)}</blockquote>
       case 'code':
         return (
           <pre key={index} className="my-4 overflow-x-auto rounded-lg border border-border bg-muted p-4 text-sm leading-6 text-foreground">
@@ -122,17 +126,17 @@ function blocksOf(blocks: readonly Block[], idPrefix: string): ReactNode {
 }
 
 /** Already-read blocks, drawn. The docs reader reads the text once and uses the same blocks for the page and for "On this page". */
-export function MarkdownBlocks({ blocks, idPrefix = 'doc-', className }: { blocks: readonly Block[]; idPrefix?: string; className?: string }) {
+export function MarkdownBlocks({ blocks, idPrefix = 'doc-', headingOffset = 0, className }: { blocks: readonly Block[]; idPrefix?: string; headingOffset?: number; className?: string }) {
   return (
     <div data-markdown className={cn('min-w-0 break-words', className)}>
-      {blocksOf(blocks, idPrefix)}
+      {blocksOf(blocks, idPrefix, headingOffset)}
     </div>
   )
 }
 
 /** Markdown text, read and drawn. Used where only the text is at hand: the editor's preview. */
-export function SafeMarkdown({ source, idPrefix = 'doc-', className }: { source: string; idPrefix?: string; className?: string }) {
+export function SafeMarkdown({ source, idPrefix = 'doc-', headingOffset = 0, className }: { source: string; idPrefix?: string; headingOffset?: number; className?: string }) {
   const blocks = useMemo(() => parseMarkdown(source), [source])
 
-  return <MarkdownBlocks blocks={blocks} idPrefix={idPrefix} className={className} />
+  return <MarkdownBlocks blocks={blocks} idPrefix={idPrefix} headingOffset={headingOffset} className={className} />
 }
