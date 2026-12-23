@@ -503,6 +503,18 @@ describe('names and focus', () => {
     assert.ok(t.k.w.document.activeElement === buttonNamed(t, 'Apply for this job'), 'and the person is back where they were')
   })
 
+  it('closing the job sheet puts focus back on the job that was opened (the keyboard run of 23 Dec 2026 lost it to the page)', async () => {
+    const t = await mountEmployee()
+    const row = t.k.all('li > button').find((button) => (button.textContent ?? '').includes('Senior Accountant'))
+    assert.ok(row, 'the job is on the list')
+    row.focus()
+    await openJob(t, 'Senior Accountant')
+    await t.k.click(buttonNamed(t, 'Close')!)
+    await t.k.tick(120)
+    assert.equal(t.k.one('[role="dialog"]'), null, 'the sheet closed')
+    assert.ok(t.k.w.document.activeElement === row, 'and the person is back on the job they had opened')
+  })
+
   it('gives the jobs on the list a real button each, reachable by keyboard', async () => {
     const t = await mountEmployee()
     const rows = t.k.all('li > button')

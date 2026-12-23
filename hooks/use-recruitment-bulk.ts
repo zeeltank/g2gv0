@@ -122,7 +122,8 @@ function useBulkRun<TArgs extends unknown[], TResult>(
 
 const assignCall = (ids: readonly string[], recruiterId: number | null) => recruitmentBulkService.assignRecruiter(ids, recruiterId)
 const tagsCall = (ids: readonly string[], change: { add: readonly string[]; remove: readonly string[] }) => recruitmentBulkService.changeTags(ids, change)
-const emailCall = (ids: readonly string[], message: { subject: string; body: string }) => recruitmentBulkService.sendEmail(ids, message)
+const emailCall = (ids: readonly string[], message: { subject: string; body: string; batchId?: string }) => recruitmentBulkService.sendEmail(ids, message)
+const checkCall = async (batchId: string) => ({ outcome: await recruitmentBulkService.emailBatch(batchId) })
 
 /** POST /talent/applications/bulk/recruiter, then the list is asked again. */
 export function useAssignRecruiter() {
@@ -136,5 +137,13 @@ export function useChangeTags() {
 
 /** POST /talent/applications/bulk/email. The list behind does not change, so it is not asked again. */
 export function useSendBulkEmail() {
-  return useBulkRun<[readonly string[], { subject: string; body: string }], EmailOutcome>(emailCall, 'The e-mail could not be sent.', false)
+  return useBulkRun<[readonly string[], { subject: string; body: string; batchId?: string }], EmailOutcome>(emailCall, 'The e-mail could not be sent.', false)
+}
+
+/**
+ * GET /talent/applications/bulk/email/{batch_id}: what an e-mail has sent so far, for a person whose answer never arrived. `outcome` is null when the server has no record of the batch
+ * (so nothing was started: a null answer of `run` itself is a failed check, which `failure` explains).
+ */
+export function useCheckBulkEmail() {
+  return useBulkRun<[string], { outcome: EmailOutcome | null }>(checkCall, 'What was sent could not be checked.', false)
 }

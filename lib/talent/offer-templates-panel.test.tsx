@@ -161,3 +161,31 @@ describe('when the list cannot be loaded', () => {
     assert.ok(ui.button('Retry'))
   })
 })
+
+describe('who is offered what', () => {
+  for (const role of ['administrator', 'hr_manager', 'hr_executive']) {
+    it(`${role}: "New template" is offered`, async () => {
+      const { ui } = await open({ role })
+      assert.ok(ui.button('New template'), 'the button is there')
+    })
+  }
+
+  for (const role of ['auditor', 'executive']) {
+    it(`${role} may read the templates but is not offered "New template", and the sheet is a read-only view`, async () => {
+      const { ui, k } = await open({ role })
+      assert.equal(ui.button('New template'), undefined, 'a button that would only be refused is not drawn')
+      assert.ok(ui.button('Teacher offer letter'), 'the templates can still be opened')
+
+      await ui.press('Teacher offer letter', 120)
+      assert.ok(ui.sheet(), 'the sheet is open')
+      assert.match(ui.text(), /You can read this template\. Only an administrator or HR can change it\./)
+      assert.equal(ui.button('Save template'), undefined, 'no Save')
+      assert.equal(ui.button('Archive template'), undefined, 'no Archive')
+      assert.equal(k.one('[role="toolbar"]'), null, 'no formatting toolbar')
+      assert.equal(ui.letter().hasAttribute('readonly'), true, 'the letter cannot be typed into')
+      assert.equal(ui.title().hasAttribute('readonly'), true, 'nor the title')
+      assert.ok(ui.button('Close'), 'and it can be closed')
+      assert.equal(ui.calls('PUT', '').length + ui.calls('POST', '').length, 0, 'nothing was written')
+    })
+  }
+})

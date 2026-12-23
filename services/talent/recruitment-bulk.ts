@@ -8,7 +8,8 @@
  *   GET  /talent/application-tags                 [{ tag, count }]           the organisation's tags, most used first
  *   POST /talent/applications/bulk/recruiter      { application_ids, recruiter_id|null }            -> { updated, skipped: [{ application_id, reason }] }
  *   POST /talent/applications/bulk/tags           { application_ids, add?, remove? }                -> { updated, skipped }
- *   POST /talent/applications/bulk/email          { application_ids, subject, body }                -> { batch_id, counts, mail_open, results, logged }
+ *   POST /talent/applications/bulk/email          { application_ids, subject, body, batch_id? }     -> { batch_id, counts, mail_open, results, logged, replayed, not_attempted }
+ *   GET  /talent/applications/bulk/email/{id}     what a batch has sent so far                      -> the same, plus state: finished | running | interrupted (404: no record)
  *
  * NO SUBJECT IS SENT. The organisation and the person come from the bearer token apiClient adds, as in services/talent/me.ts and offer-templates.ts: there is
  * no `sub_institute_id`, `user_id` or `created_by` in any request here, so nothing can point a request at another organisation. The candidates are named by
@@ -74,6 +75,14 @@ export interface EmailResult {
   reason: string | null
 }
 
+export interface EmailNotAttempted {
+  application_id: number
+  name: string
+}
+
+/** A batch the server remembers is finished, still being sent, or stopped part-way (the process that was sending it is gone). */
+export type EmailBatchState = 'finished' | 'running' | 'interrupted'
+
 export interface EmailOutcome {
   batch_id: string
   counts: { sent: number; not_sent: number; failed: number }
@@ -82,6 +91,12 @@ export interface EmailOutcome {
   /** False when the e-mails went out but the record of them could not be saved (the server says so; an older answer that does not is taken as saved). */
   logged: boolean
   results: EmailResult[]
+  /** True when this batch had already been sent and the server answered from its record: nothing was sent this time. */
+  replayed: boolean
+  /** The candidates the batch has not tried: it stopped after three failed sends in a row, or it is still going or was cut off. By name. */
+  not_attempted: EmailNotAttempted[]
+  /** Only in the answer of the check: whether the batch is finished, still going or stopped part-way. */
+  state: EmailBatchState | null
 }
 
 interface Envelope<T> {
@@ -91,6 +106,9 @@ interface Envelope<T> {
 }
 
 export const TOO_OFTEN_SENTENCE = 'You are doing that too often. Wait a minute and try again.'
+
+/** The words of the server's own "there is no such batch" answer (BulkApplicationService::BATCH_NOT_FOUND). A 404 with other words is a server that does not know the route. */
+const NO_SUCH_BATCH = /^No batch with this reference/i
 
 /**
  * Turns whatever a call threw into the sentence to print, and says what kind of failure it was. `unsure` is true when the request may have been carried out
@@ -202,6 +220,10 @@ function toResultKind(value: unknown): EmailResultKind {
   return value === 'sent' || value === 'failed' ? value : 'not_sent'
 }
 
+function toBatchState(value: unknown): EmailBatchState | null {
+  return value === 'finished' || value === 'running' || value === 'interrupted' ? value : null
+}
+
 function toOutcome(data: Record<string, unknown> | null | undefined): EmailOutcome {
   const results: EmailResult[] = listOf(data?.results).map((row) => ({
     application_id: Number(row.application_id),
@@ -221,7 +243,26 @@ function toOutcome(data: Record<string, unknown> | null | undefined): EmailOutco
     mail_open: data?.mail_open !== false,
     logged: data?.logged !== false,
     results,
+    replayed: data?.replayed === true,
+    not_attempted: listOf(data?.not_attempted).map((row) => ({ application_id: Number(row.application_id), name: textOrNull(row.name) ?? 'A candidate' })),
+    state: toBatchState(data?.state),
   }
+}
+
+/**
+ * A reference for one e-mail, made once per message. `crypto.randomUUID()` where it exists (every current browser), a version 4 id from random bytes where it does not (Safari before
+ * 15.4). The server keeps what a batch has sent under this id for 24 hours, so the same request again cannot send twice.
+ */
+export function newBatchId(): string {
+  const source = globalThis.crypto
+  if (source && typeof source.randomUUID === 'function') return source.randomUUID()
+  const bytes = new Uint8Array(16)
+  if (source && typeof source.getRandomValues === 'function') source.getRandomValues(bytes)
+  else for (let index = 0; index < 16; index += 1) bytes[index] = Math.floor(Math.random() * 256)
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0'))
+  return `${hex.slice(0, 4).join('')}-${hex.slice(4, 6).join('')}-${hex.slice(6, 8).join('')}-${hex.slice(8, 10).join('')}-${hex.slice(10).join('')}`
 }
 
 /** The application ids a request carries: whole positive numbers, each once, in the order they were ticked. */
@@ -280,14 +321,31 @@ export const recruitmentBulkService = {
 
   /**
    * POST /talent/applications/bulk/email - plain text, one candidate at a time. The answer is 200 even when nothing went out (`mail_open: false`, or every
-   * candidate has no address); the answer is read, never assumed.
+   * candidate has no address); the answer is read, never assumed. `batchId` is the reference of THIS message (newBatchId, kept by the dialog across a retry): with it the
+   * server answers a repeat from its record instead of sending again, and carries on where a cut-off batch stopped.
    */
-  async sendEmail(ids: readonly string[], message: { subject: string; body: string }): Promise<EmailOutcome> {
+  async sendEmail(ids: readonly string[], message: { subject: string; body: string; batchId?: string }): Promise<EmailOutcome> {
     const response = await apiClient.post<Envelope<Record<string, unknown> | null>>(BULK_EMAIL_PATH, {
       application_ids: applicationIdsOf(ids),
       subject: message.subject.trim(),
       body: message.body.trim(),
+      ...(message.batchId ? { batch_id: message.batchId } : {}),
     })
     return toOutcome(unwrap(response))
+  },
+
+  /**
+   * GET /talent/applications/bulk/email/{batch_id} - what a batch has sent, failed and not tried so far. Null when the server has no record of it (it was never started, or it is older
+   * than 24 hours). ONLY the server's own "no batch" answer is "no record": a 404 from a server that has no such route at all (an older version) says nothing about what was sent, so it is
+   * thrown like any other failure and the dialog says it cannot tell.
+   */
+  async emailBatch(batchId: string): Promise<EmailOutcome | null> {
+    try {
+      const response = await apiClient.get<Envelope<Record<string, unknown> | null>>(`${BULK_EMAIL_PATH}/${encodeURIComponent(batchId)}`)
+      return toOutcome(unwrap(response))
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404 && NO_SUCH_BATCH.test(error.message)) return null
+      throw error
+    }
   },
 }

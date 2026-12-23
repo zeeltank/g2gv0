@@ -26,6 +26,7 @@ import { Select } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { useApplyToJob, useMyApplications, useMyCareerMoves, useMyOpenJobs, type MyCareerMove } from '@/hooks/use-my-mobility'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import type { MyLoad } from '@/hooks/use-my-load'
 import { applicationWords, formatDay, moveStatusWords, todayIso, dayOf } from '@/lib/talent/my-format'
 import type { MobilityApplication, MobilityJob } from '@/services/talent/mobility'
@@ -132,6 +133,7 @@ function OpenJobs({
   const [search, setSearch] = React.useState('')
   const [department, setDepartment] = React.useState(ALL_DEPARTMENTS)
   const [openJobId, setOpenJobId] = React.useState<number | null>(null)
+  const sheetFocus = useReturnFocus()
 
   const all = React.useMemo(() => jobs.data ?? [], [jobs.data])
   const departments = React.useMemo(
@@ -205,7 +207,7 @@ function OpenJobs({
                     <li key={job.id}>
                       <button
                         type="button"
-                        onClick={() => setOpenJobId(job.id)}
+                        onClick={(event) => { sheetFocus.remember(event.currentTarget); setOpenJobId(job.id) }}
                         aria-haspopup="dialog"
                         className="flex min-h-11 w-full flex-wrap items-start justify-between gap-x-4 gap-y-1 rounded-lg border border-border bg-card px-4 py-3 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                       >
@@ -239,6 +241,7 @@ function OpenJobs({
               setOpenJobId(null)
               onSeeApplications()
             }}
+            onCloseAutoFocus={sheetFocus.onCloseAutoFocus}
           />
         ) : null}
       </Sheet>
@@ -253,6 +256,7 @@ function JobPanel({
   justSent,
   onSent,
   onSeeApplications,
+  onCloseAutoFocus,
 }: {
   job: MobilityJob
   application: MobilityApplication | null
@@ -260,11 +264,13 @@ function JobPanel({
   justSent: boolean
   onSent: () => void
   onSeeApplications: () => void
+  /** Focus goes back to the job row that opened the sheet (hooks/use-return-focus.ts). */
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   const relocation = String(job.relocation_required ?? '').trim()
 
   return (
-    <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+    <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
       <SheetHeader>
         <SheetTitle>{job.title}</SheetTitle>
         <SheetDescription>{joinParts(job.department, job.location) || 'Open to people who already work here'}</SheetDescription>

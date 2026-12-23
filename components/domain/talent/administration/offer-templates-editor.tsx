@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Textarea } from '@/components/ui/textarea'
 import { useOfferPlaceholders, useOfferTemplate } from '@/hooks/use-offer-templates'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import { formatDay } from '@/lib/talent/my-format'
 import {
   OFFER_TEMPLATE_BODY_MAX,
@@ -46,6 +47,7 @@ export type EditorTarget = { kind: 'new' } | { kind: 'edit'; id: number }
 export const EDITOR_HELP =
   'Write the letter as you would write an email. A detail in curly brackets, like {candidate_name}, is filled in for each person.'
 
+export const READ_ONLY_HELP = 'You can read this template. Only an administrator or HR can change it.'
 export const TITLE_REQUIRED = 'Give the template a title.'
 export const BODY_REQUIRED = 'Write the letter text.'
 
@@ -67,9 +69,13 @@ export interface OfferTemplateEditorProps {
   onClose: () => void
   /** A template was saved, archived or restored: the list behind should be asked again, and can say what happened. */
   onChanged: (notice: string) => void
+  /** Focus goes back to the button that opened the sheet (hooks/use-return-focus.ts). */
+  onCloseAutoFocus?: (event: Event) => void
+  /** False for a role that may only read (an auditor, an executive): the sheet shows the letter and offers nothing that would only be refused. */
+  canWrite?: boolean
 }
 
-export function OfferTemplateEditor({ target, onClose, onChanged }: OfferTemplateEditorProps) {
+export function OfferTemplateEditor({ target, onClose, onChanged, onCloseAutoFocus, canWrite = true }: OfferTemplateEditorProps) {
   const loaded = useOfferTemplate(target.kind === 'edit' ? target.id : null)
   // Whether the form holds anything unsaved: read when the sheet is asked to close, so it does not need to be state here.
   const unsaved = React.useRef(false)
@@ -78,9 +84,14 @@ export function OfferTemplateEditor({ target, onClose, onChanged }: OfferTemplat
     unsaved.current = value
   }, [])
 
+  // "Discard your changes?" is a question inside the sheet: when it is answered No, focus goes back to where the person was typing.
+  const discardFocus = useReturnFocus()
+
   const requestClose = () => {
-    if (unsaved.current) setDiscarding(true)
-    else onClose()
+    if (unsaved.current) {
+      discardFocus.remember()
+      setDiscarding(true)
+    } else onClose()
   }
 
   let content: React.ReactNode
@@ -104,7 +115,7 @@ export function OfferTemplateEditor({ target, onClose, onChanged }: OfferTemplat
       </div>
     )
   } else {
-    content = <EditorForm initial={target.kind === 'edit' ? (loaded.data ?? null) : null} onUnsavedChange={markUnsaved} onCancel={requestClose} onChanged={onChanged} />
+    content = <EditorForm initial={target.kind === 'edit' ? (loaded.data ?? null) : null} canWrite={canWrite} onUnsavedChange={markUnsaved} onCancel={requestClose} onChanged={onChanged} />
   }
 
   return (
@@ -115,10 +126,10 @@ export function OfferTemplateEditor({ target, onClose, onChanged }: OfferTemplat
           if (!open) requestClose()
         }}
       >
-        <SheetContent side="right" className="flex w-[95vw] flex-col gap-0 p-0 sm:max-w-6xl">
-          <SheetHeader className="mb-0 border-b border-border px-6 py-4 pr-14">
-            <SheetTitle>{target.kind === 'new' ? 'New template' : 'Edit template'}</SheetTitle>
-            <SheetDescription>{EDITOR_HELP}</SheetDescription>
+        <SheetContent side="right" className="flex w-[95vw] flex-col gap-0 p-0 sm:max-w-6xl" onCloseAutoFocus={onCloseAutoFocus}>
+          <SheetHeader className="mb-0 border-b border-border px-4 py-4 pr-14 sm:px-6">
+            <SheetTitle>{target.kind === 'new' ? 'New template' : canWrite ? 'Edit template' : 'Offer letter template'}</SheetTitle>
+            <SheetDescription>{canWrite ? EDITOR_HELP : READ_ONLY_HELP}</SheetDescription>
           </SheetHeader>
           {content}
         </SheetContent>
@@ -134,6 +145,7 @@ export function OfferTemplateEditor({ target, onClose, onChanged }: OfferTemplat
           setDiscarding(false)
           onClose()
         }}
+        onCloseAutoFocus={discardFocus.onCloseAutoFocus}
       />
     </>
   )
@@ -146,11 +158,13 @@ function writeFailureText(failure: OfferTemplateFailure): string {
 
 function EditorForm({
   initial,
+  canWrite,
   onUnsavedChange,
   onCancel,
   onChanged,
 }: {
   initial: OfferTemplate | null
+  canWrite: boolean
   onUnsavedChange: (unsaved: boolean) => void
   onCancel: () => void
   onChanged: (notice: string) => void
@@ -173,6 +187,7 @@ function EditorForm({
   const [formError, setFormError] = React.useState<string | null>(null)
   const [confirming, setConfirming] = React.useState<'archive' | 'restore' | null>(null)
   const [changingStatus, setChangingStatus] = React.useState(false)
+  const statusFocus = useReturnFocus()
 
   const placeholders = useOfferPlaceholders()
   const textRef = React.useRef<HTMLTextAreaElement>(null)
@@ -273,8 +288,8 @@ function EditorForm({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-4 lg:grid-cols-2">
-        <div className="flex flex-col gap-4">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto px-4 py-4 sm:px-6 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
           {current && (
             <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               <StatusBadge variant={archived ? 'inactive' : 'active'}>{archived ? 'Archived' : 'Active'}</StatusBadge>
@@ -296,7 +311,7 @@ function EditorForm({
               id={titleId}
               value={title}
               maxLength={OFFER_TEMPLATE_TITLE_MAX}
-              readOnly={saving}
+              readOnly={saving || !canWrite}
               aria-invalid={fieldErrors.title ? true : undefined}
               aria-describedby={fieldErrors.title ? titleErrorId : undefined}
               onChange={(event) => {
@@ -316,21 +331,23 @@ function EditorForm({
             <label htmlFor={bodyId} className="text-sm font-medium text-foreground">
               Letter text
             </label>
-            <div role="toolbar" aria-label="Format the letter text" className="flex flex-wrap gap-1.5">
-              {TOOLS.map((tool) => (
-                <Button key={tool.label} type="button" variant="outline" size="sm" disabled={saving} onClick={() => apply(tool.run)}>
-                  {tool.label}
-                </Button>
-              ))}
-            </div>
+            {canWrite && (
+              <div role="toolbar" aria-label="Format the letter text" className="flex flex-wrap gap-1.5">
+                {TOOLS.map((tool) => (
+                  <Button key={tool.label} type="button" variant="outline" size="sm" disabled={saving} onClick={() => apply(tool.run)}>
+                    {tool.label}
+                  </Button>
+                ))}
+              </div>
+            )}
             <Textarea
               id={bodyId}
               ref={textRef}
               value={body}
               maxLength={OFFER_TEMPLATE_BODY_MAX}
-              readOnly={saving}
+              readOnly={saving || !canWrite}
               aria-invalid={fieldErrors.body ? true : undefined}
-              aria-describedby={fieldErrors.body ? `${bodyErrorId} ${marksId}` : marksId}
+              aria-describedby={fieldErrors.body ? `${bodyErrorId} ${marksId}` : canWrite ? marksId : undefined}
               className="min-h-[22rem] text-base leading-6"
               onChange={(event) => {
                 setBody(event.target.value)
@@ -343,46 +360,50 @@ function EditorForm({
                 {fieldErrors.body}
               </p>
             )}
-            <p id={marksId} className="text-xs text-muted-foreground">
-              {MARKS_HELP}
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-1.5 sm:max-w-xs">
-            <label htmlFor={detailId} className="text-sm font-medium text-foreground">
-              Insert a detail
-            </label>
-            <Select
-              id={detailId}
-              aria-label="Insert a detail"
-              value=""
-              placeholder={placeholders.loading ? 'Loading details…' : 'Choose a detail'}
-              options={detailOptions}
-              disabled={saving || detailOptions.length === 0}
-              onChange={insertDetail}
-            />
-            {placeholders.failure && (
-              <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-                <span>{placeholders.failure.message}</span>
-                <Button variant="outline" size="sm" onClick={placeholders.retry}>
-                  Retry
-                </Button>
-              </div>
+            {canWrite && (
+              <p id={marksId} className="text-xs text-muted-foreground">
+                {MARKS_HELP}
+              </p>
             )}
           </div>
+
+          {canWrite && (
+            <div className="flex flex-col gap-1.5 sm:max-w-xs">
+              <label htmlFor={detailId} className="text-sm font-medium text-foreground">
+                Insert a detail
+              </label>
+              <Select
+                id={detailId}
+                aria-label="Insert a detail"
+                value=""
+                placeholder={placeholders.loading ? 'Loading details…' : 'Choose a detail'}
+                options={detailOptions}
+                disabled={saving || detailOptions.length === 0}
+                onChange={insertDetail}
+              />
+              {placeholders.failure && (
+                <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+                  <span>{placeholders.failure.message}</span>
+                  <Button variant="outline" size="sm" onClick={placeholders.retry}>
+                    Retry
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <h3 className="text-sm font-medium text-foreground">Preview of the whole letter</h3>
           <p className="text-xs text-muted-foreground">Shown with sample details. Nothing is sent from here.</p>
           <LetterPreview body={body} />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-6">
         <div>
-          {current && (
-            <Button type="button" variant="outline" disabled={saving || changingStatus} onClick={() => setConfirming(archived ? 'restore' : 'archive')}>
+          {canWrite && current && (
+            <Button type="button" variant="outline" disabled={saving || changingStatus} onClick={(event) => { statusFocus.remember(event.currentTarget); setConfirming(archived ? 'restore' : 'archive') }}>
               {archived ? 'Restore template' : 'Archive template'}
             </Button>
           )}
@@ -394,11 +415,13 @@ function EditorForm({
             </p>
           )}
           <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
-            Cancel
+            {canWrite ? 'Cancel' : 'Close'}
           </Button>
-          <Button type="button" disabled={saving || (current !== null && !unsaved)} onClick={() => void save()}>
-            {saving ? 'Saving…' : 'Save template'}
-          </Button>
+          {canWrite && (
+            <Button type="button" disabled={saving || (current !== null && !unsaved)} onClick={() => void save()}>
+              {saving ? 'Saving…' : 'Save template'}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -417,6 +440,7 @@ function EditorForm({
         tone="default"
         busy={changingStatus}
         onConfirm={() => void changeStatus()}
+        onCloseAutoFocus={statusFocus.onCloseAutoFocus}
       />
     </div>
   )

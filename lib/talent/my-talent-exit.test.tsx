@@ -280,7 +280,9 @@ describe('with an exit case', () => {
     assert.ok(asking, 'a confirm dialog opens')
     assert.match(textOf(asking), /Withdraw your resignation\?/)
     assert.match(textOf(asking), /Your resignation will be cancelled and you will stay in your job\./)
-    assert.match(textOf(asking), /HR keeps the record of it in their history/)
+    assert.match(textOf(asking), /If you change your mind again, you can submit a new resignation\./)
+    // The cold review of 23 Dec 2026: HR's own lists leave a withdrawn case out, so the screen must not promise that HR keeps it "in their history".
+    assert.doesNotMatch(textOf(asking), /HR keeps the record|in their history/)
     assert.equal(posts(screen, '/exit/withdraw').length, 0, 'nothing is sent until it is confirmed')
 
     await screen.k.click(button(screen, 'Cancel')!)
@@ -389,5 +391,54 @@ describe('loading and failing', () => {
   it('draws the screen with no uppercase labels, gradients or glass', async () => {
     const screen = await open({ exit: EXIT_UNDER_WAY })
     assert.doesNotMatch(screen.k.w.document.body.innerHTML, /uppercase|tracking-(wide|wider|widest)|gradient|backdrop-blur|sparkle/i)
+  })
+})
+
+describe('focus goes back to the button that opened a question', () => {
+  /** A plain boolean on purpose: a failed assert.equal on two DOM nodes would try to print both and run the process out of memory. */
+  const isFocused = (screen: Screen, node: Element | undefined) => Boolean(node) && screen.k.w.document.activeElement === node
+
+  it('Withdraw: Escape closes the question and focus is on "Withdraw my resignation" again', async () => {
+    const screen = await open({ exit: EXIT_INITIATED })
+    const opener = button(screen, 'Withdraw my resignation')!
+    opener.focus()
+    await screen.k.click(opener)
+    await screen.k.tick(40)
+    assert.ok(dialog(screen), 'the question is open')
+
+    await screen.k.press('Escape', dialog(screen)!)
+    await screen.k.tick(80)
+    assert.equal(dialog(screen), null, 'Escape closed it')
+    assert.ok(isFocused(screen, opener), 'focus is back on the button that opened it')
+    assert.equal(posts(screen, '/exit/withdraw').length, 0, 'and nothing was sent')
+  })
+
+  it('Withdraw: Cancel does the same', async () => {
+    const screen = await open({ exit: EXIT_INITIATED })
+    const opener = button(screen, 'Withdraw my resignation')!
+    opener.focus()
+    await screen.k.click(opener)
+    await screen.k.tick(40)
+    await screen.k.click(button(screen, 'Cancel')!)
+    await screen.k.tick(80)
+    assert.equal(dialog(screen), null)
+    assert.ok(isFocused(screen, opener), 'focus is back on the button that opened it')
+  })
+
+  it('Submit: Escape on "Submit your resignation?" puts focus back on "Review and submit"', async () => {
+    const screen = await open()
+    await pickDay(screen, lastOfMonth())
+    await pickReason(screen, 'Relocation')
+    const opener = button(screen, 'Review and submit')!
+    opener.focus()
+    await screen.k.click(opener)
+    await screen.k.tick(60)
+    assert.ok(dialog(screen), 'the question is open')
+
+    await screen.k.press('Escape', dialog(screen)!)
+    await screen.k.tick(80)
+    assert.equal(dialog(screen), null, 'Escape closed it')
+    assert.ok(isFocused(screen, opener), 'focus is back on "Review and submit"')
+    assert.equal(posts(screen, '/exit/resign').length, 0, 'and nothing was sent')
   })
 })

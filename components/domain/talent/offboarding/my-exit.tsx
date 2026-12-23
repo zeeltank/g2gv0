@@ -18,6 +18,7 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useMyExit, useMyTalentActions } from '@/hooks/use-my-talent'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import { MY_EXIT_NOTES_MAX, MY_EXIT_REASONS } from '@/services/talent/me'
 import type { MyExit as MyExitData, MyTalentFailure } from '@/types/my-talent'
 import { localIsoDate, toIsoDate } from '../onboarding/date-value'
@@ -34,6 +35,7 @@ import {
   isActiveExit,
   sentenceCase,
   statusKey,
+  useFocusOnNoticeWhenFocusIsLost,
 } from '../my-talent-shared'
 
 /* ------------------------------------------------------------------ *
@@ -110,6 +112,7 @@ function ResignationForm({
   const [errors, setErrors] = React.useState<Partial<Record<ResignationField, string>>>({})
   const [failure, setFailure] = React.useState<MyTalentFailure | null>(null)
   const [confirming, setConfirming] = React.useState(false)
+  const confirmFocus = useReturnFocus()
 
   const change = (field: ResignationField, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }))
@@ -123,7 +126,11 @@ function ResignationForm({
     const found = resignationErrors(draft, localIsoDate(new Date()))
     setErrors(found)
     setFailure(null)
-    if (Object.keys(found).length === 0) setConfirming(true)
+    if (Object.keys(found).length === 0) {
+      // The submit button that was pressed: a mouse click in Safari does not focus a button, so it is taken from the event.
+      confirmFocus.remember((event.nativeEvent as SubmitEvent).submitter)
+      setConfirming(true)
+    }
   }
 
   const submit = async () => {
@@ -211,6 +218,7 @@ function ResignationForm({
         confirmLabel="Submit resignation"
         busy={actions.saving}
         onConfirm={submit}
+        onCloseAutoFocus={confirmFocus.onCloseAutoFocus}
       />
     </>
   )
@@ -236,6 +244,7 @@ function CaseView({
   const actions = useMyTalentActions()
   const { withdraw } = actions
   const [confirming, setConfirming] = React.useState(false)
+  const confirmFocus = useReturnFocus()
   const words = exitStatusWords(exit.status)
   const active = isActiveExit(exit.status)
 
@@ -289,7 +298,7 @@ function CaseView({
         <MySection title="Changed your mind?">
           {exit.can_withdraw ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <Button variant="outline" onClick={() => setConfirming(true)} disabled={actions.saving}>
+              <Button variant="outline" onClick={(event) => { confirmFocus.remember(event.currentTarget); setConfirming(true) }} disabled={actions.saving}>
                 Withdraw my resignation
               </Button>
               <p className="text-sm text-muted-foreground">You can do this until HR starts the exit process.</p>
@@ -306,10 +315,11 @@ function CaseView({
           if (!actions.saving) setConfirming(open)
         }}
         title="Withdraw your resignation?"
-        description="Your resignation will be cancelled and you will stay in your job. HR keeps the record of it in their history. If you change your mind again, you can submit a new resignation."
+        description="Your resignation will be cancelled and you will stay in your job. If you change your mind again, you can submit a new resignation."
         confirmLabel="Withdraw resignation"
         busy={actions.saving}
         onConfirm={doWithdraw}
+        onCloseAutoFocus={confirmFocus.onCloseAutoFocus}
       />
     </>
   )
@@ -325,6 +335,7 @@ export function MyExit() {
   const exit = useMyExit()
   const { data, loading, failure, retry, replace } = exit
   const [notice, setNotice] = React.useState<{ tone: 'ok' | 'error'; message: string } | null>(null)
+  const noticeLine = useFocusOnNoticeWhenFocusIsLost(notice, data)
   // After a withdrawal the person may resign again: the form is offered on request, not forced on someone who has just changed their mind.
   const [resignAgain, setResignAgain] = React.useState(false)
 
@@ -372,7 +383,7 @@ export function MyExit() {
     <div className="w-full max-w-3xl pb-12">
       <MyScreenHeader title="My exit" description={showForm ? INTRO_NO_CASE : undefined} />
       {failure ? <MyError failure={failure} what="your exit details" onRetry={retry} className="mb-4" /> : null}
-      <MyNotice notice={notice} />
+      <MyNotice notice={notice} lineRef={noticeLine} />
 
       {showForm ? (
         <div className="mt-4">

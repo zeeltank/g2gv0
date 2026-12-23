@@ -237,11 +237,11 @@ function Appraisals() {
   const load = useMyAppraisals()
   const rows = load.data ?? []
   return (
-    <MySection id={`${PREFIX}-appraisals`} title="Appraisals" hint="The outcome of a review cycle. The result shows once it is approved.">
+    <MySection id={`${PREFIX}-appraisals`} title="Appraisals" hint="The outcome of a review cycle. It appears here once it is approved.">
       <MyState what="your appraisals" load={load}>
         {rows.length === 0 ? (
           <MyEmpty title="You have no appraisal yet">
-            When HR prepares one for you, where it stands appears here.
+            Once your appraisal is approved, it appears here.
           </MyEmpty>
         ) : (
           <ul className="flex flex-col gap-2">

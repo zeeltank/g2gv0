@@ -240,6 +240,30 @@ describe('completing a task', () => {
     assert.ok(!completeButtons(screen).some((button) => button.getAttribute('aria-label')?.includes('bank details')))
   })
 
+  it('after "Mark complete" the button is gone and keyboard focus is on the line that says what happened, not lost to the page behind', async () => {
+    const screen = await open()
+    const button = buttonLabelled(screen, 'Mark complete: Upload your bank details')!
+    button.focus()
+    await screen.k.click(button)
+    await screen.k.tick(120)
+
+    const line = screen.k.all('[role="status"]').find((candidate) => textOf(candidate).includes('Marked complete: Upload your bank details'))
+    assert.ok(line, 'the line is on the page')
+    assert.ok(!buttonLabelled(screen, 'Mark complete: Upload your bank details'), 'the pressed button turned into text')
+    assert.ok(screen.k.w.document.activeElement === line, 'focus is on the line, so the next Tab carries on from there')
+  })
+
+  it('does not take focus from a control the person has moved to', async () => {
+    const screen = await open()
+    await screen.k.click(buttonLabelled(screen, 'Mark complete: Upload your bank details')!)
+    await screen.k.tick(120)
+    const other = buttonLabelled(screen, 'Mark complete: Read the staff handbook')
+    assert.ok(other, 'the other task is still open')
+    other.focus()
+    await screen.k.tick(500) // longer than the second look the screen takes after a question closes
+    assert.ok(screen.k.w.document.activeElement === other, 'focus stays where the person put it')
+  })
+
   it('cannot start a second completion while the first is still out', async () => {
     const gate = hold()
     const screen = await open({ respond: async (call) => { if (call.method === 'POST') await gate.promise; return undefined } })
