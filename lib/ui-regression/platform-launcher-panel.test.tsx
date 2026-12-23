@@ -150,25 +150,26 @@ describe('the panel layout', () => {
 
     const expected = (await platformColumns()).map((column) => column.labels.length)
     assert.deepEqual(heights(platform), expected, 'one row per tile the registry gives an administrator, in its two columns')
-    // Eight, not seven, since Master setup joined the Setup column (Master Setup plan, decision D8): the AI list beside it is still cut 7 + 6 and the panel is still two columns.
-    assert.ok(expected.length === 2 && expected.every((n) => n >= 1 && n <= 8), `${expected} rows: no column of the platform section is taller than eight`)
+    // Nine, not eight, since Releases joined the Setup column (Releases effort, 23 Dec 2026); it was eight, not seven, when Master setup joined it (Master Setup plan, decision D8). The AI list beside it is still cut 7 + 6 and the panel is still two columns.
+    assert.ok(expected.length === 2 && expected.every((n) => n >= 1 && n <= 9), `${expected} rows: no column of the platform section is taller than nine`)
     assert.deepEqual(heights(ai), [7, 6])
     assert.deepEqual(heights(signals), [3])
     assert.ok(Math.max(...heights(ai)) <= Math.max(...heights(platform)))
   })
 
-  it('gives a person with no Platform Services right one tile, Onboarding, and the panel draws it', async () => {
+  it('gives a person with no Platform Services right two tiles, Onboarding and Releases, and the panel draws them', async () => {
     const NO_RIGHTS = { anyModule: false, processBuilder: false, documentLibrary: false, eventBus: false, audit: false, platformAdministration: false, whatsComing: false, helpGuide: false } as Access
     const columns = await platformColumns(NO_RIGHTS, false)
-    assert.deepEqual(columns.map((column) => column.labels), [['Onboarding']])
+    assert.deepEqual(columns.map((column) => column.labels), [['Onboarding', 'Releases']])
 
     const { k } = await mount([{
       id: 'platform-services', label: 'Platform services', href: '/platform-services',
       columns: columns.map((column) => ({ label: column.label, items: column.labels.map((label) => link(`p.${slug(label)}`, label, `/platform-services/${slug(label)}`)) })),
     }])
     assert.deepEqual(k.all('nav').map((nav) => k.w.document.getElementById(nav.getAttribute('aria-labelledby')!)?.textContent), ['Platform services'])
-    assert.ok(k.one('button[title="Onboarding"]'), 'the tile is on the page')
-    assert.equal(k.all('button[title]').length, 1, 'and it is the only one')
+    assert.ok(k.one('button[title="Onboarding"]'), 'the Onboarding tile is on the page')
+    assert.ok(k.one('button[title="Releases"]'), 'and so is the Releases tile')
+    assert.equal(k.all('button[title]').length, 2, 'and they are the only two')
   })
 
   it('says so when there is nothing to show', async () => {

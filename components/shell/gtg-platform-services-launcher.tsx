@@ -126,6 +126,9 @@ export function isPlatformServiceVisible(
       // The getting-started guide is an own route, which `isRealScreen` reports as false (it is the service's own page, not another screen), so it cannot ride the
       // case above. It needs no right: each step is filtered on the server by what this person may open, and a person with nothing to do sees a plain sentence.
       return true
+    case 'releases':
+      // Reading releases needs no right of its own: the server leaves out every change and doc of a module the person cannot open, so a person with nothing to read sees a plain sentence.
+      return true
     case 'workflow':
     case 'scheduler':
     // Communication (accounts, wording, the record of every message, the rules) is what "Integrations" was for the four ways a message leaves. The Integrations service and its page

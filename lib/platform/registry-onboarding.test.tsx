@@ -133,12 +133,12 @@ describe('the Platform Services strip', () => {
 })
 
 describe('the launcher', () => {
-  it('draws Onboarding for a person with no Platform Services right at all, and nothing else of the platform column', async () => {
+  it('draws Onboarding and Releases for a person with no Platform Services right at all, and nothing else of the platform column', async () => {
     const { isPlatformServiceVisible } = await import('../../components/shell/gtg-platform-services-launcher')
     const visible = (access: Access) =>
       PLATFORM_MENU_SECTION.columns.flatMap((column) => column.items.filter((service) => isPlatformServiceVisible(service, access, MENU_WITHOUT_SCREENS)).map((service) => service.name))
 
-    assert.deepEqual(visible(NO_RIGHTS), ['Onboarding'])
+    assert.deepEqual(visible(NO_RIGHTS), ['Onboarding', 'Releases'])
   })
 
   it('still hides every right-gated tile from that person, and shows Onboarding to an administrator too', async () => {
@@ -150,6 +150,8 @@ describe('the launcher', () => {
     }
     assert.equal(asksFor('onboarding'), true)
     assert.equal(asksFor('onboarding', ALL_RIGHTS), true)
+    assert.equal(asksFor('releases'), true, 'reading releases needs no right: the server leaves out what the person may not open')
+    assert.equal(asksFor('releases', ALL_RIGHTS), true)
   })
 
   it('does not decide Onboarding from where the screen is: the Talent hiring screen being in or out of the person\'s menu changes nothing', async () => {

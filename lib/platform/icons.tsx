@@ -28,6 +28,7 @@ import {
   Map as MapIcon,
   MessageSquareText,
   Network,
+  ScrollText,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
@@ -53,6 +54,7 @@ const PLATFORM_ICONS: Record<string, LucideIcon> = {
   'decentralized-knowledge-graph': Network,
   'mobile-app-rights': Smartphone,
   'platform-administration': LayoutDashboard,
+  releases: ScrollText,
   'whats-coming': MapIcon,
 }
 
