@@ -113,7 +113,8 @@ const KNOWLEDGE_GRAPH_SCREENS = [
 const AI_ENGINE_SCREENS = [
   { id: 'ai-engine.guide', label: 'How to use AI (guide)', href: '/ai/guide' },
   { id: 'ai-engine.agents', label: 'All AI agents', href: '/ai/agent-engine' },
-  { id: 'ai-engine.content', label: 'Create courses', href: '/ai/content-engine' },
+  { id: 'ai-engine.course-agent', label: 'Build a course by describing it', href: '/ai/course-agent' },
+  { id: 'ai-engine.content', label: 'Create courses from competencies', href: '/ai/content-engine' },
   { id: 'ai-engine.assessments', label: 'Create tests', href: '/ai/assessment-engine' },
   { id: 'ai-engine.automations', label: 'Automations for a module', href: '/ai/automations' },
 ] as const
