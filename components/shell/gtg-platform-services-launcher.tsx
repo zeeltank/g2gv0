@@ -41,6 +41,8 @@ import { usePlatformDestination } from '@/hooks/use-platform-destination'
 import { useCapabilityDestination } from '@/hooks/use-capability-destination'
 import { usePlatformServicesAccess } from '@/hooks/use-platform-services-access'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { useAuth } from '@/components/auth/gtg-auth'
+import { isHrAdmin } from '@/types/role'
 import {
   AG_AGENT_DASHBOARD_ACCESS_LINK,
   AG_AGENT_LIBRARY_ACCESS_LINK,
@@ -103,7 +105,21 @@ const KNOWLEDGE_GRAPH_SCREENS = [
   { id: 'knowledge-graph.context', label: 'Context Graph', href: '/ai/context-graph' },
 ] as const
 
+/**
+ * The shared AI engine's screens, so nobody has to know a web address. One dropdown, in the order a person needs them:
+ * the guide first, then what the AI can run, then the three things it can do. Shown to administrators and HR only,
+ * because those are the roles the engine accepts (the server checks again on every call).
+ */
+const AI_ENGINE_SCREENS = [
+  { id: 'ai-engine.guide', label: 'How to use AI (guide)', href: '/ai/guide' },
+  { id: 'ai-engine.agents', label: 'All AI agents', href: '/ai/agent-engine' },
+  { id: 'ai-engine.content', label: 'Create courses', href: '/ai/content-engine' },
+  { id: 'ai-engine.assessments', label: 'Create tests', href: '/ai/assessment-engine' },
+  { id: 'ai-engine.automations', label: 'Automations for a module', href: '/ai/automations' },
+] as const
+
 function useMenuSections(): MenuSection[] {
+  const { user } = useAuth()
   const resolveService = usePlatformDestination()
   const resolveCapability = useCapabilityDestination()
   const access = usePlatformServicesAccess()
@@ -235,7 +251,19 @@ function useMenuSections(): MenuSection[] {
   // First in the list, so its dropdown opens over the rows beneath it and stays inside
   // the panel's own height. No row at all when none of the seven screens is in this
   // person's menu — a dropdown with nothing in it is worse than no dropdown.
+  const aiEngineRows: MenuItem[] = isHrAdmin(user?.role)
+    ? [
+        {
+          id: 'ai-engine',
+          label: 'AI Engine',
+          icon: undefined,
+          items: AI_ENGINE_SCREENS.map((s) => ({ id: s.id, label: s.label, icon: undefined, href: s.href, badge: undefined })),
+        },
+      ]
+    : []
+
   const aiRows: MenuItem[] = [
+    ...aiEngineRows,
     ...(agentLinks.length > 0
       ? [{ id: 'agentic', label: 'Agent Management', icon: undefined, items: agentLinks }]
       : []),
