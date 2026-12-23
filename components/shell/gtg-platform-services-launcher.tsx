@@ -100,12 +100,21 @@ const AGENTIC_SCREENS = [
  * Graph Health (per-product quality scoring and fix proposals — Epic 6). Each carries
  * its own `href` rather than all four falling back to the capability's generic
  * description page.
+ *
+ * A fifth row, Competency Relationships (Self-Evolving KG phase 2), reuses this same
+ * capability tile — its own write action is gated server-side by the dedicated
+ * `/ai/knowledge-graph-competency-relationships,edit` right, not by this panel.
  */
 const KNOWLEDGE_GRAPH_SCREENS = [
   { id: 'knowledge-graph.centralized', label: 'Knowledge Graph', href: '/ai/knowledge-graph' },
   { id: 'knowledge-graph.context', label: 'Context Graph', href: '/ai/context-graph' },
   { id: 'knowledge-graph.quarantine', label: 'Enrichment Review', href: '/ai/graph-quarantine' },
   { id: 'knowledge-graph.health', label: 'Graph Health', href: '/ai/graph-health' },
+  {
+    id: 'knowledge-graph.competency-relationships',
+    label: 'Competency Relationships',
+    href: '/ai/knowledge-graph-competency-relationships',
+  },
 ] as const
 
 /**
