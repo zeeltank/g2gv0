@@ -9,7 +9,7 @@ import type { JourneyStep, OnboardingProgress } from '@/services/onboarding-guid
 
 /**
  * The look of the Onboarding screen: the status vocabulary, the progress meter, the panel and the legend, in the language of the K12 onboarding screen (rounded cards on a
- * quiet border, one violet brand colour, a ribbon of coloured steps).
+ * quiet border, the product's own blue as the one brand colour, a ribbon of coloured steps).
  *
  * The server knows four statuses (`done`, `todo`, `waiting`, `skipped`). The screen draws five: the first step still to do is `next`, so a person's eye goes to one place.
  * `next` is a way of drawing, never a status: it is worked out here from the list on screen, and the server's word for that step stays `todo`.
@@ -22,18 +22,12 @@ export type Visual = 'done' | 'next' | 'todo' | 'waiting' | 'skipped'
 export const visualOf = (status: JourneyStep['status'], isNext: boolean): Visual => (status === 'todo' && isNext ? 'next' : status)
 
 /**
- * The K12 violet, for this screen only: the product's own primary and ring tokens are overridden on the wrapper, so every `bg-primary`, `text-primary` and focus ring below it
- * follows (in light and dark) and nothing outside the Onboarding page changes. Spread it into `style` on the outermost element of each Onboarding block.
- */
-export const THEME_STYLE = { '--primary': 'hsl(262 83% 58%)', '--ring': 'hsl(262 83% 58%)' } as CSSProperties
-
-/**
  * The colour of a ribbon segment (and of the numbered disc in the stacked list) for each way a step is drawn. Text on every fill is at least 4.5:1: white on the 700 and 800
- * greens, indigos and slates, dark ink on the light slate and the amber.
+ * greens, blues and slates, dark ink on the light slate and the amber. "Next" is the product's own primary blue (#2563eb, hsl 221 83% 53%) running into the next shade down.
  */
 const FILL: Record<Visual, { from: string; to: string; ink: string }> = {
   done: { from: '#047857', to: '#065f46', ink: '#ffffff' },
-  next: { from: '#4f46e5', to: '#4338ca', ink: '#ffffff' },
+  next: { from: '#2563eb', to: '#1d4ed8', ink: '#ffffff' },
   todo: { from: '#cbd5e1', to: '#94a3b8', ink: '#0f172a' },
   waiting: { from: '#fbbf24', to: '#f59e0b', ink: '#451a03' },
   skipped: { from: '#64748b', to: '#475569', ink: '#ffffff' },
@@ -57,8 +51,8 @@ export const VISUAL_META: Record<Visual, { label: string; icon: LucideIcon; badg
   next: {
     label: 'Next',
     icon: CircleDot,
-    badge: 'border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300',
-    dot: 'bg-indigo-600',
+    badge: 'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-400/40 dark:bg-blue-500/10 dark:text-blue-300',
+    dot: 'bg-blue-600',
   },
   todo: {
     label: 'To do',

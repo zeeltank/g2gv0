@@ -13,7 +13,7 @@ import type { JourneySummary, OnboardingModule, StepAction } from '@/services/on
 import { LoadingRows, Notice } from './guide-parts'
 import { JourneyFinish } from './journey-finish'
 import { JourneyRibbon, rowId } from './journey-ribbon'
-import { OnboardingLegend, OnboardingPanel, ProgressMeter, THEME_STYLE } from './onboarding-ui'
+import { OnboardingLegend, OnboardingPanel, ProgressMeter } from './onboarding-ui'
 import { StepActionDialog, type ManualAction } from './step-action-dialog'
 import { StepDrawer, type StepTarget } from './step-drawer'
 import { useLoaded } from './use-guide-data'
@@ -136,7 +136,7 @@ export function JourneyView({ module, tab, summary, refresh, links, nextJourney,
   )
 
   return (
-    <section aria-labelledby={headingId} aria-busy={journey.loading} data-journey={module} className="min-w-0 space-y-4" style={THEME_STYLE}>
+    <section aria-labelledby={headingId} aria-busy={journey.loading} data-journey={module} className="min-w-0 space-y-4">
       <OnboardingPanel>
         <header>
           <h2 id={headingId} ref={heading} tabIndex={-1} className="text-lg font-semibold text-balance text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">{summary.title}</h2>

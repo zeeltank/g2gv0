@@ -19,7 +19,7 @@ export const rowId = (key: string) => `onboarding-step-${key}`
  *  - a segment that meets a turn is flat on that side, so the band runs into the arc instead of poking a point into it;
  *  - a row that runs right-to-left is laid out with `flex-row-reverse` and a mirrored clip-path (never `scaleX`, which would turn the words around). The DOM stays in step order,
  *    so the Tab key follows the steps in order whichever way the band runs;
- *  - the turn is an SVG semicircle stroked at the band's own thickness, the only way to get a true constant-width bend.
+ *  - the turn is an SVG semicircle (in the product's primary blue) stroked at the band's own thickness, the only way to get a true constant-width bend.
  *
  * What differs from K12: the marker above a segment is its NUMBER (K12 repeats the viewer's initials on every segment, which says the same thing eight times); a title may take
  * two lines instead of being cut; and only ONE layout is in the page at a time, so every step's button has one id. Below 640px the band cannot stay legible and the same steps are
@@ -36,7 +36,8 @@ const TURN_W = TURN_R + RIBBON_H / 2 + 4 // 104
 const NOTCH = 20 // chevron point depth
 const BAND_TOP = MARKER_ZONE + RIBBON_H / 2 // 72
 const SVG_H = BAND_TOP + ROW_H + RIBBON_H / 2 // 244
-const TURN_COLOR = '#7c3aed'
+// The turns are the road, not a step: the product's primary blue taken a good way toward navy, so the blue "Next" segment that so often ends a row does not melt into the turn it runs into.
+const TURN_STROKE = 'color-mix(in srgb, var(--primary) 55%, #0f172a)'
 
 const FINISH = 'finish' as const
 type Cell = JourneyStep | typeof FINISH
@@ -88,7 +89,7 @@ function useColumns(): 1 | 2 | 3 {
 function Marker({ number }: { number: number }) {
   return (
     <span aria-hidden="true" data-marker className="flex flex-col items-center" style={{ height: MARKER_ZONE }}>
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-sky-600 bg-card text-[11px] font-semibold text-sky-700 tabular-nums dark:border-sky-400 dark:text-sky-300">{number}</span>
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-card text-[11px] font-semibold text-primary tabular-nums">{number}</span>
       <span className="w-px flex-1 bg-foreground/60" />
     </span>
   )
@@ -111,7 +112,7 @@ function Segment({ step, number, isNext, pointsLeft, head, tail, selected, onSel
   return (
     <div
       // The focus ring is a shadow of the whole cell, so it follows the chevron: a clip-path would cut an outline off.
-      className="relative flex min-w-0 flex-1 flex-col items-center has-[:focus-visible]:[filter:drop-shadow(2px_0_0_#6d28d9)_drop-shadow(-2px_0_0_#6d28d9)_drop-shadow(0_2px_0_#6d28d9)_drop-shadow(0_-2px_0_#6d28d9)]"
+      className="relative flex min-w-0 flex-1 flex-col items-center has-[:focus-visible]:[filter:drop-shadow(2px_0_0_var(--primary))_drop-shadow(-2px_0_0_var(--primary))_drop-shadow(0_2px_0_var(--primary))_drop-shadow(0_-2px_0_var(--primary))]"
       data-step={step.key} data-status={step.status} data-visual={visual}>
       <Marker number={number} />
       <button
@@ -149,7 +150,7 @@ function Turn({ side }: { side: 'left' | 'right' }) {
 
   return (
     <svg className="pointer-events-none absolute top-0" style={{ width: TURN_W, height: SVG_H, [side]: 0 }} viewBox={`0 0 ${TURN_W} ${SVG_H}`} fill="none" aria-hidden="true" focusable="false">
-      <path d={path} stroke={TURN_COLOR} strokeWidth={RIBBON_H} strokeLinecap="butt" fill="none" />
+      <path d={path} style={{ stroke: TURN_STROKE }} strokeWidth={RIBBON_H} strokeLinecap="butt" fill="none" />
     </svg>
   )
 }

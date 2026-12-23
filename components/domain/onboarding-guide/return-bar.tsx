@@ -9,7 +9,6 @@ import { GUIDE_PATH, guideHref, moduleOfStepKey, parseReturnKey, tabOfScope } fr
 import { rememberedGuideAddress } from '@/lib/onboarding-guide/return-memory'
 import { fetchJourney } from '@/services/onboarding-guide/api'
 import type { JourneyStep } from '@/services/onboarding-guide/types'
-import { THEME_STYLE } from './onboarding-ui'
 
 /**
  * A slim bar under the header of the screen a step opened, only while the address says `?ob=<step key>`:  "Onboarding: Add your leave types   Back to the steps".
@@ -64,7 +63,7 @@ function ReturnBarFor({ stepKey }: { stepKey: string }) {
   const back = own?.remembered ?? guideHref({ module: moduleOfStepKey(stepKey), tab: step ? tabOfScope(step.scope) : undefined })
 
   return (
-    <nav aria-label="Onboarding" data-onboarding-return style={THEME_STYLE} className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border border-l-4 border-l-primary bg-muted/40 px-4 py-1 text-sm md:px-6">
+    <nav aria-label="Onboarding" data-onboarding-return className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border border-l-4 border-l-primary bg-muted/40 px-4 py-1 text-sm md:px-6">
       <p className="min-w-0 break-words text-foreground">{step ? `Onboarding: ${step.title}` : 'Onboarding'}</p>
       <Link
         href={back}

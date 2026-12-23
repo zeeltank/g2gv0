@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { doneWhenLine, foundLine, stateLine, statusText } from '@/lib/onboarding-guide/guide'
 import type { JourneyStep } from '@/services/onboarding-guide/types'
 import type { ManualAction } from './step-action-dialog'
-import { StatusBadge, THEME_STYLE, visualOf } from './onboarding-ui'
+import { StatusBadge, visualOf } from './onboarding-ui'
 import { rowId } from './journey-ribbon'
 
 /** What a step's button does: where it goes, and whether the person's menu is still being read. */
@@ -61,7 +61,7 @@ export function StepDrawer({ step, number, total, isNext, target, busy, error, t
         <SheetContent
           side="right"
           data-step-drawer={shown.key}
-          style={THEME_STYLE} className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+          className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
           onOpenAutoFocus={(event) => { event.preventDefault(); titleRef.current?.focus() }}
           onCloseAutoFocus={(event) => { event.preventDefault(); document.getElementById(rowId(shown.key))?.focus() }}
         >

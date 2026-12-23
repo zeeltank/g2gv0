@@ -1233,7 +1233,7 @@ describe('the keyboard', () => {
   })
 })
 
-// The screen is in the K12 look now: gradients, violet, semibold weights and uppercase micro-labels are part of it, so the old test that banned them ("draws none of the things the
+// The screen is in the K12 look now: gradients, the product's blue, semibold weights and uppercase micro-labels are part of it, so the old test that banned them ("draws none of the things the
 // design direction rules out") is replaced by the rules that still hold and are worth a test: status is never colour alone, no banned word, no exclamation mark, no emoji, no "New"
 // badge, nothing that pulses, every figure in tabular numbers, a visible focus on every control, and a target of at least 40px.
 describe('the words and the look of the screen', () => {
