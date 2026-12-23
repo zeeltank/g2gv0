@@ -67,6 +67,30 @@ export default function AiConsolePage() {
         </p>
       </header>
 
+      <section className="mt-6 rounded-lg border border-border bg-card p-5">
+        <h2 className="text-sm font-semibold text-card-foreground">AI agents you can use now</h2>
+        <p className="mt-1 text-sm leading-6 text-muted-foreground">
+          Create courses and tests from your own competencies and job roles, or build a report for any module. Every
+          step asks you first.
+        </p>
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+          {[
+            ['/ai/guide', 'How to use it, step by step'],
+            ['/ai/agent-engine', 'All AI agents'],
+            ['/ai/content-engine', 'Create courses'],
+            ['/ai/assessment-engine', 'Create tests'],
+            ['/ai/automations', 'Build an automation for a module'],
+          ].map(([href, label]) => (
+            <li key={href}>
+              <Link href={href} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+                {label}
+                <ArrowUpRight className="size-3.5" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <div className="mt-6 overflow-x-auto rounded-lg border border-border bg-card">
         <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
           <thead>
