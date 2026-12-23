@@ -369,6 +369,13 @@ export const COPY = {
   taskSlaWhen: (day: string, time: string) => `${day} at ${time}`,
   taskSlaExample: (level: string, made: string, due: string) => `${capitalised(article(level))} ${level} task made on ${made} is due on ${due}.`,
   taskSlaExampleFor: (person: string, level: string, made: string, due: string) => `${capitalised(article(level))} ${level} task made for ${person} on ${made} is due on ${due}.`,
+  // ... and the one switch for tickets: the same working hours count the time a ticket may wait for its first reply
+  taskSlaTicketsGroup: 'Ticket response time',
+  taskSlaTicketsHint: 'How the time a ticket may wait for its first reply is counted. Tickets already made are counted the new way too.',
+  taskSlaTicketsRow: 'Response time',
+  taskSlaTicketsSwitch: 'Count support ticket response time in working hours only',
+  taskSlaTicketsHelp: 'Weekly offs and holidays are skipped, as for tasks.',
+  taskSlaTicketExample: (hours: number | string, made: string, due: string) => `A support ticket with a ${hours}-hour response made on ${made} is due on ${due}.`,
 
   // Capability scale and scoring: how a test score becomes a level from 1 to 5
   capabilityScoreGroup: 'Score to level',

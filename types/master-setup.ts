@@ -139,12 +139,14 @@ export type TaskSlaLevel = 'urgent' | 'high' | 'medium' | 'low'
 
 /**
  * "Task priorities and deadlines" (`task.priority_sla`): the working day (`work_start`, `work_end`, both `HH:MM`) and, for each level, how many working hours a task of that
- * level is meant to take (`sla_hours`, 1 to 720, or null for "no automatic due time"). Nothing else is stored.
+ * level is meant to take (`sla_hours`, 1 to 720, or null for "no automatic due time"). `tickets_working_hours` is there only when it is true: the response time of a support ticket
+ * is counted in these working hours (a no is not stored, so a rule saved before the switch existed has none). Nothing else is stored.
  */
 export interface TaskSlaPayload {
   work_start: string
   work_end: string
   levels: Record<TaskSlaLevel, { sla_hours: number | null }>
+  tickets_working_hours?: boolean
 }
 
 /** The working day a task priority preview was worked out with. */
@@ -163,6 +165,18 @@ export interface PreviewTaskSlaExample {
   sla_hours: number | null
   made: string
   due: string | null
+}
+
+/**
+ * The worked example of a SUPPORT TICKET in "Task priorities and deadlines": a ticket with a response time of `response_hours` made at `made` is due at `due`, worked out on the server by
+ * the calculator the Tickets screens use, with the switch as it stands on screen (`working_hours`). `made` and `due` are `Y-m-d H:i` in the organisation's own clock. The response time is
+ * an example, not the organisation's own. The preview sends none (null) when the calendar has no working day to make the ticket on.
+ */
+export interface PreviewTaskSlaTicket {
+  working_hours: boolean
+  response_hours: number
+  made: string
+  due: string
 }
 
 /** The four levels that have a score band, highest first. Level 1 is everything below Level 2 and has no number of its own. */
@@ -445,6 +459,7 @@ export interface PreviewResult {
     /** Task priorities and deadlines only. */
     work?: PreviewTaskSlaWork
     examples?: PreviewTaskSlaExample[]
+    ticket?: PreviewTaskSlaTicket | null
     /** Capability scale and scoring only: the bands and the minimum the rule on screen comes to. Its `examples` are `PreviewCapabilityExample[]`, read as plain data. */
     bands?: PreviewCapabilityBand[]
     min_questions?: number

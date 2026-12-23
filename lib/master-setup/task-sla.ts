@@ -10,6 +10,13 @@
  * The due date of a task is worked out on the server (weekly offs, holidays and the half days are read there). This file only READS what the server worked out and turns it into
  * words: nothing here adds hours to a time.
  *
+ * ── THE SWITCH FOR SUPPORT TICKETS ──────────────────────────────────────────
+ *
+ * One more setting, `tickets_working_hours`, a yes or no: the response time of a support ticket is counted in the same working hours (the owner's answer covers Task and Support).
+ * Like every other box it is drawn and sent only when the server lists it, so a screen that is newer than its server is the screen it always was. The draft holds it as `tickets`,
+ * a member that is there only when the server lists the switch, and a no is sent as `false` (the server does not store a no). The ticket example of the preview is read the same way as
+ * the task examples: the due time is only ever what the server sent.
+ *
  * ── A RULE THAT HAS NOT BEEN SAVED YET ──────────────────────────────────────
  *
  * Before the first save the starting values (09:00 to 18:00, no hours for any priority) are the ones everybody already gets, so a form that has not been touched is "the same" as
@@ -29,15 +36,20 @@ export const TASK_SLA_LEVELS: readonly TaskSlaLevel[] = ['urgent', 'high', 'medi
 export const WORK_START_DEFAULT = '09:00'
 export const WORK_END_DEFAULT = '18:00'
 
+/** The key of the switch for support tickets, as the server lists it. */
+export const TICKETS_KEY = 'tickets_working_hours'
+
 export interface TaskSlaDraft {
   work_start: string
   work_end: string
   /** Working hours to finish a task of each level, or null for "no automatic due time". */
   levels: Record<TaskSlaLevel, number | null>
+  /** The response time of a support ticket is counted in working hours only. There only when the server lists the switch. */
+  tickets?: boolean
   /** Nothing is saved yet: the values are where the form starts, not a choice. */
   fromDefaults: boolean
   /** The settings the server lists. A box the server does not list is not drawn and not sent. */
-  listed: { start: boolean; end: boolean; levels: Record<TaskSlaLevel, boolean> }
+  listed: { start: boolean; end: boolean; levels: Record<TaskSlaLevel, boolean>; tickets?: boolean }
 }
 
 /** A whole number from what the server sent (a number or a numeric string), or null. */
@@ -60,7 +72,7 @@ export function clockOf(value: unknown): string | null {
 
 const levelPath = (level: TaskSlaLevel) => `levels.${level}.sla_hours`
 
-/** Which of the boxes the server lists: the two times of the working day and the hours of each level. */
+/** Which of the boxes the server lists: the two times of the working day, the hours of each level and, when it has one, the switch for support tickets. */
 export function listedSettings(settings: readonly AreaSetting[]): TaskSlaDraft['listed'] {
   const has = (key: string) => settings.some((setting) => setting.key === key)
 
@@ -68,6 +80,7 @@ export function listedSettings(settings: readonly AreaSetting[]): TaskSlaDraft['
     start: has('work_start'),
     end: has('work_end'),
     levels: { urgent: has(levelPath('urgent')), high: has(levelPath('high')), medium: has(levelPath('medium')), low: has(levelPath('low')) },
+    ...(has(TICKETS_KEY) ? { tickets: true } : {}),
   }
 }
 
@@ -103,18 +116,20 @@ export function readDraft(raw: PolicyPayload | null, settings: readonly AreaSett
   const end = workDefault(settings, 'work_end')
   const none: Record<TaskSlaLevel, number | null> = { urgent: null, high: null, medium: null, low: null }
 
-  if (raw === null) return { work_start: start, work_end: end, levels: none, fromDefaults: true, listed }
+  if (raw === null) return { work_start: start, work_end: end, levels: none, ...(listed.tickets ? { tickets: false } : {}), fromDefaults: true, listed }
 
   return {
     work_start: clockOf(raw.work_start) ?? start,
     work_end: clockOf(raw.work_end) ?? end,
     levels: { urgent: hoursOf(raw, 'urgent'), high: hoursOf(raw, 'high'), medium: hoursOf(raw, 'medium'), low: hoursOf(raw, 'low') },
+    // only a real yes is yes: a rule saved before the switch existed, or with a no, has none
+    ...(listed.tickets ? { tickets: raw[TICKETS_KEY] === true } : {}),
     fromDefaults: false,
     listed,
   }
 }
 
-/** What is sent to the server and compared with what was saved: the listed settings and nothing else, the levels in their fixed order. */
+/** What is sent to the server and compared with what was saved: the listed settings and nothing else, the levels in their fixed order, the switch last. */
 export function cleanDraft(draft: TaskSlaDraft): PolicyPayload {
   const levels: Record<string, { sla_hours: number | null }> = {}
 
@@ -126,6 +141,7 @@ export function cleanDraft(draft: TaskSlaDraft): PolicyPayload {
     ...(draft.listed.start ? { work_start: draft.work_start } : {}),
     ...(draft.listed.end ? { work_end: draft.work_end } : {}),
     ...(anyLevelListed(draft.listed) ? { levels } : {}),
+    ...(draft.listed.tickets ? { [TICKETS_KEY]: draft.tickets === true } : {}),
   }
 }
 
@@ -145,6 +161,11 @@ export function withWorkEnd(draft: TaskSlaDraft, time: string): TaskSlaDraft {
 
 export function withHours(draft: TaskSlaDraft, level: TaskSlaLevel, hours: number | null): TaskSlaDraft {
   return { ...draft, levels: { ...draft.levels, [level]: hours }, fromDefaults: false }
+}
+
+/** The switch for support tickets was turned on or off. */
+export function withTickets(draft: TaskSlaDraft, on: boolean): TaskSlaDraft {
+  return { ...draft, tickets: on, fromDefaults: false }
 }
 
 /** "Use these values": the values on screen are the rule, as they are. */
@@ -214,6 +235,42 @@ export function readExamples(result: PreviewResult): SlaExamples {
   }
 
   return { person: source.person?.name ?? null, work: start !== null && end !== null ? { start, end } : null, examples }
+}
+
+/** A number above zero from what the server sent (a number or numeric text), or null. */
+function above0(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN
+
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+/** The worked example of a support ticket: made at one time and due at another, with an example response time. */
+export interface TicketExample {
+  /** True when the server counted the response in working hours (the switch as it stood on screen), false for the plain clock. */
+  workingHours: boolean
+  /** The example's response time, in hours. */
+  hours: number
+  made: Stamp
+  due: Stamp
+}
+
+/**
+ * The ticket example of a preview, read defensively: a member the server did not send (a server that has no switch, or a calendar with no working day), or sent in a shape that is not a
+ * response time and two days with times, is simply not an example. Like the task examples, the due time is only ever what the server sent.
+ */
+export function readTicketExample(result: PreviewResult): TicketExample | null {
+  const entry: unknown = result.person.ticket
+
+  if (typeof entry !== 'object' || entry === null) return null
+
+  const row = entry as Record<string, unknown>
+  const hours = above0(row.response_hours)
+  const made = readStamp(row.made)
+  const due = readStamp(row.due)
+
+  if (hours === null || made === null || due === null) return null
+
+  return { workingHours: row.working_hours === true, hours, made, due }
 }
 
 // ── Words for a day and a time ─────────────────────────────────────────────
