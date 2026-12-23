@@ -62,11 +62,12 @@ function SearchBody({ version, onPick }: { version: string | null; onPick: (resu
   const query = useDebounced(typed.trim(), 250)
   const search = useReleaseSearch(query, only ? version : null)
 
-  const results = search.data?.results ?? []
   const long = typed.trim().length >= SEARCH_MIN
+  // The hits are the answer to what is in the box now, and only then: `query` trails what has been typed by the pause above, a question that is out has no answer yet, and the hook keeps
+  // the last answer on hand while the next one loads (`placeholderData`), which is the answer to other words. None of that is shown as results, or chosen with Enter.
+  const settled = long && query === typed.trim() && !search.isFetching && !search.isPlaceholderData
+  const results = settled ? (search.data?.results ?? []) : []
   const current = Math.min(active, results.length - 1)
-  // What is on screen answers `query`, which trails what has been typed by the pause above.
-  const settled = long && query === typed.trim() && !search.isFetching
 
   const status = !long
     ? `Type at least ${SEARCH_MIN} characters`
@@ -82,7 +83,12 @@ function SearchBody({ version, onPick }: { version: string | null; onPick: (resu
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (results.length === 0) return
       event.preventDefault()
-      setActive(event.key === 'ArrowDown' ? Math.min(current + 1, results.length - 1) : Math.max(current - 1, 0))
+
+      const next = event.key === 'ArrowDown' ? Math.min(current + 1, results.length - 1) : Math.max(current - 1, 0)
+
+      setActive(next)
+      // The highlight follows the keys, and the list scrolls: the key that moves it brings it into view, by as little as it takes. A mouse moving over the list does not (it is already there).
+      document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: 'nearest' })
     } else if (event.key === 'Enter' && results[current]) {
       event.preventDefault()
       onPick(results[current])
@@ -134,7 +140,8 @@ function SearchBody({ version, onPick }: { version: string | null; onPick: (resu
             data-result={result.type}
             onMouseMove={() => setActive(index)}
             onClick={() => onPick(result)}
-            className={cn('grid cursor-pointer grid-cols-[5rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-2', index === current && 'bg-muted')}
+            // The chosen hit is the one Enter opens. A grey tint alone is 1.09:1 against the card (1.07:1 in the dark theme), so it also has the focus ring, inside its own box.
+            className={cn('grid cursor-pointer grid-cols-[5rem_minmax(0,1fr)] gap-x-3 rounded-lg px-2 py-2', index === current && 'bg-muted ring-2 ring-inset ring-ring')}
           >
             <span className="text-sm font-medium text-muted-foreground tabular-nums">{result.version}</span>
             <span className="min-w-0">
