@@ -122,10 +122,19 @@ export function helpers(k: Kit) {
     Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value)
     await k.act(async () => { el.dispatchEvent(new k.w.Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })) })
   }
-  /** The row (the `li`) of a step, by its key. */
-  const row = (key: string) => doc.querySelector(`li[data-step="${key}"]`) as HTMLElement | null
-  /** The button that opens and closes a step, by its key. */
-  const rowButton = (key: string) => row(key)?.querySelector(':scope > button') as HTMLButtonElement | null
+  /** The cell of a step on the ribbon (or its `li` in the stacked list), by its key. */
+  const row = (key: string) => doc.querySelector(`[data-step="${key}"]`) as HTMLElement | null
+  /** The button of a step (the ribbon segment, or its card in the stacked list), by its key. It opens the step's drawer. */
+  const rowButton = (key: string) => doc.getElementById(`onboarding-step-${key}`) as HTMLButtonElement | null
+  /** The open step drawer, or null. It is portalled to the body, so it is not inside the screen's own tree. */
+  const drawer = () => doc.querySelector('[data-step-drawer]') as HTMLElement | null
+  /** Presses a step's button and waits for its drawer, which is where the step's words and its buttons are. */
+  const openStep = async (key: string) => {
+    await press(rowButton(key))
+    assert.ok(drawer(), `the drawer of ${key} is open`)
+
+    return drawer()!
+  }
   /** Bring the window back to the front, as a person does when they return from another screen. */
   const comeBack = async (settle = 30) => {
     await k.act(async () => { k.w.dispatchEvent(new k.w.Event('focus')) })
@@ -133,15 +142,28 @@ export function helpers(k: Kit) {
     await k.tick(settle)
   }
 
-  return { text, buttons, button, buttonStarting, press, setValue, row, rowButton, comeBack, nameOf }
+  return { text, buttons, button, buttonStarting, press, setValue, row, rowButton, drawer, openStep, comeBack, nameOf }
 }
 
 /**
  * Mounts the real Onboarding screen with a fake server behind it. `links` is what the person's own menu would say: by default every link resolves to a path with ids in it.
  * `time` is a pause between renders so the chain of reads (overview, then journey) has landed.
  */
-export async function mountGuide(world: GuideWorld, options: { search?: string; pathname?: string; module?: OnboardingModule; links?: { resolve: (link: string) => string | null; ready: boolean } } = {}) {
+export type Viewport = 'wide' | 'medium' | 'narrow'
+
+/** What `matchMedia` answers for each width the ribbon cares about: from 1024px three segments a row, from 640px two, below that the stacked list. */
+function fakeMatchMedia(viewport: Viewport) {
+  return (query: string) => ({
+    matches: query.includes('1024') ? viewport === 'wide' : query.includes('640') ? viewport !== 'narrow' : false,
+    media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  })
+}
+
+export async function mountGuide(world: GuideWorld, options: { search?: string; pathname?: string; module?: OnboardingModule; viewport?: Viewport; links?: { resolve: (link: string) => string | null; ready: boolean } } = {}) {
   const k = await kit()
+  const matchMedia = fakeMatchMedia(options.viewport ?? 'wide')
+  ;(globalThis as { matchMedia?: unknown }).matchMedia = matchMedia
+  ;(k.w as unknown as { matchMedia?: unknown }).matchMedia = matchMedia
   const router = await routerHarness(options.search ?? '', options.pathname ?? '/platform-services/onboarding')
   k.w.localStorage.setItem('userData', JSON.stringify({ token: 'test-token', sub_institute_id: 1, user_id: 5 }))
   // next/link reads `self` while it renders; the fake browser does not define it.

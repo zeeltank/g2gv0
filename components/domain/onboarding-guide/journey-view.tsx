@@ -3,17 +3,19 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 
-import { Button } from '@/components/ui/button'
 import { PlatformApiError, describePlatformError } from '@/lib/platform/client'
 import {
-  SCOPE_OF_TAB, barShare, progressFromSteps, progressSentence, splitSteps, stepsOfScope, withReturnMarker,
+  SCOPE_OF_TAB, pickNextStep, progressFromSteps, stepsOfScope, withReturnMarker,
 } from '@/lib/onboarding-guide/guide'
 import { rememberGuideAddress } from '@/lib/onboarding-guide/return-memory'
 import { changeStep, fetchJourney } from '@/services/onboarding-guide/api'
-import type { Journey, JourneySummary, OnboardingModule, StepAction } from '@/services/onboarding-guide/types'
+import type { JourneySummary, OnboardingModule, StepAction } from '@/services/onboarding-guide/types'
 import { LoadingRows, Notice } from './guide-parts'
+import { JourneyFinish } from './journey-finish'
+import { JourneyRibbon, rowId } from './journey-ribbon'
+import { OnboardingLegend, OnboardingPanel, ProgressMeter } from './onboarding-ui'
 import { StepActionDialog, type ManualAction } from './step-action-dialog'
-import { StepRow, rowId, type StepTarget } from './step-row'
+import { StepDrawer, type StepTarget } from './step-drawer'
 import { useLoaded } from './use-guide-data'
 
 /** Turns a step's link into an address for THIS person, once their menu is known. */
@@ -28,10 +30,12 @@ const NO_LONGER_AVAILABLE = 'This step is no longer available to you.'
 const VERB: Record<StepAction, string> = { skip: 'skipped', acknowledge: 'marked as done', reopen: 'reopened' }
 
 /**
- * One journey, for one tab: the next step open with its one primary button, the other steps on one line each, the done ones folded under "Show completed (n)".
+ * One journey, for one tab, in the look of the K12 onboarding screen: a panel with the journey's name, how far it is and what the colours mean; the steps as a ribbon (a stacked
+ * list on a phone) that ends in a pill; and the step the person pressed in a drawer, with its one primary button.
  *
  * The steps are read from the server and only ever replaced by a newer read. Skipping, marking done and reopening ask the server, and the list is read again when it has
- * answered: a step's status is the server's to work out from the organisation's records, so nothing here changes it ahead of time.
+ * answered: a step's status is the server's to work out from the organisation's records, so nothing here changes it ahead of time. The drawer is open on a step KEY, so when the
+ * newer list lands it shows the newer answer; if the step is no longer in the list the drawer closes.
  */
 export function JourneyView({ module, tab, summary, refresh, links, nextJourney, onOpenJourney, onChanged }: {
   module: OnboardingModule
@@ -40,7 +44,7 @@ export function JourneyView({ module, tab, summary, refresh, links, nextJourney,
   /** Bumped by the screen to read again (window focus, after a change). */
   refresh: number
   links: StepLinks
-  /** The next journey with something left, offered when this one is finished. */
+  /** The next journey with something left, offered at the end of this one. */
   nextJourney: JourneySummary | null
   onOpenJourney: (module: OnboardingModule) => void
   /** Called after the server accepted a change, so the screen reads everything again. */
@@ -48,40 +52,45 @@ export function JourneyView({ module, tab, summary, refresh, links, nextJourney,
 }) {
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
+  const drawerTitle = useRef<HTMLHeadingElement>(null)
   const pathname = usePathname()
   const search = useSearchParams()?.toString() ?? ''
   const journey = useLoaded(() => fetchJourney(module), 'Your steps could not be loaded.', module, refresh)
 
-  const [toggled, setToggled] = useState<Record<string, boolean>>({})
-  const [showCompleted, setShowCompleted] = useState(false)
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   const [dialog, setDialog] = useState<{ stepKey: string; mode: ManualAction } | null>(null)
   const [dialogError, setDialogError] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
-  // After a change the list is read again; this remembers which row to put the person's place back on once the newer list has landed (`stale` is the list they acted on).
-  const [focusRequest, setFocusRequest] = useState<{ key: string; stale: Journey | null } | null>(null)
+  // After a change the list is read again; this remembers where to put the person's place back once the newer list has landed (`stale` is the list they acted on).
+  const [focusRequest, setFocusRequest] = useState<{ key: string; stale: typeof journey.data } | null>(null)
   const focusHandled = useRef<object | null>(null)
 
   const steps = stepsOfScope(journey.data, SCOPE_OF_TAB[tab])
-  const split = splitSteps(steps)
   const progress = progressFromSteps(steps)
+  const next = pickNextStep(steps)
+  const remaining = progress.total - progress.done
   const stepByKey = (key: string) => journey.data?.steps.find((step) => step.key === key) ?? null
+  const selected = selectedKey ? steps.find((step) => step.key === selectedKey) ?? null : null
 
-  // After a change the list is read again, and the person's place is put back: on the row they acted on, or, when that row has moved under "Show completed", on the heading.
+  // A step that is no longer in the list (the server stopped offering it) closes its drawer instead of leaving it open on nothing, and forgets it, so it does not reopen on its own
+  // if the step comes back. This is state adjusted while rendering, the pattern React gives for state that follows a read.
+  if (selectedKey && journey.data && !selected) setSelectedKey(null)
+
+  // After a change the list is read again, and the person's place is put back: on the drawer's title when it is open, else on the step they acted on, else on the heading.
   useEffect(() => {
     if (!focusRequest || focusRequest === focusHandled.current || journey.data === focusRequest.stale || !journey.data) return
     focusHandled.current = focusRequest
-    ;(document.getElementById(rowId(focusRequest.key)) ?? heading.current)?.focus()
-  }, [focusRequest, journey.data])
+    const target = selectedKey ? drawerTitle.current : (document.getElementById(rowId(focusRequest.key)) ?? heading.current)
+    target?.focus()
+  }, [focusRequest, journey.data, selectedKey])
 
   const targetOf = (key: string, link: string): StepTarget => {
     const href = links.resolve(link)
 
     return { href: href === null ? null : withReturnMarker(href, key), pending: !links.ready }
   }
-
-  const isOpen = (key: string, isNext: boolean) => toggled[key] ?? isNext
 
   /** Asks the server. Resolves to the sentence to show when it refused, or null when it said yes. */
   async function ask(key: string, action: StepAction, note?: string): Promise<string | null> {
@@ -120,48 +129,28 @@ export function JourneyView({ module, tab, summary, refresh, links, nextJourney,
     else setDialog(null)
   }
 
-  function goTo(key: string) {
-    setToggled((previous) => ({ ...previous, [key]: true }))
-    queueMicrotask(() => document.getElementById(rowId(key))?.focus())
-  }
-
   const dialogStep = dialog ? stepByKey(dialog.stepKey) : null
-  const rows = (list: typeof steps) => list.map((step) => {
-    const isNext = split.next?.key === step.key
 
-    return (
-      <StepRow
-        key={step.key}
-        step={step}
-        open={isOpen(step.key, isNext)}
-        isNext={isNext}
-        target={targetOf(step.key, step.action.link)}
-        busy={busyKey === step.key}
-        error={rowErrors[step.key] || null}
-        canOpenStep={(other) => steps.some((candidate) => candidate.key === other)}
-        onToggle={() => setToggled((previous) => ({ ...previous, [step.key]: !isOpen(step.key, isNext) }))}
-        onOpenScreen={() => rememberGuideAddress(step.key, search ? `${pathname}?${search}` : pathname)}
-        onManual={(mode) => { setDialogError(null); setDialog({ stepKey: step.key, mode }) }}
-        onReopen={() => void reopen(step.key)}
-        onGoTo={goTo}
-      />
-    )
-  })
+  const finish = (pointsLeft: boolean, height: number) => (
+    <JourneyFinish remaining={remaining} next={nextJourney} pointsLeft={pointsLeft} height={height} onOpenNext={onOpenJourney} />
+  )
 
   return (
-    <section aria-labelledby={headingId} aria-busy={journey.loading} data-journey={module} className="min-w-0 max-w-3xl">
-      <header className="mb-4">
-        <h2 id={headingId} ref={heading} tabIndex={-1} className="text-lg font-medium text-balance text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">{summary.title}</h2>
-        {summary.blurb && <p className="mt-0.5 text-sm text-muted-foreground">{summary.blurb}</p>}
+    <section aria-labelledby={headingId} aria-busy={journey.loading} data-journey={module} className="min-w-0 space-y-4">
+      <OnboardingPanel>
+        <header>
+          <h2 id={headingId} ref={heading} tabIndex={-1} className="text-lg font-semibold text-balance text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">{summary.title}</h2>
+          {summary.blurb && <p className="mt-0.5 text-sm text-muted-foreground">{summary.blurb}</p>}
+        </header>
+
         {journey.data && steps.length > 0 && (
-          <div className="mt-3">
-            <p aria-live="polite" aria-atomic="true" data-progress className="text-sm text-foreground tabular-nums">{progressSentence(progress)}</p>
-            <div className="mt-2 h-1 w-full max-w-xs overflow-hidden rounded-full bg-muted" aria-hidden="true">
-              <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round(barShare(progress) * 100)}%` }} />
-            </div>
+          <div className="mt-4">
+            <ProgressMeter progress={progress} />
+            {remaining === 0 && <p data-finished className="mt-2 text-sm text-foreground">{`Everything in ${summary.title} is done.`}</p>}
+            <div className="mt-4 border-t border-border pt-4"><OnboardingLegend /></div>
           </div>
         )}
-      </header>
+      </OnboardingPanel>
 
       {journey.loading && journey.data === null && <LoadingRows rows={4} label="Loading your steps…" />}
 
@@ -179,39 +168,32 @@ export function JourneyView({ module, tab, summary, refresh, links, nextJourney,
 
           {steps.length === 0 && <p className="text-sm text-muted-foreground">There are no steps in this list for your role.</p>}
 
-          {steps.length > 0 && split.open.length === 0 && (
-            <div className="mb-3 text-sm text-foreground" data-finished>
-              <p>{`Everything in ${summary.title} is done.`}</p>
-              {nextJourney && (
-                <Button type="button" variant="outline" size="lg" className="mt-2 min-h-10" onClick={() => onOpenJourney(nextJourney.module)}>
-                  {`Next: ${nextJourney.title}`}
-                </Button>
-              )}
-            </div>
-          )}
-
-          {split.open.length > 0 && <ol className="flex flex-col gap-1" aria-label="Steps still to do">{rows(split.open)}</ol>}
-
-          {split.completed.length > 0 && (
-            <div className="mt-4">
-              <button
-                type="button"
-                aria-expanded={showCompleted}
-                aria-controls={`${headingId}-completed`}
-                onClick={() => setShowCompleted((open) => !open)}
-                className="inline-flex min-h-10 touch-manipulation items-center rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {`${showCompleted ? 'Hide' : 'Show'} completed (${split.completed.length})`}
-              </button>
-              <ol id={`${headingId}-completed`} hidden={!showCompleted} aria-label="Completed steps" className="mt-1 flex flex-col gap-1">
-                {showCompleted ? rows(split.completed) : null}
-              </ol>
-            </div>
+          {steps.length > 0 && (
+            <section className="overflow-x-auto rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-8">
+              <JourneyRibbon steps={steps} nextKey={next?.key ?? null} selectedKey={selectedKey} onSelect={(step) => setSelectedKey(step.key)} finish={finish} />
+            </section>
           )}
         </>
       )}
 
       <div role="status" aria-live="polite" className="sr-only">{announcement}</div>
+
+      <StepDrawer
+        step={selected}
+        number={selected ? steps.indexOf(selected) + 1 : 0}
+        total={steps.length}
+        isNext={selected !== null && next?.key === selected.key}
+        target={selected ? targetOf(selected.key, selected.action.link) : { href: null, pending: false }}
+        busy={selected !== null && busyKey === selected.key}
+        error={selected ? rowErrors[selected.key] || null : null}
+        titleRef={drawerTitle}
+        canOpenStep={(other) => steps.some((candidate) => candidate.key === other)}
+        onClose={() => setSelectedKey(null)}
+        onOpenScreen={(step) => rememberGuideAddress(step.key, search ? `${pathname}?${search}` : pathname)}
+        onManual={(step, mode) => { setDialogError(null); setDialog({ stepKey: step.key, mode }) }}
+        onReopen={(step) => void reopen(step.key)}
+        onGoTo={(key) => setSelectedKey(key)}
+      />
 
       {dialog && dialogStep && (
         <StepActionDialog

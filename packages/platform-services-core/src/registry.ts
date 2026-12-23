@@ -348,6 +348,26 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     phase: 1,
   },
   {
+    /*
+     * What changed in each version of the product, for everybody, and the place where platform owners write it. Reading needs no right of its own: the server leaves out every change and
+     * doc that belongs to a module the person cannot open, so there is nothing to gate here. It is not a tile of any module's strip: it is about the whole product.
+     */
+    id: 'platform.releases',
+    slug: 'releases',
+    name: 'Releases',
+    section: 'setup',
+    icon: 'ScrollText',
+    purpose: 'See what changed in each version of the product, which modules it touches, and read the docs of that version.',
+    whyCentral:
+      'A product that changes every week needs one place that says what changed and what to do about it. Notes kept inside each module would be written, found and kept up to date in a different way in every one.',
+    todayInG2g:
+      'One page. The current version comes first, then earlier and upcoming ones. Each version lists its changes by type (new features, improvements, fixes, security, deprecated, removed) with the module each belongs to, says when an administrator has to do something, and has docs of its own. A person sees only the changes and docs of modules they can open. Search finds a change or a doc in any version. Platform owners write releases and their docs in an editor, schedule or publish them, and can withdraw one with a reason.',
+    toBuild: [],
+    status: 'live',
+    destination: { kind: 'own-route', href: '/platform-services/releases' },
+    phase: 3,
+  },
+  {
     id: 'platform.whats-coming',
     slug: 'whats-coming',
     name: "What's coming",
