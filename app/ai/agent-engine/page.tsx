@@ -58,6 +58,10 @@ export default function AgentEnginePage() {
         The agents your organisation can use, and what each one reads. An agent only lists what it would do until you
         confirm; anything it creates stays a draft until you publish it.
       </p>
+      <Link href="/ai/automations" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+        Build a new automation
+        <ArrowRight className="size-3.5" />
+      </Link>
 
       {error && (
         <p role="alert" className="mt-5 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
