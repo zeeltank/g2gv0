@@ -7,12 +7,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Field, NativeSelect } from '@/components/shared/scaffolds'
-import { LIMITS, blankDoc, moduleChoices, rowsWithHiddenErrors, type DocDraft, type FieldErrors } from '@/lib/releases/editor'
+import { useReturnFocus } from '@/hooks/use-return-focus'
+import { LIMITS, blankDoc, buttonAfterMove, moduleChoices, rowsWithHiddenErrors, type DocDraft, type FieldErrors } from '@/lib/releases/editor'
 import { cn } from '@/lib/utils'
 import type { ModuleOption } from '@/services/releases/types'
-import { RowTools } from './editor-parts'
+import { ConfirmBox, RowTools } from './editor-parts'
 import { SafeMarkdown } from './safe-markdown'
-import { ERROR_TEXT, HEIGHT, ICON, QUIET_FIELD, TEXT_BUTTON } from './styles'
+import { AREA, ERROR_TEXT, FOCUS, HEIGHT, ICON, QUIET_FIELD, TEXT_BUTTON } from './styles'
 
 /**
  * The rows of "Docs". A folded doc is one line: its title, its module, "Edit" and the buttons that move it or remove it. "Edit" opens the text, written in markdown, with "Preview" to
@@ -20,6 +21,9 @@ import { ERROR_TEXT, HEIGHT, ICON, QUIET_FIELD, TEXT_BUTTON } from './styles'
  *
  * Folding loses nothing (the text is in the form, not in the part of the page that is shown). A new doc opens. A doc whose text has an error opens by itself. A doc keeps its address
  * when it is renamed.
+ *
+ * Removing a doc takes its whole text with it, so a doc that has text is not removed on one click: the question names the doc and says how much text is lost, and its safe answer is
+ * "Keep". A doc with no text goes at once, and so does a change (a few lines at most): nothing is deleted from the release until it is saved.
  */
 export function DocsEditor({ docs, modules, errors, attention, onChange, scope }: {
   docs: readonly DocDraft[]
@@ -33,6 +37,9 @@ export function DocsEditor({ docs, modules, errors, attention, onChange, scope }
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const [previewing, setPreviewing] = useState<ReadonlySet<string>>(() => new Set())
   const [shownFor, setShownFor] = useState('')
+  const [removing, setRemoving] = useState<{ key: string; title: string; length: number } | null>(null)
+  const [askOpen, setAskOpen] = useState(false)
+  const opener = useReturnFocus()
   const choices = moduleChoices(modules, docs.map((doc) => ({ link: doc.module_link })))
 
   const folded = rowsWithHiddenErrors(errors, 'docs').flatMap((index) => (docs[index] ? [docs[index].key] : []))
@@ -60,12 +67,32 @@ export function DocsEditor({ docs, modules, errors, attention, onChange, scope }
 
     next.splice(index + direction, 0, row)
     onChange(next)
-    scope.focus(`#doc-${row.key}-${direction === -1 ? 'up' : 'down'}`)
+    // The button that was pressed, until the doc has reached the end it was heading for: that button is then disabled and cannot keep the keyboard.
+    scope.focus(`#doc-${row.key}-${buttonAfterMove(direction, index + direction, docs.length)}`)
   }
 
-  const remove = (index: number) => {
+  const drop = (key: string) => {
+    const index = docs.findIndex((doc) => doc.key === key)
+
+    if (index < 0) return
+
     onChange(docs.filter((_, at) => at !== index))
     scope.focus(index > 0 ? `#doc-${docs[index - 1].key}-remove` : '#add-doc')
+  }
+
+  const remove = (index: number, from: Element) => {
+    const doc = docs[index]
+    const length = doc.body.trim().length
+
+    if (length === 0) {
+      drop(doc.key)
+
+      return
+    }
+
+    opener.remember(from)
+    setRemoving({ key: doc.key, title: doc.title.trim(), length })
+    setAskOpen(true)
   }
 
   const add = () => {
@@ -77,7 +104,8 @@ export function DocsEditor({ docs, modules, errors, attention, onChange, scope }
   }
 
   return (
-    <div>
+    // The rows follow the width of this list, not of the window: the app's own sidebar takes 260px of it, so a window of the same width leaves very different room for a title.
+    <div className="@container">
       {errors.docs && <p role="alert" className={cn('mb-3 text-sm', ERROR_TEXT)}>{errors.docs}</p>}
 
       {docs.length === 0 && <p className="text-sm text-muted-foreground">No docs yet. A doc is a page of writing that belongs to this version, such as how to use a new screen.</p>}
@@ -97,16 +125,31 @@ export function DocsEditor({ docs, modules, errors, attention, onChange, scope }
             onPreview={() => setPreviewing((now) => flip(now, doc.key))}
             onPatch={(change) => patch(doc.key, change)}
             onMove={(direction) => move(index, direction)}
-            onRemove={() => remove(index)}
+            onRemove={(from) => remove(index, from)}
           />
         ))}
       </ol>
 
-      <Button id="add-doc" type="button" variant="outline" className={cn(HEIGHT, 'mt-4')} disabled={docs.length >= LIMITS.docs} onClick={add}>
+      <Button id="add-doc" type="button" variant="outline" className={cn(HEIGHT, FOCUS, 'mt-4')} disabled={docs.length >= LIMITS.docs} onClick={add}>
         <Plus {...ICON} />
         Add doc
       </Button>
       {docs.length >= LIMITS.docs && <p className="mt-2 text-sm text-muted-foreground">A release can have at most {LIMITS.docs} docs</p>}
+
+      <ConfirmBox
+        open={askOpen}
+        title={removing?.title ? `Remove “${removing.title}”?` : 'Remove this doc?'}
+        sentence={removing ? `${removing.title ? `“${removing.title}”` : 'This doc'} has ${removing.length.toLocaleString('en-GB')} ${removing.length === 1 ? 'character' : 'characters'} of text. Removing it deletes them from the release when you save.` : ''}
+        confirmLabel="Remove"
+        cancelLabel="Keep"
+        destructive
+        onConfirm={() => {
+          if (removing) drop(removing.key)
+          setAskOpen(false)
+        }}
+        onCancel={() => setAskOpen(false)}
+        onCloseAutoFocus={opener.onCloseAutoFocus}
+      />
     </div>
   )
 }
@@ -123,7 +166,7 @@ function DocRow({ doc, index, count, choices, errors, open, preview, onToggle, o
   onPreview: () => void
   onPatch: (change: Partial<DocDraft>) => void
   onMove: (direction: -1 | 1) => void
-  onRemove: () => void
+  onRemove: (from: Element) => void
 }) {
   const at = `docs.${index}`
   const label = `doc ${index + 1}`
@@ -135,7 +178,7 @@ function DocRow({ doc, index, count, choices, errors, open, preview, onToggle, o
 
   return (
     <li data-doc-editor={index + 1} data-doc-key={doc.key} className={cn('py-2 sm:py-1', open && 'pb-3 sm:pb-3')}>
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto_auto] sm:items-start">
+      <div className="grid gap-2 @min-[36rem]:grid-cols-[minmax(0,1fr)_12rem_auto_auto] @min-[36rem]:items-start">
         <Input
           type="text"
           aria-label={`Title, ${label}`}
@@ -163,7 +206,7 @@ function DocRow({ doc, index, count, choices, errors, open, preview, onToggle, o
           ))}
         </NativeSelect>
 
-        <div className="flex items-center justify-between gap-2 sm:contents">
+        <div className="flex items-center justify-between gap-2 @min-[36rem]:contents">
           <Button type="button" variant="ghost" className={cn(TEXT_BUTTON, 'px-2')} aria-expanded={open} aria-controls={panelId} onClick={onToggle}>
             {open ? 'Close' : 'Edit'}
           </Button>
@@ -181,7 +224,7 @@ function DocRow({ doc, index, count, choices, errors, open, preview, onToggle, o
         {open && (
           <div className="mt-3">
             <div className="mb-2 flex justify-end">
-              <Button type="button" variant="outline" aria-pressed={preview} className={HEIGHT} onClick={onPreview}>
+              <Button type="button" variant="outline" aria-pressed={preview} className={cn(HEIGHT, FOCUS)} onClick={onPreview}>
                 {preview ? 'Write' : 'Preview'}
               </Button>
             </div>
@@ -189,13 +232,13 @@ function DocRow({ doc, index, count, choices, errors, open, preview, onToggle, o
             {preview ? (
               <div className="flex flex-col gap-2">
                 <div data-preview role="region" aria-label="Preview of the text" className="min-h-40 rounded-lg border border-border bg-background p-4">
-                  {doc.body.trim() === '' ? <p className="text-sm text-muted-foreground">Nothing to show yet</p> : <SafeMarkdown source={doc.body} idPrefix={`preview-${doc.key}-`} />}
+                  {doc.body.trim() === '' ? <p className="text-sm text-muted-foreground">Nothing to show yet</p> : <SafeMarkdown source={doc.body} idPrefix={`preview-${doc.key}-`} headingOffset={2} />}
                 </div>
                 {errors[`${at}.body`] && <p role="alert" className={cn('text-xs', ERROR_TEXT)}>{errors[`${at}.body`]}</p>}
               </div>
             ) : (
               <Field label="Text" error={errors[`${at}.body`]} hint="Written in markdown: # for a heading, ** around bold words, - for a list">
-                {(control) => <Textarea {...control} rows={12} className="min-h-64 font-mono text-sm leading-6" value={doc.body} onChange={(event) => onPatch({ body: event.target.value })} />}
+                {(control) => <Textarea {...control} rows={12} className={cn('min-h-64 font-mono text-sm leading-6', AREA)} value={doc.body} onChange={(event) => onPatch({ body: event.target.value })} />}
               </Field>
             )}
           </div>

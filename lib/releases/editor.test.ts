@@ -5,6 +5,7 @@ import {
   LIMITS,
   allowedActions,
   badRefs,
+  buttonAfterMove,
   blankDoc,
   blankDraft,
   blankLine,
@@ -208,5 +209,19 @@ describe('rows that fold', () => {
     assert.deepEqual(rowsWithHiddenErrors(errors, 'docs'), [1], 'only the text of a doc is folded away')
     assert.deepEqual(rowsWithHiddenErrors({}, 'items'), [])
     assert.deepEqual(rowsWithHiddenErrors({ 'items.x.refs': 'no', 'items.1.unknown': 'no' }, 'items'), [])
+  })
+})
+
+describe('where the keyboard goes after a row moves', () => {
+  it('stays on the button that was pressed until the row reaches the end it was heading for, and then goes to the other one', () => {
+    // Four rows. A row that moved up to position 2 can move up again; one that reached 0 cannot.
+    assert.equal(buttonAfterMove(-1, 2, 4), 'up')
+    assert.equal(buttonAfterMove(-1, 1, 4), 'up')
+    assert.equal(buttonAfterMove(-1, 0, 4), 'down', 'at the top the up button is disabled')
+    assert.equal(buttonAfterMove(1, 1, 4), 'down')
+    assert.equal(buttonAfterMove(1, 2, 4), 'down')
+    assert.equal(buttonAfterMove(1, 3, 4), 'up', 'at the bottom the down button is disabled')
+    assert.equal(buttonAfterMove(-1, 0, 2), 'down')
+    assert.equal(buttonAfterMove(1, 1, 2), 'up')
   })
 })

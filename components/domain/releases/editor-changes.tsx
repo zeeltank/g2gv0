@@ -8,11 +8,11 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Field, NativeSelect } from '@/components/shared/scaffolds'
 import { KIND_ORDER, KIND_WORD, isLineKind } from '@/lib/releases/group'
-import { LIMITS, blankLine, moduleChoices, rowCue, rowsWithHiddenErrors, type FieldErrors, type LineDraft } from '@/lib/releases/editor'
+import { LIMITS, blankLine, buttonAfterMove, moduleChoices, rowCue, rowsWithHiddenErrors, type FieldErrors, type LineDraft } from '@/lib/releases/editor'
 import { cn } from '@/lib/utils'
 import type { ModuleOption } from '@/services/releases/types'
 import { RowTools } from './editor-parts'
-import { ERROR_TEXT, HEIGHT, ICON, QUIET_FIELD, TEXT_BUTTON } from './styles'
+import { AREA, ERROR_TEXT, FOCUS, HEIGHT, ICON, QUIET_FIELD, TEXT_BUTTON } from './styles'
 
 /**
  * The rows of "Changes". A change is one line: its type, its module and its title, with the buttons that move it or remove it at the end. The detail, the action for administrators and
@@ -61,7 +61,8 @@ export function ChangesEditor({ items, modules, errors, attention, onChange, sco
 
     next.splice(index + direction, 0, row)
     onChange(next)
-    scope.focus(`#change-${row.key}-${direction === -1 ? 'up' : 'down'}`)
+    // The button that was pressed, until the row has reached the end it was heading for: that button is then disabled and cannot keep the keyboard.
+    scope.focus(`#change-${row.key}-${buttonAfterMove(direction, index + direction, items.length)}`)
   }
 
   const remove = (index: number) => {
@@ -78,7 +79,8 @@ export function ChangesEditor({ items, modules, errors, attention, onChange, sco
   }
 
   return (
-    <div>
+    // The rows follow the width of this list, not of the window: the app's own sidebar takes 260px of it, so a window of the same width leaves very different room for a title.
+    <div className="@container">
       {errors.items && <p role="alert" className={cn('mb-3 text-sm', ERROR_TEXT)}>{errors.items}</p>}
 
       {items.length === 0 && <p className="text-sm text-muted-foreground">No changes yet. Add the first one below.</p>}
@@ -101,7 +103,7 @@ export function ChangesEditor({ items, modules, errors, attention, onChange, sco
         ))}
       </ol>
 
-      <Button id="add-change" type="button" variant="outline" className={cn(HEIGHT, 'mt-4')} disabled={items.length >= LIMITS.lines} onClick={add}>
+      <Button id="add-change" type="button" variant="outline" className={cn(HEIGHT, FOCUS, 'mt-4')} disabled={items.length >= LIMITS.lines} onClick={add}>
         <Plus {...ICON} />
         Add change
       </Button>
@@ -133,15 +135,18 @@ function ChangeRow({ line, index, count, choices, errors, open, onToggle, onPatc
   const bad = (field: string) => (errors[`${at}.${field}`] ? true : undefined)
   const describedBy = shown.length > 0 ? errorId : undefined
 
+  // Three layouts, chosen by the width of the list (not of the window): in a narrow one the type and module share a line, the title has a line, the buttons have a line; from 36rem the type,
+  // the module and the buttons share the first line and the title has the second, the whole width; from 49rem everything is on one line and the title takes what the rest leaves.
+  // The selects are 10rem and 12rem wide wherever they are on a line, which is what it takes to read "Improvement" and "Platform services" in them.
   return (
     <li data-change={index + 1} data-change-key={line.key} className={cn('py-2 sm:py-1', open && 'pb-3 sm:pb-3')}>
-      <div className="grid gap-2 sm:grid-cols-[8.5rem_9rem_minmax(0,1fr)_auto_auto] sm:items-start lg:grid-cols-[10rem_12rem_minmax(0,1fr)_auto_auto]">
-        <div className="grid grid-cols-2 gap-2 sm:contents">
+      <div className="grid gap-2 @min-[36rem]:flex @min-[36rem]:flex-wrap @min-[36rem]:items-start @min-[49rem]:flex-nowrap">
+        <div className="grid grid-cols-2 gap-2 @min-[36rem]:contents">
           <NativeSelect
             aria-label={`Type of change, ${label}`}
             aria-invalid={bad('kind')}
             aria-describedby={describedBy}
-            className={QUIET_FIELD}
+            className={cn(QUIET_FIELD, '@min-[36rem]:w-40 @min-[36rem]:shrink-0')}
             value={line.kind}
             onChange={(event) => isLineKind(event.target.value) && onPatch({ kind: event.target.value })}
           >
@@ -156,7 +161,7 @@ function ChangeRow({ line, index, count, choices, errors, open, onToggle, onPatc
             aria-label={`Module, ${label}`}
             aria-invalid={bad('module_link')}
             aria-describedby={describedBy}
-            className={QUIET_FIELD}
+            className={cn(QUIET_FIELD, '@min-[36rem]:w-48 @min-[36rem]:shrink-0')}
             value={line.module_link}
             onChange={(event) => onPatch({ module_link: event.target.value })}
           >
@@ -169,7 +174,7 @@ function ChangeRow({ line, index, count, choices, errors, open, onToggle, onPatc
           </NativeSelect>
         </div>
 
-        <div className="min-w-0">
+        <div className="min-w-0 @min-[36rem]:order-last @min-[36rem]:basis-full @min-[49rem]:order-none @min-[49rem]:flex-1">
           <Input
             type="text"
             aria-label={`Title, ${label}`}
@@ -183,11 +188,11 @@ function ChangeRow({ line, index, count, choices, errors, open, onToggle, onPatc
           {cue && <p id={cueId} data-cue className="mt-0.5 text-xs leading-4 text-muted-foreground">{cue}</p>}
         </div>
 
-        <div className="flex items-center justify-between gap-2 sm:contents">
+        <div className="flex items-center justify-between gap-2 @min-[36rem]:contents">
           <Button
             type="button"
             variant="ghost"
-            className={cn(TEXT_BUTTON, 'px-2')}
+            className={cn(TEXT_BUTTON, 'px-2 @min-[36rem]:ml-auto @min-[49rem]:ml-0')}
             aria-expanded={open}
             aria-controls={panelId}
             aria-describedby={cue ? cueId : undefined}
@@ -208,20 +213,20 @@ function ChangeRow({ line, index, count, choices, errors, open, onToggle, onPatc
 
       <div id={panelId} hidden={!open}>
         {open && (
-          <div className="mt-3 grid gap-4 md:grid-cols-12">
-            <div className="md:col-span-12">
+          <div className="mt-3 grid gap-4 @min-[44rem]:grid-cols-12">
+            <div className="@min-[44rem]:col-span-12">
               <Field label="Detail" hint={`Optional, up to ${LIMITS.detail} characters`} error={errors[`${at}.detail`]}>
-                {(control) => <Textarea {...control} rows={2} className="min-h-16" value={line.detail} onChange={(event) => onPatch({ detail: event.target.value })} />}
+                {(control) => <Textarea {...control} rows={2} className={cn('min-h-16', AREA)} value={line.detail} onChange={(event) => onPatch({ detail: event.target.value })} />}
               </Field>
             </div>
 
-            <div className="md:col-span-7">
+            <div className="@min-[44rem]:col-span-7">
               <Field label="Action for administrators" hint="Only when an administrator has to do something after this change" error={errors[`${at}.admin_action`]}>
                 {(control) => <Input {...control} type="text" className={QUIET_FIELD} value={line.admin_action} onChange={(event) => onPatch({ admin_action: event.target.value })} />}
               </Field>
             </div>
 
-            <div className="md:col-span-5">
+            <div className="@min-[44rem]:col-span-5">
               <Field label="Pull requests" hint="For example hp_erp#677 g2gv0#472. Only platform owners see these" error={errors[`${at}.refs`]}>
                 {(control) => <Input {...control} type="text" className={QUIET_FIELD} value={line.refs} onChange={(event) => onPatch({ refs: event.target.value })} />}
               </Field>
