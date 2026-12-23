@@ -17,6 +17,7 @@ import {
   Users,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { AiFieldAssistant } from '@/components/ai/AiFieldAssistant'
 import { Card, CardContent } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import {
@@ -412,6 +413,19 @@ export function DepartmentDetailPage({
 
               {isEditingDescription ? (
                 <div className="space-y-2">
+                  <div className="flex justify-end">
+                    <AiFieldAssistant
+                      value={descriptionDraft}
+                      onApply={setDescriptionDraft}
+                      fieldType="description"
+                      label="Department description"
+                      module="organization"
+                      page="Department detail"
+                      entityType="department"
+                      related={{ Department: department.name }}
+                      disabled={isSavingDescription}
+                    />
+                  </div>
                   <textarea
                     value={descriptionDraft}
                     onChange={(event) => setDescriptionDraft(event.target.value)}
