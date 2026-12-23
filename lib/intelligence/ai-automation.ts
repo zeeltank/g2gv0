@@ -115,6 +115,7 @@ export type AskResult =
   | { decision: 'use_existing'; message: string; agent: { agent_key: string; name: string; purpose: string } }
   | { decision: 'need_info'; message: string; questions: { question: string; why: string }[] }
   | { decision: 'proposal'; message: string; proposal_id: string; tables: string[] }
+  | { decision: 'suggest'; message: string; suggestions: { title: string; description: string; agent_key: string | null }[] }
   | { decision: 'cannot'; message: string }
 
 /** "Tell me what you need": the AI uses an existing agent, asks a question, or builds a proposal, from the module's real data. */

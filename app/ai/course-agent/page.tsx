@@ -11,8 +11,9 @@
  * Builder, check it, and publish it yourself.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { AlertTriangle, ArrowLeft, Check, Loader2, X } from 'lucide-react'
 
 import { useAuth } from '@/hooks/use-auth'
@@ -23,10 +24,20 @@ import { LMS_COURSE_BUILDER_ACCESS_LINK } from '@/lib/gtg-navigation'
 import { lmsCatalogService, type CatalogDepartment, type CatalogJobRole } from '@/services/lms'
 
 export default function CourseAgentPage() {
+  return (
+    <Suspense fallback={null}>
+      <CourseAgent />
+    </Suspense>
+  )
+}
+
+function CourseAgent() {
   const { user } = useAuth()
+  // Arriving from "Build an agent for any module" with the requirement already typed there.
+  const given = useSearchParams().get('requirement')
   const [departments, setDepartments] = useState<CatalogDepartment[]>([])
   const [jobRoles, setJobRoles] = useState<CatalogJobRole[]>([])
-  const [requirement, setRequirement] = useState('')
+  const [requirement, setRequirement] = useState((given ?? '').slice(0, 2000))
   const [departmentId, setDepartmentId] = useState('')
   const [jobrole, setJobrole] = useState('')
   const [modules, setModules] = useState(3)
