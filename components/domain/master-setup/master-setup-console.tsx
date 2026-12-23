@@ -14,6 +14,7 @@ import { COPY } from './copy'
 import { AreaList } from './area-list'
 import { capabilityScaleKind } from './capability-scale-form'
 import { credentialRemindersKind } from './credential-reminders-form'
+import { documentNumbersKind } from './document-numbers-form'
 import { hiringStagesKind } from './hiring-stages-form'
 import { leavePolicyKind } from './leave-policy-form'
 import { outreachLimitsKind } from './outreach-limits-form'
@@ -41,6 +42,7 @@ const OPENERS: Readonly<Record<string, Opener>> = {
   'capability.credential_reminders': opener(credentialRemindersKind),
   'talent.hiring_stages': opener(hiringStagesKind),
   'crm.outreach_limits': opener(outreachLimitsKind),
+  'crm.document_numbers': opener(documentNumbersKind),
 }
 
 export interface MasterSetupConsoleProps {

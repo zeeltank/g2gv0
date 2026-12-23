@@ -284,6 +284,37 @@ export interface PreviewOutreachExample {
   code: string | null
 }
 
+/** The three kinds of document that are numbered, in the order the screen shows them. */
+export type NumberedDocument = 'invoice' | 'quote' | 'order'
+
+/** `random` is the code the system has always made (`INV-` and eight capitals); `series` is the organisation's own unbroken count, like `INV/2026-27/00042`. */
+export type NumberingMode = 'random' | 'series'
+
+/** What goes between the parts of a number: a slash or a dash. The same for the three kinds. */
+export type NumberSeparator = '/' | '-'
+
+/**
+ * How one kind of document is numbered: its `mode`, the letters a series starts with (`prefix`, 1 to 12 letters, digits or dashes), the digits the count is filled with zeros up to (`digits`,
+ * a whole number from 3 to 8), and whether the financial year is in the number so that the count starts again at 1 each year (`with_year`).
+ */
+export interface DocumentNumbersKindPayload {
+  mode: NumberingMode
+  prefix: string
+  digits: number
+  with_year: boolean
+}
+
+/**
+ * "Document numbers" (`crm.document_numbers`): the `separator` and, for `invoice`, `quote` and `order`, how that kind is numbered. Every key is always sent and nothing else is stored. A kind
+ * that is `random` keeps the code the system makes today; its other three fields only matter for a `series`.
+ */
+export interface DocumentNumbersPayload {
+  separator: NumberSeparator
+  invoice: DocumentNumbersKindPayload
+  quote: DocumentNumbersKindPayload
+  order: DocumentNumbersKindPayload
+}
+
 export interface PolicyPreset {
   key: string
   label: string
@@ -428,6 +459,9 @@ export interface PreviewResult {
     daily_cap?: number | null
     weekly_per_contact?: number | null
     quiet?: { from: string; to: string } | null
+    /** Document numbers only: the financial year of the day asked about (`2026-27`, or `2027` when the year starts in January), and the number the next document of each kind would get under the rule on screen (`next`, by kind; null for a kind that is a random code). */
+    fy?: string
+    next?: Partial<Record<NumberedDocument, string | null>>
   }
 }
 
