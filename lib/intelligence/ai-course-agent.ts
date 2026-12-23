@@ -24,6 +24,23 @@ export interface CoursePlan {
   modules: { title: string; description: string; lessons: { title: string; body: string }[] }[]
   quiz: { name: string; pass_percent: number; questions: { question: string; points: number; options: { answer: string; correct: boolean }[] }[] } | null
   certification: { issue: boolean; validity_months: number | null }
+  /** Set when the name was already taken in the department and a free one was chosen. */
+  notice?: string | null
+  /** The organisation's own competencies this course is mapped to (checked against the real list). */
+  competencies?: { id: number; name: string; proficiency_level: number; is_primary: boolean }[]
+  /** Which small agents worked on this plan, in order. */
+  team?: TeamMember[]
+}
+
+export interface TeamMember {
+  key: string
+  name: string
+  job: string
+  status: 'done' | 'failed'
+  /** True when the agent was found in the shared engine's registry. */
+  reused: boolean
+  ms: number
+  detail: string
 }
 
 export interface CourseStep {

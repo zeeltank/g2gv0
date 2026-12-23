@@ -14,12 +14,12 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, Check, Loader2, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Bot, Check, Loader2, X } from 'lucide-react'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { describeAiError } from '@/lib/intelligence/client'
-import { createCourse, planCourse, type CourseStep, type CoursePlan } from '@/lib/intelligence/ai-course-agent'
+import { createCourse, planCourse, type CourseStep, type CoursePlan, type TeamMember } from '@/lib/intelligence/ai-course-agent'
 import { LMS_COURSE_BUILDER_ACCESS_LINK } from '@/lib/gtg-navigation'
 import { lmsCatalogService, type CatalogDepartment, type CatalogJobRole } from '@/services/lms'
 
@@ -194,7 +194,17 @@ function CourseAgent() {
           {busy === 'plan' && <Loader2 className="size-4 animate-spin" />}
           Plan the course
         </button>
-        {busy === 'plan' && <p className="mt-2 text-xs text-muted-foreground">The AI is writing the course. This can take a minute or two.</p>}
+        {busy === 'plan' && (
+          <div className="mt-3" data-testid="team-working">
+            <p className="text-xs text-muted-foreground">A small team of agents is working on your course. This can take a minute.</p>
+            <ol className="mt-2 space-y-1 text-xs text-muted-foreground">
+              <li>1. Course Outline Agent — designs the modules and lessons</li>
+              <li>2. Course Lesson Writer Agent — writes each lesson (once per module)</li>
+              {Number(questions) > 0 && <li>3. Course Quiz Writer Agent — writes questions that test the lessons</li>}
+              <li>{Number(questions) > 0 ? '4' : '3'}. You review the plan; then the Course Builder steps save it as a draft</li>
+            </ol>
+          </div>
+        )}
       </section>
 
       {plan && (
@@ -215,13 +225,33 @@ function CourseAgent() {
             </p>
           )}
 
+          {plan.notice && <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="course-notice">{plan.notice}</p>}
+          <p className="mt-2 text-xs text-muted-foreground" data-testid="course-competencies">
+            <span className="font-medium text-foreground">Mapped to competencies: </span>
+            {plan.competencies && plan.competencies.length > 0
+              ? plan.competencies.map((c) => `${c.name} (level ${c.proficiency_level}${c.is_primary ? ', primary' : ''})`).join(', ')
+              : 'none matched in this organisation — you can map it in the Course Builder'}
+          </p>
+
+          {plan.team && plan.team.length > 0 && <AgentTeam team={plan.team} />}
+
           <h4 className="mt-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Content and modules</h4>
           <ol className="mt-1 list-decimal space-y-2 pl-5 text-sm">
             {plan.modules.map((m) => (
               <li key={m.title}>
                 <span className="font-medium text-foreground">{m.title}</span>
                 <ul className="mt-0.5 list-disc pl-5 text-xs text-muted-foreground">
-                  {m.lessons.map((l) => <li key={l.title}>{l.title}</li>)}
+                  {m.lessons.map((l) => (
+                    <li key={l.title}>
+                      {l.title}
+                      {l.body && (
+                        <details className="mt-0.5">
+                          <summary className="cursor-pointer text-[11px] text-primary">Read the lesson text</summary>
+                          <p className="mt-1 whitespace-pre-line text-xs leading-5 text-foreground/80">{l.body}</p>
+                        </details>
+                      )}
+                    </li>
+                  ))}
                 </ul>
               </li>
             ))}
@@ -275,6 +305,33 @@ function CourseAgent() {
           )}
         </section>
       )}
+    </div>
+  )
+}
+
+
+/** Who worked on the plan: the coordinator and each small agent, with what it did and whether it came from the shared engine. */
+function AgentTeam({ team }: { team: TeamMember[] }) {
+  const seconds = (ms: number) => (ms > 0 ? `${(ms / 1000).toFixed(1)}s` : '')
+  return (
+    <div className="mt-4 rounded-md border border-border bg-muted/30 p-3" data-testid="agent-team">
+      <h4 className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        <Bot className="size-3.5" /> {team.filter((t) => t.key !== 'settings').length} agents worked on this plan
+      </h4>
+      <ul className="mt-2 space-y-1.5">
+        {team.map((t, i) => (
+          <li key={`${t.key}-${i}`} className="flex flex-wrap items-start gap-x-2 text-xs">
+            <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
+            <span className="font-medium text-foreground">{t.name}</span>
+            <span className="text-muted-foreground">— {t.job}. {t.detail}{seconds(t.ms) ? ` · ${seconds(t.ms)}` : ''}</span>
+            {t.key !== 'settings' && (
+              <span className={`rounded px-1.5 py-0.5 text-[10px] ${t.reused ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                {t.reused ? 'from the shared engine' : 'built for this'}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
