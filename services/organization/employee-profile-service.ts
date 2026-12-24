@@ -7,15 +7,71 @@ import { apiClient, webClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { getLaravelContext, withLaravelParams } from '@/lib/laravel-context'
 
+/**
+ * One skill a job role lists, as the edit payload carries it (`jobroleSkills`; tbluserController::edit).
+ *
+ * `skill_id` and `title` are null when the role's skill text matches nothing in the skills library: such a row can be shown but not rated. `proficiency_level` is what the ROLE needs
+ * (1 to 5), written by the server as a number or as a numeric string.
+ */
+export interface RoleSkillRow {
+  jobrole_skill_id: number | null
+  jobrole: string | null
+  skill: string | null
+  skill_id: number | null
+  title: string | null
+  category: string | null
+  sub_category: string | null
+  description: string | null
+  proficiency_level: number | string | null
+  source?: string | null
+}
+
+/**
+ * One skill the PERSON has a row for (`userRatedSkills`): the skill matrix row joined to the skills library. `skill_level` is the level the person was given (1 to 5), or null when the row
+ * holds something else (a confirmation) and no level yet. The matrix row's own `id` is not a skill id: a skill is addressed by `skill_id`.
+ */
+export interface RatedSkillRow {
+  id: number
+  user_id: number | null
+  skill_id: number
+  skill_level: number | string | null
+  title: string | null
+  category: string | null
+  sub_category: string | null
+  description: string | null
+}
+
+/** One task of the person's job role (`jobroleTasks`), the first of each task name (the server groups by task). `id` is the key the readiness answer is matched on. */
+export interface RoleTaskRow {
+  id: number
+  jobrole?: string | null
+  critical_work_function: string | null
+  task: string | null
+}
+
+/**
+ * The job role's own row (`usersJobroleComponent`, the s_user_jobrole record). `responsibilities` is free text the organisation wrote for the ROLE: one sentence per line or a bulleted
+ * paragraph. It is null, with the rest of the payload, for a person without a job role.
+ */
+export interface JobRoleComponent {
+  id?: number
+  jobrole: string | null
+  department?: string | null
+  sub_department?: string | null
+  description?: string | null
+  responsibilities?: string | null
+}
+
 export interface EmployeeProfileFullResponse {
   status_code?: number | string
   status?: number | string
   message?: string
   data?: Record<string, any>
-  jobroleSkills?: any[]
+  jobroleSkills?: RoleSkillRow[]
   skills?: any[]
-  userRatedSkills?: any[]
-  jobroleTasks?: any[]
+  userRatedSkills?: RatedSkillRow[]
+  jobroleTasks?: RoleTaskRow[]
+  usersJobroleComponent?: JobRoleComponent | null
   userLevelOfResponsibility?: Record<string, any>
   user_profiles?: any[]
   employees?: any[]
@@ -181,6 +237,35 @@ export async function updateSkillRating(
   const ctx = context || getLaravelContext()
   const params = withLaravelParams(ctx)
   return apiClient.put(`/competency/employee-profiles/${id}/skills/${matrixId}`, { proficiency_level: level }, { params })
+}
+
+/**
+ * Saves the level (1 to 5) a person has reached in one skill: PUT /competency/employee-profiles/{userId}/skills/by-skill/{skillId}.
+ *
+ * The body is `{ skill_level }` and nothing else. The route also accepts lists of confirmed knowledge, ability, attitude and behaviour items; sending none of them leaves what is
+ * stored as it is, so this call can never overwrite them. It cannot CLEAR a level either: the route writes `skill_level` only when it is filled in, so a null is ignored and
+ * a screen offers no way to remove a level.
+ *
+ * `skillId` is the skills library id (`RoleSkillRow.skill_id`, `RatedSkillRow.skill_id`), never the matrix row's `id`. The route is for HR, administrators and managers; it
+ * answers 403 to anybody else and the server's own sentence is thrown as the message. The token goes in the Authorization header (apiClient), not in the address; the organisation
+ * is the one the token belongs to.
+ */
+export async function saveSkillLevel(
+  userId: string | number,
+  skillId: string | number,
+  level: number,
+): Promise<{ matrix_id: number; skill_id: number; title: string }> {
+  const response = await apiClient.put<{
+    status: number | string
+    message?: string
+    data: { matrix_id: number; skill_id: number; title: string }
+  }>(`/competency/employee-profiles/${userId}/skills/by-skill/${skillId}`, { skill_level: level })
+
+  if (String(response?.status) === '0') {
+    throw new Error(response?.message || 'The level was refused.')
+  }
+
+  return response.data
 }
 
 /**

@@ -54,7 +54,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import dagre from '@dagrejs/dagre'
 import { taskChartColors, categoricalColor, categoricalColors } from '@/lib/chart-colors'
-import { DependenciesTimeline } from '@/components/domain/support-projects/dependencies-timeline'
+import { DependenciesTimeline } from './dependencies-timeline'
 import { fromDateOnly } from '@/lib/date-only'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { taskService } from '@/services/task'

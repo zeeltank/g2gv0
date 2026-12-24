@@ -9,7 +9,7 @@ import { journey, setupUserStep, step, useOrgStep } from './fixtures'
 import { RETURN_STORAGE_KEY, rememberGuideAddress, rememberedGuideAddress } from './return-memory'
 
 /**
- * The return bar: a slim bar that shows only on a screen a step opened (`?ob=<step key>`), names the step, and links back to the checklist.
+ * The return bar: a slim bar that shows only on a screen a step opened (`?ob=<step key>`), names the step, and links back to the steps ("Back to the steps").
  *
  * It is mounted once in each of the two app shells, next to the Group banner. These tests render the component itself, on an address of its own, with a fake server behind the
  * client; where it sits in the shells is checked by reading the two shell files.
@@ -43,13 +43,13 @@ async function mountBar(world: GuideWorld, search: string, pathname = '/module/1
 const bar = (k: Awaited<ReturnType<typeof kit>>) => k.one('nav[data-onboarding-return]')
 
 describe('the return bar', () => {
-  it('names the step and links back to its checklist: a setup step to the Organisation setup tab on its journey', async () => {
+  it('names the step and links back to its steps: a setup step to the Organisation setup tab on its journey', async () => {
     const m = await mountBar({ journeys: { hrms: journey([SETUP, USE]) } }, 'ob=hrms.leave_types')
 
     assert.ok(bar(m.k))
     assert.equal(bar(m.k)!.getAttribute('aria-label'), 'Onboarding')
     assert.ok(bar(m.k)!.textContent!.includes('Onboarding: Add your leave types'))
-    const back = m.button('Back to checklist') as HTMLAnchorElement
+    const back = m.button('Back to the steps') as HTMLAnchorElement
     assert.equal(back.getAttribute('href'), '/platform-services/onboarding?journey=hrms', 'Organisation setup is the page\'s own first tab, so the address leaves it out')
     assert.match(back.className, /min-h-10/, 'a target of at least 40px')
     assert.match(back.className, /focus-visible:ring/)
@@ -58,16 +58,16 @@ describe('the return bar', () => {
   it('sends a first-use step back to My start, which the address then names', async () => {
     const m = await mountBar({ journeys: { hrms: journey([SETUP, USE]) } }, 'ob=hrms.first_leave')
 
-    assert.equal(m.button('Back to checklist')!.getAttribute('href'), '/platform-services/onboarding?tab=start&journey=hrms')
+    assert.equal(m.button('Back to the steps')!.getAttribute('href'), '/platform-services/onboarding?tab=start&journey=hrms')
   })
 
   it('goes by the scope of the step, not its kind: an organisation step of kind use is on Organisation setup, a personal step of kind setup is on My start', async () => {
     const hiring = await mountBar({ journeys: { talent: journey([useOrgStep()], { module: 'talent' }) } }, 'ob=talent.first_job')
-    assert.equal(hiring.button('Back to checklist')!.getAttribute('href'), '/platform-services/onboarding?journey=talent')
+    assert.equal(hiring.button('Back to the steps')!.getAttribute('href'), '/platform-services/onboarding?journey=talent')
     await disposeAll()
 
     const mine = await mountBar({ journeys: { hrms: journey([setupUserStep()]) } }, 'ob=hrms.my_bank')
-    assert.equal(mine.button('Back to checklist')!.getAttribute('href'), '/platform-services/onboarding?tab=start&journey=hrms')
+    assert.equal(mine.button('Back to the steps')!.getAttribute('href'), '/platform-services/onboarding?tab=start&journey=hrms')
   })
 
   it('reads the step\'s journey once, and writes nothing: the bar only links', async () => {
@@ -103,7 +103,7 @@ describe('the return bar', () => {
     const m = await mountBar({ journeys: { hrms: failure(404, 'There is nothing here for you.') } }, 'ob=hrms.leave_types')
 
     assert.equal(bar(m.k)!.querySelector('p')!.textContent, 'Onboarding')
-    assert.equal(m.button('Back to checklist')!.getAttribute('href'), '/platform-services/onboarding?journey=hrms')
+    assert.equal(m.button('Back to the steps')!.getAttribute('href'), '/platform-services/onboarding?journey=hrms')
   })
 
   it('still says "Onboarding" when the journey no longer holds the step (it left the person\'s list)', async () => {
@@ -116,13 +116,13 @@ describe('the return bar', () => {
     const remembered = { key: 'hrms.leave_types', address: '/platform-services/onboarding?module=hrms&tab=setup' }
     const m = await mountBar({ journeys: { hrms: journey([SETUP]) } }, 'ob=hrms.leave_types', '/module/12/x', remembered)
 
-    assert.equal(m.button('Back to checklist')!.getAttribute('href'), '/platform-services/onboarding?module=hrms&tab=setup')
+    assert.equal(m.button('Back to the steps')!.getAttribute('href'), '/platform-services/onboarding?module=hrms&tab=setup')
   })
 
   it('ignores what was written down for a different step', async () => {
     const m = await mountBar({ journeys: { hrms: journey([SETUP]) } }, 'ob=hrms.leave_types', '/module/12/x', { key: 'hrms.holidays', address: '/platform-services/onboarding?module=hrms' })
 
-    assert.equal(m.button('Back to checklist')!.getAttribute('href'), '/platform-services/onboarding?journey=hrms')
+    assert.equal(m.button('Back to the steps')!.getAttribute('href'), '/platform-services/onboarding?journey=hrms')
   })
 })
 

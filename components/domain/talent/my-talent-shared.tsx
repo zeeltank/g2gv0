@@ -194,15 +194,43 @@ export function MyError({
   )
 }
 
-/** A line that says something happened ("Marked complete: ..."). Always on the page, so a screen reader announces the change when the text arrives. */
-export function MyNotice({ notice }: { notice: { tone: 'ok' | 'error'; message: string } | null }) {
+/**
+ * A finished task, or a withdrawn resignation, stops being a button: the button that was pressed leaves the page and keyboard focus falls to the page behind (found by the
+ * keyboard run of 23 Dec 2026). When that has happened, nothing has focus, and focus goes to the line that says what happened, so the next Tab carries on from there. Focus that
+ * is somewhere real is never moved. `changed` is whatever the screen refreshes when the action is done (the tasks, the case), so the check is made after the refresh, not before.
+ * Give the returned ref to MyNotice as `lineRef`.
+ */
+export function useFocusOnNoticeWhenFocusIsLost(notice: { tone: 'ok' | 'error'; message: string } | null, changed: unknown) {
+  const line = React.useRef<HTMLParagraphElement>(null)
+  React.useEffect(() => {
+    if (notice?.tone !== 'ok' || typeof document === 'undefined') return
+    const check = () => {
+      const holder = document.activeElement
+      // Focus is lost when nothing has it, or when what has it was taken off the page (the button that was pressed).
+      if (!holder || holder === document.body || !holder.isConnected) line.current?.focus()
+    }
+    check()
+    // A question that has just been answered keeps focus inside itself until its closing animation ends, so the first check can be too early: look once more after it.
+    const later = window.setTimeout(check, 400)
+    return () => window.clearTimeout(later)
+  }, [notice, changed])
+  return line
+}
+
+/**
+ * A line that says something happened ("Marked complete: ..."). Always on the page, so a screen reader announces the change when the text arrives.
+ * `lineRef` is for useFocusOnNoticeWhenFocusIsLost.
+ */
+export function MyNotice({ notice, lineRef }: { notice: { tone: 'ok' | 'error'; message: string } | null; lineRef?: React.Ref<HTMLParagraphElement> }) {
   return (
     <div aria-live="polite" className="mt-4 empty:hidden">
       {notice ? (
         <p
+          ref={lineRef}
+          tabIndex={-1}
           role={notice.tone === 'error' ? 'alert' : 'status'}
           className={cn(
-            'rounded-lg border px-4 py-2 text-sm',
+            'rounded-lg border px-4 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             notice.tone === 'ok' ? 'border-success/30 bg-success/5 text-foreground' : 'border-destructive/30 bg-destructive/5 text-foreground',
           )}
         >

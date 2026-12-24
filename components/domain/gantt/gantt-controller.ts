@@ -20,6 +20,7 @@ import { civilFromDays } from '@/lib/gantt/dates'
 import { fitsInOneBatch, toBatchBody, type MoveDependentsProposal } from '@/lib/gantt/deps'
 import { planIntent, writeFor, type DragIntent, type Plan, type PlanResult, type Refusal } from '@/lib/gantt/intents'
 import { liveMessage } from '@/lib/gantt/keyboard'
+import { ancestorKeys } from '@/lib/gantt/layout'
 import {
   GanttFeedError,
   normalizeFeed,
@@ -45,8 +46,8 @@ import {
 } from '@/lib/gantt/pending'
 import { getLaravelContext, isLaravelContextReady, type LaravelContext } from '@/lib/laravel-context'
 import { taskService } from '@/services/task'
-import { scheduleBatch, scheduleTask, type BatchOutcome, type ScheduleOutcome } from '@/services/support-projects/schedule'
-import type { GanttFeedParams, GanttFeedResponse } from '@/types/support-projects'
+import { scheduleBatch, scheduleTask, type BatchOutcome, type ScheduleOutcome } from '@/services/task/schedule'
+import type { GanttFeedParams, GanttFeedResponse } from '@/types/gantt'
 
 /** Tuning that tests turn down; the screen never changes it. */
 export const GANTT_TIMING = {
@@ -65,10 +66,19 @@ export interface GanttPerson {
   name: string
 }
 
+/** A project or a workstream the feed has shown, for the filters' lists and chips. A workstream names the project it sits under. */
+export interface GanttScopeOption {
+  id: string
+  name: string
+  projectId: string | null
+}
+
 export interface GanttSnapshot {
   phase: 'loading' | 'ready' | 'error'
   feed: GanttFeed | null
   error: string | null
+  /** The HTTP status of the answer that failed, where there was one (a 422 over the server's cap is told apart from a broken connection). */
+  errorStatus: number | null
   /** A new query is being read while the previous frame is still on screen. */
   refreshing: boolean
   pending: PendingState
@@ -77,6 +87,9 @@ export interface GanttSnapshot {
   saving: ReadonlySet<TaskId>
   /** Everybody who has had work on this timeline since it opened, so that a filter does not shrink its own list. */
   people: readonly GanttPerson[]
+  /** The projects and the workstreams the feed has shown since it opened (a filter on one of them does not take it out of its own list). */
+  projects: readonly GanttScopeOption[]
+  workstreams: readonly GanttScopeOption[]
   notices: readonly GanttNotice[]
   /** The newest polite announcement; `id` changes with every message so a repeated sentence is read again. */
   live: { id: number; text: string } | null
@@ -130,12 +143,17 @@ export class GanttController {
   private feed: GanttFeed | null = null
   private phase: GanttSnapshot['phase'] = 'loading'
   private error: string | null = null
+  private errorStatus: number | null = null
   private refreshing = false
   private pending: PendingState = EMPTY_PENDING
   private notices: GanttNotice[] = []
   private live: GanttSnapshot['live'] = null
   private people = new Map<string, string>()
   private peopleList: readonly GanttPerson[] = []
+  private projectMap = new Map<string, GanttScopeOption>()
+  private projectList: readonly GanttScopeOption[] = []
+  private workstreamMap = new Map<string, GanttScopeOption>()
+  private workstreamList: readonly GanttScopeOption[] = []
   private noticeCounter = 0
   private liveCounter = 0
 
@@ -172,11 +190,14 @@ export class GanttController {
       phase: this.phase,
       feed: this.feed,
       error: this.error,
+      errorStatus: this.errorStatus,
       refreshing: this.refreshing,
       pending: this.pending,
       shown: this.shown,
       saving: this.saving,
       people: this.peopleList,
+      projects: this.projectList,
+      workstreams: this.workstreamList,
       notices: this.notices,
       live: this.live,
       skipped: this.feed ? this.feed.problems.filter((problem) => SKIPPED_CODES.has(problem.code)).length : 0,
@@ -238,6 +259,7 @@ export class GanttController {
     if (mode === 'initial') {
       this.phase = 'loading'
       this.error = null
+      this.errorStatus = null
       this.changed()
     } else if (mode === 'params') {
       this.refreshing = true
@@ -251,8 +273,10 @@ export class GanttController {
       this.feed = feed
       this.phase = 'ready'
       this.error = null
+      this.errorStatus = null
       this.refreshing = false
       this.rememberPeople(feed)
+      this.rememberScope(feed)
       this.changed()
     } catch (reason) {
       if (!this.connected || token !== this.fetchToken) return
@@ -260,6 +284,8 @@ export class GanttController {
       if (mode === 'quiet') return
       this.phase = 'error'
       this.refreshing = false
+      const status = typeof (reason as { status?: unknown } | null)?.status === 'number' ? ((reason as { status: number }).status) : null
+      this.errorStatus = status
       this.error = reason instanceof GanttFeedError ? 'The answer of the server could not be read.' : reason instanceof Error && reason.message.trim() !== '' ? reason.message : 'The timeline could not be loaded.'
       this.changed()
     }
@@ -273,8 +299,42 @@ export class GanttController {
         this.people.set(assignee.id, assignee.name)
         grew = true
       }
+      // A person's group is named by its key (`group:person:12`): the header of the tasks of somebody who has no project.
+      const owner = row.kind === 'group' ? /^group:person:(\d+)$/.exec(row.key)?.[1] : undefined
+      if (owner !== undefined && row.title !== '' && this.people.get(owner) !== row.title) {
+        this.people.set(owner, row.title)
+        grew = true
+      }
     }
     if (grew) this.peopleList = [...this.people].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  /** The projects and workstreams the feed shows, kept for the filters: a list that shrank to what was chosen could not be widened again. */
+  private rememberScope(feed: GanttFeed): void {
+    let grewProjects = false
+    let grewWorkstreams = false
+    for (const row of feed.rows) {
+      if (row.kind === 'project' && this.projectMap.get(row.id)?.name !== row.title) {
+        this.projectMap.set(row.id, { id: row.id, name: row.title, projectId: null })
+        grewProjects = true
+      } else if (row.kind === 'workstream') {
+        let projectId: string | null = null
+        for (const above of ancestorKeys(feed, row.key)) {
+          const parent = feed.byKey.get(above)
+          if (parent?.kind === 'project') {
+            projectId = parent.id
+            break
+          }
+        }
+        const known = this.workstreamMap.get(row.id)
+        if (known?.name !== row.title || known.projectId !== projectId) {
+          this.workstreamMap.set(row.id, { id: row.id, name: row.title, projectId })
+          grewWorkstreams = true
+        }
+      }
+    }
+    if (grewProjects) this.projectList = [...this.projectMap.values()].sort((a, b) => a.name.localeCompare(b.name))
+    if (grewWorkstreams) this.workstreamList = [...this.workstreamMap.values()].sort((a, b) => a.name.localeCompare(b.name))
   }
 
   /* ── finding things ──────────────────────────────────────────────────── */

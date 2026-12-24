@@ -222,9 +222,9 @@ export function ChangeHistory({
         <>
           {/* The cap, no longer silent. */}
           {meta?.truncated && (
-            <Alert className="border-amber-500/40 bg-amber-500/10">
-              <AlertTriangle className="size-4 text-amber-600" />
-              <AlertDescription className="text-sm text-amber-900 dark:text-amber-200">
+            <Alert className="border-warning/40 bg-warning/5">
+              <AlertTriangle className="size-4 text-warning" />
+              <AlertDescription className="text-sm text-foreground">
                 Showing the {meta.returned} most recent of <strong>{meta.total}</strong> changes in
                 this month. Narrow it by employee or day to see the rest.
               </AlertDescription>
@@ -279,7 +279,7 @@ export function ChangeHistory({
                         // Its own badge, rather than italics buried in a column
                         // of times - "this day did not exist" is a different
                         // kind of fact from "it said 09:15".
-                        <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-xs font-medium text-sky-800 dark:text-sky-200">
+                        <span className="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-[color-mix(in_oklab,var(--primary)_50%,var(--foreground))]">
                           Day added
                         </span>
                       ) : (
@@ -312,7 +312,7 @@ export function ChangeHistory({
                           correction, and it could not be shown before because
                           nothing ever wrote that value. */}
                       {row.source === 'regularisation' && (
-                        <span className="text-xs text-indigo-700 dark:text-indigo-300">
+                        <span className="text-xs text-[color-mix(in_oklab,var(--chart-indigo)_50%,var(--foreground))]">
                           from the employee&apos;s own request
                         </span>
                       )}

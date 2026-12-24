@@ -3,7 +3,7 @@
  *
  * Pure, so the rules are tested without mounting a screen. The server holds the truth (the view); the form holds a DRAFT of the whole set, because saving is a sync: whatever is
  * not sent back is removed. Everything here keeps that in mind: a draft is always the COMPLETE list, a competency is never in it twice, and a level is 1 to 4 or empty. Level 5 does
- * not exist on this form: a task is never a reason to call anybody an Expert, and the server refuses it too.
+ * not exist on this form: a task is never a reason to rate anybody at the top level, and the server refuses it too.
  */
 import { DEFAULT_LEVEL_NAMES } from '@/lib/competency/proficiency-scale'
 import type { TaskCompetencyChoice, TaskCompetencyInput, TaskCompetencyLink, TaskCompetencySuggestion, TaskCompetencyView } from '@/services/task/competency-links'
@@ -74,12 +74,14 @@ export function pendingSuggestions(view: Pick<TaskCompetencyView, 'suggestions'>
 
 /**
  * The one honest paragraph about what this does. It never says a task raises a level unless the organisation switched that on, and when it did it says exactly when.
+ * The highest level a task can reach (4) is named with the organisation's own word for it (`names`: the Levels screen's words, the default set when none are given).
  */
-export function ruleSentence(rule: TaskCompetencyView['rule'] | null | undefined): string {
+export function ruleSentence(rule: TaskCompetencyView['rule'] | null | undefined, names: Record<number, string> = DEFAULT_LEVEL_NAMES): string {
   const base = 'Finishing this task records evidence for each competency below. When somebody other than the person who did the work checks and approves it, the evidence counts as verified.'
   if (!rule || !rule.task_moves_level) return `${base} It does not change anyone's level.`
+  const highest = names[MAX_TASK_LEVEL] || DEFAULT_LEVEL_NAMES[MAX_TASK_LEVEL]
 
-  return `${base} Once a person has ${rule.min_verified} verified task${rule.min_verified === 1 ? '' : 's'} for a competency within ${rule.window_days} days, their level can rise to the highest level set here, never above Advanced. It never lowers a level or replaces a rating a person set.`
+  return `${base} Once a person has ${rule.min_verified} verified task${rule.min_verified === 1 ? '' : 's'} for a competency within ${rule.window_days} days, their level can rise to the highest level set here, never above ${highest}. It never lowers a level or replaces a rating a person set.`
 }
 
 /** The sentence under an empty list, by who is looking. */

@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { useCycleRatingScale } from '@/hooks/use-performance'
 import { cn } from '@/lib/utils'
 import type {
   PerfAttachment,
@@ -353,6 +354,9 @@ function OverviewTab({
   onSubmitNote: () => void
   notes: PerfNote[]
 }) {
+  // The points this review's cycle is rated on: the boxes, the dot beside a rating and the team bar stop at it. The words of a rating come from the server, next to the rating.
+  const scaleMax = useCycleRatingScale(detail.cycle_id)
+
   // Progress along the stepper track: the share of stages already cleared.
   const completedSteps = detail.steps.filter((step) => step.status === 'completed').length
   const trackPct = detail.steps.length > 1 ? (completedSteps / (detail.steps.length - 1)) * 100 : 0
@@ -403,7 +407,7 @@ function OverviewTab({
             {detail.overall_rating === null ? (
               <span className="text-xs text-foreground">Not yet rated</span>
             ) : (
-              <RatingCell rating={detail.overall_rating} label={detail.overall_rating_label} />
+              <RatingCell rating={detail.overall_rating} label={detail.overall_rating_label} scaleMax={scaleMax} />
             )}
           </div>
         </div>
@@ -415,13 +419,13 @@ function OverviewTab({
             {detail.potential_rating === null ? (
               <span className="text-xs text-foreground">Not yet rated</span>
             ) : (
-              <RatingCell rating={detail.potential_rating} label={detail.potential_rating_label} />
+              <RatingCell rating={detail.potential_rating} label={detail.potential_rating_label} scaleMax={scaleMax} />
             )}
           </div>
         </div>
       </div>
 
-      <RatingEditor detail={detail} onSave={onSaveRatings} saving={saving} />
+      <RatingEditor detail={detail} scaleMax={scaleMax} onSave={onSaveRatings} saving={saving} />
 
       {/* Details grid */}
       <div className="mt-4 grid grid-cols-2 gap-x-2 gap-y-4 text-xs">
@@ -606,7 +610,7 @@ function OverviewTab({
               <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
                 <div
                   className="h-full bg-primary"
-                  style={{ width: `${Math.min(100, ((team.average_rating ?? 0) / 5) * 100)}%` }}
+                  style={{ width: `${Math.min(100, ((team.average_rating ?? 0) / scaleMax) * 100)}%` }}
                 />
               </div>
             </div>
@@ -787,27 +791,31 @@ function DocsTab({ attachments, loading }: { attachments: PerfAttachment[]; load
 /**
  * Record the ratings and comments for a review.
  *
- * ── WHY THE INPUTS STOP AT 5 WHEN THE API ACCEPTS 10 ────────────────────────
+ * ── WHY THE INPUTS STOP AT THE CYCLE'S SCALE ────────────────────────────────
  *
- * PUT /performance/reviews/{id} validates every rating as `numeric|min:0|max:10`,
- * but ResolvesPerformanceContext::ratingLabel() clamps to 1..5 before choosing a
- * band - so a 7.4 is stored happily and then rendered "7.4 - Outstanding", and a
- * 0 renders "0 - Below Expectations". That is audit finding F-62 and it is still
- * open at the API.
+ * Every review cycle is rated on its own scale of 3 to 10 points (5 until the
+ * cycle says otherwise), and the server words a rating by that scale. This form
+ * offers 1 up to the cycle's own number, so the screen will not be the thing that
+ * creates a rating outside it (audit finding F-62); the server refuses one in
+ * plain words as well, and that sentence is shown here.
  *
- * This form offers 1 to 5 because those are the values the product can actually
- * describe. It is not a fix for F-62 - a direct API caller can still send 9 - but
- * the screen will not be the thing that creates one.
+ * The five words under the boxes are written out only for a 5-point cycle, where
+ * they are the words the server uses. For any other scale the words come from the
+ * server, next to each rating once it is saved: nothing here maps a rating to a
+ * word.
  *
  * Collapsed by default: the panel looked a certain way before this existed and
  * should keep looking that way until somebody chooses to rate.
  */
 function RatingEditor({
   detail,
+  scaleMax,
   onSave,
   saving,
 }: {
   detail: PerfReviewDetail
+  /** The points this review's cycle is rated on. */
+  scaleMax: number
   onSave: (payload: ReviewUpdatePayload) => Promise<unknown>
   saving: boolean
 }) {
@@ -839,7 +847,7 @@ function RatingEditor({
       if (trimmed === '') continue
       const n = Number(trimmed)
       if (!Number.isFinite(n)) return 'Ratings must be numbers.'
-      if (n < 1 || n > 5) return 'Ratings run from 1 to 5.'
+      if (n < 1 || n > scaleMax) return `Ratings run from 1 to ${scaleMax}.`
     }
     return null
   }
@@ -906,14 +914,16 @@ function RatingEditor({
       )}
 
       <div className="grid grid-cols-2 gap-2">
-        <RatingField label="Self" value={draft.self_rating} onChange={(v) => set('self_rating', v)} />
-        <RatingField label="Manager" value={draft.manager_rating} onChange={(v) => set('manager_rating', v)} />
-        <RatingField label="Overall" value={draft.overall_rating} onChange={(v) => set('overall_rating', v)} />
-        <RatingField label="Potential" value={draft.potential_rating} onChange={(v) => set('potential_rating', v)} />
+        <RatingField label="Self" max={scaleMax} value={draft.self_rating} onChange={(v) => set('self_rating', v)} />
+        <RatingField label="Manager" max={scaleMax} value={draft.manager_rating} onChange={(v) => set('manager_rating', v)} />
+        <RatingField label="Overall" max={scaleMax} value={draft.overall_rating} onChange={(v) => set('overall_rating', v)} />
+        <RatingField label="Potential" max={scaleMax} value={draft.potential_rating} onChange={(v) => set('potential_rating', v)} />
       </div>
       <p className="-mt-1 text-[10px] text-muted-foreground">
-        1 Below Expectations · 2 Needs Improvement · 3 Meets · 4 Exceeds · 5 Outstanding. Leave a box
-        empty to leave that rating unchanged.
+        {scaleMax === 5
+          ? '1 Below Expectations · 2 Needs Improvement · 3 Meets · 4 Exceeds · 5 Outstanding. '
+          : `Ratings run from 1 to ${scaleMax} on this cycle. `}
+        Leave a box empty to leave that rating unchanged.
       </p>
 
       <div className="flex flex-col gap-1">
@@ -950,10 +960,13 @@ function RatingEditor({
 
 function RatingField({
   label,
+  max,
   value,
   onChange,
 }: {
   label: string
+  /** The most the cycle's scale allows. */
+  max: number
   value: string
   onChange: (value: string) => void
 }) {
@@ -963,7 +976,7 @@ function RatingField({
       <input
         type="number"
         min={1}
-        max={5}
+        max={max}
         step={0.1}
         value={value}
         onChange={(e) => onChange(e.target.value)}

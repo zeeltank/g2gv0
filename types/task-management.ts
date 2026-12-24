@@ -39,7 +39,8 @@ export interface Task {
  * finished); `due_today` is what is DUE today; `upcoming` has not started yet. `ongoing` is the person's standing responsibilities (CONTRACT C10.2): no date, listed apart.
  */
 export type MyTaskGroup = 'all' | 'today' | 'due_today' | 'upcoming' | 'recent' | 'subordinates' | 'ongoing'
-export type MyTaskPriority = 'High' | 'Medium' | 'Low'
+/** The name of one of the organisation's priorities: Urgent, High, Medium, Low, or one it added. The server says which are legal. */
+export type MyTaskPriority = string
 
 /**
  * What the caller may do to one task, decided by the server (see
@@ -379,7 +380,8 @@ export interface MyTaskDetailResponse {
 }
 
 export type ProjectStatus = 'PLANNING' | 'IN PROGRESS' | 'AT RISK' | 'COMPLETED' | 'ARCHIVED'
-export type ProjectPriority = 'High' | 'Medium' | 'Low'
+/** A project's priority is a name from the same list as a task's. */
+export type ProjectPriority = string
 
 export interface ProjectMember { id: string; name: string; role: string }
 export interface Workstream {
@@ -799,8 +801,11 @@ export interface ProjectPayload {
   department_ids?: string[]
   manager_id: string; team_size?: string; member_ids: string[]; priority: ProjectPriority; status?: ProjectStatus
   start_date: string; due_date: string; budget_estimate?: string; client_name?: string; regulatory_flags: string[]
-  /** CRM<->Project link (2026-10) - both optional, independent of each other. */
-  crm_organization_id?: string; crm_opportunity_id?: string
+  /**
+   * CRM<->Project link (2026-10) - both optional, independent of each other. For the organization the server reads an ABSENT key as "leave the connection as it is", a number as
+   * "connect this organization" and an explicit `null` as "remove the connection" (`lib/task/project-organization.ts` decides which one the form sends).
+   */
+  crm_organization_id?: string | number | null; crm_opportunity_id?: string
 }
 export interface ProjectOptions {
   users: Array<{ id: string; name: string }>

@@ -6,7 +6,13 @@
  */
 
 import type { ComponentType } from 'react'
-import type { AreaDetail, PolicyPayload } from '@/types/master-setup'
+import type { AreaDetail, PolicyPayload, PreviewResult } from '@/types/master-setup'
+
+/** What an area's own "What this does" body is given: the server's answer for the person on screen. */
+export interface PolicyPreviewProps {
+  result: PreviewResult
+  today: string
+}
 
 export interface PolicyFormProps<P> {
   detail: AreaDetail
@@ -46,4 +52,13 @@ export interface PolicyKind<P> {
   /** The month a leave year starts in, when the rule has one. */
   cycleMonth: (draft: P) => number | null
   Form: ComponentType<PolicyFormProps<P>>
+  /**
+   * What "What this does" draws under the server's sentences. Left out, the panel draws the leave year (the strip, the balance now and after, the arithmetic); an area that is
+   * not about leave brings its own, and then the history does not offer "See the year" either.
+   */
+  Preview?: ComponentType<PolicyPreviewProps>
+  /** The line beside Save about what a change leaves alone. Left out, it is the one for leave: "Approved leave is not changed." */
+  saveNote?: string
+  /** Whether the preview can be shown for a named person. Left out it can; false for a rule that is the same for everybody, where "Show for" would change nothing. */
+  byPerson?: boolean
 }

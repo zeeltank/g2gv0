@@ -3,6 +3,8 @@ import { buildApiUrl } from '@/services/core/api-client'
 import { employeeDirectoryService, type ReferenceData } from '@/services/organization/employee-directory'
 import { getLaravelContext, withLaravelParams } from '@/lib/laravel-context'
 import { collectAllPages, type EmployeeOptionsPage } from '@/services/competency/employee-options'
+import { readStageList } from '@/lib/master-setup/hiring-stages'
+import type { HiringStagesResponse } from '@/types/master-setup'
 import type { Role } from '@/types/role'
 import type {
   CandidateKanbanResponse, CandidateProfileApi, CandidateScreeningResponse, FeedbackApi, FeedbackPayload, FunnelResponse, InterviewApi, InterviewerApi, InterviewPanelApi,
@@ -312,6 +314,15 @@ export const recruitmentService = {
   async getTeamOverview() {
     const result = await apiClient.get<{ data: TeamOverviewApi; recent_team_updates?: string[] }>('/talent/team-overview', contextParams())
     return result
+  },
+  /**
+   * The seven hiring stages in their fixed order (Master setup > Hiring stages): each with the organisation's word for it, the standard word, the stored statuses that fall in it and
+   * the status a move into it writes. `null` when the answer holds no list that can be read, so the screens keep their own rules and words.
+   *
+   * NO SUBJECT IS SENT. The organisation and the person come from the bearer token apiClient adds, as in services/talent/recruitment-bulk.ts.
+   */
+  async getHiringStages() {
+    return readStageList(await apiClient.get<HiringStagesResponse>('/talent/hiring-stages'))
   },
 
   /**

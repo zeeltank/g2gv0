@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { ScheduleExpected } from '@/types/support-projects'
+import type { ScheduleExpected } from '@/types/gantt'
 import type { DateWindow } from './model'
 import {
   EMPTY_PENDING,

@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 import { usePathname, useSearchParams } from 'next/navigation'
 
 import { GUIDE_PATH, guideHref, moduleOfStepKey, parseReturnKey, tabOfScope } from '@/lib/onboarding-guide/guide'
@@ -10,7 +11,7 @@ import { fetchJourney } from '@/services/onboarding-guide/api'
 import type { JourneyStep } from '@/services/onboarding-guide/types'
 
 /**
- * A slim bar under the header of the screen a step opened, only while the address says `?ob=<step key>`:  "Onboarding: Add your leave types   Back to checklist".
+ * A slim bar under the header of the screen a step opened, only while the address says `?ob=<step key>`:  "Onboarding: Add your leave types   Back to the steps".
  * It renders nothing otherwise, not an empty strip, so no other screen loses any height; the Group banner above it follows the same rule.
  *
  * It names the step by reading the step's journey; until that arrives, or if it cannot, it says "Onboarding" and still offers the way back, because the way back is the point.
@@ -62,13 +63,14 @@ function ReturnBarFor({ stepKey }: { stepKey: string }) {
   const back = own?.remembered ?? guideHref({ module: moduleOfStepKey(stepKey), tab: step ? tabOfScope(step.scope) : undefined })
 
   return (
-    <nav aria-label="Onboarding" data-onboarding-return className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-muted/40 px-4 py-1 text-sm md:px-6">
+    <nav aria-label="Onboarding" data-onboarding-return className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border border-l-4 border-l-primary bg-muted/40 px-4 py-1 text-sm md:px-6">
       <p className="min-w-0 break-words text-foreground">{step ? `Onboarding: ${step.title}` : 'Onboarding'}</p>
       <Link
         href={back}
-        className="inline-flex min-h-10 items-center rounded-md px-2 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        Back to checklist
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Back to the steps
       </Link>
     </nav>
   )

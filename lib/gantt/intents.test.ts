@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { ScheduleExpected } from '@/types/support-projects'
+import type { ScheduleExpected } from '@/types/gantt'
 import { formatDay, parseDay, type Day } from './dates'
 import { feed, milestone, task } from './fixtures'
 import { clampDue, clampStart, planIntent, planMilestoneMove, scheduleBody, writeFor, type DragIntent, type Plan, type PlanResult } from './intents'

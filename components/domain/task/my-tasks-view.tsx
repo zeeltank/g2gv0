@@ -22,6 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { cardQuery, columnCountText, dueDisplay, formatDueDay, groupFromSearch, type MyTaskCard } from '@/lib/task/ongoing-display'
+import { priorityChoices } from '@/lib/task/priority-choices'
 import { ongoingLast } from '@/lib/task/task-kind'
 import { taskService } from '@/services/task'
 import { OngoingBadge } from './ongoing-badge'
@@ -29,9 +30,9 @@ import { PriorityBadge } from './priority-badge'
 import type {
   MyTask,
   MyTaskGroup,
-  MyTaskPriority,
   MyTaskSummary,
   TaskPagination,
+  TaskPriorityOption,
   TaskStatus,
   TaskStatusOption,
 } from '@/types/task-management'
@@ -85,7 +86,9 @@ export function MyTasksView() {
   const [group, setGroup] = useState<MyTaskGroup>('all')
   const [status, setStatus] = useState<string>('all')
   const [statusOptions, setStatusOptions] = useState<TaskStatusOption[]>(SYSTEM_STATUS_OPTIONS)
-  const [priority, setPriority] = useState<MyTaskPriority | 'all'>('all')
+  // A priority is a name: the organisation's own list (Urgent, High, Medium, Low and any it added), as the server sends it with each answer. Null until the first answer.
+  const [priorityOptions, setPriorityOptions] = useState<TaskPriorityOption[] | null>(null)
+  const [priority, setPriority] = useState<string>('all')
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -146,6 +149,9 @@ export function MyTasksView() {
       setPagination(response.data.pagination)
       if (response.data.filters.status_options?.length) {
         setStatusOptions(response.data.filters.status_options)
+      }
+      if (response.data.filters.priority_options?.length) {
+        setPriorityOptions(response.data.filters.priority_options)
       }
     } catch (reason) {
       setTasks([])
@@ -302,12 +308,11 @@ export function MyTasksView() {
           />
           <Select
             value={priority}
-            onChange={(value) => { setPriority(value as MyTaskPriority | 'all'); setPage(1) }}
+            onChange={(value) => { setPriority(value); setPage(1) }}
             options={[
               { label: 'All Priorities', value: 'all' },
-              { label: 'High', value: 'High' },
-              { label: 'Medium', value: 'Medium' },
-              { label: 'Low', value: 'Low' },
+              // The organisation's own list, as the server sent it (Urgent first); the three it has always had until the first answer.
+              ...priorityChoices(priorityOptions).map((choice) => ({ label: choice.name, value: choice.name })),
             ]}
             className="w-full sm:w-40"
           />

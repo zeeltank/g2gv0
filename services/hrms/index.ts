@@ -17,6 +17,8 @@ export * from './payroll'
 export * from './employee'
 // F-130. My HR - the employee's own view of themselves.
 export * from './my-hr'
+// Shift / schedule merge: the schedule overview, department defaults and the switches (contract 3.2, 3.3, 3.6).
+export * from './schedules'
 
 export interface AttendanceRecord {
   id: string
@@ -288,6 +290,15 @@ export interface MyOfficeHoursResponse {
     pending: OfficeHoursRequestRow | null
     /** Recently decided requests, newest first. */
     history: OfficeHoursRequestRow[]
+    /**
+     * The shift this person is on, or null. Added by the shift/schedule merge (contract 3.4); absent on a
+     * server that has not got it, which the screen treats as "no shift to show".
+     */
+    shift?: { id: number; name: string; color: string | null; category: string | null } | null
+    /** 'shift' | 'custom' | 'unset'. Absent on an older server. */
+    kind?: 'shift' | 'custom' | 'unset'
+    /** The current week, seven rows. Same as `current`; carried so the strip does not depend on the older key. */
+    week?: OfficeHoursDay[]
   }
 }
 
@@ -430,6 +441,12 @@ export interface AttendanceGridCell {
   edited: boolean
   shift_in: string | null
   shift_out: string | null
+  /**
+   * The server's own verdict on lateness (one rule for every screen, contract section 5). Optional so this
+   * ships before the server does; when absent the client falls back to comparing the punch with `shift_in`.
+   */
+  is_late?: boolean
+  late_minutes?: number
 }
 
 export interface AttendanceGridDay {

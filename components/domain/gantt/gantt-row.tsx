@@ -1,15 +1,15 @@
 'use client'
 
 import { useId, type MouseEvent } from 'react'
-import { ChevronDown, ChevronRight, Flag, Link2, Ticket } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronRight, Flag, Link2, Lock, Ticket, UserRound } from 'lucide-react'
 import type { Day } from '@/lib/gantt/dates'
 import type { LayoutRow } from '@/lib/gantt/layout'
-import { taskOf } from '@/lib/gantt/model'
+import { isGroup, taskOf } from '@/lib/gantt/model'
 import { cn } from '@/lib/utils'
 import { TimelineShape, type ShapeHandlers } from './gantt-shapes'
 import { StatusIcon } from './status-icon'
 import { statusKind } from './status'
-import { dueText, firstNameOf, groupCount, initialsOf, rowName, rowTitle } from './text'
+import { dueText, eventPlace, firstNameOf, groupCount, initialsOf, rowName, rowTitle } from './text'
 
 /**
  * ONE ROW OF THE TREEGRID: the left cells (sticky, so they stay put while the timeline scrolls sideways) and the timeline cell, in one `role="row"` (research C Part 3, APG treegrid).
@@ -68,6 +68,8 @@ export interface GanttRowProps {
 function RowIcon({ item }: { item: LayoutRow }) {
   const { row } = item
   if (row.kind === 'project' || row.kind === 'workstream') return <span className="size-4 shrink-0" aria-hidden="true" />
+  if (row.kind === 'group') return <UserRound className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+  if (row.kind === 'event') return <CalendarDays className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
   if (row.kind === 'milestone') return <Flag className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
   if (row.kind === 'ticket' && !row.task) return <Ticket className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
   return <StatusIcon kind={statusKind(taskOf(row)?.status)} late={item.overdue} />
@@ -75,7 +77,16 @@ function RowIcon({ item }: { item: LayoutRow }) {
 
 function Assignee({ item }: { item: LayoutRow }) {
   const { row } = item
-  if (row.kind === 'project' || row.kind === 'workstream' || row.kind === 'milestone') return <div role="gridcell" className="min-w-0" />
+  if (isGroup(row) || row.kind === 'milestone') return <div role="gridcell" className="min-w-0" />
+  if (row.kind === 'event') {
+    // The lock is said in words beside the title (the whole sentence is the title of the cell and the words of the popover): an event is changed in the Task Calendar.
+    return (
+      <div role="gridcell" title={row.lock.reason} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <Lock className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+        <span className="min-w-0 truncate">{eventPlace(row.lock.reason)}</span>
+      </div>
+    )
+  }
   const assignee = taskOf(row)?.assignee ?? null
   if (!assignee || assignee.name === '') {
     return (
@@ -98,7 +109,7 @@ function Assignee({ item }: { item: LayoutRow }) {
 
 function Title({ item }: { item: LayoutRow }) {
   const { row } = item
-  const group = row.kind === 'project' || row.kind === 'workstream'
+  const group = isGroup(row)
   const number = row.kind === 'ticket' && !row.redacted ? row.number : null
   return (
     <span className={cn('min-w-0 flex-1 truncate text-left text-sm', group && 'font-medium')} title={rowTitle(row)}>
@@ -114,8 +125,8 @@ function Title({ item }: { item: LayoutRow }) {
 
 export function GanttRow({ item, today, leftWidth, timelineWidth, rowHeight, compact, active, selected, saving, blockedReason, showLock, floating, description, helpId, rowIndex, handlers }: GanttRowProps) {
   const { row } = item
-  const group = row.kind === 'project' || row.kind === 'workstream'
-  const clickable = row.kind === 'milestone' || taskOf(row) !== null
+  const group = isGroup(row)
+  const clickable = row.kind === 'milestone' || row.kind === 'event' || taskOf(row) !== null
   const name = rowName(item, today)
   const count = group ? groupCount(row) : null
   const alsoIn = item.alsoIn.map((project) => project.title ?? 'another project').join(', ')

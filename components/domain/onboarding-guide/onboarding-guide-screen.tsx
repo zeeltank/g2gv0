@@ -6,10 +6,9 @@ import { PageTabs, TabPanel, useUrlTab } from '@/components/shared/scaffolds'
 import { GUIDE_TABS, TAB_LABEL, journeysForTab, nextUnfinished, pickJourney, tabsFor, type GuideTab } from '@/lib/onboarding-guide/guide'
 import { fetchOverview, markSeen } from '@/services/onboarding-guide/api'
 import type { JourneySummary, OnboardingModule, OnboardingOverview } from '@/services/onboarding-guide/types'
-import { cn } from '@/lib/utils'
 import { LoadingRows, Notice } from './guide-parts'
 import { JourneyView, type StepLinks } from './journey-view'
-import { ModuleList } from './module-list'
+import { ModuleCards } from './module-cards'
 import { PeopleTab } from './people-tab'
 import { useJourneyParam, useLoaded, useRefetchOnFocus, useRefresh } from './use-guide-data'
 
@@ -23,8 +22,8 @@ const NO_ROLE = 'Your account has no role yet, so there are no steps to show. Co
 /**
  * The Onboarding screen, central or pinned to one module.
  *
- * - Central (`module` undefined): a list of journeys on the left, one journey on the right.
- * - Pinned (`module` set, from `?module=` in a module's strip): the list is not drawn and the journey fills the page.
+ * - Central (`module` undefined): a grid of journey cards above, the chosen journey below it (a select instead of the grid below 640px).
+ * - Pinned (`module` set, from `?module=` in a module's strip): the cards are not drawn and the journey fills the page. The whole screen is in the K12 onboarding look, in the product's own colours (the blue is the `--primary` token, not a colour of its own).
  *
  * It reads the overview once for the whole page and the journey it shows; both are read again when the person comes back to the window and after every change they make.
  * What it shows is whatever the server last said. `links` turns a step's address into this person's own path (their menu is the only thing that can), and is a prop so the
@@ -136,8 +135,8 @@ function JourneyTab({ tab, overview, pinned, asked, onChoose, links, refresh, on
   }
 
   return (
-    <div className={cn('mt-6 grid gap-6', showList && 'sm:grid-cols-[16rem_minmax(0,1fr)]')}>
-      {showList && <ModuleList journeys={listed} tab={tab} selected={selected.module} onSelect={onChoose} />}
+    <div className="mt-6 flex flex-col gap-6">
+      {showList && <ModuleCards journeys={listed} tab={tab} selected={selected.module} onSelect={onChoose} />}
       <JourneyView
         key={`${selected.module}:${tab}`}
         module={selected.module}

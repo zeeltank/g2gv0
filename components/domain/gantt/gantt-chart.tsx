@@ -68,6 +68,11 @@ export interface GanttChartProps {
   handlers: RowHandlers
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
   onScrollEdges?: (edges: { left: boolean; right: boolean }) => void
+  /**
+   * Take all the height the parent leaves (a flex column with a bounded height) instead of the page-flow cap of 72 % of the window: the chart then has its own vertical scroll and its sticky header
+   * at any window size. The parent must give it room (`min-h-0`); without a bounded parent it is as tall as its rows.
+   */
+  fill?: boolean
   ref?: Ref<GanttChartHandle>
 }
 
@@ -101,7 +106,7 @@ function focusIn(scroller: HTMLElement | null, key: RowKey, target: FocusTarget)
   return true
 }
 
-export function GanttChart({ model, refreshing, label, activeKey, selectedKey, saving, readOnlyReason, floating, dropDay, notesFor, helpId, pinnedKeys, handlers, onKeyDown, onScrollEdges, ref }: GanttChartProps) {
+export function GanttChart({ model, refreshing, label, activeKey, selectedKey, saving, readOnlyReason, floating, dropDay, notesFor, helpId, pinnedKeys, handlers, onKeyDown, onScrollEdges, fill = false, ref }: GanttChartProps) {
   const { layout, timeline } = model
   const rows = layout.rows
   const rowHeight = layout.rowHeight
@@ -249,8 +254,8 @@ export function GanttChart({ model, refreshing, label, activeKey, selectedKey, s
       aria-busy={refreshing || undefined}
       aria-readonly={readOnlyReason !== null ? true : undefined}
       data-gantt-scroller
-      className={cn('relative overflow-auto rounded-lg border border-border bg-card', refreshing && 'opacity-60 transition-opacity motion-reduce:transition-none')}
-      style={{ maxHeight: 'min(72vh, 760px)', scrollPaddingLeft: leftWidth, scrollPaddingTop: GANTT_HEADER_HEIGHT }}
+      className={cn('relative overflow-auto rounded-lg border border-border bg-card', fill && 'min-h-0 flex-1 overscroll-contain', refreshing && 'opacity-60 transition-opacity motion-reduce:transition-none')}
+      style={{ maxHeight: fill ? undefined : 'min(72dvh, 760px)', scrollPaddingLeft: leftWidth, scrollPaddingTop: GANTT_HEADER_HEIGHT }}
       onScroll={onScroll}
       onKeyDown={onKeyDown}
     >
@@ -261,6 +266,8 @@ export function GanttChart({ model, refreshing, label, activeKey, selectedKey, s
           {windowed.indices.map((index) => {
             const item = rows[index]
             const blocked = readOnlyReason ?? item.moveability?.reason ?? null
+            // A row with no task has nothing to block, except an event, which is locked for good and says so.
+            const blockable = item.taskId !== null || item.row.kind === 'event'
             return (
               <GanttRow
                 key={item.key}
@@ -273,10 +280,10 @@ export function GanttChart({ model, refreshing, label, activeKey, selectedKey, s
                 active={item.key === activeRowKey}
                 selected={item.key === selectedKey}
                 saving={item.taskId !== null && saving.has(item.taskId)}
-                blockedReason={item.taskId === null ? null : blocked}
+                blockedReason={blockable ? blocked : null}
                 showLock={item.moveability !== null && !item.moveability.canMove && !item.completed}
                 floating={floating !== null && item.taskId === floating.taskId ? floating.text : null}
-                description={[item.taskId === null ? null : blocked, ...notesFor(item)].filter(Boolean).join(' ')}
+                description={[blockable ? blocked : null, ...notesFor(item)].filter(Boolean).join(' ')}
                 helpId={helpId}
                 rowIndex={index + 2}
                 handlers={handlers}

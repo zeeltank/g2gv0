@@ -9,13 +9,21 @@ import { Badge } from '@/components/ui/badge'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
+import { placeOf, type GeoPlace } from '@/lib/geo/geo-model'
 import {
   SectionCard,
   FormField,
   TextInput,
   SelectInput,
-  TextArea,
 } from './components'
+import {
+  DEFAULT_DIAL_CODE,
+  phoneProblem,
+  postalCodeProblem,
+  type DialChoice,
+} from './organization-profile-model'
+import { PhoneNumberField } from './phone-number-field'
+import { RegisteredAddressFields } from './registered-address-fields'
 
 type OrganizationData = {
   id?: number
@@ -31,12 +39,14 @@ type OrganizationData = {
   /** UDYAM-XX-00-0000000. A new column; nothing in either repo held this before. */
   udyamNumber: string
   website: string
-  companyDescription: string
   email: string
+  /** The number WITHOUT its country code: digits only. The code is `phoneCountryCode`, so neither can end up inside the other. */
   phone: string
-  alternatePhone: string
+  /** The calling code ("+91"). A caller that does not know it gets India's. */
+  phoneCountryCode?: string
   addressLine1: string
   addressLine2: string
+  /** The two-letter code of the country ("IN"), or '' when none was ever recorded. */
   country: string
   state: string
   city: string
@@ -74,18 +84,23 @@ interface OrganizationInformationEditPanelProps {
    * the monogram, which is the correct fallback either way.
    */
   storedLogoUrl?: string | null
+  /**
+   * The calling codes for the phone number, from the server, India first. Optional: without them (a slow or failed fetch) the code that is set stays the only choice,
+   * so the box never opens empty and the number is never lost.
+   */
+  dialCodes?: DialChoice[]
+  /** A Save is on its way: the button waits, so one press is one save. */
+  saving?: boolean
+  /** Why the last Save was refused, in the server's words. Shown beside the button, because the page behind this form is not on screen. */
+  saveError?: string | null
   onCancel: () => void
-  onSave: (data: OrganizationData & { logoFile?: File; customFields?: CustomFieldsPayload }) => void
+  onSave: (data: OrganizationData & { phoneCountryCode: string; logoFile?: File; customFields?: CustomFieldsPayload }) => void
 }
-
-const allDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 function ReadField({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        {label}
-      </dt>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-sm font-medium text-foreground">{value || '—'}</dd>
     </div>
   )
@@ -96,10 +111,18 @@ export function OrganizationInformationEditPanel({
   industries,
   organisationTypes,
   storedLogoUrl,
+  dialCodes,
+  saving = false,
+  saveError = null,
   onCancel,
   onSave,
 }: OrganizationInformationEditPanelProps) {
   const [org, setOrg] = useState(data)
+  /** State and City with the ids the lists know them by. The words are mirrored into `org.state` and `org.city`, which is what Save sends. */
+  const [place, setPlace] = useState<GeoPlace>(() => placeOf({ state: data.state, city: data.city }))
+  const [dial, setDial] = useState(data.phoneCountryCode || DEFAULT_DIAL_CODE)
+  /** Set by a Save that was refused, so the reasons stay beside the boxes until they are fixed. */
+  const [tried, setTried] = useState(false)
   const custom = useCustomFields({
     entity: 'org_details',
     surface: data.id ? 'edit' : 'create',
@@ -181,37 +204,49 @@ export function OrganizationInformationEditPanel({
     setOrg((current) => ({ ...current, [field]: value }))
   }
 
-  function save() {
-    if (!custom.validate()) return
+  /** Why each box that has a rule cannot be kept; empty when it can. */
+  const postalError = tried ? postalCodeProblem(org.postalCode, org.country) : null
+  const phoneError = tried ? phoneProblem(org.phone) : null
 
-    onSave({ ...org, logoFile, customFields: custom.payload })
+  /**
+   * ONE Save. There used to be two - "Save Draft" and "Save & Publish" - and both ran this same function: nothing was ever kept as a draft, so the first only promised
+   * something the product does not do.
+   */
+  function save() {
+    setTried(true)
+    // Both are run, so the person sees every reason at once and not one per press.
+    const customOk = custom.validate()
+    if (postalCodeProblem(org.postalCode, org.country) !== null || phoneProblem(org.phone) !== null || !customOk) return
+
+    onSave({ ...org, state: place.state, city: place.city, phoneCountryCode: dial, logoFile, customFields: custom.payload })
   }
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2">
-          <Badge variant="outline">Editing Organization</Badge>
+          <Badge variant="outline">Editing organization</Badge>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={onCancel}>
+          <Button variant="outline" onClick={onCancel} disabled={saving}>
             <X className="size-4" aria-hidden="true" />
             Cancel
           </Button>
-          <Button variant="outline" onClick={save}>
+          <Button onClick={save} disabled={saving}>
             <Save className="size-4" aria-hidden="true" />
-            Save Draft
-          </Button>
-          <Button onClick={save}>
-            <Save className="size-4" aria-hidden="true" />
-            Save &amp; Publish
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>
       </div>
+      {saveError && (
+        <p role="alert" className="rounded-lg border border-destructive/40 bg-card px-4 py-3 text-sm text-foreground">
+          {saveError}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <SectionCard title="Company Logo" className="lg:col-span-1">
+        <SectionCard title="Company logo" className="lg:col-span-1">
           <div className="flex flex-col items-center gap-4">
             {/*
               * WAS THE LITERAL STRING "GTG".
@@ -249,53 +284,60 @@ export function OrganizationInformationEditPanel({
               />
             ) : (
               <div
-                className="flex size-28 items-center justify-center rounded-2xl bg-primary text-3xl font-bold text-primary-foreground shadow-md"
+                className="flex size-28 items-center justify-center rounded-2xl bg-primary text-3xl font-semibold text-primary-foreground shadow-md"
                 aria-hidden="true"
               >
                 {monogram}
               </div>
             )}
-            <Button variant="outline" className="relative w-full overflow-hidden">
-              <Upload aria-hidden="true" />
-              Upload New Logo
-              <input
-                type="file"
-                /*
-                 * The server's list, not `image/*`. The old value offered every
-                 * format the operating system can produce against a backend that
-                 * accepts four, so the most likely file on a phone - an iPhone's
-                 * HEIC - was one that could not be stored.
-                 */
-                accept="image/jpeg,image/png,image/gif,image/webp,.jpg,.jpeg,.png,.gif,.webp"
-                aria-label="Upload organization logo"
-                className="absolute inset-0 cursor-pointer opacity-0"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null
-                  // So picking the same file twice in a row still fires onChange.
-                  event.target.value = ''
+            {/* A label drawn as a button: the file box inside it is the one control, so there is one tab stop and Enter or Space opens the picker. */}
+            <Button
+              asChild
+              variant="outline"
+              className="relative w-full overflow-hidden has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50"
+            >
+              <label>
+                <Upload aria-hidden="true" />
+                Upload new logo
+                <input
+                  type="file"
+                  /*
+                   * The server's list, not `image/*`. The old value offered every
+                   * format the operating system can produce against a backend that
+                   * accepts four, so the most likely file on a phone - an iPhone's
+                   * HEIC - was one that could not be stored.
+                   */
+                  accept="image/jpeg,image/png,image/gif,image/webp,.jpg,.jpeg,.png,.gif,.webp"
+                  aria-label="Upload organization logo"
+                  className="absolute inset-0 cursor-pointer opacity-0"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0] ?? null
+                    // So picking the same file twice in a row still fires onChange.
+                    event.target.value = ''
 
-                  if (!file) return
+                    if (!file) return
 
-                  const ALLOWED = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+                    const ALLOWED = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 
-                  if (!ALLOWED.includes(file.type)) {
-                    setLogoError('That kind of image cannot be used. JPG, PNG, GIF or WEBP.')
-                    return
-                  }
+                    if (!ALLOWED.includes(file.type)) {
+                      setLogoError('That kind of image cannot be used. JPG, PNG, GIF or WEBP.')
+                      return
+                    }
 
-                  // Generous: what gets uploaded is the cropper's small export,
-                  // so the only thing this guards is the memory cost of decoding.
-                  if (file.size > 25 * 1024 * 1024) {
-                    setLogoError(
-                      `That image is ${(file.size / 1024 / 1024).toFixed(0)}MB, which is too large to open here.`,
-                    )
-                    return
-                  }
+                    // Generous: what gets uploaded is the cropper's small export,
+                    // so the only thing this guards is the memory cost of decoding.
+                    if (file.size > 25 * 1024 * 1024) {
+                      setLogoError(
+                        `That image is ${(file.size / 1024 / 1024).toFixed(0)}MB, which is too large to open here.`,
+                      )
+                      return
+                    }
 
-                  setLogoError(null)
-                  setPendingLogo(file)
-                }}
-              />
+                    setLogoError(null)
+                    setPendingLogo(file)
+                  }}
+                />
+              </label>
             </Button>
 
             {logoFile && (
@@ -371,7 +413,7 @@ export function OrganizationInformationEditPanel({
               */}
             <div className="flex w-full flex-col gap-3 pt-2">
               <ReadField
-                label="Total Employees"
+                label="Total employees"
                 value={
                   org.totalEmployees !== null
                     ? org.totalEmployees.toLocaleString()
@@ -382,19 +424,22 @@ export function OrganizationInformationEditPanel({
           </div>
         </SectionCard>
 
+        {/*
+          * THREE BOXES ARE GONE BECAUSE NOTHING KEPT WHAT WAS TYPED IN THEM.
+          *
+          * "Company code" was the same column as the registration number (the read view dropped it for that reason) and counted only when the registration number was empty;
+          * "Company description" and "Alternate phone" had no column to be written to, so a person could type, press Save and find them blank on the next visit.
+          */}
         <SectionCard
-          title="Company Details"
+          title="Company details"
           description="Core registration and identity information."
           className="lg:col-span-2"
         >
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <FormField label="Company Name" htmlFor="cn" required>
+            <FormField label="Company name" htmlFor="cn" required>
               <TextInput id="cn" value={org.organizationName} onChange={(event) => updateField('organizationName', event.target.value)} />
             </FormField>
-            <FormField label="Company Code" htmlFor="cc" required>
-              <TextInput id="cc" value={org.organizationCode} onChange={(event) => updateField('organizationCode', event.target.value)} />
-            </FormField>
-            <FormField label="Registration Number" htmlFor="rn">
+            <FormField label="Registration number" htmlFor="rn">
               <TextInput id="rn" value={org.registrationNo} onChange={(event) => updateField('registrationNo', event.target.value)} />
             </FormField>
             <FormField label="Industry" htmlFor="ind">
@@ -414,7 +459,7 @@ export function OrganizationInformationEditPanel({
                 options={industryOptions}
               />
             </FormField>
-            <FormField label="Organization Type" htmlFor="ot">
+            <FormField label="Organization type" htmlFor="ot">
               <SelectInput
                 id="ot"
                 value={org.organizationType}
@@ -431,55 +476,48 @@ export function OrganizationInformationEditPanel({
             <FormField label="Website" htmlFor="web">
               <TextInput id="web" value={org.website} onChange={(event) => updateField('website', event.target.value)} />
             </FormField>
-            <div className="sm:col-span-2">
-              <FormField label="Company Description" required>
-                <TextArea value={org.companyDescription} rows={3} onChange={(event) => updateField('companyDescription', event.target.value)} />
-              </FormField>
-            </div>
           </div>
         </SectionCard>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <SectionCard title="Contact Information">
+        <SectionCard title="Contact information">
           <div className="grid grid-cols-1 gap-5">
-            <FormField label="Email Address" htmlFor="em">
+            <FormField label="Email address" htmlFor="em">
               <TextInput id="em" type="email" value={org.email} onChange={(event) => updateField('email', event.target.value)} />
             </FormField>
-            <FormField label="Phone Number" htmlFor="ph">
-              <TextInput id="ph" value={org.phone} onChange={(event) => updateField('phone', event.target.value)} />
-            </FormField>
-            <FormField label="Alternate Phone" htmlFor="aph">
-              <TextInput id="aph" value={org.alternatePhone} onChange={(event) => updateField('alternatePhone', event.target.value)} />
-            </FormField>
+            {/* The number and its country code are two boxes, so the code is never typed twice or kept inside the number. */}
+            <PhoneNumberField
+              id="ph"
+              dial={dial}
+              number={org.phone}
+              dialCodes={dialCodes ?? []}
+              onChange={(next) => {
+                setDial(next.dial)
+                updateField('phone', next.number)
+              }}
+              error={phoneError}
+            />
           </div>
         </SectionCard>
 
-        <SectionCard title="Registered Address">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <FormField label="Address Line 1" htmlFor="a1">
-                <TextInput id="a1" value={org.addressLine1} onChange={(event) => updateField('addressLine1', event.target.value)} />
-              </FormField>
-            </div>
-            <div className="sm:col-span-2">
-              <FormField label="Address Line 2" htmlFor="a2">
-                <TextInput id="a2" value={org.addressLine2} onChange={(event) => updateField('addressLine2', event.target.value)} />
-              </FormField>
-            </div>
-            <FormField label="City" htmlFor="ct">
-              <TextInput id="ct" value={org.city} onChange={(event) => updateField('city', event.target.value)} />
-            </FormField>
-            <FormField label="State" htmlFor="st">
-              <TextInput id="st" value={org.state} onChange={(event) => updateField('state', event.target.value)} />
-            </FormField>
-            <FormField label="Postal Code" htmlFor="pc">
-              <TextInput id="pc" value={org.postalCode} onChange={(event) => updateField('postalCode', event.target.value)} />
-            </FormField>
-            <FormField label="Country" htmlFor="cy">
-              <TextInput id="cy" value={org.country} onChange={(event) => updateField('country', event.target.value)} />
-            </FormField>
-          </div>
+        <SectionCard title="Registered address">
+          <RegisteredAddressFields
+            value={{ line1: org.addressLine1, line2: org.addressLine2, countryCode: org.country, postalCode: org.postalCode, place }}
+            onChange={(next) => {
+              setPlace(next.place)
+              setOrg((current) => ({
+                ...current,
+                addressLine1: next.line1,
+                addressLine2: next.line2,
+                country: next.countryCode,
+                postalCode: next.postalCode,
+                state: next.place.state,
+                city: next.place.city,
+              }))
+            }}
+            postalError={postalError}
+          />
         </SectionCard>
       </div>
 
@@ -506,8 +544,9 @@ export function OrganizationInformationEditPanel({
         * customer. Somebody editing their real organisation profile saw
         * another company's structure underneath it.
         *
-        * The real subsidiaries, and the real departments, are on the view
-        * screen where they can be read and added.
+        * The real subsidiaries are on the view screen, where each one is added,
+        * changed and removed on its own: this form's Save sends no list of them.
+        * The real departments are under the Structure tab.
         */}
     </div>
   )

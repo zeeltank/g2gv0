@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRightLeft, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DatePicker } from '@/components/ui/date-picker'
 import {
   Dialog,
   DialogContent,
@@ -11,9 +12,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { fromDateOnly, toDateOnly, todayDateOnly } from '@/lib/date-only'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { ApiError } from '@/services/core'
 import { employeeDirectoryService } from '@/services/organization/employee-directory'
@@ -24,12 +25,15 @@ import {
   type DepartmentOption,
 } from './center-department-fields'
 
-function localTodayIso() {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+/** The server's own sentence for a date after today (`before_or_equal:today`), said before the round trip. */
+export const FUTURE_DATE = 'The effective date cannot be in the future.'
+
+/** What is wrong with the date and the reason typed for a transfer, one sentence each. The date may be today or earlier; the reason is required. */
+export function transferProblems(input: { effectiveDate: string; reason: string }, today: string = todayDateOnly()): { effective_date?: string; reason?: string } {
+  const problems: { effective_date?: string; reason?: string } = {}
+  if (input.effectiveDate !== '' && input.effectiveDate > today) problems.effective_date = FUTURE_DATE
+  if (input.reason.trim() === '') problems.reason = 'Say why they are being moved.'
+  return problems
 }
 
 export function EmployeeTransferDialog({
@@ -39,6 +43,7 @@ export function EmployeeTransferDialog({
   context,
   onCancel,
   onTransferred,
+  onCloseAutoFocus,
 }: {
   employee: Employee | null
   locations: CenterOption[]
@@ -46,8 +51,10 @@ export function EmployeeTransferDialog({
   context: LaravelContext
   onCancel: () => void
   onTransferred: (message: string) => void | Promise<void>
+  /** Puts focus back on the button that opened the dialog (`useReturnFocus`). */
+  onCloseAutoFocus?: (event: Event) => void
 }) {
-  const today = localTodayIso()
+  const today = todayDateOnly()
   const [toLocationId, setToLocationId] = useState(
     employee?.location_id ? String(employee.location_id) : '',
   )
@@ -65,6 +72,13 @@ export function EmployeeTransferDialog({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     if (!employee) return
+
+    const found = transferProblems({ effectiveDate, reason }, today)
+    if (Object.keys(found).length > 0) {
+      setFieldErrors(found as Record<string, string>)
+      setError('')
+      return
+    }
 
     setIsSaving(true)
     setError('')
@@ -97,12 +111,9 @@ export function EmployeeTransferDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !isSaving) onCancel() }}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <ArrowRightLeft className="size-4 text-primary" aria-hidden="true" />
-            Transfer employee
-          </DialogTitle>
+          <DialogTitle>Transfer employee</DialogTitle>
           <DialogDescription>
             {employee
               ? `Move ${employee.full_name} to another center or department inside this institute.`
@@ -139,19 +150,20 @@ export function EmployeeTransferDialog({
 
           <div className="space-y-2">
             <Label htmlFor="transfer-effective-date">Effective date</Label>
-            <Input
+            <DatePicker
               id="transfer-effective-date"
-              type="date"
-              max={today}
-              value={effectiveDate}
+              value={fromDateOnly(effectiveDate)}
+              toYear={new Date().getFullYear()}
+              placeholder="Choose a date"
+              className="transition-colors active:scale-100"
               disabled={isSaving}
-              onChange={(event) => {
-                setEffectiveDate(event.target.value)
+              onChange={(date) => {
+                setEffectiveDate(toDateOnly(date))
                 setFieldErrors((prev) => ({ ...prev, effective_date: '' }))
               }}
             />
             {fieldErrors.effective_date && (
-              <p className="text-xs text-destructive">{fieldErrors.effective_date}</p>
+              <p id="transfer-effective-date-error" role="alert" className="text-xs text-destructive">{fieldErrors.effective_date}</p>
             )}
           </div>
 
@@ -164,18 +176,20 @@ export function EmployeeTransferDialog({
               value={reason}
               maxLength={1000}
               disabled={isSaving}
-              placeholder="Say why they are being moved..."
+              placeholder="Say why they are being moved"
+              aria-invalid={fieldErrors.reason ? true : undefined}
+              aria-describedby={fieldErrors.reason ? 'transfer-reason-error' : undefined}
               onChange={(event) => {
                 setReason(event.target.value)
                 setFieldErrors((prev) => ({ ...prev, reason: '' }))
               }}
             />
             {fieldErrors.reason && (
-              <p className="text-xs text-destructive">{fieldErrors.reason}</p>
+              <p id="transfer-reason-error" role="alert" className="text-xs text-destructive">{fieldErrors.reason}</p>
             )}
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
@@ -183,7 +197,7 @@ export function EmployeeTransferDialog({
             </Button>
             <Button type="submit" disabled={isSaving}>
               {isSaving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-              {isSaving ? 'Transferring...' : 'Transfer'}
+              {isSaving ? 'Transferring…' : 'Transfer'}
             </Button>
           </DialogFooter>
         </form>

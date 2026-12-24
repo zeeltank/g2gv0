@@ -190,6 +190,23 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     phase: 1,
   },
   {
+    id: 'platform.help-guide',
+    slug: 'help-guide',
+    name: 'Help guide',
+    section: 'services',
+    icon: 'LifeBuoy',
+    purpose: 'Find a short guide for any screen, read it without leaving the page, and open the screen it is about.',
+    whyCentral:
+      'A guide kept inside each module would be written, filed and found a different way in every one. One place means one search box, one set of rights, and one document to update when a screen changes.',
+    todayInG2g:
+      'Guides are PDF documents in the Document Library, placed on a module or a screen. /platform-services/help-guide lists them by module with search and a reader; the strip above every module opens the same guides for the screen in use (/api/platform/help-guides). A guide is filed once and shows everywhere it is placed, and an update to the document shows at once. Platform guides are kept once and read by every organisation; an organisation can add its own.',
+    toBuild: [],
+    status: 'live',
+    destination: { kind: 'own-route', href: '/platform-services/help-guide' },
+    decentralizedModules: DECENTRALIZED_MODULES,
+    phase: 3,
+  },
+  {
     id: 'platform.event-bus',
     slug: 'event-bus',
     name: 'Activity feed',
@@ -284,7 +301,7 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     status: 'live',
     destination: { kind: 'own-route', href: '/platform-services/master-setup' },
     // Only the modules that have a finished area: a chip that opens an empty page is a placeholder. Add a module here when its first area is whole (reader, screen, test).
-    decentralizedModules: ['hrms'],
+    decentralizedModules: ['hrms', 'talent', 'task', 'competency'],
     phase: 3,
   },
   {
@@ -346,6 +363,26 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     status: 'live',
     destination: { kind: 'existing-route', href: '/platform-services' },
     phase: 1,
+  },
+  {
+    /*
+     * What changed in each version of the product, for everybody, and the place where platform owners write it. Reading needs no right of its own: the server leaves out every change and
+     * doc that belongs to a module the person cannot open, so there is nothing to gate here. It is not a tile of any module's strip: it is about the whole product.
+     */
+    id: 'platform.releases',
+    slug: 'releases',
+    name: 'Releases',
+    section: 'setup',
+    icon: 'ScrollText',
+    purpose: 'See what changed in each version of the product, which modules it touches, and read the docs of that version.',
+    whyCentral:
+      'A product that changes every week needs one place that says what changed and what to do about it. Notes kept inside each module would be written, found and kept up to date in a different way in every one.',
+    todayInG2g:
+      'One page. The current version comes first, then earlier and upcoming ones. Each version lists its changes by type (new features, improvements, fixes, security, deprecated, removed) with the module each belongs to, says when an administrator has to do something, and has docs of its own. A person sees only the changes and docs of modules they can open. Search finds a change or a doc in any version. Platform owners write releases and their docs in an editor, schedule or publish them, and can withdraw one with a reason.',
+    toBuild: [],
+    status: 'live',
+    destination: { kind: 'own-route', href: '/platform-services/releases' },
+    phase: 3,
   },
   {
     id: 'platform.whats-coming',

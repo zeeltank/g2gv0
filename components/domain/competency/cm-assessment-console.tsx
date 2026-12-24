@@ -25,6 +25,7 @@ import {
 import { taskService } from '@/services/task'
 import { LoadState } from './load-state'
 import { writtenBy } from '@/lib/competency/assessment-author'
+import { bandWord } from '@/lib/competency/band-word'
 
 /**
  * THE ADMINISTRATOR'S CONSOLE for AI assessments.
@@ -658,7 +659,7 @@ function ProposalsTab({ user, onNotice, onError }: TabProps) {
                       <strong className={cn(p.current_rating !== null && p.proposed_rating < p.current_rating
                         ? 'text-warning' : 'text-success')}>{p.proposed_rating}</strong>
                       <span className="ml-1.5 text-xs text-muted-foreground">
-                        {bands[String(p.proposed_rating)]?.label?.split(' - ')[0]}
+                        {bandWord(bands[String(p.proposed_rating)]?.label)}
                       </span>
                     </span>
                   )}

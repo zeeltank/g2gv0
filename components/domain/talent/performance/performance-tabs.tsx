@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { useCycleRatingScale } from '@/hooks/use-performance'
 import type {
   AppraisalPayload,
   BonusDecisionAction,
@@ -1014,6 +1015,8 @@ function AppraisalDialog({
 }) {
   // The organisation's own questions for this dialog (Platform Services > Field settings): loaded while it is open, sent with the save, where the server checks every one.
   const custom = useCustomFields({ entity: 's_performance_appraisals', surface: appraisal ? 'edit' : 'create', recordId: appraisal?.id ?? null, enabled: open })
+  // The points the appraisal's cycle is rated on: the final rating box stops at it. The server checks it too, and says so in plain words.
+  const scaleMax = useCycleRatingScale(appraisal?.cycle_id ?? cycleId, open)
   const [form, setForm] = React.useState({
     user_id_target: '',
     final_rating: '',
@@ -1103,12 +1106,12 @@ function AppraisalDialog({
             </Field>
           )}
 
-          <Field label="Final rating (0-5)">
+          <Field label={`Final rating (0-${scaleMax})`}>
             <Input
               type="number"
               step="0.1"
               min={0}
-              max={5}
+              max={scaleMax}
               value={form.final_rating}
               onChange={(event) => setForm((state) => ({ ...state, final_rating: event.target.value }))}
             />
@@ -2635,6 +2638,8 @@ function CalibrationGridSheet({
 }) {
   const [editingRow, setEditingRow] = React.useState<number | null>(null)
   const [draftRating, setDraftRating] = React.useState('')
+  // The points the session's cycle is rated on: the calibrated rating box stops at it, and the dot beside a rating is read against it.
+  const scaleMax = useCycleRatingScale(grid?.session.cycle_id, open)
 
   return (
     <Sheet open={open} onOpenChange={(value) => !value && onClose()}>
@@ -2735,7 +2740,7 @@ function CalibrationGridSheet({
                           </StatusBadge>
                         </TableCell>
                         <TableCell>
-                          <RatingCell rating={participant.proposed_rating} label={participant.proposed_label} />
+                          <RatingCell rating={participant.proposed_rating} label={participant.proposed_label} scaleMax={scaleMax} />
                         </TableCell>
                         <TableCell>
                           {editingRow === participant.review_id ? (
@@ -2744,7 +2749,7 @@ function CalibrationGridSheet({
                                 type="number"
                                 step="0.1"
                                 min={0}
-                                max={5}
+                                max={scaleMax}
                                 className="h-8 w-20"
                                 value={draftRating}
                                 onChange={(event) => setDraftRating(event.target.value)}
@@ -2770,7 +2775,7 @@ function CalibrationGridSheet({
                               </Button>
                             </div>
                           ) : (
-                            <RatingCell rating={participant.calibrated_rating} label={participant.calibrated_label} />
+                            <RatingCell rating={participant.calibrated_rating} label={participant.calibrated_label} scaleMax={scaleMax} />
                           )}
                         </TableCell>
                         <TableCell>

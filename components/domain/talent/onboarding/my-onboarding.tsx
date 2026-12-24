@@ -26,6 +26,7 @@ import {
   formatDay,
   sentenceCase,
   statusKey,
+  useFocusOnNoticeWhenFocusIsLost,
 } from '../my-talent-shared'
 
 /* ------------------------------------------------------------------ *
@@ -186,6 +187,7 @@ function Journey({ data, onRefresh }: { data: MyOnboardingData; onRefresh: () =>
   const actions = useMyTalentActions()
   const [pendingId, setPendingId] = React.useState<number | null>(null)
   const [notice, setNotice] = React.useState<{ tone: 'ok' | 'error'; message: string } | null>(null)
+  const noticeLine = useFocusOnNoticeWhenFocusIsLost(notice, data.tasks)
   const { completeTask } = actions
 
   const complete = React.useCallback(
@@ -247,7 +249,7 @@ function Journey({ data, onRefresh }: { data: MyOnboardingData; onRefresh: () =>
         <StageList stages={stages} />
       </MySection>
 
-      <MyNotice notice={notice} />
+      <MyNotice notice={notice} lineRef={noticeLine} />
 
       <MySection
         title="Your tasks"

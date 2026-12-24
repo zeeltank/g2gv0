@@ -11,7 +11,7 @@
  * opens in place.
  */
 
-import { useId, useState } from 'react'
+import { useId, useState, type ComponentType } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -19,7 +19,7 @@ import { useWhy, type MasterSetupClient, type RequestState } from '@/hooks/use-m
 import { balanceChange, leaveTypeOf, stripModel } from '@/lib/master-setup/preview-model'
 import { firstSentences } from '@/lib/master-setup/sentences'
 import type { PersonHit, PreviewResult } from '@/types/master-setup'
-import type { PolicyFocus } from './policy-kind'
+import type { PolicyFocus, PolicyPreviewProps } from './policy-kind'
 import { cn } from '@/lib/utils'
 import { COPY } from './copy'
 import { PersonPicker } from './person-picker'
@@ -28,10 +28,14 @@ import { YearStrip } from './year-strip'
 /** Sentences shown before "Show more". */
 const SENTENCES_SHOWN = 5
 
-export function PreviewPanel({ client, areaKey, focus, preview, now, inForce, person, onPerson, people, today, expanded, onExpanded }: {
+export function PreviewPanel({ client, areaKey, focus, Result, byPerson = true, preview, now, inForce, person, onPerson, people, today, expanded, onExpanded }: {
   client: MasterSetupClient
   areaKey: string
   focus: PolicyFocus
+  /** The area's own body under the sentences. Left out, the panel draws the leave year. */
+  Result?: ComponentType<PolicyPreviewProps>
+  /** The preview can be shown for a named person. False for a rule that is the same for everybody (a score scale), where "Show for" would change nothing. */
+  byPerson?: boolean
   preview: RequestState<PreviewResult>
   /** The rule in force today, read the same way, to put next to the new one. Null when there is none. */
   now: RequestState<PreviewResult> | null
@@ -53,9 +57,9 @@ export function PreviewPanel({ client, areaKey, focus, preview, now, inForce, pe
 
   const result = preview.value
   const sentences = result ? firstSentences(result.sentences, showAll ? Number.MAX_SAFE_INTEGER : SENTENCES_SHOWN) : { shown: [], rest: 0 }
-  const type = leaveTypeOf(result, focus.id)
+  const type = Result ? null : leaveTypeOf(result, focus.id)
   const model = type && result ? stripModel(type, result.person.as_of) : null
-  const change = balanceChange(now?.value ?? null, result, focus.id)
+  const change = Result ? null : balanceChange(now?.value ?? null, result, focus.id)
   const who = result?.person.person?.name ?? COPY.typicalPerson
   const summary = result && result.sentences[0] ? COPY.previewSummary(who, result.sentences[0].sentence) : ''
   const invalid = preview.phase === 'error' && preview.failure?.kind === 'invalid'
@@ -79,13 +83,15 @@ export function PreviewPanel({ client, areaKey, focus, preview, now, inForce, pe
       {!expanded && summary !== '' && <p className="text-sm text-muted-foreground lg:hidden">{summary}</p>}
 
       <div id={bodyId} className={cn('space-y-4', !expanded && 'hidden lg:block lg:space-y-4')}>
-        <div className="space-y-1.5">
-          <span className="text-sm font-medium text-foreground">{COPY.showFor}</span>
-          <PersonPicker client={client} label={COPY.showFor} person={person} onPick={onPerson} allowTypical />
-          {person && why.value && (
-            <p className="text-sm text-muted-foreground">{why.value.has_policy ? COPY.whyFollows(person.name, why.value.applies_to ?? '') : COPY.whyNone(person.name)}</p>
-          )}
-        </div>
+        {byPerson && (
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium text-foreground">{COPY.showFor}</span>
+            <PersonPicker client={client} label={COPY.showFor} person={person} onPick={onPerson} allowTypical />
+            {person && why.value && (
+              <p className="text-sm text-muted-foreground">{why.value.has_policy ? COPY.whyFollows(person.name, why.value.applies_to ?? '') : COPY.whyNone(person.name)}</p>
+            )}
+          </div>
+        )}
 
         {!focus.hasRule && <p className="text-sm text-muted-foreground">{COPY.previewPickRule}</p>}
 
@@ -125,12 +131,18 @@ export function PreviewPanel({ client, areaKey, focus, preview, now, inForce, pe
               </button>
             )}
 
-            <YearStrip model={model} today={today} size="large" label={focus.name ? `${COPY.stripTitle}: ${focus.name}` : COPY.stripTitle} />
+            {Result ? (
+              <Result result={result} today={today} />
+            ) : (
+              <>
+                <YearStrip model={model} today={today} size="large" label={focus.name ? `${COPY.stripTitle}: ${focus.name}` : COPY.stripTitle} />
 
-            <div className="space-y-1 text-sm text-foreground">
-              {inForce && change && <p className="tabular-nums">{change.now === null ? COPY.newBalance(change.next) : COPY.nowNew(change.now, change.next)}</p>}
-              {people !== null && focus.daysPerYear !== null && focus.daysPerYear > 0 && <p className="tabular-nums">{COPY.peopleTimes(people, focus.daysPerYear)}</p>}
-            </div>
+                <div className="space-y-1 text-sm text-foreground">
+                  {inForce && change && <p className="tabular-nums">{change.now === null ? COPY.newBalance(change.next) : COPY.nowNew(change.now, change.next)}</p>}
+                  {people !== null && focus.daysPerYear !== null && focus.daysPerYear > 0 && <p className="tabular-nums">{COPY.peopleTimes(people, focus.daysPerYear)}</p>}
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>

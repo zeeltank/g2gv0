@@ -184,6 +184,7 @@ export function DaysInput({ label, value, onValue, unit, integer = false, allowE
         type="text"
         inputMode={integer ? 'numeric' : 'decimal'}
         autoComplete="off"
+        name={fieldPath}
         className={INPUT}
         aria-label={label}
         aria-invalid={invalid || undefined}

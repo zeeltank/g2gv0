@@ -72,6 +72,7 @@ describe('the words of Master setup', () => {
     assert.equal(COPY.appliesTo('Everyone', 124), 'Applies to: Everyone (124)')
     assert.equal(COPY.appliesTo('Everyone', null), 'Applies to: Everyone')
     assert.equal(COPY.phoneWho('Everyone', 124, '1 Apr'), 'Everyone (124) · from 1 Apr')
+    assert.equal(COPY.phoneWho('Everyone', 124, '1 Apr', true), 'Everyone (124) · change from 1 Apr')
     assert.equal(COPY.whenNext('1 Apr 2027'), 'Next leave year (1 Apr 2027)')
     assert.equal(COPY.peopleTimes(124, 21), '124 people × 21 days a year')
     assert.equal(COPY.nowNew(12, 21), 'Now 12 days, new 21 days')

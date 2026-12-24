@@ -3,7 +3,7 @@
 import { useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { personNextText, progressFraction } from '@/lib/onboarding-guide/guide'
+import { barShare, personNextText, progressFraction } from '@/lib/onboarding-guide/guide'
 import { fetchPeople } from '@/services/onboarding-guide/api'
 import type { JourneySummary, OnboardingModule } from '@/services/onboarding-guide/types'
 import { LoadingRows, Notice } from './guide-parts'
@@ -12,7 +12,7 @@ import { useLoaded } from './use-guide-data'
 const COUNT = new Intl.NumberFormat('en-IN')
 
 /**
- * Who in the organisation has done what: a compact table, 50 people at most per page, for the people the server lets see it.
+ * Who in the organisation has done what: a compact table in a card (a small bar beside each "n of m"), 50 people at most per page, for the people the server lets see it.
  *
  * It asks for nothing the person did not ask for: the page is the server's, the module filter is the server's, and a refusal is shown as one sentence (the tab is only drawn
  * for someone the server said may manage, so a refusal here means their right changed while the page was open).
@@ -31,7 +31,7 @@ export function PeopleTab({ pinned, journeys, refresh }: {
   const data = people.data
 
   return (
-    <div className="mt-6 flex max-w-4xl flex-col gap-4">
+    <div className="mt-6 flex flex-col gap-4">
       {!pinned && journeys.length > 1 && (
         <div className="flex flex-col gap-1 sm:max-w-xs">
           <label htmlFor={filterId} className="text-sm font-medium text-foreground">Module</label>
@@ -65,11 +65,11 @@ export function PeopleTab({ pinned, journeys, refresh }: {
           {data.people.length === 0 ? (
             <p className="text-sm text-muted-foreground">There are no people to show.</p>
           ) : (
-            <div role="region" aria-label="People and their progress" aria-busy={people.loading} tabIndex={0} className="overflow-x-auto rounded-md border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <div role="region" aria-label="People and their progress" aria-busy={people.loading} tabIndex={0} className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <table className="w-full text-sm">
                 <caption className="sr-only">People and their progress</caption>
                 <thead>
-                  <tr className="bg-muted/50 text-left">
+                  <tr className="bg-muted/60 text-left">
                     <th scope="col" className="px-3 py-2.5 text-xs font-medium text-muted-foreground">Person</th>
                     <th scope="col" className="px-3 py-2.5 text-xs font-medium text-muted-foreground">Progress</th>
                     <th scope="col" className="px-3 py-2.5 text-xs font-medium text-muted-foreground">Next step</th>
@@ -82,7 +82,14 @@ export function PeopleTab({ pinned, journeys, refresh }: {
                         <span className="block break-words text-foreground">{person.name}</span>
                         {person.roleLabel && <span className="block break-words text-xs text-muted-foreground">{person.roleLabel}</span>}
                       </th>
-                      <td className="px-3 py-2.5 align-top whitespace-nowrap text-foreground tabular-nums">{progressFraction(person)}</td>
+                      <td className="px-3 py-2.5 align-top whitespace-nowrap text-foreground tabular-nums">
+                        <span className="inline-flex items-center gap-2">
+                          <span>{progressFraction(person)}</span>
+                          <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:block" aria-hidden="true">
+                            <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.round(barShare({ done: person.done, total: person.total, skipped: 0 }) * 100)}%` }} />
+                          </span>
+                        </span>
+                      </td>
                       <td className="px-3 py-2.5 align-top break-words text-muted-foreground">{personNextText(person)}</td>
                     </tr>
                   ))}

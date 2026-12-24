@@ -90,6 +90,7 @@ import {
   type ReviewStage,
 } from '@/services/talent/performance'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { POINTS_MAX, POINTS_MIN, scaleOf } from '@/lib/master-setup/rating-scale'
 import { useAuth } from '@/hooks/use-auth'
 
 import {
@@ -1366,6 +1367,7 @@ export function PerformanceManagementCenter() {
       <CreateCycleDialog
         open={cycleDialogOpen}
         cycleTypes={options?.cycle_types ?? []}
+        defaultPoints={scaleOf(options?.default_rating_scale_max)}
         saving={mutations.saving}
         onClose={() => setCycleDialogOpen(false)}
         onSubmit={async (payload, launchNow) => {
@@ -2542,7 +2544,7 @@ function MoreFiltersSheet({
                 type="number"
                 step="0.1"
                 min={0}
-                max={5}
+                max={POINTS_MAX}
                 value={draft.rating_min}
                 onChange={(event) => setDraft((state) => ({ ...state, rating_min: event.target.value }))}
               />
@@ -2553,7 +2555,7 @@ function MoreFiltersSheet({
                 type="number"
                 step="0.1"
                 min={0}
-                max={5}
+                max={POINTS_MAX}
                 value={draft.rating_max}
                 onChange={(event) => setDraft((state) => ({ ...state, rating_max: event.target.value }))}
               />
@@ -2597,12 +2599,15 @@ function MoreFiltersSheet({
 function CreateCycleDialog({
   open,
   cycleTypes,
+  defaultPoints,
   saving,
   onClose,
   onSubmit,
 }: {
   open: boolean
   cycleTypes: Array<{ value: string; label: string }>
+  /** The points a new cycle starts on: the organisation's own number (Master setup > Performance rating scale), which the server sends with the options. */
+  defaultPoints: number
   saving: boolean
   onClose: () => void
   onSubmit: (payload: CyclePayload, launchNow: boolean) => void
@@ -2618,7 +2623,7 @@ function CreateCycleDialog({
     manager_review_due: '',
     calibration_due: '',
     final_review_due: '',
-    rating_scale_max: '5',
+    rating_scale_max: String(defaultPoints),
   })
   const [launchNow, setLaunchNow] = React.useState(true)
   const [validationError, setValidationError] = React.useState<string | null>(null)
@@ -2640,7 +2645,7 @@ function CreateCycleDialog({
         manager_review_due: '',
         calibration_due: '',
         final_review_due: '',
-        rating_scale_max: '5',
+        rating_scale_max: String(defaultPoints),
       })
     }
   }
@@ -2668,7 +2673,7 @@ function CreateCycleDialog({
         manager_review_due: form.manager_review_due || null,
         calibration_due: form.calibration_due || null,
         final_review_due: form.final_review_due || null,
-        rating_scale_max: Number(form.rating_scale_max || 5),
+        rating_scale_max: Number(form.rating_scale_max || defaultPoints),
         status: launchNow ? 'active' : 'draft',
       },
       launchNow,
@@ -2749,6 +2754,8 @@ function CreateCycleDialog({
           <LabelledInput
             label="Rating scale max"
             type="number"
+            min={POINTS_MIN}
+            max={POINTS_MAX}
             value={form.rating_scale_max}
             onChange={(value) => setForm((state) => ({ ...state, rating_scale_max: value }))}
           />
@@ -2974,17 +2981,21 @@ function LabelledInput({
   onChange,
   type = 'text',
   placeholder,
+  min,
+  max,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   type?: string
   placeholder?: string
+  min?: number
+  max?: number
 }) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label className="text-xs font-semibold text-muted-foreground">{label}</Label>
-      <Input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+      <Input type={type} value={value} placeholder={placeholder} min={min} max={max} onChange={(event) => onChange(event.target.value)} />
     </div>
   )
 }

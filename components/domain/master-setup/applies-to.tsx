@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { RecordDrawer } from '@/components/shared/scaffolds/record-drawer'
 import { useImpact, type MasterSetupClient } from '@/hooks/use-master-setup'
 import { formatDay } from '@/lib/master-setup/dates'
-import { capital, endable, isLive, isOrganisation, sameScope, takenIds } from '@/lib/master-setup/levels'
+import { capital, endable, headerDay, isLive, isOrganisation, sameScope, savedStart, takenIds } from '@/lib/master-setup/levels'
 import type { AreaDetail, PersonHit, PolicyLevel, ScopeRef, ScopeType } from '@/types/master-setup'
 import { cn } from '@/lib/utils'
 import { COPY } from './copy'
@@ -35,13 +35,19 @@ const CHIP =
   'min-h-10 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:min-h-8'
 
 /** The header's chip: "Applies to: Everyone (124)" from the small breakpoint up, "Everyone (124) · from 1 Apr" on a phone. Both open the drawer. */
-export function AppliesToChip({ who, people, from, onOpen }: {
+export function AppliesToChip({ who, people, from, level, dirty, today, onOpen }: {
   who: string
   people: number | null
-  /** The day the rule starts, as the phone's line says it. */
+  /** The day of the rule being drafted, as the phone's line says it. */
   from: string
+  /** The group being looked at: when it has a saved rule and nothing is being drafted, the phone's line names the day THAT rule started; a draft shows its own day as a change. */
+  level: PolicyLevel | null
+  dirty: boolean
+  today: string
   onOpen: () => void
 }) {
+  const header = headerDay(savedStart(level), dirty)
+
   return (
     <>
       <button type="button" data-applies-chip aria-haspopup="dialog" onClick={onOpen} className={cn(CHIP, 'hidden sm:inline-flex')}>
@@ -49,7 +55,7 @@ export function AppliesToChip({ who, people, from, onOpen }: {
         <ChevronDown className="size-4 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
       </button>
       <button type="button" data-applies-chip-phone aria-haspopup="dialog" onClick={onOpen} className={cn(CHIP, 'inline-flex max-w-full sm:hidden')}>
-        <span className="truncate">{COPY.phoneWho(capital(who), people, from)}</span>
+        <span className="truncate">{COPY.phoneWho(capital(who), people, header.saved ? formatDay(header.saved, today) : from, header.change)}</span>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
       </button>
     </>
@@ -125,6 +131,20 @@ function LevelRow({ client, areaKey, level, today, editing, canEdit, onEdit, onE
 
 type Kind = Extract<ScopeType, 'department' | 'category' | 'employee'>
 
+/**
+ * The kinds of exception this area can take: a kind is offered only when the area itself lists that level of the organisation (an area that is only ever one rule for everyone, like
+ * Capability scale, lists none and offers no exception), and a department or category only when there is one to pick.
+ */
+function exceptionKinds(detail: AreaDetail): Array<{ value: Kind; label: string }> {
+  const { pickers, scopes } = detail
+
+  return [
+    ...(scopes.includes('department') && pickers.departments.length > 0 ? [{ value: 'department' as const, label: COPY.kindDepartment }] : []),
+    ...(scopes.includes('category') && pickers.category_field && pickers.categories.length > 0 ? [{ value: 'category' as const, label: COPY.kindCategory }] : []),
+    ...(scopes.includes('employee') ? [{ value: 'employee' as const, label: COPY.kindPerson }] : []),
+  ]
+}
+
 function AddException({ client, detail, onAdd }: { client: MasterSetupClient; detail: AreaDetail; onAdd: (target: EditTarget) => void }) {
   const { pickers, levels } = detail
   const takenDepartments = takenIds(levels, 'department')
@@ -132,11 +152,7 @@ function AddException({ client, detail, onAdd }: { client: MasterSetupClient; de
   const departments = pickers.departments.filter((department) => !takenDepartments.has(String(department.id)))
   const categories = pickers.category_field ? pickers.categories.filter((category) => !takenCategories.has(category.value)) : []
 
-  const kinds: Array<{ value: Kind; label: string }> = [
-    ...(pickers.departments.length > 0 ? [{ value: 'department' as const, label: COPY.kindDepartment }] : []),
-    ...(pickers.category_field && pickers.categories.length > 0 ? [{ value: 'category' as const, label: COPY.kindCategory }] : []),
-    { value: 'employee' as const, label: COPY.kindPerson },
-  ]
+  const kinds = exceptionKinds(detail)
 
   const [kind, setKind] = useState<Kind>(kinds[0].value)
   const [picked, setPicked] = useState('')
@@ -265,7 +281,7 @@ export function AppliesToDrawer({ open, onClose, client, areaKey, detail, editin
 
         {canEdit &&
           (detail.has_organisation_policy ? (
-            <AddException client={client} detail={detail} onAdd={onAdd} />
+            exceptionKinds(detail).length > 0 && <AddException client={client} detail={detail} onAdd={onAdd} />
           ) : (
             <p className="text-sm text-muted-foreground">{COPY.needEveryoneFirst}</p>
           ))}

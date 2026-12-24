@@ -30,7 +30,7 @@
  * (DT-06): a person who typed a start after the due date is told so, not given different dates from the ones they typed.
  */
 
-import type { ScheduleBody, ScheduleExpected, ScheduleWrite } from '@/types/support-projects'
+import type { ScheduleBody, ScheduleExpected, ScheduleWrite } from '@/types/gantt'
 import { MAX_YEAR, MIN_YEAR, civilFromDays, formatDay, formatShort, parseDay, type Day } from './dates'
 import { isCompleted, moveability, type DateWindow, type GanttMilestoneRow, type GanttTaskData, type TaskId } from './model'
 

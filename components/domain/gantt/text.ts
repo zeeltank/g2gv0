@@ -7,7 +7,7 @@
 
 import { civilFromDays, diffDays, formatSpan, parseDay, type Day } from '@/lib/gantt/dates'
 import type { LayoutRow } from '@/lib/gantt/layout'
-import { taskOf, type GanttGroupRow, type GanttRow } from '@/lib/gantt/model'
+import { isGroup, taskOf, type GanttGroupRow, type GanttRow } from '@/lib/gantt/model'
 import { STATUS_WORDS, statusKind, ticketStatusWord } from './status'
 
 export function yearOf(day: Day): number {
@@ -60,6 +60,7 @@ export function barName(item: LayoutRow, today: Day): string {
   else if (shape.type === 'deadline') parts.push(`due ${formatSpan(shape.day, shape.day, reference)}`)
   else if (shape.type === 'milestone') parts.push(`milestone, ${formatSpan(shape.day, shape.day, reference)}`)
   else if (shape.type === 'summary') parts.push(formatSpan(shape.startDay, shape.endDay, reference))
+  else if (shape.type === 'event') parts.push(`event, ${formatSpan(shape.startDay, shape.endDay, reference)}`)
 
   if (task) {
     const kind = statusKind(task.status)
@@ -71,6 +72,8 @@ export function barName(item: LayoutRow, today: Day): string {
     if (task.lock) parts.push(`locked: ${task.lock.reason}`)
   } else if (row.kind === 'milestone') {
     parts.push(row.status.toLowerCase() || 'upcoming')
+  } else if (row.kind === 'event') {
+    parts.push(`locked: ${row.lock.reason}`)
   }
   if (item.inverted) parts.push('the start is after the due date')
   if (item.outsideWindow) parts.push('outside the project dates')
@@ -81,7 +84,7 @@ export function barName(item: LayoutRow, today: Day): string {
 /** The accessible name of a whole row: the bar's name for a row with a task, the title and the span for a group, the title for the rest. */
 export function rowName(item: LayoutRow, today: Day): string {
   const { row } = item
-  if (row.kind === 'project' || row.kind === 'workstream') {
+  if (isGroup(row)) {
     const reference = yearOf(today)
     const parts: string[] = [row.title]
     if (item.geometry.type === 'summary') parts.push(formatSpan(item.geometry.startDay, item.geometry.endDay, reference))
@@ -96,18 +99,30 @@ export function rowName(item: LayoutRow, today: Day): string {
 /** What the Due column shows: the due date (with its year when it is not this year), the ticket number for a ticket, nothing for a group. */
 export function dueText(item: LayoutRow, today: Day): string {
   const { row } = item
-  if (row.kind === 'project' || row.kind === 'workstream') return ''
+  if (isGroup(row)) return ''
   if (row.kind === 'ticket') return row.redacted ? 'Ticket' : (row.number ?? 'Ticket')
+  if (row.kind === 'event') {
+    // An event has two days; the column says both when they differ.
+    const from = row.start === null ? null : parseDay(row.start)
+    const to = row.due === null ? from : parseDay(row.due)
+    if (from === null && to === null) return 'No date'
+    return formatSpan((from ?? to) as Day, (to ?? from) as Day, yearOf(today))
+  }
   const due = row.kind === 'milestone' ? row.due : (item.shown?.due ?? null)
   const day = due === null ? null : parseDay(due)
   return day === null ? 'No date' : formatSpan(day, day, yearOf(today))
 }
 
-/** "2 of 6" (done of counted) from the server's own arithmetic; the number of tasks when that is all it says; null when it says nothing. */
+/** "2 of 6" (done of counted) from the server's own arithmetic; the number of tasks when that is all it says; null when it says nothing. A person's group has no progress, only a count. */
 export function groupCount(row: GanttGroupRow): string | null {
   if (row.progressBasis && row.progressBasis.total > 0) return `${row.progressBasis.done} of ${row.progressBasis.total}`
   if (row.counts.tasks !== null && row.counts.tasks > 0) return `${row.counts.tasks} ${row.counts.tasks === 1 ? 'task' : 'tasks'}`
   return null
+}
+
+/** What the lock of an event says in the narrow column beside its title: where to change it. The full sentence is the title of the cell and the words of the popover. */
+export function eventPlace(reason: string): string {
+  return /task calendar/i.test(reason) ? 'Task Calendar' : 'Locked'
 }
 
 export function initialsOf(name: string): string {

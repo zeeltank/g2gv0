@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { PlatformApiError } from '@/lib/platform/client'
 import { allSentences, failureOf, pathsOf } from './failure'
-import { basePayload, capital, endable, hasAnyRule, inForcePayload, levelFor, organisationLevel, organisationScope, scopeKey, takenIds } from './levels'
+import { basePayload, capital, endable, hasAnyRule, inForcePayload, levelFor, organisationLevel, headerDay, organisationScope, savedStart, scopeKey, takenIds } from './levels'
 import { groupAreas, hubsFor, moduleLabel, modulesWithAreas } from './modules'
 import { balanceChange, leaveTypeOf, stripFromPoints, stripModel } from './preview-model'
 import { changedSentences, firstSentences } from './sentences'
@@ -58,6 +58,23 @@ describe('the groups a rule applies to', () => {
     assert.equal((basePayload(scheduled)!.leave_types as Record<string, { amount: number }>)['12'].amount, 24)
     assert.deepEqual(inForcePayload(scheduled), org.in_force!.payload, 'the rule in force today is not the scheduled one')
     assert.equal(basePayload(null), null)
+  })
+
+  it('names the day the saved rule starts: the scheduled one first, else the one in force, else none', () => {
+    const org = detail.levels[0]
+    assert.equal(savedStart(org), org.in_force!.effective_from)
+    const scheduled = { ...org, scheduled: { ...org.in_force!, effective_from: '2027-04-01', payload: { cycle_start_month: 4, leave_types: { '12': rulesFixture({ amount: 24 }) } } } }
+    assert.equal(savedStart(scheduled), '2027-04-01')
+    assert.equal(savedStart({ ...org, in_force: null }), null, 'nothing saved, no day')
+    assert.equal(savedStart(null), null)
+  })
+
+  it('names for the phone header the saved rule\u2019s day, or the draft\u2019s day as a change', () => {
+    const org = detail.levels[0]
+    assert.deepEqual(headerDay(savedStart(org), false), { saved: org.in_force!.effective_from, change: false }, 'no draft: when the rule started, not the date of a change nobody is making')
+    assert.deepEqual(headerDay(savedStart(org), true), { saved: null, change: true }, 'a draft: the draft’s own day, as a change')
+    assert.deepEqual(headerDay(savedStart({ ...org, in_force: null }), true), { saved: null, change: false }, 'a first rule is not a change')
+    assert.deepEqual(headerDay(savedStart(null), false), { saved: null, change: false })
   })
 
   it('lets only an exception that is in force or coming be ended, and offers a department only once', () => {

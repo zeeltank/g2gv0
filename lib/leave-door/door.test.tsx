@@ -158,6 +158,7 @@ describe('Leave Types while the leave policy is off: as it always was', () => {
     await openAddDialog(d)
 
     assert.equal(d.notes().length, 0, 'nothing about the leave policy')
+    assert.equal(d.k.all('[role="status"]').length, 0, 'and no banner over the table')
     assert.equal(input(d, 'leaveTypeName').disabled, false)
     assert.equal(input(d, 'annualQuota').disabled, false)
     assert.equal(input(d, 'annualQuota').getAttribute('aria-describedby'), null)
@@ -213,6 +214,25 @@ describe('Leave Types while the leave policy is on', () => {
     assert.equal(input(d, 'carryForward').getAttribute('aria-describedby'), 'carryForwardManaged')
     assert.doesNotMatch(d.k.bodyText(), /Apply Quota To/, 'there is no quota to choose a department for')
     assert.match(d.k.bodyText(), /Status/, 'the active flag is still there')
+  })
+
+  it('says over the table, in one banner with a button, where the days are set (the table keeps the older yearly numbers)', async () => {
+    const opened: string[] = []
+    const d = await openTypes({ world: { engine: ON } }, { onOpenLeavePolicy: () => opened.push('leave-policy') })
+
+    const banner = must(d.k.one('[role="status"]'), 'the banner')
+    assert.match(textOf(banner), /^Leave days are set in Leave policy while it is on\./)
+    assert.equal(d.k.all('[role="status"]').length, 1, 'one banner')
+    const open = must(byText(d, 'Open Leave policy'), 'Open Leave policy')
+    assert.ok(open.className.includes('h-10'), 'a 40 px target on a phone')
+    await d.k.click(open)
+    assert.deepEqual(opened, ['leave-policy'])
+  })
+
+  it('draws the banner as a sentence only when the person cannot open the Leave policy tab', async () => {
+    const d = await openTypes({ world: { engine: ON } })
+    assert.equal(d.k.all('[role="status"]').length, 1)
+    assert.equal(byText(d, 'Open Leave policy'), null)
   })
 
   it('shows plain text, not a link, when the person cannot open the Leave policy tab', async () => {

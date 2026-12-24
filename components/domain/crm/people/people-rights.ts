@@ -31,13 +31,16 @@ const NONE: PeopleRights = { view: false, add: false, edit: false, delete: false
 const norm = (value: string | null | undefined) => (value ?? '').trim().toLowerCase().replace(/\/+$/, '')
 const held = (flag: number | boolean | undefined) => flag === 1 || flag === true
 
-/** The rights the raw menu answer gives on the Contacts rows. Pure. */
-export function peopleRightsFrom(nodes: readonly SidebarMenuNode[] | undefined): PeopleRights {
+/**
+ * The rights the raw menu answer gives on the rows with these access links (any of them grants: the server's `platformright:a|b` is "or"). Pure. People use it for
+ * the Contacts rows, the Organization page for the Organizations rows (`organization-rights.ts`).
+ */
+export function menuRightsFrom(nodes: readonly SidebarMenuNode[] | undefined, accessLinks: readonly string[]): PeopleRights {
   const rights = { ...NONE }
   const walk = (list: readonly SidebarMenuNode[] | undefined) => {
     for (const raw of list ?? []) {
       const node = raw as RightsNode
-      if (CONTACTS_ACCESS_LINKS.includes(norm(node.access_link))) {
+      if (accessLinks.includes(norm(node.access_link))) {
         // A row that names no can_view flag at all is a row the server already filtered to "viewable".
         if (node.can_view === undefined || held(node.can_view)) rights.view = true
         if (held(node.can_add)) rights.add = true
@@ -51,16 +54,21 @@ export function peopleRightsFrom(nodes: readonly SidebarMenuNode[] | undefined):
   return rights
 }
 
+/** The rights the raw menu answer gives on the Contacts rows. Pure. */
+export function peopleRightsFrom(nodes: readonly SidebarMenuNode[] | undefined): PeopleRights {
+  return menuRightsFrom(nodes, CONTACTS_ACCESS_LINKS)
+}
+
 export interface PeopleRightsResult extends PeopleRights {
   /** The menu has not been read yet: the answer above is "no" only because nothing is known. */
   loading: boolean
 }
 
 /**
- * The signed-in person's rights on people. Shares react-query's cached menu answer with `useSidebarNavigation` (same key, same call), so it costs no request
+ * The signed-in person's raw menu answer. Shares react-query's cached menu answer with `useSidebarNavigation` (same key, same call), so it costs no request
  * of its own once the shell has loaded the sidebar.
  */
-export function usePeopleRights(): PeopleRightsResult {
+export function useRawMenu(): { nodes: readonly SidebarMenuNode[] | undefined; loading: boolean } {
   const { user } = useAuth()
   const context = getLaravelContext(user)
   const ready = isLaravelContextReady(context)
@@ -84,6 +92,12 @@ export function usePeopleRights(): PeopleRightsResult {
     staleTime: 5 * 60 * 1000,
   })
 
-  const rights = useMemo(() => peopleRightsFrom(query.data?.data), [query.data])
-  return { ...rights, loading: ready && query.isLoading }
+  return { nodes: query.data?.data, loading: ready && query.isLoading }
+}
+
+/** The signed-in person's rights on people. */
+export function usePeopleRights(): PeopleRightsResult {
+  const { nodes, loading } = useRawMenu()
+  const rights = useMemo(() => peopleRightsFrom(nodes), [nodes])
+  return { ...rights, loading }
 }

@@ -39,6 +39,7 @@ export function ConfirmDialog({
   busy,
   tone = 'destructive',
   onConfirm,
+  onCloseAutoFocus,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -48,10 +49,12 @@ export function ConfirmDialog({
   busy?: boolean
   tone?: 'destructive' | 'default'
   onConfirm: () => void
+  /** Where focus goes when the question closes. Radix only knows a trigger, and a question opened from state has none: pass hooks/use-return-focus.ts's `onCloseAutoFocus`. */
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="w-[calc(100%-2rem)] max-w-lg">
+      <AlertDialogContent className="w-[calc(100%-2rem)] max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>

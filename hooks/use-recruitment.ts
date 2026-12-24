@@ -3,7 +3,8 @@
 import { useMemo } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAccessDenied, isOpenJobPosting, recruitmentService } from '@/services/talent/recruitment'
-import type { Candidate, Interview, JobOpening, Offer, Requisition } from '@/components/domain/talent/recruitment/recruitment-data'
+import { DEFAULT_STAGE_LABELS, STAGE_OF_KEY, stageLabelsOf, type Candidate, type Interview, type JobOpening, type Offer, type Requisition } from '@/components/domain/talent/recruitment/recruitment-data'
+import { stageOfStatus, type HiringStageEntry } from '@/lib/master-setup/hiring-stages'
 import {
   UNKNOWN, buildPeopleById, parseIdList, personDisplayName, resolvePerson, type PeopleById,
 } from '@/components/domain/talent/recruitment/recruitment-format'
@@ -13,6 +14,47 @@ import type { TeamOverviewApi } from '@/types/recruitment'
 
 /** One shared empty lookup, so the "nobody loaded yet" value is the same object on every render. */
 const NO_PEOPLE: PeopleById = {}
+
+/**
+ * What an application row says about who is assigned to it and what it is tagged with (hp_erp Docs/talent-management/BULK-ACTIONS-CONTRACT.md).
+ *
+ * `known` is true when a row carries a `recruiter_id` KEY, even a null one: the server has the column, and null means nobody is assigned. A server that has not
+ * been given the column leaves the key out, `known` is false, and the screen keeps its older guess (the job's creator) for the recruiter it prints. A missing
+ * `tags` is an empty list, never a crash.
+ */
+export interface Assignment {
+  known: boolean
+  recruiterId: string | null
+  recruiterName: string | null
+  tags: string[]
+}
+
+function tagsOf(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const tags: string[] = []
+  for (const item of value) {
+    const tag = typeof item === 'string' ? item.trim() : ''
+    if (tag === '' || seen.has(tag.toLowerCase())) continue
+    seen.add(tag.toLowerCase())
+    tags.push(tag)
+  }
+  return tags
+}
+
+/** Reads the assignment from the first row that has the field: the application list first, then the kanban row. */
+export function readAssignment(...rows: Array<object | null | undefined>): Assignment {
+  const withRecruiter = rows.find((row) => row != null && 'recruiter_id' in row) as Record<string, unknown> | undefined
+  const withTags = rows.find((row) => row != null && 'tags' in row) as Record<string, unknown> | undefined
+  const rawId = withRecruiter?.recruiter_id
+  const recruiterId = rawId === null || rawId === undefined || rawId === '' || Number(rawId) === 0 ? null : String(rawId)
+  const rawName = withRecruiter?.recruiter_name
+  const recruiterName = recruiterId !== null && typeof rawName === 'string' && rawName.trim() !== '' ? rawName.trim() : null
+  return { known: withRecruiter !== undefined, recruiterId, recruiterName, tags: tagsOf(withTags?.tags) }
+}
+
+/** A candidate row as the screen builds it: the kanban row with the application's fields, and what it says about the assignment. */
+type CandidateRow = CandidateKanbanApi & { assignment?: Assignment }
 
 function uniqueById<T extends { id: string | number }>(rows: T[]) {
   return Array.from(new Map(rows.map((row) => [String(row.id), row])).values())
@@ -26,7 +68,17 @@ function formatDate(value?: string | null) {
   }).format(date)
 }
 
-function candidateStage(status: string, screeningCompleted = false): Candidate['stage'] {
+/**
+ * The stage a card is in, from its stored status.
+ *
+ * `stages` is the server's own list of the seven hiring stages (Master setup > Hiring stages): the stage whose `statuses` hold this status is the answer, except that a card that is
+ * just applied but has a finished screening is in Screened (the flag every caller already passes). A status the list does not hold, or no list at all (the call failed, or the server
+ * does not have it), falls to the rules below, which are what this screen always did: so a failed call changes nothing.
+ */
+export function candidateStage(status: string, screeningCompleted = false, stages: readonly HiringStageEntry[] | null = null): Candidate['stage'] {
+  const listed = stageOfStatus(stages, status)
+  if (listed !== null) return listed === 'applied' && screeningCompleted ? 'Screened' : STAGE_OF_KEY[listed]
+
   const value = (status ?? '').trim().toLowerCase()
   if (value.includes('reject')) return 'Rejected'
   if (value.includes('hire') || value === 'completed') return 'Hired'
@@ -38,7 +90,7 @@ function candidateStage(status: string, screeningCompleted = false): Candidate['
   return 'Applied'
 }
 
-function normalizeKanbanStage(application: CandidateKanbanApi): Candidate['stage'] {
+function normalizeKanbanStage(application: CandidateKanbanApi, stages: readonly HiringStageEntry[] | null = null): Candidate['stage'] {
   const stage = String(application.stage ?? '').trim().toLowerCase()
   const normalized: Record<string, Candidate['stage']> = {
     applied: 'Applied',
@@ -57,10 +109,11 @@ function normalizeKanbanStage(application: CandidateKanbanApi): Candidate['stage
   return normalized[stage] ?? candidateStage(
     application.status ?? '',
     Boolean(application.screening_completed),
+    stages,
   )
 }
 
-function mapKanbanCandidate(application: CandidateKanbanApi): Candidate {
+function mapKanbanCandidate(application: CandidateRow, stages: readonly HiringStageEntry[] | null = null): Candidate {
   const recruiter = application.recruiter_name?.trim() || '—'
   const candidateName =
     [application.first_name, application.middle_name, application.last_name].filter(Boolean).join(' ').trim()
@@ -83,7 +136,7 @@ function mapKanbanCandidate(application: CandidateKanbanApi): Candidate {
     name: candidateName,
     role: jobTitle,
     jobOpening: jobTitle,
-    stage: normalizeKanbanStage(application),
+    stage: normalizeKanbanStage(application, stages),
     source: application.source ?? '—',
     recruiter,
     recruiterInitials: recruiter === '—' ? '—' : recruiter.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase(),
@@ -102,6 +155,9 @@ function mapKanbanCandidate(application: CandidateKanbanApi): Candidate {
     skills: application.skills ?? undefined,
     status: application.status,
     department: application.department_name ?? undefined,
+    recruiterId: application.assignment?.recruiterId ?? null,
+    recruiterName: application.assignment?.recruiterName ?? null,
+    tags: application.assignment?.tags ?? [],
   }
 }
 
@@ -184,7 +240,7 @@ export function useRecruitment() {
   const query = useQuery({
     queryKey: ['recruitment'],
     queryFn: async () => {
-      const [jobRows, kanbanResult, applicationRows, recruiterRows, interviewRows, offerRows, teamResult, pendingFeedback, funnelResult, reference] = await Promise.all([
+      const [jobRows, kanbanResult, applicationRows, recruiterRows, interviewRows, offerRows, teamResult, pendingFeedback, funnelResult, reference, hiringStages] = await Promise.all([
         recruitmentService.getJobs(), recruitmentService.getCandidateKanban(),
         recruitmentService.getApplications(),
         recruitmentService.getInterviewers().catch(() => []),
@@ -194,6 +250,8 @@ export function useRecruitment() {
         recruitmentService.getFunnel(),
         // Names for the user ids on the screen; never blocks it (getReferenceData does not throw).
         recruitmentService.getReferenceData(),
+        // The organisation's seven stages (its words, and which stored status is in which). Never blocks the screen: a call that fails is no list, and the screen keeps its own rules and words.
+        recruitmentService.getHiringStages().catch(() => null),
       ])
       const uniqueJobRows = uniqueById(jobRows)
       const uniqueInterviewRows = uniqueById(interviewRows)
@@ -222,10 +280,14 @@ export function useRecruitment() {
               const application = applicationsById.get(String(candidate.candidate_id ?? candidate.id))
               const jobId = application?.job_id ?? candidate.job_id ?? candidate.position_id
               const job = jobId == null ? undefined : jobsById.get(String(jobId))
-              const recruiterId = application?.recruiter_id
-                ?? candidate.recruiter_id
-                ?? job?.created_by
-                ?? application?.created_by
+              // A server that holds real assignments answers for itself, a null included: the job's creator is only a guess for a server that does not.
+              const assignment = readAssignment(application, candidate)
+              const recruiterId = assignment.known
+                ? assignment.recruiterId
+                : application?.recruiter_id
+                  ?? candidate.recruiter_id
+                  ?? job?.created_by
+                  ?? application?.created_by
               return {
                 ...application,
                 ...candidate,
@@ -234,10 +296,13 @@ export function useRecruitment() {
                 current_location: candidate.current_location ?? application?.current_location ?? job?.location,
                 source: candidate.source ?? application?.source,
                 recruiter_id: recruiterId,
-                recruiter_name: candidate.recruiter_name
-                  ?? application?.recruiter_name
-                  ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null),
-              } as CandidateKanbanApi
+                recruiter_name: assignment.known
+                  ? (assignment.recruiterName ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null))
+                  : candidate.recruiter_name
+                    ?? application?.recruiter_name
+                    ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null),
+                assignment,
+              } as CandidateRow
             })(),
           ]),
         ).values(),
@@ -246,17 +311,21 @@ export function useRecruitment() {
       applicationRows.forEach((application: JobApplicationApi) => {
         if (candidateRowIds.has(String(application.id))) return
         const job = jobsById.get(String(application.job_id))
-        const recruiterId = application.recruiter_id ?? job?.created_by ?? application.created_by
+        const assignment = readAssignment(application)
+        const recruiterId = assignment.known ? assignment.recruiterId : application.recruiter_id ?? job?.created_by ?? application.created_by
         candidateRows.push({
           ...application,
           candidate_id: application.id,
           candidate_name: [application.first_name, application.middle_name, application.last_name].filter(Boolean).join(' '),
           job_title: job?.title,
-          stage: candidateStage(application.status),
+          stage: candidateStage(application.status, false, hiringStages),
           recruiter_id: recruiterId,
-          recruiter_name: application.recruiter_name
-            ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null),
-        } as CandidateKanbanApi)
+          recruiter_name: assignment.known
+            ? (assignment.recruiterName ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null))
+            : application.recruiter_name
+              ?? (recruiterId == null ? null : peopleById[String(recruiterId)] ?? null),
+          assignment,
+        } as CandidateRow)
       })
       const counts = new Map<string, number>()
       candidateRows.forEach((row) => {
@@ -269,7 +338,7 @@ export function useRecruitment() {
           .filter((offer) => offer.status?.trim().toLowerCase() === 'sent')
           .map((offer) => String(offer.application_id)),
       )
-      const mappedCandidates = candidateRows.map(mapKanbanCandidate).map((candidate) =>
+      const mappedCandidates = candidateRows.map((row) => mapKanbanCandidate(row, hiringStages)).map((candidate) =>
         sentOfferCandidateIds.has(candidate.id)
           ? { ...candidate, stage: 'Offer' as const, status: 'Offer Sent' }
           : candidate
@@ -296,6 +365,8 @@ export function useRecruitment() {
         pendingFeedbackCount: pendingFeedback.length,
         funnel: funnelResult.data ?? [],
         stageCounts,
+        /** The word each stage is shown with: the organisation's own (Master setup > Hiring stages), or the default word where the server gave none. */
+        stageLabels: stageLabelsOf(hiringStages),
       }
     },
   })
@@ -313,6 +384,7 @@ export function useRecruitment() {
     pendingFeedbackCount: 0,
     funnel: [] as Array<{ name: string; value: number }>,
     stageCounts: { Applied: 0, Screened: 0, Assessment: 0, Interview: 0, Offer: 0, Hired: 0 },
+    stageLabels: DEFAULT_STAGE_LABELS,
   }
 
   const moveCandidate = async (candidateId: string, stage: Candidate['stage']) => {

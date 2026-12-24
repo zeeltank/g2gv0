@@ -185,6 +185,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
   const day = whenDay(effective, today, nextDay)
   const whenProblem = day !== null && !isTodayOrLater(day, today) ? COPY.dateNotBefore : saveFailure?.fields.effective_from
   const dayText = day ? formatDay(day, today) : ''
+  // The phone's header names the day the SAVED rule started; only a draft in progress shows the day of the change.
 
   // ── turning on ────────────────────────────────────────────────────────────────────────────────────────────────────
   const liveCapable = detail.live !== null
@@ -227,7 +228,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
     if (day === null || saving) return
 
     if (phone) {
-      const ok = await confirm({ title: COPY.confirmSaveTitle, description: COPY.confirmSaveBody(people ?? 0, formatDay(day, today)), confirmLabel: COPY.confirmSave, tone: 'default' })
+      const ok = await confirm({ title: COPY.confirmSaveTitle, description: COPY.confirmSaveBody(people ?? 0, formatDay(day, today), kind.saveNote), confirmLabel: COPY.confirmSave, tone: 'default' })
       if (!ok) return
     }
 
@@ -349,7 +350,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
           </div>
 
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <AppliesToChip who={who} people={headerImpact.value?.people ?? null} from={dayText} onOpen={() => setDrawer('applies')} />
+            <AppliesToChip who={who} people={headerImpact.value?.people ?? null} from={dayText} level={target.isNew ? null : level} dirty={dirty} today={today} onOpen={() => setDrawer('applies')} />
             <Button type="button" variant="outline" size="sm" className="hidden h-10 sm:inline-flex sm:h-8" onClick={() => setDrawer('history')}>
               {COPY.history}
             </Button>
@@ -390,6 +391,8 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
           client={client}
           areaKey={key}
           focus={focus}
+          Result={kind.Preview}
+          byPerson={kind.byPerson !== false}
           preview={preview}
           now={comparison}
           inForce={inForce && dirty}
@@ -405,6 +408,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
       {canEdit && (
         <SaveBar
           people={people}
+          note={kind.saveNote}
           when={effective}
           onWhen={setWhen}
           today={today}
@@ -446,6 +450,7 @@ function PolicyEditor<P>({ client, kind, detail, reload, refreshing, onBack, onD
         scope={target.isNew ? orgScope : scope}
         today={today}
         focusId={focus.id}
+        showYear={kind.Preview === undefined}
         canEdit={canEdit}
         onUseAgain={useAgain}
       />

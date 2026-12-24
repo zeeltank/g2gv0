@@ -10,11 +10,12 @@
  *
  *  - joining part-way through the year "by month" cannot go with days that arrive monthly;
  *  - "keep adding" needs a maximum; "carry over" needs a limit above zero; "allow below zero" needs a limit above zero (the server says so in a sentence when they are empty);
- *  - leave that is not paid has no "runs out" rule.
+ *  - leave that is not paid has no "runs out" rule and cannot be cashed in; "cash in days" sends its three rules (switch, days to keep, most at a time) only while it is on.
  *
  * The numbers every rule starts from are the server's (`settings[].default`); the values below are only the neutral ones a missing setting falls back to.
  */
 
+import type { EncashRuleKey } from '@/types/leave-encashment'
 import type { AreaSetting, LeavePolicyPayload, LeaveTypeRules, PolicyPreset, ScopeRef } from '@/types/master-setup'
 
 /** The organisation-wide rule. */
@@ -24,6 +25,12 @@ export type RuleKey = keyof LeaveTypeRules
 
 /** The rules that live under "More rules". */
 export const MORE_RULE_KEYS = ['eligibility_after_months', 'min_days', 'max_days', 'notice_days', 'half_day', 'backdate_days'] as const satisfies readonly RuleKey[]
+
+/**
+ * The three rules of "Cash in days". They belong to a paid leave type and are sent only while days can be cashed in: switched off (or unpaid), all three are left out, so a change
+ * that only touched a hidden box is not a change. `encash_max_days` empty is "no limit" and is sent as null.
+ */
+export const ENCASH_RULE_KEYS = ['encash', 'encash_keep_days', 'encash_max_days'] as const satisfies readonly EncashRuleKey[]
 
 const NEUTRAL: LeaveTypeRules = {
   paid: true,
@@ -42,6 +49,9 @@ const NEUTRAL: LeaveTypeRules = {
   notice_days: 0,
   half_day: false,
   backdate_days: 0,
+  encash: false,
+  encash_keep_days: 0,
+  encash_max_days: null,
 }
 
 const RULE_KEYS = Object.keys(NEUTRAL) as RuleKey[]
@@ -101,6 +111,9 @@ export function readRules(raw: unknown, fallback: LeaveTypeRules = NEUTRAL): Lea
     notice_days: readNumber(source.notice_days, fallback.notice_days),
     half_day: readFlag(source.half_day, fallback.half_day),
     backdate_days: readNumber(source.backdate_days, fallback.backdate_days),
+    encash: readFlag(source.encash, fallback.encash ?? false),
+    encash_keep_days: readNumber(source.encash_keep_days, fallback.encash_keep_days ?? 0),
+    encash_max_days: readNullable(source.encash_max_days, fallback.encash_max_days ?? null),
   }
 }
 
@@ -138,6 +151,10 @@ export function applicable(rules: LeaveTypeRules) {
     carryExpiry: rules.unused !== 'expire',
     runsOut: rules.paid,
     negativeLimit: rules.paid && rules.runs_out === 'allow_negative',
+    /** "Cash in days" is for paid leave only. */
+    encashChoice: rules.paid,
+    /** The keep and most boxes show while days can be cashed in. */
+    encashDays: rules.paid && rules.encash === true,
   }
 }
 
@@ -152,6 +169,16 @@ export function cleanRules(rules: LeaveTypeRules): LeaveTypeRules {
   if (!show.carryExpiry) out.carry_expiry_months = null
   if (!show.runsOut) out.runs_out = 'block'
   if (!show.negativeLimit) out.negative_limit = 0
+
+  if (show.encashDays) {
+    out.encash = true
+    out.encash_keep_days = roundDays(out.encash_keep_days ?? 0)
+    out.encash_max_days = out.encash_max_days === null || out.encash_max_days === undefined ? null : roundDays(out.encash_max_days)
+  } else {
+    delete out.encash
+    delete out.encash_keep_days
+    delete out.encash_max_days
+  }
 
   return out
 }
@@ -257,6 +284,21 @@ export function chooseRunsOut(rules: LeaveTypeRules, value: LeaveTypeRules['runs
   if (value === 'allow_negative' && next.negative_limit <= 0 && defaults.negative_limit > 0) next.negative_limit = defaults.negative_limit
 
   return next
+}
+
+/**
+ * "Days can be cashed in" switched. Switching it on starts the two numbers from the server's defaults when the rule does not hold them (a rule started from an example is sent
+ * without them), so the boxes are not empty or zero when they appear; numbers the person already typed are kept.
+ */
+export function chooseEncash(rules: LeaveTypeRules, on: boolean, defaults: LeaveTypeRules): LeaveTypeRules {
+  if (!on) return { ...rules, encash: false }
+
+  return {
+    ...rules,
+    encash: true,
+    encash_keep_days: rules.encash_keep_days ?? defaults.encash_keep_days ?? 0,
+    encash_max_days: rules.encash_max_days === undefined ? (defaults.encash_max_days ?? null) : rules.encash_max_days,
+  }
 }
 
 /** The leave type id a server path such as `leave_types.12.amount` is about, or null. */

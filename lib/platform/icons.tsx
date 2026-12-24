@@ -24,10 +24,12 @@ import {
   ClipboardCheck,
   FileText,
   LayoutDashboard,
+  LifeBuoy,
   ListChecks,
   Map as MapIcon,
   MessageSquareText,
   Network,
+  ScrollText,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
@@ -46,6 +48,7 @@ const PLATFORM_ICONS: Record<string, LucideIcon> = {
   audit: ClipboardCheck,
   'event-bus': Waypoints,
   'document-library': FileText,
+  'help-guide': LifeBuoy,
   onboarding: ListChecks,
   'add-process': CirclePlus,
   'fields-configuration': SlidersHorizontal,
@@ -53,6 +56,7 @@ const PLATFORM_ICONS: Record<string, LucideIcon> = {
   'decentralized-knowledge-graph': Network,
   'mobile-app-rights': Smartphone,
   'platform-administration': LayoutDashboard,
+  releases: ScrollText,
   'whats-coming': MapIcon,
 }
 
