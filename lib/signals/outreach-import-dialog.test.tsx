@@ -25,9 +25,9 @@ async function open(overrides: Parameters<typeof outreachKit>[0] = {}) {
   return s
 }
 
-async function choose(s: Awaited<ReturnType<typeof open>>, text: string) {
+async function choose(s: Awaited<ReturnType<typeof open>>, text: string, name = 'customers.csv') {
   const input = s.dialog()!.querySelector('input[type="file"]') as HTMLInputElement
-  Object.defineProperty(input, 'files', { value: [new File([text], 'customers.csv', { type: 'text/csv' })], configurable: true })
+  Object.defineProperty(input, 'files', { value: [new File([text], name, { type: name.endsWith('.csv') ? 'text/csv' : '' })], configurable: true })
   await s.k.act(async () => { input.dispatchEvent(new s.k.w.Event('change', { bubbles: true })); await new Promise((resolve) => setTimeout(resolve, 80)) })
 }
 
@@ -108,5 +108,96 @@ describe('Companies: Import list', () => {
     await s.press(s.button('Check the file', s.dialog()!))
     assert.ok(s.dialog()!.querySelector('[role="alert"]'))
     assert.equal((s.button('Check the file', s.dialog()!) as HTMLButtonElement).disabled, false)
+  })
+
+  it('says plainly that nothing is chosen, and sends no scope, when no filter is set', async () => {
+    const s = await open()
+    await choose(s, FILE)
+    says(s.dialog()!.textContent, 'Nothing is chosen in the Product, Sub-product, ICP, Country, State or City filters')
+    await s.press(s.button('Check the file', s.dialog()!))
+    assert.deepEqual(s.calls.importRows[0].scope, {})
+  })
+
+  it('shows what the file will be filed under and sends the chosen place on the check and on the import', async () => {
+    const s = await open({ search: 'country=India&state=Gujarat&city=Surat' })
+    await choose(s, FILE)
+    says(s.dialog()!.textContent, 'This file will be saved under what you chose on this screen')
+    says(s.dialog()!.textContent, 'Place: Surat, Gujarat, India')
+    says(s.dialog()!.textContent, 'A row that has its own state or city keeps it')
+    await s.press(s.button('Check the file', s.dialog()!))
+    await s.press(s.button('Import now', s.dialog()!), 40)
+    assert.deepEqual(s.calls.importRows.map((call) => call.scope), [{ country: 'India', state: 'Gujarat', city: 'Surat' }, { country: 'India', state: 'Gujarat', city: 'Surat' }])
+  })
+
+  it('sends a big file in parts of 500, shows the whole file as one answer, and numbers the failed rows by their place in the file', async () => {
+    const big = 'Company,Email\n' + Array.from({ length: 1200 }, (_, i) => `Co ${i + 1},c${i + 1}@x.org`).join('\n') + '\n'
+    const s = await open({
+      overrides: {
+        importRows: async (rows, dryRun) => ({
+          status: 1, dry_run: dryRun,
+          data: {
+            summary: { rows: rows.length, companies_created: rows.length - 1, companies_existing: 0, people_created: 0, people_duplicate: 0, skipped: 0, failed: 1 },
+            rows: rows.map((_, i) => (i === 0 ? { row: 1, status: 'failed' as const, reason: 'Bad row.' } : { row: i + 1, status: 'added' as const })),
+          },
+        }),
+      },
+    })
+    await choose(s, big)
+    says(s.dialog()!.textContent, '1,200 rows')
+    await s.press(s.button('Check the file', s.dialog()!), 80)
+
+    assert.deepEqual(s.calls.importRows.map((call) => call.rows.length), [500, 500, 200])
+    says(s.dialog()!.textContent, 'Ready to add 1,197 new companies')
+    says(s.dialog()!.textContent, '3 rows need fixing')
+    says(s.dialog()!.textContent, 'Row 2: Bad row.')
+    says(s.dialog()!.textContent, 'Row 502: Bad row.')
+    says(s.dialog()!.textContent, 'Row 1002: Bad row.')
+    says(s.dialog()!.textContent, 'checked in parts')
+  })
+
+  it('refuses a file of more than 20,000 rows in words and keeps the screen as it was', async () => {
+    const huge = 'Company\n' + Array.from({ length: 20001 }, (_, i) => `Co ${i}`).join('\n') + '\n'
+    const s = await open()
+    await choose(s, huge)
+    says(s.dialog()!.textContent, 'A file can have up to 20,000 rows. This one has 20,001.')
+    assert.equal(s.dialog()!.querySelector('section[aria-label="Match your columns"]'), null)
+    assert.equal(s.calls.importRows.length, 0)
+  })
+
+  it('when a later part fails, keeps what the earlier parts saved, says where it stopped, and tells the person to upload the same file again', async () => {
+    const big = 'Company\n' + Array.from({ length: 1200 }, (_, i) => `Co ${i + 1}`).join('\n') + '\n'
+    let real = 0
+    const s = await open({
+      overrides: {
+        importRows: async (rows, dryRun) => {
+          if (!dryRun && ++real === 2) throw new Error('server went away')
+          return { status: 1, dry_run: dryRun, data: { summary: { rows: rows.length, companies_created: rows.length, companies_existing: 0, people_created: 0, people_duplicate: 0, skipped: 0, failed: 0 }, rows: rows.map((_, i) => ({ row: i + 1, status: 'added' as const })) } }
+        },
+      },
+    })
+    await choose(s, big)
+    await s.press(s.button('Check the file', s.dialog()!), 80)
+    await s.press(s.button('Import now', s.dialog()!), 80)
+    const text = s.dialog()!.textContent
+    says(text, 'The first 500 of 1,200 rows were saved')
+    says(text, 'Upload the same file again to continue')
+    says(text, 'Added 500 new companies')
+    assert.equal(real, 2, 'it stopped at the part that failed')
+  })
+
+  it('offers CSV and Excel files, and says in words what to do with an old .xls or a file that is not a spreadsheet', async () => {
+    const s = await open()
+    const input = s.dialog()!.querySelector('input[type="file"]') as HTMLInputElement
+    assert.match(input.getAttribute('accept') ?? '', /\.csv/)
+    assert.match(input.getAttribute('accept') ?? '', /\.xlsx/)
+    says(s.dialog()!.textContent, 'CSV or an Excel (.xlsx) file')
+
+    await choose(s, 'x', 'old.xls')
+    says(s.dialog()!.querySelector('[role="alert"]')!.textContent, 'Old Excel files (.xls) cannot be read')
+    assert.equal(s.dialog()!.querySelector('section[aria-label="Match your columns"]'), null)
+
+    await choose(s, 'x', 'photo.png')
+    says(s.dialog()!.querySelector('[role="alert"]')!.textContent, 'Choose a CSV or an Excel (.xlsx) file')
+    assert.equal(s.calls.importRows.length, 0)
   })
 })

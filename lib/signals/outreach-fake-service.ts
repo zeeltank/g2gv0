@@ -40,7 +40,7 @@ export const companiesAnswer = (query: OutreachListQuery): OutreachListResponse<
 export const peopleAnswer = (query: OutreachListQuery): OutreachListResponse<OutreachPerson> => facetedAnswer(people(), personRowSets, query)
 
 export interface OutreachFakeCalls {
-  importRows: Array<{ rows: Array<Record<string, string>>; dryRun: boolean }>
+  importRows: Array<{ rows: Array<Record<string, string>>; dryRun: boolean; scope?: unknown }>
   companies: OutreachListQuery[]
   company: number[]
   people: OutreachListQuery[]
@@ -90,9 +90,9 @@ export function fakeOutreachService(overrides: Partial<OutreachApi> = {}) {
       return { status: 1, data: { results, drafted: results.length, refused: 0 } }
     },
     personMessages: async (id) => { calls.personMessages.push(id); return overrides.personMessages ? overrides.personMessages(id) : { status: 1, data: [] } },
-    importRows: async (rows, dryRun) => {
-      calls.importRows.push({ rows, dryRun })
-      if (overrides.importRows) return overrides.importRows(rows, dryRun)
+    importRows: async (rows, dryRun, scope) => {
+      calls.importRows.push({ rows, dryRun, scope })
+      if (overrides.importRows) return overrides.importRows(rows, dryRun, scope)
       const summary = { rows: rows.length, companies_created: rows.length, companies_existing: 0, people_created: 0, people_duplicate: 0, skipped: 0, failed: 0 }
       return { status: 1, dry_run: dryRun, data: { summary, rows: rows.map((_, i) => ({ row: i + 1, status: 'added' as const })) } }
     },
