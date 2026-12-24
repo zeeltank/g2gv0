@@ -8,12 +8,16 @@ import { cn } from '@/lib/utils'
  * Nothing is deleted and nobody is told: these are only notes so that a person can decide.
  */
 
-/** The small mark "Keeping time over" on a document the server says is past its keeping time. Nothing for any other document. */
+/**
+ * The small mark "Keeping time over" on a document the server says is past its keeping time. Nothing for any other document.
+ * The words are in the normal text colour on purpose: the shared "warning" badge draws its words in the amber itself, and amber on its own pale tint measured 1.89 : 1 in a real browser
+ * (axe-core, 24 Dec 2026) where 4.5 : 1 is the least that can be read. The amber stays on the border and the tint, so the mark still looks like a warning.
+ */
 export function KeepingTimeBadge({ row, className }: { row: RetentionFields; className?: string }) {
   if (!isKeepingTimeOver(row)) return null
 
   return (
-    <Badge variant="warning" className={cn('whitespace-nowrap', className)} data-keeping-time-over="">
+    <Badge variant="warning" className={cn('whitespace-nowrap border-warning/60 text-foreground hover:text-foreground', className)} data-keeping-time-over="">
       {KEEPING_TIME_OVER}
     </Badge>
   )

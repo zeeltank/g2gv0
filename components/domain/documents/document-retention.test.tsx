@@ -71,6 +71,15 @@ describe('the table', () => {
     for (const id of [2, 3, 4]) assert.equal(marks(rowOf(k, id)).length, 0, `document ${id} has no mark`)
   })
 
+  it('draws the words of the mark in the normal text colour, not in amber: amber on its own tint measured 1.89 : 1 in a real browser (axe-core), and 4.5 : 1 is needed', async () => {
+    const k = await mountTable([row(1, OVER)])
+    const classes = marks(rowOf(k, 1))[0].className
+
+    assert.match(classes, /(^|\s)text-foreground(\s|$)/, 'the words are in the normal text colour')
+    assert.doesNotMatch(classes, /(^|\s)text-warning(\s|$)/, 'and not in the pale amber')
+    assert.match(classes, /(^|\s)border-warning\/60(\s|$)/, 'the amber is kept on the border so the mark still looks like a warning')
+  })
+
   it('shows nothing about keeping time when the server sent nothing: the table is as it was', async () => {
     const k = await mountTable([row(1), row(2, { source_system: 'lms' })])
 
