@@ -30,6 +30,8 @@ export default function CompetencyAutopilotPage() {
   const [run, setRun] = useState<AutopilotRun | null>(null)
   const [department, setDepartment] = useState('')
   const [batch, setBatch] = useState(1)
+  const [note, setNote] = useState('')
+  const running = Boolean(s?.running)
 
   const apply = useCallback((res: AutopilotStatus) => {
     setS(res)
@@ -49,12 +51,29 @@ export default function CompetencyAutopilotPage() {
     }
   }, [apply])
 
+  // While a cycle runs in the background, ask for its progress every 3 seconds.
+  useEffect(() => {
+    if (!running) return
+    let alive = true
+    const timer = setInterval(() => {
+      getAutopilot()
+        .then((res) => alive && setS(res))
+        .catch(() => undefined)
+    }, 3000)
+
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [running])
+
   async function save(enabled?: boolean) {
     setBusy('save')
     setError('')
     try {
       const res = await saveAutopilot({ department_id: department ? Number(department) : 0, batch, ...(enabled === undefined ? {} : { enabled }) })
       setS(res)
+      setNote(enabled === true ? 'Switched ON. It checks every 15 minutes.' : enabled === false ? 'Switched OFF.' : 'Settings saved.')
     } catch (e) {
       setError(describeAiError(e))
     } finally {
@@ -66,8 +85,12 @@ export default function CompetencyAutopilotPage() {
     setBusy('run')
     setError('')
     setRun(null)
+    setNote('')
     try {
-      setRun(await runAutopilotNow())
+      // Save the chosen department first, so "Run now" works without a separate Save click.
+      if (department) await saveAutopilot({ department_id: Number(department), batch })
+      const res = await runAutopilotNow()
+      setRun(res)
       setS(await getAutopilot())
     } catch (e) {
       setError(describeAiError(e))
@@ -98,11 +121,26 @@ export default function CompetencyAutopilotPage() {
 
       {s && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Stat label="Competencies" value={s.competencies} />
-            <Stat label="Without a course" value={s.without_course} />
+            <Stat label="Pending" value={s.counts.pending} />
+            <Stat label="Courses made" value={s.counts.created} tone="good" />
+            <Stat label="Failed" value={s.counts.failed} />
+            <Stat label="Needs a person" value={s.counts.needs_person} />
             <Stat label="Autopilot" value={s.enabled ? 'ON' : 'OFF'} tone={s.enabled ? 'good' : 'muted'} />
           </div>
+
+          {s.running && (
+            <div className="rounded-xl border border-blue-300 bg-blue-50 p-4 text-sm">
+              <p className="flex items-center gap-2 font-semibold text-blue-900">
+                <Loader2 className="size-4 animate-spin" /> Working now ({s.running.position} of {s.running.of}) · {s.running.seconds}s
+              </p>
+              <p className="mt-1">Competency: <strong>{s.running.competency}</strong></p>
+              <p>Step: {s.running.step}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{s.counts.pending} still waiting after this one. This page updates by itself.</p>
+            </div>
+          )}
+          {note && <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">{note}</div>}
 
           <div className="space-y-3 rounded-xl border bg-card p-4">
             <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-4" /> Settings (administrators)</h2>
@@ -134,7 +172,7 @@ export default function CompetencyAutopilotPage() {
                   Yes, switch it on
                 </button>
               )}
-              <button className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm" disabled={busy !== '' || !s.department_id} onClick={() => void runNow()}>
+              <button className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm" disabled={busy !== '' || !department || running} onClick={() => void runNow()}>
                 {busy === 'run' ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />} Run one cycle now
               </button>
             </div>
@@ -143,19 +181,14 @@ export default function CompetencyAutopilotPage() {
 
           {run && (
             <div className="rounded-xl border bg-card p-4 text-sm">
-              {!run.ran ? (
-                <p>{run.reason}</p>
+              {run.started ? (
+                <p>Started. Progress appears above and the lists below update when each course is ready.</p>
+              ) : run.reason ? (
+                <p className="text-amber-800">{run.reason}</p>
               ) : (
-                <>
-                  <p className="font-medium">{run.created.length} course(s) prepared this cycle. {run.without_course_left} competencies still have none.</p>
-                  {run.created.map((c) => (
-                    <p key={c.course_id}>
-                      {c.competency} → <Link className="text-blue-600 underline" href={`${LMS_COURSE_BUILDER_ACCESS_LINK}?course_id=${c.course_id}&step=publish`}>{c.title} (#{c.course_id})</Link>
-                    </p>
-                  ))}
-                  {run.stopped && <p className="mt-1 text-amber-700">{run.stopped}</p>}
-                </>
+                <p className="font-medium">{run.created?.length ?? 0} course(s) prepared. {run.without_course_left} competencies still have none.</p>
               )}
+              {run.stopped && <p className="mt-1 text-amber-700">{run.stopped}</p>}
             </div>
           )}
 

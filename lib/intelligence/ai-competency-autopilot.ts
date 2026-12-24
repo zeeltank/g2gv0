@@ -34,7 +34,10 @@ export interface AutopilotStatus {
   questions: number
   language: string
   switched_on_at: string | null
-  last_run: { at: string; created: number; stopped: string | null; looked_at: number } | null
+  last_run: { at: string; created: number; stopped: string | null; looked_at: number; courses?: { competency: string; course_id: number; title: string }[] } | null
+  /** The cycle running right now, if any. */
+  running: { competency: string; step: string; position: number; of: number; seconds: number } | null
+  counts: { pending: number; failed: number; needs_person: number; created: number }
   competencies: number
   without_course: number
   waiting: AutopilotWaiting[]
@@ -44,9 +47,11 @@ export interface AutopilotStatus {
 }
 
 export interface AutopilotRun {
-  ran: boolean
+  /** True when the cycle was started in the background; the screen then follows its progress. */
+  started?: boolean
+  ran?: boolean
   reason?: string
-  created: { competency: string; course_id: number; title: string }[]
+  created?: { competency: string; course_id: number; title: string }[]
   stopped?: string | null
   looked_at?: number
   without_course_left?: number
