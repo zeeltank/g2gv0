@@ -65,6 +65,13 @@ class Builder {
     });
   }
 
+  image(x: number, y: number, w: number, h: number, src: string, radius = '0px') {
+    this.add('ImageBlock', 'Frame', {
+      src, objectFit: 'cover', borderRadius: radius, frameShape: 'none', x, y, zIndex: 15,
+      width: `${w}px`, height: `${h}px`,
+    });
+  }
+
   line(x: number, y: number, w: number, color: string, sw = 2) {
     this.add('LineBlock', 'Line', {
       lineType: 'straight', stroke: color, strokeWidth: sw, strokeDasharray: 'none',
@@ -100,6 +107,7 @@ function certificateGold(): string {
   b.rect(46, 46, W - 92, H - 92, 'transparent', '#c9a227', 1.5);
   b.rect(W / 2 - 45, 120, 90, 90, '#c9a227', 'transparent', 0, 'circle');
   b.text(W / 2 - 45, 150, 90, '★', 32, '#fffdf6', { bold: true, align: 'center' });
+  b.text(80, 222, W - 160, '{{organisation_name}}', 15, '#8a6d12', { bold: true, align: 'center' });
   b.text(80, 250, W - 160, 'CERTIFICATE', 54, '#3b2f0b', { bold: true, align: 'center' });
   b.text(80, 322, W - 160, 'OF ACHIEVEMENT', 20, '#8a6d12', { align: 'center' });
   b.text(80, 420, W - 160, 'This certificate is proudly presented to', 16, '#4b4b4b', { align: 'center' });
@@ -159,24 +167,24 @@ function idCard(accent: string, light: string, variant: 'band' | 'side' | 'minim
   b.rect(x0, y0, 340, 540, '#ffffff', '#cbd5e1', 1.5);
   if (variant === 'band') {
     b.rect(x0, y0, 340, 130, accent);
-    b.text(x0 + 20, y0 + 40, 300, 'ORGANISATION NAME', 22, '#ffffff', { bold: true, align: 'center' });
+    b.text(x0 + 20, y0 + 40, 300, '{{organisation_name}}', 20, '#ffffff', { bold: true, align: 'center' });
     b.text(x0 + 20, y0 + 76, 300, 'Identity Card', 13, light, { align: 'center' });
   } else if (variant === 'side') {
     b.rect(x0, y0, 70, 540, accent);
-    b.text(x0 + 84, y0 + 24, 240, 'ORGANISATION NAME', 20, accent, { bold: true });
+    b.text(x0 + 84, y0 + 24, 240, '{{organisation_name}}', 18, accent, { bold: true });
   } else {
     b.rect(x0, y0, 340, 12, accent);
-    b.text(x0 + 20, y0 + 30, 300, 'ORGANISATION NAME', 20, accent, { bold: true, align: 'center' });
+    b.text(x0 + 20, y0 + 30, 300, '{{organisation_name}}', 18, accent, { bold: true, align: 'center' });
   }
   const left = variant === 'side' ? x0 + 94 : x0 + 20;
   const inner = variant === 'side' ? 226 : 300;
   b.rect(x0 + 120, y0 + 160, 100, 120, light, accent, 1.5, 'rounded-square');
-  b.text(x0 + 120, y0 + 205, 100, 'PHOTO', 13, accent, { bold: true, align: 'center' });
+  b.image(x0 + 122, y0 + 162, 96, 116, '{{photo}}', '10px');
   b.text(left, y0 + 300, inner, '{{full_name}}', 24, '#0f172a', { bold: true, align: 'center' });
-  b.text(left, y0 + 340, inner, 'Designation', 15, accent, { align: 'center' });
+  b.text(left, y0 + 340, inner, '{{designation}}', 15, accent, { align: 'center' });
   b.text(left, y0 + 395, inner, 'ID No: {{id_number}}', 14, '#334155', { align: 'center' });
   b.text(left, y0 + 425, inner, 'Phone: {{phone}}', 14, '#334155', { align: 'center' });
-  b.text(left, y0 + 455, inner, 'Valid till: ____________', 14, '#334155', { align: 'center' });
+  b.text(left, y0 + 455, inner, 'Email: {{email}}', 13, '#334155', { align: 'center' });
   b.line(x0 + 110, y0 + 505, 120, '#94a3b8', 1);
   return b.build();
 }
@@ -188,16 +196,16 @@ function circular(accent: string, variant: 'letterhead' | 'banner' | 'notice'): 
   b.rect(0, 0, W, H, '#ffffff');
   if (variant === 'banner') {
     b.rect(0, 0, W, 160, accent);
-    b.text(60, 52, W - 120, 'ORGANISATION NAME', 30, '#ffffff', { bold: true });
-    b.text(60, 100, W - 120, 'Address line · Phone · Email', 13, '#e2e8f0');
+    b.text(60, 52, W - 120, '{{organisation_name}}', 28, '#ffffff', { bold: true });
+    b.text(60, 100, W - 120, '{{organisation_address}} · {{organisation_phone}} · {{organisation_email}}', 12, '#e2e8f0');
   } else if (variant === 'letterhead') {
-    b.text(60, 50, W - 120, 'ORGANISATION NAME', 28, accent, { bold: true, align: 'center' });
-    b.text(60, 92, W - 120, 'Address line · Phone · Email', 13, '#64748b', { align: 'center' });
+    b.text(60, 50, W - 120, '{{organisation_name}}', 26, accent, { bold: true, align: 'center' });
+    b.text(60, 92, W - 120, '{{organisation_address}} · {{organisation_phone}} · {{organisation_email}}', 12, '#64748b', { align: 'center' });
     b.line(60, 125, W - 120, accent, 3);
   } else {
     b.rect(60, 50, 14, 90, accent);
-    b.text(90, 56, W - 150, 'ORGANISATION NAME', 26, '#0f172a', { bold: true });
-    b.text(90, 98, W - 150, 'Official notice', 14, accent);
+    b.text(90, 56, W - 150, '{{organisation_name}}', 24, '#0f172a', { bold: true });
+    b.text(90, 98, W - 150, '{{organisation_address}}', 13, accent);
   }
   b.text(60, 220, 250, 'Ref. No: {{reference_no}}', 14, '#334155');
   b.text(W - 310, 220, 250, 'Date: {{date}}', 14, '#334155', { align: 'right' });
@@ -217,8 +225,8 @@ function letter(accent: string, variant: 'offer' | 'experience' | 'plain'): stri
   const b = new Builder();
   b.rect(0, 0, W, H, '#ffffff');
   b.rect(0, 0, 18, H, accent);
-  b.text(70, 50, W - 140, 'ORGANISATION NAME', 26, accent, { bold: true });
-  b.text(70, 88, W - 140, 'Address line · Phone · Email', 13, '#64748b');
+  b.text(70, 50, W - 140, '{{organisation_name}}', 24, accent, { bold: true });
+  b.text(70, 88, W - 140, '{{organisation_address}} · {{organisation_phone}} · {{organisation_email}}', 12, '#64748b');
   b.line(70, 120, W - 140, '#e2e8f0', 2);
   b.text(70, 190, 300, 'Date: {{date}}', 14, '#334155');
   const title =

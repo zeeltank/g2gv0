@@ -7,6 +7,7 @@ import {
   Building2,
   ChevronLeft,
   CreditCard,
+  FileOutput,
   FileText,
   GraduationCap,
   Loader2,
@@ -22,9 +23,13 @@ import {
 import { TemplateThumbnail } from '@/components/document-template/gallery/TemplateThumbnail';
 import { SAMPLE_TEMPLATES, type SampleTemplate } from '@/components/document-template/gallery/sampleTemplates';
 import {
+  AI_EDIT_AVAILABLE,
+  RECORD_LABEL,
+  aiEditTemplate,
   createTemplate,
   deleteTemplate,
   duplicateTemplate,
+  fetchTemplate,
   fetchTemplates,
   type TemplateSummary,
 } from '@/app/document-templates/api';
@@ -46,14 +51,14 @@ interface CategoryMeta {
 }
 
 const CATEGORIES: Record<string, CategoryMeta> = {
-  certificate: { label: 'Certificates', singular: 'Certificate', icon: Award, tint: 'from-violet-100 to-fuchsia-100' },
-  id_card: { label: 'ID cards', singular: 'ID card', icon: CreditCard, tint: 'from-sky-100 to-indigo-100' },
-  fees: { label: 'Fee documents', singular: 'Fee document', icon: Wallet, tint: 'from-emerald-100 to-teal-100' },
-  admission: { label: 'Admission documents', singular: 'Admission document', icon: GraduationCap, tint: 'from-amber-100 to-orange-100' },
-  exam: { label: 'Exam documents', singular: 'Exam document', icon: FileText, tint: 'from-rose-100 to-pink-100' },
-  circular: { label: 'Circulars', singular: 'Circular', icon: Megaphone, tint: 'from-cyan-100 to-blue-100' },
-  ai: { label: 'AI templates', singular: 'AI template', icon: Sparkles, tint: 'from-purple-100 to-indigo-100' },
-  general: { label: 'General', singular: 'Document', icon: Building2, tint: 'from-slate-100 to-slate-200' },
+  certificate: { label: 'Certificates', singular: 'Certificate', icon: Award, tint: 'from-primary/10 to-primary/5' },
+  id_card: { label: 'ID cards', singular: 'ID card', icon: CreditCard, tint: 'from-emerald-500/15 to-emerald-500/5' },
+  fees: { label: 'Fee documents', singular: 'Fee document', icon: Wallet, tint: 'from-emerald-500/15 to-emerald-500/5' },
+  admission: { label: 'Admission documents', singular: 'Admission document', icon: GraduationCap, tint: 'from-emerald-500/15 to-emerald-500/5' },
+  exam: { label: 'Exam documents', singular: 'Exam document', icon: FileText, tint: 'from-primary/10 to-primary/5' },
+  circular: { label: 'Circulars', singular: 'Circular', icon: Megaphone, tint: 'from-primary/10 to-primary/5' },
+  ai: { label: 'AI templates', singular: 'AI template', icon: Sparkles, tint: 'from-primary/10 to-primary/5' },
+  general: { label: 'General', singular: 'Document', icon: Building2, tint: 'from-muted to-muted/50' },
 };
 
 function categoryMeta(key: string): CategoryMeta {
@@ -81,7 +86,7 @@ function Note({ tone, children }: { tone: 'error' | 'muted'; children: React.Rea
   return (
     <p
       className={`rounded-xl border px-4 py-3 text-sm ${
-        tone === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-slate-200 bg-slate-50 text-slate-600'
+        tone === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-border bg-muted text-muted-foreground'
       }`}
     >
       {children}
@@ -99,6 +104,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
   const [search, setSearch] = useState('');
   const [preview, setPreview] = useState<GalleryItem | null>(null);
   const [customizing, setCustomizing] = useState(false);
+  const [aiText, setAiText] = useState('');
 
   // The library is per-school and small: load it once and filter locally.
   useEffect(() => {
@@ -166,20 +172,35 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
     []
   );
 
-  const customize = async (template: GalleryItem) => {
+  const customize = async (template: GalleryItem, instruction = '') => {
     setCustomizing(true);
     setErrorText('');
     try {
-      // A sample is saved as the organisation's own draft on first customize.
-      const copy = template.sample
-        ? await createTemplate({
-            name: template.sample.name,
-            category: template.sample.category,
-            description: template.sample.description,
-            content: template.sample.content,
-            status: 'draft',
-          })
-        : await duplicateTemplate(template.id);
+      let copy: { id: number };
+      if (instruction) {
+        // "Make this template yours with AI": the AI edits the source first, and only a
+        // successful result is saved — a refused or failed edit creates nothing.
+        const source = template.sample ? template.sample.content : (await fetchTemplate(template.id)).content;
+        const edited = await aiEditTemplate(instruction, source);
+        copy = await createTemplate({
+          name: template.name,
+          category: template.category,
+          description: template.description,
+          content: edited.content,
+          status: 'draft',
+        });
+      } else if (template.sample) {
+        // A sample is saved as the organisation's own draft on first customize.
+        copy = await createTemplate({
+          name: template.sample.name,
+          category: template.sample.category,
+          description: template.sample.description,
+          content: template.sample.content,
+          status: 'draft',
+        });
+      } else {
+        copy = await duplicateTemplate(template.id);
+      }
       router.push(`${editorBase}/editor/${copy.id}`);
     } catch (error) {
       setErrorText(errorMessage(error));
@@ -212,6 +233,8 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
     }
   };
 
+  const useTemplate = (template: GalleryItem) => router.push(`${editorBase}/use/${template.id}`);
+
   const blankHref = `${editorBase}/editor/new${category ? `?category=${encodeURIComponent(category)}` : ''}`;
   const activeMeta = category ? categoryMeta(category) : null;
   const showHome = !category && !searching;
@@ -223,10 +246,10 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
   return (
     <div className="pb-10">
       {/* Hero + search */}
-      <section className="rounded-3xl bg-gradient-to-br from-teal-700 via-indigo-900 to-violet-900 px-6 py-10 text-center text-white shadow-lg">
+      <section className="rounded-3xl bg-gradient-to-br from-brand-navy to-brand-navy-light px-6 py-10 text-center text-white shadow-lg">
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">What will you design today?</h1>
         <p className="mt-2 text-sm text-white/70">
-          One template library, shared by every product. Change a template here and it updates everywhere.
+          Pick a design, make it yours, and use it for every document your organisation issues.
         </p>
 
         <div className="mx-auto mt-6 flex max-w-2xl items-center gap-3 rounded-full border border-white/20 bg-black/30 px-5 py-3 shadow-inner focus-within:border-white/50">
@@ -271,7 +294,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
         ) : showHome ? (
           <>
             <section>
-              <h2 className="mb-3 text-xl font-semibold text-slate-900">Explore templates</h2>
+              <h2 className="mb-3 text-xl font-semibold text-foreground">Explore templates</h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {categoryEntries.map(([key, meta]) => {
                   const Icon = meta.icon;
@@ -283,20 +306,34 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                       className={`flex h-24 items-center justify-between rounded-2xl bg-gradient-to-r ${meta.tint} px-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md`}
                     >
                       <span>
-                        <span className="block font-semibold text-slate-900">{meta.label}</span>
-                        <span className="text-xs text-slate-600">{counts[key] ?? 0} templates</span>
+                        <span className="block font-semibold text-foreground">{meta.label}</span>
+                        <span className="text-xs text-muted-foreground">{counts[key] ?? 0} templates</span>
                       </span>
-                      <Icon className="size-9 text-slate-700/70" />
+                      <Icon className="size-9 text-foreground/80/70" />
                     </button>
                   );
                 })}
               </div>
             </section>
 
+            <section>
+              <h2 className="mb-1 text-xl font-semibold text-foreground">Your templates</h2>
+              <p className="mb-3 text-sm text-muted-foreground">
+                Designs you have saved. Press Use to fill one with a {RECORD_LABEL}&apos;s details and download it.
+              </p>
+              {templates.length > 0 ? (
+                <TemplateGrid templates={templates.slice(0, 8)} onOpen={setPreview} onUse={useTemplate} />
+              ) : (
+                <Note tone="muted">
+                  Nothing saved yet. Pick a design below, customize it and save — it will appear here.
+                </Note>
+              )}
+            </section>
+
             {allItems.length > 0 ? (
               <section>
-                <h2 className="mb-3 text-xl font-semibold text-slate-900">Start from a design</h2>
-                <TemplateGrid templates={allItems.slice(0, 8)} onOpen={setPreview} />
+                <h2 className="mb-3 text-xl font-semibold text-foreground">Start from a design</h2>
+                <TemplateGrid templates={allItems.slice(0, 8)} onOpen={setPreview} onUse={useTemplate} />
               </section>
             ) : null}
           </>
@@ -307,13 +344,13 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                 <button
                   type="button"
                   onClick={() => goCategory('')}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-slate-600 hover:bg-slate-100"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-muted-foreground hover:bg-muted"
                 >
                   <ChevronLeft className="size-4" />
                   All categories
                 </button>
               ) : null}
-              <h2 className="text-xl font-semibold text-slate-900">
+              <h2 className="text-xl font-semibold text-foreground">
                 {searching ? `Results for “${search.trim()}”` : activeMeta?.label}
               </h2>
             </div>
@@ -324,6 +361,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
               <TemplateGrid
                 templates={visible}
                 onOpen={setPreview}
+                onUse={useTemplate}
                 blank={
                   category
                     ? { label: `Create a blank ${activeMeta?.singular}`, onClick: () => router.push(blankHref) }
@@ -338,14 +376,14 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
       {/* Preview modal */}
       {preview ? (
         <div
-          className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 p-4 sm:p-8"
+          className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 p-4 sm:p-8"
           role="dialog"
           aria-modal="true"
           aria-label={preview.name}
           onClick={() => !customizing && setPreview(null)}
         >
           <div
-            className="relative mx-auto max-w-5xl rounded-3xl bg-slate-900 p-6 text-white shadow-2xl sm:p-8"
+            className="relative mx-auto max-w-5xl rounded-3xl border border-border bg-card p-6 text-foreground shadow-2xl sm:p-8"
             onClick={(event) => event.stopPropagation()}
           >
             <button
@@ -353,7 +391,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
               aria-label="Close preview"
               disabled={customizing}
               onClick={() => setPreview(null)}
-              className="absolute top-4 right-4 rounded-full bg-white/10 p-2 hover:bg-white/20"
+              className="absolute top-4 right-4 rounded-full bg-muted p-2 hover:bg-muted"
             >
               <X className="size-5" />
             </button>
@@ -365,50 +403,78 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
 
               <div>
                 <h3 className="pr-10 text-2xl font-semibold">{preview.name}</h3>
-                <p className="mt-2 text-sm text-white/60">
+                <p className="mt-2 text-sm text-muted-foreground">
                   {categoryMeta(preview.category).singular} (A4, Portrait) · 210 × 297 mm · Version {preview.version}
                 </p>
                 {preview.description ? (
-                  <p className="mt-3 text-sm text-white/80">{preview.description}</p>
+                  <p className="mt-3 text-sm text-foreground/80">{preview.description}</p>
                 ) : null}
 
                 <div className="mt-6 space-y-3">
+                  {preview.sample ? null : (
+                    <button
+                      type="button"
+                      disabled={customizing}
+                      onClick={() => useTemplate(preview)}
+                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white transition hover:bg-primary/90 disabled:opacity-60"
+                    >
+                      <FileOutput className="size-4" />
+                      Use this template
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={customizing}
                     onClick={() => void customize(preview)}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 font-semibold text-white transition hover:bg-violet-500 disabled:opacity-60"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white transition hover:bg-primary/90 disabled:opacity-60"
                   >
                     {customizing ? <Loader2 className="size-4 animate-spin" /> : null}
-                    Customize this template
+                    {preview.sample ? 'Customize this template' : 'Customize a copy'}
                   </button>
-                  <button
-                    type="button"
-                    disabled
-                    title="Coming in the next step"
-                    className="flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-white/20 text-white/50"
-                  >
-                    <Sparkles className="size-4" />
-                    Edit with AI · coming soon
-                  </button>
+                  {AI_EDIT_AVAILABLE ? (
+                    <div className="rounded-xl border border-border p-3">
+                      <p className="mb-2 flex items-center gap-2 text-sm font-medium">
+                        <Sparkles className="size-4 text-primary" />
+                        Make this template yours with AI
+                      </p>
+                      <textarea
+            data-no-ai-assist
+                        value={aiText}
+                        onChange={(event) => setAiText(event.target.value)}
+                        disabled={customizing}
+                        rows={3}
+                        placeholder="Describe your idea — e.g. green colours, add our school name, bigger title"
+                        className="w-full resize-none rounded-lg border border-border bg-muted p-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                      />
+                      <button
+                        type="button"
+                        disabled={customizing || aiText.trim().length < 3}
+                        onClick={() => void customize(preview, aiText.trim())}
+                        className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-border text-sm font-semibold hover:bg-muted disabled:opacity-40"
+                      >
+                        {customizing ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                        Edit with AI
+                      </button>
+                    </div>
+                  ) : null}
                   {preview.sample ? null : (
                   <button
                     type="button"
                     disabled={customizing}
                     onClick={() => router.push(`${editorBase}/editor/${preview.id}`)}
-                    className="w-full text-center text-xs text-white/50 underline-offset-2 hover:text-white/80 hover:underline"
+                    className="w-full text-center text-xs text-muted-foreground underline-offset-2 hover:text-foreground/80 hover:underline"
                   >
                     Edit the original template instead
                   </button>
                   )}
-                  <div className="flex justify-center gap-4 text-xs text-white/50">
+                  <div className="flex justify-center gap-4 text-xs text-muted-foreground">
                     {onDownloadPdf && !preview.sample ? (
-                      <button type="button" disabled={customizing} onClick={() => void handlePdf(preview)} className="hover:text-white/80">
+                      <button type="button" disabled={customizing} onClick={() => void handlePdf(preview)} className="hover:text-foreground/80">
                         Download PDF
                       </button>
                     ) : null}
                     {preview.sample ? null : (
-                      <button type="button" disabled={customizing} onClick={() => void handleDelete(preview)} className="hover:text-red-300">
+                      <button type="button" disabled={customizing} onClick={() => void handleDelete(preview)} className="hover:text-red-600">
                         Delete
                       </button>
                     )}
@@ -427,7 +493,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                       type="button"
                       disabled={customizing}
                       onClick={() => setPreview(t)}
-                      className="overflow-hidden rounded-lg border border-white/10 text-left transition hover:border-white/40"
+                      className="overflow-hidden rounded-lg border border-border text-left transition hover:border-primary"
                       title={t.name}
                     >
                       <TemplateThumbnail templateId={t.id} content={t.sample?.content} />
@@ -446,10 +512,13 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
 function TemplateGrid({
   templates,
   onOpen,
+  onUse,
   blank,
 }: {
   templates: GalleryItem[];
   onOpen: (template: GalleryItem) => void;
+  /** Present for saved templates only — samples are used after they are customized. */
+  onUse?: (template: GalleryItem) => void;
   blank?: { label: string; onClick: () => void };
 }) {
   return (
@@ -458,33 +527,44 @@ function TemplateGrid({
         <button
           type="button"
           onClick={blank.onClick}
-          className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-sm font-medium text-slate-700 transition hover:border-violet-400 hover:bg-violet-50"
+          className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted p-4 text-center text-sm font-medium text-foreground/80 transition hover:border-primary hover:bg-primary/5"
         >
           <Plus className="size-6" />
           {blank.label}
         </button>
       ) : null}
       {templates.map((template) => (
+        <div key={template.id} className="group">
         <button
-          key={template.id}
           type="button"
           onClick={() => onOpen(template)}
-          className="group text-left"
+          className="block w-full text-left"
           title={template.name}
         >
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition group-hover:-translate-y-0.5 group-hover:border-violet-300 group-hover:shadow-md">
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm transition group-hover:-translate-y-0.5 group-hover:border-primary group-hover:shadow-md">
             <div className="relative">
               <TemplateThumbnail templateId={template.id} content={template.sample?.content} />
               {template.sample ? (
-                <span className="absolute top-2 left-2 rounded-full bg-violet-600/90 px-2 py-0.5 text-[10px] font-semibold text-white">
+                <span className="absolute top-2 left-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-white">
                   Sample
                 </span>
               ) : null}
             </div>
           </div>
-          <p className="mt-2 truncate text-sm font-medium text-slate-800">{template.name}</p>
-          <p className="text-xs text-slate-500">{categoryMeta(template.category).label}</p>
+          <p className="mt-2 truncate text-sm font-medium text-foreground">{template.name}</p>
+          <p className="text-xs text-muted-foreground">{categoryMeta(template.category).label}</p>
         </button>
+        {onUse && !template.sample ? (
+          <button
+            type="button"
+            onClick={() => onUse(template)}
+            className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-primary/90"
+          >
+            <FileOutput className="size-3.5" />
+            Use
+          </button>
+        ) : null}
+        </div>
       ))}
     </div>
   );
