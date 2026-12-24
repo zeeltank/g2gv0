@@ -120,17 +120,66 @@ const KNOWLEDGE_GRAPH_SCREENS = [
 ] as const
 
 /**
- * The shared AI engine's screens, so nobody has to know a web address. One dropdown, in the order a person needs them:
- * the guide first, then what the AI can run, then the three things it can do. Shown to administrators and HR only,
- * because those are the roles the engine accepts (the server checks again on every call).
+ * Whether a platform service gets a tile in the panel, for the person whose access is `access`.
+ *
+ * Pulled out of `useMenuSections` so the rule can be tested without the shell. It is the same switch as before, with one case moved: Onboarding.
+ */
+export function isPlatformServiceVisible(
+  service: PlatformService,
+  access: Pick<
+    PlatformServicesAccessResult,
+    'anyModule' | 'processBuilder' | 'documentLibrary' | 'eventBus' | 'audit' | 'platformAdministration' | 'whatsComing'
+  >,
+  resolveService: (service: PlatformService) => { isRealScreen: boolean },
+): boolean {
+  switch (service.slug) {
+    case 'rbac':
+    case 'mobile-app-rights':
+      // Ride real, never-hidden menu rows (Role & Permissions) — already
+      // correctly rights-gated, no change needed.
+      return resolveService(service).isRealScreen
+    case 'onboarding':
+      // The getting-started guide is an own route, which `isRealScreen` reports as false (it is the service's own page, not another screen), so it cannot ride the
+      // case above. It needs no right: each step is filtered on the server by what this person may open, and a person with nothing to do sees a plain sentence.
+      return true
+    case 'releases':
+      // Reading releases needs no right of its own: the server leaves out every change and doc of a module the person cannot open, so a person with nothing to read sees a plain sentence.
+      return true
+    case 'workflow':
+    case 'scheduler':
+    // Communication (accounts, wording, the record of every message, the rules) is what "Integrations" was for the four ways a message leaves. The Integrations service and its page
+    // were removed on 21 Dec 2026 (owner decision); the connections that are not messages (Gemini, n8n, calendar, partners) are listed read-only on Communication > Accounts.
+    case 'communication':
+    case 'fields-configuration':
+    case 'master-setup':
+    case 'decentralized-knowledge-graph':
+      return access.anyModule
+    case 'add-process':
+      // The module rows say who may work on a module's processes; the Process builder's own row says who may open the screen, so a holder of that row alone finds the tile too.
+      return access.anyModule || access.processBuilder
+    case 'document-library':
+      return access.documentLibrary
+    case 'event-bus':
+      return access.eventBus
+    case 'audit':
+      return access.audit
+    case 'platform-administration':
+      return access.platformAdministration
+    case 'whats-coming':
+      return access.whatsComing
+    default:
+      return false
+  }
+}
+
+/**
+ * The shared AI engine's screens: ask the engine anything (it finds or builds the agent and opens the course, content or test screens itself),
+ * see the agents, read the guide. Shown to administrators and HR only, because those are the roles the engine accepts (the server checks again on every call).
  */
 const AI_ENGINE_SCREENS = [
+  { id: 'ai-engine.ask', label: 'Ask the AI engine (any module)', href: '/ai/engine' },
   { id: 'ai-engine.guide', label: 'How to use AI (guide)', href: '/ai/guide' },
-  { id: 'ai-engine.build', label: 'Build an agent for any module', href: '/ai/automations' },
   { id: 'ai-engine.agents', label: 'All AI agents', href: '/ai/agent-engine' },
-  { id: 'ai-engine.course-agent', label: 'LMS: build a course by describing it', href: '/ai/course-agent' },
-  { id: 'ai-engine.content', label: 'LMS: courses from competencies', href: '/ai/content-engine' },
-  { id: 'ai-engine.assessments', label: 'LMS: tests from job roles', href: '/ai/assessment-engine' },
 ] as const
 
 function useMenuSections(): MenuSection[] {

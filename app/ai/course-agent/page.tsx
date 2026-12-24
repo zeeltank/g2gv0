@@ -299,8 +299,8 @@ function CourseAgent() {
           </ul>
           <p className="mt-3 text-sm text-muted-foreground">{done.message}</p>
           {done.courseId && (
-            <Link href={`${LMS_COURSE_BUILDER_ACCESS_LINK}?course_id=${done.courseId}`} className="mt-3 inline-block text-sm font-medium text-primary hover:underline">
-              Open in the Course Builder
+            <Link href={`${LMS_COURSE_BUILDER_ACCESS_LINK}?course_id=${done.courseId}&step=publish`} className="mt-3 inline-block text-sm font-medium text-primary hover:underline">
+              Review and publish in the Course Builder
             </Link>
           )}
         </section>
