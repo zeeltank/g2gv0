@@ -185,8 +185,9 @@ export const AI_FIELD_ACTIONS: Record<string, AiFieldAction> = {
     label: "Draft from the title",
     icon: "file-plus",
     instruction:
-      "The field is empty. Draft suitable content from the surrounding context provided. "
-      + "Stay conservative — do not invent specifics such as dates, names or amounts.",
+      "The field is empty. Write the actual finished text for it (a description is two or three sentences), using the name or title "
+      + "in the surrounding context. Do not write instructions, a prompt or a template, and do not begin with a verb like Provide, "
+      + "Write or Describe. Stay conservative: do not invent specifics such as dates, names or amounts.",
     group: "generate",
   },
 };
