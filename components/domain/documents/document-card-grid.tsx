@@ -16,6 +16,7 @@ import { FileTypeIcon } from '@/components/ui/file-icon'
 import { FolderIcon3D } from '@/components/ui/folder-icon-3d'
 import { cn } from '@/lib/utils'
 import type { DocumentFolderNode, DocumentSearchHit } from '@/services/account'
+import { KeepingTimeBadge } from './document-retention'
 import { HighlightedSnippet } from './highlighted-snippet'
 
 export type GridCardSize = 'xlarge' | 'large' | 'medium' | 'small'
@@ -464,6 +465,7 @@ export function DocumentCardGrid({
                         </h3>
                       )}
                       <p className={cn('mt-1 truncate text-muted-foreground', cfg.meta)}>{source}</p>
+                      <KeepingTimeBadge row={doc} className="mt-1" />
                       {cfg.showSnippet && typeLabel(doc.document_type) && (
                         <Badge variant="muted" className="mt-1 text-[10px]">
                           {typeLabel(doc.document_type)}

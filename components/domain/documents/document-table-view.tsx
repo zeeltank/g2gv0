@@ -17,6 +17,7 @@ import { FolderIcon3D } from '@/components/ui/folder-icon-3d'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import type { DocumentFolderNode, DocumentSearchHit } from '@/services/account'
+import { KeepingTimeBadge } from './document-retention'
 import { formatFileDate, formatFileSize } from './documents-ui'
 import { HighlightedSnippet } from './highlighted-snippet'
 
@@ -316,6 +317,7 @@ export function DocumentTableView({
                           {doc.processing_status === 'failed' ? 'Failed' : 'Processing'}
                         </Badge>
                       )}
+                      <KeepingTimeBadge row={doc} className="mt-0.5" />
                       {doc.snippet && (
                         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                           <HighlightedSnippet text={doc.snippet} />

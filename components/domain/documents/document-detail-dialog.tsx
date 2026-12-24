@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { SearchableSelect, type SearchableOption } from '@/components/ui/searchable-select'
+import { KeepingTimeLine } from './document-retention'
 import { documentTypeOptions } from './documents-ui'
 import { useAuth } from '@/hooks/use-auth'
 import { useLaravelContext } from '@/hooks/use-agentic'
@@ -494,6 +495,8 @@ function DetailsTab({
           ))}
         </div>
       )}
+
+      <KeepingTimeLine row={detail} />
 
       {editing ? (
         <div className="space-y-4">

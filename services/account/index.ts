@@ -240,6 +240,13 @@ export interface AccountDocument {
   source_system: string | null
   document_date: string | null
   created_at: string | null
+  /**
+   * Keeping time (Master setup > Documents > Keeping time of documents). Both members are sent only when the organisation has set a keeping time, and then on every row: the last day the
+   * document is not marked (`Y-m-d`, or null for a document that is never marked: one another feature indexed) and whether that day is behind us. An older server, or an organisation with no
+   * keeping time, sends neither, and nothing about it is shown.
+   */
+  retention_due_on?: string | null
+  retention_over?: boolean
 }
 
 /** key -> display label, grouped the way config/documents.php defines them. */
@@ -319,6 +326,8 @@ export interface DocumentSearchFilters {
   owner_name?: string
   /** Narrows to one folder's direct contents. 0 = root (folder_id IS NULL). Omit entirely to search unfiltered by folder, as before. */
   folder_id?: number
+  /** `over` narrows to the documents whose keeping time is over (see `retention_over` on a row). Left out, nothing is narrowed. Any other word is ignored by the server. */
+  retention?: 'over'
   page?: number
   per_page?: number
 }

@@ -609,6 +609,18 @@ export const COPY = {
   gradesSaveNote: "Nobody's grade changes. Grades are offered where internal jobs and promotions are set up.",
   gradesListTitle: 'Grades people will choose from',
 
+  // Keeping time of documents: how many days a document is kept before it is marked for a person to look at
+  retentionGroup: 'Keeping time of documents',
+  retentionLabel: 'Mark a document for review this many days after it was added',
+  retentionEmpty: 'No keeping time',
+  retentionUnit: (count: number) => plural(count, 'day', 'days'),
+  retentionHint: (min: number, max: number) => `Leave empty for no keeping time. Use a whole number from ${min} to ${max}.`,
+  retentionNote: 'Nothing is deleted and nobody is told. A marked document just shows a note so a person can decide.',
+  retentionNothingSaved: 'Nothing is saved yet. Until you save, no keeping time is set and no document is marked.',
+  retentionUseThisValue: 'Use this value',
+  retentionNothingToSet: 'Nothing can be set here yet.',
+  retentionSaveNote: 'No document is deleted and nobody is told.',
+
   // Leaving with unsaved rules
   leaveTitle: 'Leave without saving?',
   leaveBody: 'You changed rules that are not saved. Leaving discards them.',

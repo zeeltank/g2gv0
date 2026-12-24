@@ -397,6 +397,22 @@ export interface DesignationGradesPayload {
   grades: Array<{ code?: string; grade: string; designation: string | null }>
 }
 
+/**
+ * "Keeping time of documents" (`documents.retention`): how many days after a document was added to the library it is marked for a person to look at (`keep_days`, a whole number from 30 to 36500, or
+ * null for no keeping time, when no document is marked). Every key is always sent and nothing else is stored. Nothing is deleted and nobody is told.
+ */
+export interface DocumentRetentionPayload {
+  keep_days: number | null
+}
+
+/** One worked example of the keeping time as the server sends it: a document added on `added` is kept until `keep_until` and marked from `marked_from` (each a plain day), and `sentence` says it whole. */
+export interface PreviewRetentionExample {
+  added: string
+  keep_until: string
+  marked_from: string
+  sentence: string
+}
+
 export interface PolicyPreset {
   key: string
   label: string
@@ -560,6 +576,8 @@ export interface PreviewResult {
     notes?: string[]
     /** Designations and grades only: the grades Mobility will offer under the rule on screen, in order (`{code, grade, designation}`: the code is the server's and is never shown). */
     steps?: GradeStepApi[]
+    /** Keeping time of documents only: the number of days the rule on screen comes to (null for no keeping time). Its `examples` are `PreviewRetentionExample[]`, read as plain data. */
+    keep_days?: number | null
   }
 }
 

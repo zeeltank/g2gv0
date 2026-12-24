@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   ClipboardPaste,
@@ -54,6 +55,7 @@ import { isLaravelContextReady } from '@/lib/laravel-context'
 import { cn } from '@/lib/utils'
 import { isHrAdmin, isRole } from '@/types/role'
 import { folderOwnedByOthers } from '@/lib/documents/folder-owner'
+import { KEEPING_TIME_OVER, NONE_OVER_TEXT, NONE_OVER_TITLE, RETENTION_FILTER_OVER, offersKeepingTimeFilter } from '@/lib/documents/retention'
 import {
   accountService,
   type AccountDocument,
@@ -170,6 +172,8 @@ export function DocumentLibraryView() {
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [category, setCategory] = useState('')
   const [documentType, setDocumentType] = useState('')
+  // The filter "Keeping time over": only the documents the server marks as past their keeping time. Offered only when the server sends the keeping time at all (see offersKeepingTimeFilter).
+  const [keepingTimeOver, setKeepingTimeOver] = useState(false)
   const [scope, setScope] = useState<Scope>('mine')
 
   // Search power-up: date range, an elevated-only department filter, and a
@@ -273,14 +277,14 @@ export function DocumentLibraryView() {
 
   useEffect(() => {
     setPage(1)
-  }, [debouncedQuery, category, documentType, scope, currentFolderId, dateFrom, dateTo, searchDepartmentId, searchEverywhere, debouncedOwnerName])
+  }, [debouncedQuery, category, documentType, keepingTimeOver, scope, currentFolderId, dateFrom, dateTo, searchDepartmentId, searchEverywhere, debouncedOwnerName])
 
   // A selection only makes sense against the list it was made on - leaving
   // the Bin open or Recent/Starred selected after navigating away would
   // silently point a bulk action at items the viewer can no longer see.
   useEffect(() => {
     setSelected(new Set())
-  }, [scope, currentFolderId, debouncedQuery, debouncedOwnerName])
+  }, [scope, currentFolderId, debouncedQuery, debouncedOwnerName, keepingTimeOver])
 
   // Guards against a slower, older request's response overwriting a newer
   // one's - every load() call stamps its own id here and checks it's still
@@ -386,7 +390,8 @@ export function DocumentLibraryView() {
     // omitted entirely (not set to 0) to search unfiltered by folder,
     // per DocumentSearchService::applyFilters()'s own presence-not-
     // truthiness convention for this field.
-    const everywhere = searchEverywhere && debouncedQuery !== ''
+    // With a term typed, the person's own "Everywhere / This folder" choice rules. With none, "Keeping time over" looks across every folder: a document past its keeping time is wanted wherever it sits.
+    const everywhere = debouncedQuery !== '' ? searchEverywhere : keepingTimeOver
     // A folder that is not mine (an organisation folder such as "Sales Kit", or somebody else's) holds documents that others own and I may open: no owner filter inside it.
     const inSharedFolder = folderOwnedByOthers(folderTree, currentFolderId, myId)
 
@@ -401,6 +406,7 @@ export function DocumentLibraryView() {
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         department_id: isElevated && searchDepartmentId ? Number(searchDepartmentId) : undefined,
+        retention: keepingTimeOver ? RETENTION_FILTER_OVER : undefined,
         page,
         per_page: PER_PAGE,
       })
@@ -420,6 +426,7 @@ export function DocumentLibraryView() {
     debouncedQuery,
     category,
     documentType,
+    keepingTimeOver,
     scope,
     myId,
     debouncedOwnerName,
@@ -1158,7 +1165,8 @@ export function DocumentLibraryView() {
   // selectedFolders/bulkMoveFolderOptions below depend on this via useMemo,
   // and a new literal every render would defeat that memoization in the
   // Recent/Starred scopes.
-  const displayedFolders = scope === 'recent' || scope === 'starred' ? EMPTY_FOLDERS : currentSubfolders
+  // "Keeping time over" lists documents across every folder, so the folders are left out as they are for a word search.
+  const displayedFolders = scope === 'recent' || scope === 'starred' || keepingTimeOver ? EMPTY_FOLDERS : currentSubfolders
 
   const selectedDocs = useMemo(
     () => displayedResults.filter((d) => selected.has(`doc-${d.id}`)),
@@ -1428,6 +1436,22 @@ export function DocumentLibraryView() {
               <div className="w-48 shrink-0">
                 <Select value={documentType} onChange={setDocumentType} options={typeOptions} />
               </div>
+
+              {/* Only when the server sends a keeping time (some row below carries it) or the filter is on already, so it can always be turned off. It narrows the list to the documents past their keeping time, in every folder; nothing is deleted. */}
+              {offersKeepingTimeFilter(results, keepingTimeOver) && (
+                <button
+                  type="button"
+                  aria-pressed={keepingTimeOver}
+                  onClick={() => setKeepingTimeOver((on) => !on)}
+                  className={cn(
+                    'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                    keepingTimeOver ? 'border-foreground bg-muted text-foreground' : 'border-input bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  {keepingTimeOver && <Check className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
+                  {KEEPING_TIME_OVER}
+                </button>
+              )}
 
               {/* Only in "Shared with me" - in "My Drive" owner_id is already
                   forced to the caller (every result has one, known owner), so
@@ -1802,20 +1826,24 @@ export function DocumentLibraryView() {
                 ? "You haven't opened anything yet"
                 : scope === 'starred'
                   ? 'Nothing starred yet'
-                  : debouncedQuery
-                    ? `Nothing matches “${debouncedQuery}”`
-                    : 'Nothing here yet'}
+                  : keepingTimeOver && !debouncedQuery
+                    ? NONE_OVER_TITLE
+                    : debouncedQuery
+                      ? `Nothing matches “${debouncedQuery}”`
+                      : 'Nothing here yet'}
             </h3>
             <p className="max-w-xs text-sm text-muted-foreground">
               {scope === 'recent'
                 ? 'Documents you preview or download will show up here.'
                 : scope === 'starred'
                   ? 'Star a document from its card or row to find it here quickly later.'
-                  : debouncedQuery
-                    ? 'Try a different word, or check the filters above.'
-                    : 'Upload your first document — a resume, a certificate, anything — and it becomes searchable by its contents, not just its name.'}
+                  : keepingTimeOver && !debouncedQuery
+                    ? NONE_OVER_TEXT
+                    : debouncedQuery
+                      ? 'Try a different word, or check the filters above.'
+                      : 'Upload your first document — a resume, a certificate, anything — and it becomes searchable by its contents, not just its name.'}
             </p>
-            {scope !== 'recent' && scope !== 'starred' && !debouncedQuery && (
+            {scope !== 'recent' && scope !== 'starred' && !debouncedQuery && !keepingTimeOver && (
               <Button className="mt-4" onClick={() => setUploadOpen(true)}>
                 <Plus className="mr-2 size-4" aria-hidden="true" />
                 Upload a document
