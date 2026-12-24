@@ -8,7 +8,8 @@ import re, pathlib
 K12 = pathlib.Path('D:/lms_k12'); G2G = pathlib.Path('D:/g2gv0')
 FILES = ['components/document-template/gallery/DesignTemplateGallery.tsx',
          'components/document-template/gallery/TemplateManagementTabs.tsx',
-         'components/document-template/editor/AiEditPanel.tsx']
+         'components/document-template/editor/AiEditPanel.tsx',
+         'components/document-template/use/TemplateUse.tsx']
 MAP = [
  ('from-[#071943] via-[#0b3a8f] to-[#0D6EFD]', 'from-brand-navy to-brand-navy-light'),
  ('from-[#071943] to-[#0D6EFD]', 'from-brand-navy to-primary'),

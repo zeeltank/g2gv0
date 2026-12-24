@@ -7,6 +7,7 @@ import {
   Building2,
   ChevronLeft,
   CreditCard,
+  FileOutput,
   FileText,
   GraduationCap,
   Loader2,
@@ -23,6 +24,7 @@ import { TemplateThumbnail } from '@/components/document-template/gallery/Templa
 import { SAMPLE_TEMPLATES, type SampleTemplate } from '@/components/document-template/gallery/sampleTemplates';
 import {
   AI_EDIT_AVAILABLE,
+  RECORD_LABEL,
   aiEditTemplate,
   createTemplate,
   deleteTemplate,
@@ -231,6 +233,8 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
     }
   };
 
+  const useTemplate = (template: GalleryItem) => router.push(`${editorBase}/use/${template.id}`);
+
   const blankHref = `${editorBase}/editor/new${category ? `?category=${encodeURIComponent(category)}` : ''}`;
   const activeMeta = category ? categoryMeta(category) : null;
   const showHome = !category && !searching;
@@ -312,10 +316,24 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
               </div>
             </section>
 
+            <section>
+              <h2 className="mb-1 text-xl font-semibold text-foreground">Your templates</h2>
+              <p className="mb-3 text-sm text-muted-foreground">
+                Designs you have saved. Press Use to fill one with a {RECORD_LABEL}&apos;s details and download it.
+              </p>
+              {templates.length > 0 ? (
+                <TemplateGrid templates={templates.slice(0, 8)} onOpen={setPreview} onUse={useTemplate} />
+              ) : (
+                <Note tone="muted">
+                  Nothing saved yet. Pick a design below, customize it and save — it will appear here.
+                </Note>
+              )}
+            </section>
+
             {allItems.length > 0 ? (
               <section>
                 <h2 className="mb-3 text-xl font-semibold text-foreground">Start from a design</h2>
-                <TemplateGrid templates={allItems.slice(0, 8)} onOpen={setPreview} />
+                <TemplateGrid templates={allItems.slice(0, 8)} onOpen={setPreview} onUse={useTemplate} />
               </section>
             ) : null}
           </>
@@ -343,6 +361,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
               <TemplateGrid
                 templates={visible}
                 onOpen={setPreview}
+                onUse={useTemplate}
                 blank={
                   category
                     ? { label: `Create a blank ${activeMeta?.singular}`, onClick: () => router.push(blankHref) }
@@ -392,6 +411,17 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                 ) : null}
 
                 <div className="mt-6 space-y-3">
+                  {preview.sample ? null : (
+                    <button
+                      type="button"
+                      disabled={customizing}
+                      onClick={() => useTemplate(preview)}
+                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white transition hover:bg-primary/90 disabled:opacity-60"
+                    >
+                      <FileOutput className="size-4" />
+                      Use this template
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={customizing}
@@ -399,7 +429,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                     className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white transition hover:bg-primary/90 disabled:opacity-60"
                   >
                     {customizing ? <Loader2 className="size-4 animate-spin" /> : null}
-                    Customize this template
+                    {preview.sample ? 'Customize this template' : 'Customize a copy'}
                   </button>
                   {AI_EDIT_AVAILABLE ? (
                     <div className="rounded-xl border border-border p-3">
@@ -482,10 +512,13 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
 function TemplateGrid({
   templates,
   onOpen,
+  onUse,
   blank,
 }: {
   templates: GalleryItem[];
   onOpen: (template: GalleryItem) => void;
+  /** Present for saved templates only — samples are used after they are customized. */
+  onUse?: (template: GalleryItem) => void;
   blank?: { label: string; onClick: () => void };
 }) {
   return (
@@ -501,11 +534,11 @@ function TemplateGrid({
         </button>
       ) : null}
       {templates.map((template) => (
+        <div key={template.id} className="group">
         <button
-          key={template.id}
           type="button"
           onClick={() => onOpen(template)}
-          className="group text-left"
+          className="block w-full text-left"
           title={template.name}
         >
           <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm transition group-hover:-translate-y-0.5 group-hover:border-primary group-hover:shadow-md">
@@ -521,6 +554,17 @@ function TemplateGrid({
           <p className="mt-2 truncate text-sm font-medium text-foreground">{template.name}</p>
           <p className="text-xs text-muted-foreground">{categoryMeta(template.category).label}</p>
         </button>
+        {onUse && !template.sample ? (
+          <button
+            type="button"
+            onClick={() => onUse(template)}
+            className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-primary/90"
+          >
+            <FileOutput className="size-3.5" />
+            Use
+          </button>
+        ) : null}
+        </div>
       ))}
     </div>
   );

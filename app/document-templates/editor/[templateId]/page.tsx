@@ -272,6 +272,9 @@ function EditorShell({
           />
         </div>
 
+        {/* The assistant docks between the tool rail and the canvas, so the canvas makes room for it. */}
+        {AI_EDIT_AVAILABLE && !loading ? <AiEditPanel /> : null}
+
         <div className="relative flex flex-1 overflow-hidden">
           {/* Portal target for the text block's bubble menu, so it centres over the canvas. */}
           <div
@@ -298,8 +301,6 @@ function EditorShell({
               <Element is={DocumentContainer} canvas />
             </Frame>
           </EditorCanvas>
-
-          {AI_EDIT_AVAILABLE && !loading ? <AiEditPanel /> : null}
 
           {loading ? (
             <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-50/80 text-sm text-slate-500">

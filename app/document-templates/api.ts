@@ -169,27 +169,73 @@ export async function restoreVersion(id: string | number, version: number): Prom
 }
 
 // ---------------------------------------------------------------------------
-// Merge fields
-//
-// K-12 resolves {{student.*}} style tokens against its student tables. G2G has no
-// such record to merge against yet, so the catalogue is organisation-agnostic and
-// empty: the designer's panel renders "no fields" rather than offering tokens that
-// would print blank.
+// Merge fields — filling a template for one employee of the signed-in organisation.
 // ---------------------------------------------------------------------------
 
-export async function fetchMergeFields(_signal?: AbortSignal): Promise<MergeFieldGroup[]> {
-  return []
+/** What the records you fill a template for are called in this product. */
+export const RECORD_LABEL = 'employee'
+
+/**
+ * Product-neutral tokens the built-in sample designs use. Each resolves to this
+ * product's own field, so one sample works in every product.
+ */
+const TOKEN_ALIASES: Record<string, string> = {
+  recipient_name: 'employee_name',
+  full_name: 'employee_name',
+  id_number: 'employee_no',
+  phone: 'employee_mobile',
+  date: 'document_date',
+  email: 'employee_email',
+  photo: 'employee_photo',
 }
 
+const COMMON_GROUP: MergeFieldGroup = {
+  key: 'common',
+  label: 'Common',
+  fields: [
+    { token: 'recipient_name', label: 'Recipient name' },
+    { token: 'id_number', label: 'ID number' },
+    { token: 'phone', label: 'Phone' },
+    { token: 'date', label: 'Date' },
+    { token: 'designation', label: 'Designation / class' },
+    { token: 'photo', label: 'Photo (image)' },
+  ],
+}
+
+export async function fetchMergeFields(_signal?: AbortSignal): Promise<MergeFieldGroup[]> {
+  const data = await aiRequest<{ groups?: MergeFieldGroup[] }>(`${base}/merge-fields`)
+  return [COMMON_GROUP, ...(data.groups ?? [])]
+}
+
+/** Resolved {{token}} → value map. Pass an employee (as `studentId`) to fill the employee group. */
 export async function fetchMergeData(
-  _options: { studentId?: string; referenceNo?: string } = {},
+  options: { studentId?: string; referenceNo?: string } = {},
   _signal?: AbortSignal,
 ): Promise<Record<string, string>> {
-  return {}
+  const params = new URLSearchParams()
+  if (options.studentId) params.set('person_id', options.studentId)
+  if (options.referenceNo) params.set('reference_no', options.referenceNo)
+  const qs = params.toString()
+
+  const data = await aiRequest<{ values?: Record<string, unknown> }>(`${base}/merge-data${qs ? `?${qs}` : ''}`)
+  const values = Object.fromEntries(Object.entries(data.values ?? {}).map(([k, v]) => [k, str(v)]))
+  for (const [alias, target] of Object.entries(TOKEN_ALIASES)) {
+    if (!(alias in values)) values[alias] = values[target] ?? ''
+  }
+  return values
 }
 
-export async function searchPreviewStudents(_query: string, _signal?: AbortSignal): Promise<PreviewStudent[]> {
-  return []
+/** Employees to fill a template for. Fields are mapped onto the shared student-shaped record. */
+export async function searchPreviewStudents(query: string, _signal?: AbortSignal): Promise<PreviewStudent[]> {
+  const data = await aiRequest<{ people?: Row[] }>(`${base}/people${query ? `?q=${encodeURIComponent(query)}` : ''}`)
+  return (data.people ?? []).map((p) => ({
+    id: num(p.id),
+    name: str(p.name),
+    admissionId: str(p.employee_no),
+    rollNo: '',
+    standard: str(p.designation),
+    division: str(p.department),
+  }))
 }
 
 // ---------------------------------------------------------------------------
