@@ -276,6 +276,8 @@ export function OutreachCompanies({ service = outreachService, listState, action
         open={importOpen}
         onOpenChange={setImportOpen}
         service={service}
+        filters={filters}
+        facets={list.facets}
         onImported={(summary) => {
           setNotice({ tone: 'success', text: `Imported ${summary.companies_created} new ${summary.companies_created === 1 ? 'company' : 'companies'} and ${summary.people_created} new ${summary.people_created === 1 ? 'person' : 'people'}.` })
           list.reload()

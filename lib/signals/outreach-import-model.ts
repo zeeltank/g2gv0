@@ -26,7 +26,9 @@ export const IMPORT_FIELDS: ReadonlyArray<{ key: ImportField; label: string; wor
 /** One header word, lower-cased with punctuation as spaces ("E-mail ID" -> "e mail id"). */
 export const plainHeader = (header: string): string => header.replace(/^\uFEFF/, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 
-export const MAX_IMPORT_ROWS = 1000
+/** The most rows one file may have, and how many go to the server in one request (a bigger file is sent in parts, each saved on its own). */
+export const MAX_IMPORT_ROWS = 20000
+export const IMPORT_CHUNK = 500
 
 /** Minimal RFC-4180 reader: quotes, doubled quotes, commas and line breaks inside quotes; blank lines are dropped. */
 export function parseCsv(text: string): string[][] {
@@ -126,7 +128,7 @@ export interface ImportSummary {
 
 /** One sentence the person can read at a glance. */
 export function summaryLine(summary: ImportSummary, saved: boolean): string {
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
   const parts = [
     plural(summary.companies_created, 'new company', 'new companies'),
     plural(summary.people_created, 'new person', 'new people'),
@@ -137,4 +139,76 @@ export function summaryLine(summary: ImportSummary, saved: boolean): string {
   if (summary.failed > 0) skipped.push(`${plural(summary.failed, 'row', 'rows')} need fixing`)
   if (summary.skipped > 0) skipped.push(`${plural(summary.skipped, 'empty row', 'empty rows')}`)
   return `${saved ? 'Added' : 'Ready to add'} ${parts.join(' and ')}${skipped.length ? `. ${skipped.join(', ')}.` : '.'}`
+}
+
+// ── What the file is filed under, and sending a big file in parts ─────────────────────────────────────────────────────────────────────────────────
+
+export interface ImportScope {
+  product?: string
+  sub_product?: string
+  icp?: string
+  country?: string
+  state?: string
+  city?: string
+}
+
+interface ChosenFilters { product?: string; subProduct?: string; icp?: string; country?: string; state?: string; city?: string }
+
+const NOT_CHOSEN = new Set(['', 'none', 'all'])
+const chosen = (value: string | undefined): string | undefined => (value && !NOT_CHOSEN.has(value.trim().toLowerCase()) ? value.trim() : undefined)
+
+/** The filters the person has set on the Outreach screen, as the server wants them. A filter that is not set (or is "Not recorded") is left out. */
+export function importScope(filters: ChosenFilters): ImportScope {
+  const scope: ImportScope = {}
+  const set = (key: keyof ImportScope, value: string | undefined) => { const v = chosen(value); if (v) scope[key] = v }
+  set('product', filters.product)
+  set('sub_product', filters.subProduct)
+  set('icp', filters.icp)
+  set('country', filters.country)
+  set('state', filters.state)
+  set('city', filters.city)
+  return scope
+}
+
+/** "Scholar K-12 (12)" -> "Scholar K-12": the count that the filter list shows next to a name is not part of the name. */
+const bare = (label: string) => label.replace(/\s*\(\d[\d,]*\)\s*$/, '').trim()
+
+interface Option { value: string; label: string }
+
+/** The lines the dialog shows so the person sees, in words, what the file will be filed under. Empty when nothing is chosen. */
+export function scopeLines(scope: ImportScope, options: { product?: readonly Option[]; sub_product?: readonly Option[]; icp?: readonly Option[] }): string[] {
+  const named = (key: 'product' | 'sub_product' | 'icp') => {
+    const value = scope[key]
+    if (!value) return null
+    return bare(options[key]?.find((option) => option.value === value)?.label ?? value)
+  }
+  const lines: string[] = []
+  const place = [scope.city, scope.state, scope.country].filter(Boolean).join(', ')
+  if (place) lines.push(`Place: ${place}`)
+  for (const [key, label] of [['product', 'Product'], ['sub_product', 'Sub-product'], ['icp', 'ICP']] as const) {
+    const text = named(key)
+    if (text) lines.push(`${label}: ${text}`)
+  }
+  return lines
+}
+
+/** The file's data rows in parts of `size`, each with the number of the first row it holds (0-based among the data rows). */
+export function chunkRows<T>(rows: readonly T[], size = IMPORT_CHUNK): Array<{ offset: number; rows: T[] }> {
+  const parts: Array<{ offset: number; rows: T[] }> = []
+  for (let offset = 0; offset < rows.length; offset += size) parts.push({ offset, rows: rows.slice(offset, offset + size) })
+  return parts
+}
+
+export interface ImportRowAnswer { row: number; status: string; reason?: string | null; field?: string | null }
+export interface ImportAnswer { summary: ImportSummary; rows: ImportRowAnswer[] }
+
+/** The answers of the parts as one: the counts added up, and every row numbered by its place in the whole file. */
+export function mergeAnswers(parts: ReadonlyArray<{ offset: number; answer: ImportAnswer }>): ImportAnswer {
+  const total: ImportSummary = { rows: 0, companies_created: 0, companies_existing: 0, people_created: 0, people_duplicate: 0, skipped: 0, failed: 0 }
+  const rows: ImportRowAnswer[] = []
+  for (const { offset, answer } of parts) {
+    for (const key of Object.keys(total) as Array<keyof ImportSummary>) total[key] += answer.summary[key]
+    for (const row of answer.rows) rows.push({ ...row, row: row.row + offset })
+  }
+  return { summary: total, rows }
 }
