@@ -39,7 +39,7 @@ describe('Companies: Import list', () => {
     assert.ok(s.button('Add company'), 'the Add company button is still there')
     const dialog = s.dialog()!
     says(dialog.textContent, 'Import a customer list')
-    says(dialog.textContent, 'Nothing is sent to anyone')
+    says(dialog.textContent, 'nothing is sent to anyone')
     assert.equal(s.calls.importRows.length, 0)
   })
 
@@ -48,6 +48,9 @@ describe('Companies: Import list', () => {
     await choose(s, FILE)
     const dialog = s.dialog()!
     says(dialog.textContent, 'customers.csv: 2 rows')
+    says(dialog.textContent, 'Found: Company (Organisation)')
+    const change = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Change columns')!
+    await s.k.act(async () => { change.click() })
     const select = (label: string) => dialog.querySelector(`select[aria-label='What "${label}" is']`) as HTMLSelectElement
     assert.equal(select('Organisation').value, 'company')
     assert.equal(select('Contact Person').value, 'name')
@@ -97,7 +100,7 @@ describe('Companies: Import list', () => {
   it('cannot check a file with no company column, and says so', async () => {
     const s = await open()
     await choose(s, 'Name,Email\nMeera,m@x.org\n')
-    says(s.dialog()!.textContent, 'Choose which column holds the company name.')
+    says(s.dialog()!.textContent, 'Choose which column holds the company name')
     assert.equal((s.button('Check the file', s.dialog()!) as HTMLButtonElement).disabled, true)
     assert.equal(s.calls.importRows.length, 0)
   })
@@ -190,7 +193,7 @@ describe('Companies: Import list', () => {
     const input = s.dialog()!.querySelector('input[type="file"]') as HTMLInputElement
     assert.match(input.getAttribute('accept') ?? '', /\.csv/)
     assert.match(input.getAttribute('accept') ?? '', /\.xlsx/)
-    says(s.dialog()!.textContent, 'CSV or an Excel (.xlsx) file')
+    says(s.dialog()!.textContent, 'CSV or Excel (.xlsx) file')
 
     await choose(s, 'x', 'old.xls')
     says(s.dialog()!.querySelector('[role="alert"]')!.textContent, 'Old Excel files (.xls) cannot be read')
