@@ -35,7 +35,10 @@ const FIELD_TYPE_GUIDANCE: Record<AiFieldType, string> = {
   instructions:
     "These are instructions employees must follow. Be unambiguous and ordered. Never drop a "
     + "constraint such as a time limit, a material, or a step.",
-  description: "This is a description shown in the HR and talent platform. Be clear and factual.",
+  description:
+    "This is a description shown in the HR and talent platform. Be clear and factual. Write the description itself, "
+    + "as finished prose that a reader sees (for example \"The Finance department manages ...\"). Never write "
+    + "an instruction, a prompt or a template for writing one, and never start with \"Provide\", \"Write\" or \"Describe\".",
   summary: "This is a summary. Cover the main points and nothing else.",
   announcement:
     "This is an announcement to employees or candidates. Plain language, no jargon, no abbreviation a "
@@ -190,7 +193,10 @@ export function buildFieldEditVariables(input: {
     field_guidance: FIELD_TYPE_GUIDANCE[context.fieldType] ?? FIELD_TYPE_GUIDANCE.generic,
     field_context: contextLines.join("\n"),
     related_content: relatedBlock,
-    field_value: value.trim().length > 0 ? truncate(value, MAX_VALUE_CHARS) : "(the field is empty)",
+    field_value:
+      value.trim().length > 0
+        ? truncate(value, MAX_VALUE_CHARS)
+        : "(the field is empty: write the finished text for it from the context above, not instructions for writing it)",
     user_instruction: instruction.trim(),
   };
 }

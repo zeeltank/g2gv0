@@ -112,6 +112,43 @@ function lessonKind(
   return 'unknown'
 }
 
+/** The signed link of the interactive lesson player (see InteractiveLessonController on the API). */
+function isAgentLessonPlayer(src: string) {
+  try {
+    return /\/api\/lms\/interactive\/lesson\/\d+$/.test(new URL(src).pathname)
+  } catch {
+    return false
+  }
+}
+
+function AgentLessonFrame({ lesson, src, onComplete }: { lesson: FlatLesson; src: string; onComplete: () => void }) {
+  // The player reports when the learner has reached its last slide; only messages from the player's own origin count.
+  useEffect(() => {
+    let origin = ''
+    try {
+      origin = new URL(src).origin
+    } catch {
+      return
+    }
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; lesson?: number; percent?: number } | null
+      if (event.origin === origin && data?.type === 'gtg-interactive-lesson' && data.percent === 100) onComplete()
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [src, onComplete])
+
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-2" data-testid="agent-lesson-player">
+      <iframe
+        src={src}
+        title={lesson.title ?? 'Interactive lesson'}
+        className="h-[74vh] min-h-[540px] w-full rounded-xl border border-border/60 bg-background"
+      />
+    </div>
+  )
+}
+
 /** Slide decks, documents and spreadsheets - anything Office can render. */
 const OFFICE_TYPES = ['ppt', 'pptx', 'doc', 'docx', 'xls', 'xlsx', 'presentation', 'slides']
 
@@ -445,12 +482,26 @@ function LessonViewer({
   const src = lesson.filename || lesson.url || ''
   const kind = lessonKind(lesson.file_type, src)
 
+  // A lesson with written text and no file (for example one the Course Builder agent wrote) is read in place.
+  if (!src && lesson.description?.trim()) {
+    return (
+      <article className="w-full min-w-0 rounded-xl border border-border/60 bg-card p-5 shadow-sm" data-testid="reading-lesson">
+        <p className="whitespace-pre-line text-sm leading-7 text-foreground">{lesson.description}</p>
+      </article>
+    )
+  }
+
   if (!src) {
     return (
       <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-dashed border-border bg-muted/30">
         <p className="text-sm text-muted-foreground">This lesson has no attached media.</p>
       </div>
     )
+  }
+
+  // A lesson the Course Builder agent wrote plays in the interactive lesson player served by the API (slides, checklist, resources).
+  if (isAgentLessonPlayer(src)) {
+    return <AgentLessonFrame key={lesson.id} lesson={lesson} src={src} onComplete={onComplete} />
   }
 
   if (kind === 'video') {
@@ -1366,7 +1417,7 @@ export function LearningDeliveryWorkspace() {
                       <h3 className="text-base font-bold leading-snug text-foreground">
                         {currentLesson.title ?? 'Untitled lesson'}
                       </h3>
-                      {currentLesson.description && (
+                      {currentLesson.description && (currentLesson.filename || currentLesson.url) && (
                         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                           {currentLesson.description}
                         </p>

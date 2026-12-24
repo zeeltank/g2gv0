@@ -6,6 +6,7 @@ import { AuthProvider } from '@/components/auth/gtg-auth'
 import { QueryProvider } from '@/components/providers/query-provider'
 import { ThemeProvider } from '@/components/providers/theme-provider'
 import { PreferencesProvider } from '@/components/providers/preferences-provider'
+import { AutoFieldAssist } from '@/components/ai/AutoFieldAssist'
 import '@mdi/font/css/materialdesignicons.min.css'
 import './globals.css'
 
@@ -105,6 +106,7 @@ export default function RootLayout({
           <PreferencesProvider>
             <AuthProvider>
               <QueryProvider>{children}</QueryProvider>
+              <AutoFieldAssist />
               {process.env.NODE_ENV === 'production' && <Analytics />}
             </AuthProvider>
           </PreferencesProvider>

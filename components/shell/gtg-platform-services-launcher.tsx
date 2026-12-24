@@ -41,6 +41,8 @@ import { usePlatformDestination } from '@/hooks/use-platform-destination'
 import { useCapabilityDestination } from '@/hooks/use-capability-destination'
 import { usePlatformServicesAccess, type PlatformServicesAccessResult } from '@/hooks/use-platform-services-access'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { useAuth } from '@/components/auth/gtg-auth'
+import { isHrAdmin } from '@/types/role'
 import {
   AG_AGENT_DASHBOARD_ACCESS_LINK,
   AG_AGENT_LIBRARY_ACCESS_LINK,
@@ -126,7 +128,7 @@ export function isPlatformServiceVisible(
   service: PlatformService,
   access: Pick<
     PlatformServicesAccessResult,
-    'anyModule' | 'processBuilder' | 'documentLibrary' | 'eventBus' | 'audit' | 'platformAdministration' | 'whatsComing' | 'helpGuide'
+    'anyModule' | 'processBuilder' | 'documentLibrary' | 'eventBus' | 'audit' | 'platformAdministration' | 'whatsComing'
   >,
   resolveService: (service: PlatformService) => { isRealScreen: boolean },
 ): boolean {
@@ -157,9 +159,6 @@ export function isPlatformServiceVisible(
       return access.anyModule || access.processBuilder
     case 'document-library':
       return access.documentLibrary
-    case 'help-guide':
-      // Its own menu row (view right), granted to every profile by the migration that adds it; authoring is a separate right the screens ask the server about.
-      return access.helpGuide
     case 'event-bus':
       return access.eventBus
     case 'audit':
@@ -173,7 +172,18 @@ export function isPlatformServiceVisible(
   }
 }
 
+/**
+ * The shared AI engine's screens: ask the engine anything (it finds or builds the agent and opens the course, content or test screens itself),
+ * see the agents, read the guide. Shown to administrators and HR only, because those are the roles the engine accepts (the server checks again on every call).
+ */
+const AI_ENGINE_SCREENS = [
+  { id: 'ai-engine.ask', label: 'Ask the AI engine (any module)', href: '/ai/engine' },
+  { id: 'ai-engine.guide', label: 'How to use AI (guide)', href: '/ai/guide' },
+  { id: 'ai-engine.agents', label: 'All AI agents', href: '/ai/agent-engine' },
+] as const
+
 function useMenuSections(): MenuSection[] {
+  const { user } = useAuth()
   const resolveService = usePlatformDestination()
   const resolveCapability = useCapabilityDestination()
   const access = usePlatformServicesAccess()
@@ -273,7 +283,19 @@ function useMenuSections(): MenuSection[] {
   // First in the list, so its dropdown opens over the rows beneath it and stays inside
   // the panel's own height. No row at all when none of the seven screens is in this
   // person's menu — a dropdown with nothing in it is worse than no dropdown.
+  const aiEngineRows: MenuItem[] = isHrAdmin(user?.role)
+    ? [
+        {
+          id: 'ai-engine',
+          label: 'AI Engine',
+          icon: undefined,
+          items: AI_ENGINE_SCREENS.map((s) => ({ id: s.id, label: s.label, icon: undefined, href: s.href, badge: undefined })),
+        },
+      ]
+    : []
+
   const aiRows: MenuItem[] = [
+    ...aiEngineRows,
     ...(agentLinks.length > 0
       ? [{ id: 'agentic', label: 'Agent Management', icon: undefined, items: agentLinks }]
       : []),

@@ -215,6 +215,21 @@ export function CreateCoursePage() {
   const [confirmingUnpublish, setConfirmingUnpublish] = useState(false)
 
   /*
+   * ?step=publish opens the course on its last step. The Course Builder agent (and the AI engine) fill in every other step, so the person
+   * lands where they have only to look at who may see it and publish. Done once, after the course has loaded, so it never fights the
+   * person's own clicking on the steps afterwards.
+   */
+  const landOnStep = searchParams.get('step')
+  const landedOnStep = useRef(false)
+  useEffect(() => {
+    if (landedOnStep.current || loadingCourse || !editingId) return
+    if (landOnStep === 'publish') {
+      landedOnStep.current = true
+      goToStep(steps.length)
+    }
+  }, [landOnStep, loadingCourse, editingId, goToStep, steps.length])
+
+  /*
    * Hold the wizard back until the course is in hand.
    *
    * Rendering the form first would show every field empty over an existing
@@ -1445,13 +1460,11 @@ export function CreateCoursePage() {
                     <h3 className="flex items-center gap-2 text-sm font-bold">
                       <Globe className="size-4" /> Enrollment Rules
                     </h3>
-                    <RadioGroup
-                      value={form.enrollment_rule}
-                      onValueChange={(value) => setField('enrollment_rule', value as EnrollmentRule)}
+                    <div role="radiogroup"
                       className="grid grid-cols-1 gap-4 md:grid-cols-2"
                     >
                       <div className="flex items-start gap-3 rounded-lg border border-border/60 bg-background p-4">
-                        <Radio value="open" />
+                        <Radio value="open" checked={form.enrollment_rule === 'open'} onChange={() => setField('enrollment_rule', 'open' as EnrollmentRule)} />
                         <div className="flex flex-col">
                           <span className="text-sm font-bold">Open Enrollment</span>
                           <span className="text-xs text-muted-foreground">
@@ -1460,7 +1473,7 @@ export function CreateCoursePage() {
                         </div>
                       </div>
                       <div className="flex items-start gap-3 rounded-lg border border-border/60 bg-background p-4">
-                        <Radio value="approval" />
+                        <Radio value="approval" checked={form.enrollment_rule === 'approval'} onChange={() => setField('enrollment_rule', 'approval' as EnrollmentRule)} />
                         <div className="flex flex-col">
                           <span className="text-sm font-bold">Approval Required</span>
                           <span className="text-xs text-muted-foreground">
@@ -1468,7 +1481,7 @@ export function CreateCoursePage() {
                           </span>
                         </div>
                       </div>
-                    </RadioGroup>
+                    </div>
                   </div>
 
                   {/*

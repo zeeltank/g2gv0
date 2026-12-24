@@ -17,11 +17,16 @@
 
 import { CapabilityShell } from '../_components/CapabilityShell'
 import { TemplateList } from '../_components/TemplateList'
+import { TemplateManagementTabs } from '@/components/document-template/gallery/TemplateManagementTabs'
 
 export default function AiTemplatesPage() {
   return (
     <CapabilityShell slug="prompts">
-      <TemplateList />
+      <TemplateManagementTabs
+        aiTemplates={<TemplateList />}
+        defaultTab="design"
+        categoryKeys={['certificate', 'id_card', 'circular', 'general']}
+      />
     </CapabilityShell>
   )
 }
