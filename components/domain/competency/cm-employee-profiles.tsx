@@ -273,13 +273,13 @@ export function CmEmployeeProfiles({ userId }: { userId?: string }) {
     data.competencies.forEach(cat => { cat.items.forEach(item => { if (item.current >= 1 && item.current <= 5) { counts[item.current as keyof typeof counts]++ } total++ }) })
     if (total === 0) return []
     return [
-      { label: 'Expert (5)', count: counts[5], percent: ((counts[5] / total) * 100).toFixed(1), color: 'bg-foreground' },
-      { label: 'Advanced (4)', count: counts[4], percent: ((counts[4] / total) * 100).toFixed(1), color: 'bg-primary' },
-      { label: 'Proficient (3)', count: counts[3], percent: ((counts[3] / total) * 100).toFixed(1), color: 'bg-success' },
-      { label: 'Basic (2)', count: counts[2], percent: ((counts[2] / total) * 100).toFixed(1), color: 'bg-warning' },
-      { label: 'Beginner (1)', count: counts[1], percent: ((counts[1] / total) * 100).toFixed(1), color: 'bg-destructive' },
+      { label: `${levelWords[5]} (5)`, count: counts[5], percent: ((counts[5] / total) * 100).toFixed(1), color: 'bg-foreground' },
+      { label: `${levelWords[4]} (4)`, count: counts[4], percent: ((counts[4] / total) * 100).toFixed(1), color: 'bg-primary' },
+      { label: `${levelWords[3]} (3)`, count: counts[3], percent: ((counts[3] / total) * 100).toFixed(1), color: 'bg-success' },
+      { label: `${levelWords[2]} (2)`, count: counts[2], percent: ((counts[2] / total) * 100).toFixed(1), color: 'bg-warning' },
+      { label: `${levelWords[1]} (1)`, count: counts[1], percent: ((counts[1] / total) * 100).toFixed(1), color: 'bg-destructive' },
     ]
-  }, [data])
+  }, [data, levelWords])
 
   const totalCompetencies = proficiencySummary.reduce((acc, stat) => acc + stat.count, 0)
 

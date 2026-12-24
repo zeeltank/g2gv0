@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { absent, ok, same } from './ok'
 import { afterEach, describe, it } from 'node:test'
-import { disposeAll } from '../scaffolds/dom-test-kit'
+import { disposeAll, kit } from '../scaffolds/dom-test-kit'
 import { docIndex, docPage, detail, detailForEdit, line, release, summary, MODULE } from './fixtures'
 import { failure, mountReleases, type Call, type Mounted, type ReleasesWorld } from './test-kit'
 import type { DocInput, LineInput, ReleaseDetail, ReleaseDetailWithDocs, ReleaseLine } from '@/services/releases/types'
@@ -270,7 +270,7 @@ describe('the docs of a version', () => {
     assert.deepEqual(Array.from(docs.querySelectorAll('nav[aria-label="Docs in this version"] h3')).map((h) => h.textContent), ['General', 'HRMS'])
     assert.equal(docs.querySelector('[data-doc="how-it-works"]')!.getAttribute('aria-current'), 'true', 'the first doc is open when the address names none')
     assert.equal(docs.querySelector('article h3')!.textContent, 'How releases work')
-    assert.deepEqual(Array.from(docs.querySelectorAll('[data-markdown] h2, [data-markdown] h3')).map((h) => [h.tagName, h.id]), [['H2', 'doc-how-releases-work'], ['H3', 'doc-who-can-publish'], ['H3', 'doc-four-states']], '# is an h2 and ## an h3, because the title of the doc is above them')
+    assert.deepEqual(Array.from(docs.querySelectorAll('[data-markdown] h2, [data-markdown] h3, [data-markdown] h4, [data-markdown] h5')).map((h) => [h.tagName, h.id]), [['H4', 'doc-how-releases-work'], ['H5', 'doc-who-can-publish'], ['H5', 'doc-four-states']], '# is an h4 and ## an h5, because the title of the doc is an h3 and they nest under it')
     ok(docs.querySelector('aside[aria-label="On this page"] a[href="#doc-who-can-publish"]'), '"On this page" points at the heading ids')
     assert.equal(docs.querySelector('[data-step="next"]')!.textContent, 'NextApply for leave')
     absent(docs.querySelector('[data-step="prev"]'), 'it is not on the page')
@@ -884,7 +884,7 @@ describe('the docs of the editor are one line each', () => {
 
     await m.press(m.button('Preview', first))
 
-    ok(first.querySelector('[data-preview] h2'), 'the text drawn the way a reader will see it')
+    ok(first.querySelector('[data-preview] h4'), 'the text drawn the way a reader will see it, its headings under the Docs heading of the editor')
     ok(m.button('Write', first), 'the way back to writing is offered')
 
     await m.press(m.button('Write', first))
@@ -1117,6 +1117,9 @@ describe('the words on the screen', () => {
     await m.press(m.k.one('button[data-action="publish"]'))
     clean(m, 'the question before publishing')
     await m.press(m.button('Cancel', m.dialog()!))
+    await m.press(m.k.one('button[aria-label="Remove doc 1"]'))
+    clean(m, 'the question before removing a doc that has text')
+    await m.press(m.button('Keep', m.dialog()!))
     await m.press(m.button('Close'))
     await m.press(m.buttons().filter((el) => m.nameOf(el) === 'New release')[0])
     clean(m, 'the form for a new release')
@@ -1133,5 +1136,542 @@ describe('what a person never sees in the source of the page', () => {
     assert.equal(Array.from(body.querySelectorAll('a')).map((a) => a.getAttribute('href')).join(), 'https://example.com')
     assert.match(body.textContent!, /<script>alert\(1\)<\/script>/)
     assert.equal(Array.from(body.querySelectorAll('*')).some((el) => Array.from(el.attributes).some((attribute) => /^on/i.test(attribute.name))), false)
+  })
+})
+
+/**
+ * The second round on this screen: what a review against the Web Interface Guidelines found (23 December). Each describe below is one finding, written before it was fixed and shown to
+ * fail on the code as it was. What they assert is what a person at a keyboard, or with a screen reader, meets, not how the code does it.
+ */
+
+const undoers: Array<() => void> = []
+
+afterEach(() => { while (undoers.length > 0) undoers.pop()!() })
+
+/**
+ * What a real browser does with the keyboard and the fake one does not: a button that is disabled or taken off the page cannot keep it (it falls back to the page, the focus fixup of the
+ * HTML standard), and `focus()` on a disabled control does nothing. A test of where the keyboard ends up calls this first, or it would pass on a page that loses it.
+ */
+function likeABrowser(m: Mounted) {
+  const w = m.k.w
+  const doc = w.document
+  const proto = w.HTMLElement.prototype
+  const original = proto.focus
+  const toPage = () => { Object.defineProperty(doc, 'activeElement', { value: doc.body, configurable: true }) }
+
+  proto.focus = function focus(this: HTMLElement, ...rest: unknown[]) {
+    if ((this as HTMLButtonElement).disabled === true) return
+
+    ;(original as (...args: unknown[]) => void).apply(this, rest)
+  }
+
+  const watcher = new w.MutationObserver(() => {
+    const active = doc.activeElement as HTMLElement | null
+
+    if (active && active !== doc.body && (!active.isConnected || (active as HTMLButtonElement).disabled === true)) toPage()
+  })
+
+  watcher.observe(doc.body, { attributes: true, childList: true, subtree: true })
+  toPage()
+  undoers.push(() => { watcher.disconnect(); proto.focus = original })
+}
+
+describe('the browser is asked before text that is not saved is thrown away', () => {
+  /** What a refresh or a closed tab does: the browser asks the page whether it may go, and the page can say no. */
+  const refusing = (m: Mounted) => {
+    const event = new m.k.w.Event('beforeunload', { cancelable: true })
+
+    m.k.w.dispatchEvent(event)
+
+    return event.defaultPrevented
+  }
+
+  it('says no to a refresh or a closed tab while the form holds text that is not saved, and stops once the text is saved or the editor is closed', async () => {
+    const stored = withDetail()
+    const m = await open(ownerWorld(stored, { answers: keeping(stored) }))
+
+    assert.equal(refusing(m), false, 'nothing has been typed')
+
+    await m.setValue(m.field('Title')!, 'Typed, not saved')
+
+    assert.equal(refusing(m), true, 'text that is not saved would be lost')
+
+    await m.press(m.button('Save'), 5)
+
+    assert.equal(stored.title, 'Typed, not saved', 'the server holds it now')
+    assert.equal(refusing(m), false, 'so there is nothing left to lose')
+
+    await m.setValue(m.field('Title')!, 'Typed again')
+
+    assert.equal(refusing(m), true, 'text typed after a save is not saved')
+
+    await m.press(m.button('Close'))
+    await m.press(m.button('Leave without saving', m.dialog()!))
+
+    assert.equal(m.k.all('[data-editor]').length, 0)
+    assert.equal(refusing(m), false, 'the editor is gone and so is its question')
+  })
+
+  it('does the same in the form of a new release, and stops when it is cancelled', async () => {
+    const m = await mountReleases(ownerWorld(editable('published'), { list: ROWS }))
+
+    await m.press(m.buttons().filter((el) => m.nameOf(el) === 'New release')[0])
+
+    assert.equal(refusing(m), false, 'nothing has been typed')
+
+    await m.setValue(m.field('Title')!, 'Payroll')
+
+    assert.equal(refusing(m), true, 'a title that is typed and not saved would be lost')
+
+    await m.press(m.button('Cancel'))
+    await m.press(m.button('Leave without saving', m.dialog()!))
+
+    assert.equal(m.k.all('[data-editor]').length, 0)
+    assert.equal(refusing(m), false, 'the form is gone and so is its question')
+  })
+
+  it('does not say no about text the server already holds when the read that follows the save fails', async () => {
+    const stored = withDetail()
+    const server = keeping(stored)!
+    let saved = false
+    const m = await open(ownerWorld(stored, {
+      answers: {
+        ...server,
+        'PUT /releases/12': (call: Call) => {
+          saved = true
+
+          return (server['PUT /releases/12'] as (call: Call) => unknown)(call)
+        },
+        // The connection drops once the save has gone through: the editor's read of the release fails.
+        'GET /releases/1.2.0': (call: Call) => (call.query.get('include') === 'docs' ? (saved ? failure(500, 'The server fell over') : stored) : current()),
+      },
+    }))
+
+    await m.setValue(m.field('Title')!, 'Saved, then the read fails')
+
+    assert.equal(refusing(m), true, 'it is not saved yet')
+
+    await m.press(m.button('Save'), 6)
+
+    assert.equal(stored.rev, 4, 'the save went through')
+    assert.match(m.k.one('[data-notice="plain"]')!.textContent!, /Saved/)
+    assert.equal(refusing(m), false, 'what the server holds is not lost, even though the page could not read it back')
+    assert.doesNotMatch(m.text(), /You have unsaved changes/, 'and the page does not say that it is')
+  })
+})
+
+describe('the search shows only the answer to what is typed now', () => {
+  const HIT = { type: 'doc' as const, version: '1.1.0', title: 'Apply for leave', excerpt: 'Open Leave.', module_label: 'HRMS', kind: null, slug: 'leave-guide' }
+  const THREE = [
+    { type: 'line' as const, version: '1.2.0', title: 'First hit', excerpt: 'About first.', module_label: 'HRMS', kind: 'fixed' as const, slug: null },
+    { type: 'line' as const, version: '1.2.0', title: 'Second hit', excerpt: 'About second.', module_label: 'HRMS', kind: 'new' as const, slug: null },
+    { type: 'line' as const, version: '1.1.0', title: 'Third hit', excerpt: 'About third.', module_label: 'HRMS', kind: 'new' as const, slug: null },
+  ]
+
+  it('shows no hits, and Enter opens nothing, once the box is emptied or while the answer to the next words is on its way', async () => {
+    let wait: Promise<void> | null = null
+    const m = await mountReleases(readerWorld({
+      answers: {
+        'GET /releases/search': async (call: Call) => {
+          if (wait) await wait
+
+          return { query: call.query.get('q'), truncated: false, results: [HIT] }
+        },
+      },
+    }))
+
+    await m.press(m.button('Search'))
+
+    const input = m.k.one('input[role="combobox"]') as HTMLInputElement
+
+    await m.setValue(input, 'leave')
+    await m.settle(4, 150)
+
+    assert.equal(m.k.all('[role="option"]').length, 1, 'the answer to "leave" is shown')
+
+    await m.setValue(input, '')
+    await m.settle(2, 100)
+
+    assert.equal(m.k.all('[role="option"]').length, 0, 'an emptied box shows no hits')
+    assert.equal(m.k.one('[data-search-status]')!.textContent, 'Type at least 2 characters')
+
+    await m.k.press('Enter', input)
+    await m.settle(2)
+
+    ok(m.dialog(), 'Enter opened nothing: the dialog is still there')
+    absent(query(m).get('doc'), 'and nothing was chosen')
+
+    await m.setValue(input, 'leave')
+    await m.settle(4, 150)
+
+    assert.equal(m.k.all('[role="option"]').length, 1, 'the answer to "leave" is shown again')
+
+    let release!: () => void
+
+    wait = new Promise<void>((resolve) => { release = resolve })
+
+    await m.setValue(input, 'leaves')
+    await m.settle(3, 150)
+
+    assert.equal(m.k.one('[data-search-status]')!.textContent, 'Searching', 'the question is out')
+    assert.equal(m.k.all('[role="option"]').length, 0, 'the answer to the old words is not shown as the answer to the new ones')
+
+    await m.k.press('Enter', input)
+    await m.settle(2)
+
+    ok(m.dialog(), 'Enter opens nothing until the answer is in')
+    absent(query(m).get('doc'), 'and nothing was chosen')
+
+    release()
+    await m.settle(4, 100)
+
+    assert.equal(m.k.all('[role="option"]').length, 1, 'the answer is shown once it is in')
+
+    await m.k.press('Enter', input)
+    await m.settle(3)
+
+    assert.equal(query(m).get('doc'), 'leave-guide', 'and Enter opens it')
+    absent(m.dialog(), 'the dialog is closed')
+  })
+
+  it('scrolls the highlighted hit into view, as little as it takes, when the arrow keys move it', async () => {
+    const seen: Array<{ id: string; arg: unknown }> = []
+    const m = await mountReleases(readerWorld({ search: (q) => ({ query: q, truncated: false, results: THREE }) }))
+    const proto = m.k.w.Element.prototype as { scrollIntoView: (this: Element, arg?: unknown) => void }
+    const original = proto.scrollIntoView
+
+    proto.scrollIntoView = function scrollIntoView(this: Element, arg?: unknown) { seen.push({ id: this.id, arg }) }
+    undoers.push(() => { proto.scrollIntoView = original })
+
+    await m.press(m.button('Search'))
+
+    const input = m.k.one('input[role="combobox"]') as HTMLInputElement
+
+    await m.setValue(input, 'hit')
+    await m.settle(4, 150)
+
+    const options = m.k.all('[role="option"]')
+
+    assert.equal(options.length, 3)
+
+    await m.k.press('ArrowDown', input)
+    await m.k.press('ArrowDown', input)
+    await m.k.press('ArrowUp', input)
+    await m.settle(1)
+
+    const onOptions = seen.filter((call) => options.some((option) => option.id === call.id))
+
+    assert.deepEqual(onOptions.map((call) => [call.id, call.arg]), [[options[1].id, { block: 'nearest' }], [options[2].id, { block: 'nearest' }], [options[1].id, { block: 'nearest' }]])
+  })
+})
+
+describe('the docs of a version and the keyboard', () => {
+  it('leaves the keyboard on the Doc select when a doc is chosen from it, so the next arrow key chooses the next doc, and starts at the title when the list is used', async () => {
+    const m = await mountReleases(readerWorld(), { search: 'tab=docs' })
+    const select = m.k.one('[data-docs] select') as HTMLSelectElement
+
+    select.focus()
+    await m.setValue(select, 'leave-guide')
+    await m.settle(4)
+
+    assert.equal(query(m).get('doc'), 'leave-guide')
+    assert.equal(m.k.one('[data-reading]')!.getAttribute('data-reading'), 'leave-guide', 'the doc was changed')
+    same(focused(m), select, 'and the keyboard is still on the select')
+
+    // A click on a button gives it the keyboard, as it does in a browser (the fake one does not).
+    const entry = m.k.one('[data-doc="how-it-works"]')!
+
+    entry.focus()
+    await m.press(entry)
+    await m.settle(4)
+
+    assert.equal(m.k.one('[data-reading]')!.getAttribute('data-reading'), 'how-it-works')
+    same(focused(m), m.k.one('[data-reading] h3'), 'a doc chosen from the list starts at its title')
+  })
+})
+
+describe('the list of versions failing', () => {
+  it('says so where a narrow window sees it too, with a way to try again', async () => {
+    const m = await mountReleases(readerWorld({ list: failure(500, 'The server fell over') }))
+
+    await m.settle(3)
+
+    const notices = m.k.all('[data-notice="error"]').filter((el) => /versions could not be loaded/.test(el.textContent ?? ''))
+
+    ok(notices.length >= 1, 'the sentence is on the page')
+
+    const outside = notices.find((el) => el.closest('nav[aria-label="Versions"]') === null)
+
+    ok(outside, 'one of them is outside the column that a narrow window hides')
+
+    const before = gets(m, '/releases').length
+
+    await m.press(m.button('Try again', outside))
+
+    ok(gets(m, '/releases').length > before, 'Try again asks again')
+  })
+})
+
+describe('the keyboard does not fall out of the editor', () => {
+  const threeChanges = () => detailForEdit('1.2.0', [line('new', 'First', { id: 41 }), line('fixed', 'Second', { id: 42 }), line('improved', 'Third', { id: 43 })], [], { status: 'draft', title: 'Releases and docs', id: 12, release_date: '2026-12-23' })
+  const twoDocs = () => detailForEdit('1.2.0', [line('new', 'First', { id: 41 })], [{ ...docIndex('how-it-works', 'How releases work'), body: 'Text' }, { ...docIndex('leave-guide', 'Apply for leave'), body: 'Open Leave.' }], { status: 'draft', title: 'Releases and docs', id: 12, release_date: '2026-12-23' })
+  const control = (m: Mounted, label: string) => m.k.one(`button[aria-label="${label}"]`) as HTMLButtonElement
+
+  it('stays on a move button that still works when a change reaches the top, and when it reaches the bottom', async () => {
+    const m = await open(ownerWorld(threeChanges()))
+
+    likeABrowser(m)
+    control(m, 'Move change 3 up').focus()
+    await m.press(control(m, 'Move change 3 up'))
+
+    same(focused(m), control(m, 'Move change 2 up'), 'in the middle the same button is still the one to press again')
+
+    await m.press(focused(m))
+
+    same(focused(m), control(m, 'Move change 1 down'), 'at the top the keyboard moves to the button that still works')
+    assert.equal((focused(m) as HTMLButtonElement).disabled, false)
+
+    await m.press(focused(m))
+    await m.press(focused(m))
+
+    same(focused(m), control(m, 'Move change 3 up'), 'and at the bottom to the other one')
+    assert.equal((focused(m) as HTMLButtonElement).disabled, false)
+    assert.deepEqual(m.k.all('[data-change] input[aria-label^="Title"]').map((el) => (el as HTMLInputElement).value), ['First', 'Second', 'Third'], 'two steps up and two steps down put the row back where it began')
+  })
+
+  it('does the same for docs', async () => {
+    const m = await open(ownerWorld(twoDocs()))
+
+    likeABrowser(m)
+    control(m, 'Move doc 1 down').focus()
+    await m.press(control(m, 'Move doc 1 down'))
+
+    same(focused(m), control(m, 'Move doc 2 up'), 'at the bottom the keyboard moves to the button that still works')
+    assert.equal((focused(m) as HTMLButtonElement).disabled, false)
+
+    await m.press(focused(m))
+
+    same(focused(m), control(m, 'Move doc 1 down'), 'and back at the top to the other one')
+  })
+
+  it('starts at the heading of the editor when it opens, because the button that opened it is gone', async () => {
+    const m = await mountReleases(ownerWorld(editable('published')))
+
+    likeABrowser(m)
+
+    const edit = m.button('Edit') as HTMLButtonElement
+
+    edit.focus()
+    await m.press(edit)
+
+    const heading = m.k.one('[data-editor] h2')!
+
+    assert.match(heading.textContent!, /Edit 1\.2\.0/)
+    assert.equal(heading.getAttribute('tabindex'), '-1', 'a heading the keyboard can be put on, not one it can tab to')
+    same(focused(m), heading, 'the keyboard is on it')
+  })
+
+  it('goes to Save when the button that asked for a status change is gone once the change is made', async () => {
+    const stored = withDetail()
+    const m = await open(ownerWorld(stored, { answers: checking(stored) }))
+
+    likeABrowser(m)
+
+    const publish = m.k.one('button[data-action="publish"]') as HTMLButtonElement
+
+    publish.focus()
+    await m.press(publish)
+    await m.press(m.button('Publish', m.dialog()!), 5)
+
+    assert.equal(stored.status, 'published')
+    absent(m.k.one('button[data-action="publish"]'), 'the button that asked is no longer offered')
+    same(focused(m), m.button('Save', m.k.one('.sticky')!), 'the keyboard is on Save')
+  })
+
+  it('keeps the keyboard on Save through a save: the button is disabled while the request is out, and a disabled button takes the keyboard with it', async () => {
+    const stored = withDetail()
+    const server = keeping(stored)!
+    let arrive!: () => void
+    const wait = new Promise<void>((resolve) => { arrive = resolve })
+    const m = await open(ownerWorld(stored, {
+      answers: {
+        ...server,
+        // The server takes its time, as a real one does: the button is disabled for as long as the request is out.
+        'PUT /releases/12': async (call: Call) => {
+          await wait
+
+          return (server['PUT /releases/12'] as (call: Call) => unknown)(call)
+        },
+      },
+    }))
+
+    likeABrowser(m)
+    await m.setValue(m.field('Title')!, 'Renamed')
+
+    const save = m.button('Save', m.k.one('.sticky')!) as HTMLButtonElement
+
+    save.focus()
+    await m.press(save, 2)
+
+    const saving = m.button('Saving', m.k.one('.sticky')!) as HTMLButtonElement | null
+
+    ok(saving, 'the request is out and the button says so')
+    assert.equal(saving.disabled, true, 'it is disabled')
+    ok(focused(m) !== saving, 'and a disabled button has lost the keyboard, as it does in a browser')
+
+    arrive()
+    await m.settle(5)
+
+    assert.equal(stored.title, 'Renamed', 'it was saved')
+    same(focused(m), m.button('Save', m.k.one('.sticky')!), 'and Save has the keyboard again')
+  })
+
+  it('goes back to the version it came from when the editor closes', async () => {
+    const m = await open(ownerWorld(editable('published')))
+
+    likeABrowser(m)
+
+    const close = m.button('Close') as HTMLButtonElement
+
+    close.focus()
+    await m.press(close)
+
+    absent(m.k.one('[data-editor]'), 'the editor is closed')
+    same(focused(m), m.k.one('[data-strip] h2'), 'the keyboard is on the heading of the version')
+  })
+
+  it('goes back to what was on the page when the form of the first release is cancelled', async () => {
+    const m = await mountReleases({ summary: summary({ viewer: { can_manage: true } }), list: [] })
+
+    likeABrowser(m)
+
+    const make = m.buttons().filter((el) => m.nameOf(el) === 'New release')[0] as HTMLButtonElement
+
+    make.focus()
+    await m.press(make)
+
+    same(focused(m), m.k.one('[data-editor] h2'), 'the new release starts at its heading')
+
+    const cancel = m.button('Cancel') as HTMLButtonElement
+
+    cancel.focus()
+    await m.press(cancel)
+
+    ok(m.k.one('[data-empty]'), 'the page without releases is back')
+    same(focused(m), m.k.one('[data-empty] p'), 'the keyboard is on its sentence')
+  })
+})
+
+describe('what the editor says after a save, to a screen reader', () => {
+  it('says "Saved" in a live region that was already on the page, so that it is announced', async () => {
+    const stored = withDetail()
+    const m = await open(ownerWorld(stored, { answers: keeping(stored) }))
+    const region = m.k.one('[data-live="feedback"]')
+
+    ok(region, 'the live region is on the page before anything is said')
+    assert.equal(region.getAttribute('role'), 'status')
+    assert.equal((region.textContent ?? '').trim(), '', 'and it is empty')
+
+    await m.setValue(m.field('Title')!, 'Renamed')
+    await m.press(m.button('Save'), 5)
+
+    same(m.k.one('[data-live="feedback"]'), region, 'it is the same element, not a new one')
+    assert.equal(region.textContent, 'Saved')
+    absent(region.querySelector('[role]'), 'the message in it has no role of its own: one that appears already filled is the one that is not announced')
+  })
+
+  it('does the same after a status change', async () => {
+    const stored = withDetail()
+    const m = await open(ownerWorld(stored, { answers: checking(stored) }))
+    const region = m.k.one('[data-live="feedback"]')
+
+    ok(region, 'the live region is on the page before anything is said')
+
+    await m.press(m.k.one('button[data-action="publish"]'))
+    await m.press(m.button('Publish', m.dialog()!), 5)
+
+    same(m.k.one('[data-live="feedback"]'), region, 'it is the same element')
+    assert.equal(region.textContent, 'Published, and visible to everyone')
+  })
+})
+
+describe('removing a doc that has text', () => {
+  it('asks first, says what is lost, and removes it only when told to', async () => {
+    const stored = withDetail()
+    const m = await open(ownerWorld(stored, { answers: keeping(stored) }))
+
+    likeABrowser(m)
+
+    const remove = m.k.one('button[aria-label="Remove doc 1"]') as HTMLButtonElement
+
+    remove.focus()
+    await m.press(remove)
+
+    ok(m.dialog(), 'a question is on the page')
+    assert.match(m.dialog()!.textContent!, /How releases work/, 'it names the doc')
+    assert.match(m.dialog()!.textContent!, /11 characters of text/, 'and says how much text is lost')
+    assert.deepEqual(m.buttons(m.dialog()!).map((el) => m.nameOf(el)), ['Keep', 'Remove'])
+    assert.equal(m.k.all('[data-doc-editor]').length, 1, 'asking removes nothing')
+
+    await m.press(m.button('Keep', m.dialog()!))
+
+    absent(m.dialog(), 'the question is closed')
+    assert.equal(m.k.all('[data-doc-editor]').length, 1, 'the doc is still there')
+    same(focused(m), remove, 'and the keyboard is back on the button that asked')
+
+    await m.press(remove)
+    await m.press(m.button('Remove', m.dialog()!), 3)
+
+    absent(m.dialog(), 'the question is closed')
+    assert.equal(m.k.all('[data-doc-editor]').length, 0, 'the doc is gone from the form')
+
+    await m.press(m.button('Save'), 5)
+
+    assert.deepEqual(m.calls.find((c) => c.method === 'PUT')!.body!.docs, [], 'and from the release once it is saved')
+  })
+
+  it('removes a doc that has no text at once, and a change is never asked about', async () => {
+    const m = await open(ownerWorld(withDetail()))
+
+    await m.press(m.button('Add doc'))
+
+    assert.equal(m.k.all('[data-doc-editor]').length, 2)
+
+    await m.press(m.k.one('button[aria-label="Remove doc 2"]'))
+
+    absent(m.dialog(), 'nothing was asked: there was nothing to lose')
+    assert.equal(m.k.all('[data-doc-editor]').length, 1)
+
+    await m.press(m.k.one('button[aria-label="Remove change 2"]'))
+
+    absent(m.dialog(), 'a change goes at once: nothing is saved until Save')
+    assert.equal(m.k.all('[data-change]').length, 1)
+  })
+})
+
+describe('the headings of a doc nest under its title', () => {
+  const SOURCE = '# one\n\n## two\n\n### three\n\n#### four\n\n> ## quoted'
+  const HEADINGS = '[data-markdown] h1, [data-markdown] h2, [data-markdown] h3, [data-markdown] h4, [data-markdown] h5, [data-markdown] h6'
+
+  it('draws the doc\'s own headings below the level it is given, keeps their ids, and stops at h6', async () => {
+    const k = await kit()
+    const { SafeMarkdown } = await import('../../components/domain/releases/safe-markdown')
+
+    await k.render(k.h(SafeMarkdown, { source: SOURCE }))
+
+    assert.deepEqual(k.all(HEADINGS).map((h) => h.tagName), ['H2', 'H3', 'H4', 'H5', 'H3'], 'with no offset a "#" is an h2, as before')
+
+    await k.render(k.h(SafeMarkdown, { source: SOURCE, headingOffset: 2 }))
+
+    assert.deepEqual(k.all(HEADINGS).map((h) => h.tagName), ['H4', 'H5', 'H6', 'H6', 'H5'], 'two levels down, and there is no h7')
+    assert.deepEqual(k.all(HEADINGS).map((h) => h.id), ['doc-one', 'doc-two', 'doc-three', 'doc-four', 'doc-quoted'], 'the anchors do not move')
+    assert.match(k.one('[data-markdown] h4')!.className, /text-xl/, 'and a "#" keeps the size of a "#"')
+  })
+
+  it('has one h3 for the title of the doc and no heading above it in the doc itself', async () => {
+    const m = await mountReleases(readerWorld(), { search: 'tab=docs' })
+    const article = m.k.one('[data-reading]')!
+
+    assert.deepEqual(Array.from(article.querySelectorAll('h1, h2, h3')).map((h) => h.tagName), ['H3'], 'only the title is at h3 or above')
   })
 })

@@ -18,6 +18,8 @@ export interface PlatformServicesAccess {
   document_library: boolean
   /** The Process builder's own menu row (its tile must not depend on a module row). */
   process_builder: boolean
+  /** Help Guide's own menu row (`/platform-services/help-guide`): view right. Adding and editing guides are separate rights, asked of the server when needed. */
+  help_guide: boolean
   ai: Record<
     | 'providers'
     | 'models'

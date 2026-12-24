@@ -30,6 +30,8 @@ import { SearchableSelect, type SearchableOption } from '@/components/ui/searcha
 import { documentTypeOptions } from './documents-ui'
 import { useAuth } from '@/hooks/use-auth'
 import { useLaravelContext } from '@/hooks/use-agentic'
+import { HELP_LIST_ALL, useHelpAuthoring, useHelpGuides } from '@/hooks/use-help-guides'
+import { HelpGuideDocumentPanel } from '@/components/domain/help-guides/help-guide-document-panel'
 import {
   accountService,
   type DocumentActivityEntry,
@@ -39,7 +41,7 @@ import {
   type RelatedDocument,
 } from '@/services/account'
 
-type Tab = 'details' | 'versions' | 'activity' | 'related'
+type Tab = 'details' | 'versions' | 'activity' | 'related' | 'help'
 
 export interface DocumentDetailDialogProps {
   documentId: number | null
@@ -96,6 +98,14 @@ export function DocumentDetailDialog({
   const [editError, setEditError] = useState<string | null>(null)
 
   const isOwner = myId !== null && detail?.owner_id === myId
+
+  // Help guides: a person who may place guides gets a "Help guide" tab on a PDF, and may replace the file of a guide that belongs to their own organisation
+  // even when they did not upload it (the server decides the same thing; this only offers the button).
+  const authoring = useHelpAuthoring({ enabled: documentId !== null })
+  const helpList = useHelpGuides(HELP_LIST_ALL, { enabled: authoring.canAuthor && documentId !== null })
+  const helpEditor = authoring.canAuthor && (helpList.data?.entries ?? []).some((entry) => entry.document_id === documentId && entry.can_edit)
+  const isPdf = detail?.mime_type === 'application/pdf' || /\.pdf$/i.test(detail?.original_file_name ?? '')
+  const showHelpTab = authoring.canAuthor && isPdf
 
   const fetchDetail = () =>
     documentId !== null
@@ -270,6 +280,7 @@ export function DocumentDetailDialog({
               { key: 'versions', label: 'Versions' },
               { key: 'activity', label: 'Activity' },
               { key: 'related', label: 'Related' },
+              ...(showHelpTab ? ([{ key: 'help', label: 'Help guide' }] as const) : []),
             ] as const
           ).map((t) => (
             <button
@@ -322,7 +333,7 @@ export function DocumentDetailDialog({
               loading={historyLoading}
               entries={(history ?? []).filter((e) => e.entry_type === 'version')}
               currentVersion={detail.current_version}
-              canManage={isOwner}
+              canManage={isOwner || helpEditor}
               busyId={versionBusyId}
               notice={versionNotice}
               fileInputRef={versionFileInput}
@@ -332,6 +343,8 @@ export function DocumentDetailDialog({
             />
           ) : tab === 'activity' ? (
             <ActivityTab loading={historyLoading} entries={history ?? []} />
+          ) : tab === 'help' ? (
+            <HelpGuideDocumentPanel documentId={detail.id} isPdf={isPdf} />
           ) : (
             <RelatedTab loading={relatedLoading} items={related ?? []} typeLabel={typeLabel} />
           )}

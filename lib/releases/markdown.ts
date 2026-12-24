@@ -10,7 +10,8 @@
  *
  * ── THE SUBSET ───────────────────────────────────────────────────────────────
  *
- * Blocks: `#` to `####` (drawn as h2 to h5, because the doc's own title is the h1), paragraphs, `-` `*` and `1.` lists (nested up to three levels), `>` quotes, fenced code, `---`,
+ * Blocks: `#` to `####` (read as levels 2 to 5 and drawn as h2 to h5 as they are; the renderer can be given a `headingOffset`, which the docs reader and the editor's preview use, because
+ * on that page the doc's own title is an h3 and its headings must nest under it), paragraphs, `-` `*` and `1.` lists (nested up to three levels), `>` quotes, fenced code, `---`,
  * GFM pipe tables. Inline: `**bold**`, `*italic*`, `` `code` ``, `[text](url)`. A link is a link only when its address is `http:`, `https:`, `mailto:`, a path that starts
  * with one `/`, or an `#anchor`. Anything else, including `javascript:`, `data:`, `vbscript:`, images and raw HTML, is kept as the text the author typed.
  *

@@ -23,6 +23,7 @@
  *     POST /performance/reviews/bulk        - Start Action / More
  *     GET|PUT|DELETE /performance/reviews/{id}
  *     POST /performance/reviews/{id}/advance, /reminder
+ *     POST /performance/reviews/{id}/send-to-manager - the person a review is about hands their saved self-review to their manager (no body)
  *
  *   Tabs
  *     GET|POST /performance/goals, PUT|DELETE /performance/goals/{id}
@@ -317,6 +318,13 @@ export interface PerfReview {
   updated_by_id: number | null
   updated_by: string | null
   updated_by_initials: string | null
+  /**
+   * The points this review's cycle is rated on (3 to 10). Optional: an older server sends neither this nor `can_self_review`, and then no self-review is offered.
+   * Read it through `scaleOf` (lib/master-setup/rating-scale.ts): anything that is not 3 to 10 is 5.
+   */
+  rating_scale?: number
+  /** True only for the person the review is about, while it is at the self-review stage. The one switch of the self-review on "My performance". */
+  can_self_review?: boolean
 }
 
 export interface ReviewStep {
@@ -409,6 +417,15 @@ export interface ReviewUpdatePayload {
   manager_id?: number | null
   status?: ReviewStatus
   is_draft?: boolean
+}
+
+/** What `POST /performance/reviews/{id}/send-to-manager` answers: the review row as the list gives it, and `already_sent: true` at the top when the review had been sent before. */
+export type SendToManagerResponse = PerfResponse<PerfReview> & { already_sent?: boolean }
+
+/** What a person may write on their OWN review: their rating and their words. Nothing else travels with it. `null` clears a field. */
+export interface SelfReviewPayload {
+  self_rating: number | null
+  self_comments: string | null
 }
 
 /* ------------------------------------------------------------------ *
@@ -957,6 +974,34 @@ export const performanceService = {
       ...withLaravelParams(context),
       ...toBody(payload),
     }),
+
+  /**
+   * An employee writing their OWN self-review ("My performance"): `self_rating` and `self_comments`, and nothing else.
+   *
+   * The body is exactly those two keys. It carries no `withLaravelParams` (no user id, no organisation id, no token): the server reads who is calling, and which organisation
+   * they belong to, from the bearer token apiClient adds, and ignores everything else a request says about either (ResolvesApiIdentity). The two fields are picked by name, so a
+   * caller that passes more (a manager's rating, `is_draft`, a status) cannot get them onto the wire.
+   *
+   * Answers 200 with the saved row, 403 "Your self-review is closed..." once the review has moved past the self-review stage, 422 with a sentence for the field that is wrong.
+   */
+  saveSelfReview: (id: number, payload: SelfReviewPayload) =>
+    apiClient.put<PerfResponse<PerfReview>>(`/performance/reviews/${id}`, {
+      self_rating: payload.self_rating,
+      self_comments: payload.self_comments,
+    }),
+
+  /**
+   * The person a review is about handing their saved self-review to their manager ("My performance" > Send to my manager): `POST /performance/reviews/{id}/send-to-manager`.
+   *
+   * NO body, and no `withLaravelParams` (no user id, no organisation id, no token in the address): the server reads who is calling, and which organisation they belong to, from
+   * the bearer token apiClient adds, and the only person who may send a review is the one it is about. Nothing of a person or an organisation can travel, because there is no
+   * body to put it in.
+   *
+   * Answers 200 with the review row (now at the manager's stage; `already_sent: true`, with nothing written, when it had been sent before), 422 when no rating and no comments are
+   * saved yet, 403 for anyone but the person the review is about, 404 for a review that is not found.
+   */
+  sendSelfReviewToManager: (id: number) =>
+    apiClient.post<SendToManagerResponse>(`/performance/reviews/${id}/send-to-manager`, undefined),
 
   advanceReview: (context: LaravelContext, id: number, options: { stage?: ReviewStage; rating?: number } = {}) =>
     apiClient.post<PerfResponse<PerfReview>>(`/performance/reviews/${id}/advance`, {

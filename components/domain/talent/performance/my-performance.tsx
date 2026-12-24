@@ -3,20 +3,28 @@
 /**
  * Talent Management -> Performance and Compensation, as an employee sees them: "My performance" and "My compensation".
  *
- * An employee reads their own record here and changes nothing. One screen, two tabs, because the two menu rows (Performance, Compensation) open the same
- * component: the address says which tab to open, exactly as the management centre does (performance-route.ts).
+ * An employee reads their own record here, and writes one thing on it: their own self-review. One screen, two tabs, because the two menu rows (Performance,
+ * Compensation) open the same component: the address says which tab to open, exactly as the management centre does (performance-route.ts).
  *
  *   My performance    my reviews (where each stands, my rating, the final rating once it is final), my goals with their progress, my appraisals.
  *   My compensation   my current pay, my pay history, my bonuses. Read only the moment the tab opens: pay is not requested for someone who only opened Performance.
+ *
+ * The self-review (my-self-review-sheet.tsx): a review that says `can_self_review` (the server's word: it is the caller's own, at the self-review stage) has one button,
+ * "Write your self-review" ("Edit your self-review" once a rating or comments are saved), which opens a side sheet for the rating and the comments. A review that does not
+ * say so, a review past the self-review stage, and every review from an older server that sends no flag offer nothing and show "Your rating" and "Your comments" read only,
+ * as before. The sheet saves the words (the row then says "Saved, not sent to your manager yet") and, with "Send to my manager", hands the review to the manager. After a save the
+ * row shows what the server stored at once, and the list is asked again behind it without being blanked, so the button that opened the sheet is still there to take focus back.
+ * After a send the row is patched at once to what the server says (the manager has it: the row shows the review read only, as any review past the self-review stage), the list is
+ * asked again behind it, and focus goes to the review's heading, because the button that opened the sheet is gone.
  *
  * What is NOT here, on purpose:
  *   - HR's tabs, calibration, force-close, the nine-box, the activity feed, and anyone else's name or figure;
  *   - anything not decided yet. An appraisal that is a draft or waiting for approval shows only where it stands; a pay revision or bonus that is not approved is
  *     not drawn at all (lib/talent/my-pay.ts). The calibrated rating, the potential rating and the manager's own rating a review row carries are never drawn, and the
  *     final rating and the manager's comments appear only once the review is completed;
- *   - an "Acknowledge" button: the server accepts no write from an employee on an appraisal, so there is nothing to acknowledge against.
- *   - the self-review form. The server lets an employee write their own self rating and comments on a review (PUT /performance/reviews/{id}), but the contract for this
- *     screen is a read-only view, so completing a self-review is not offered here yet.
+ *   - an "Acknowledge" button: the server accepts no write from an employee on an appraisal, so there is nothing to acknowledge against;
+ *   - any other write. The self-review sends the rating and the comments of the person's own review and nothing else (no manager rating, no status, no draft flag), and handing
+ *     it to the manager is a request with no body.
  *
  * Every figure is one the server sent (money in the currency the row carries, through the same formatter the management centre uses).
  */
@@ -24,8 +32,10 @@
 import * as React from 'react'
 import { usePathname } from 'next/navigation'
 
+import { Button } from '@/components/ui/button'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { useMyAppraisals, useMyBonuses, useMyGoals, useMyPayRevisions, useMyReviews } from '@/hooks/use-my-performance'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import {
   appraisalIsSettled,
   appraisalWords,
@@ -33,12 +43,22 @@ import {
   formatDay,
   formatRating,
   goalStatusWords,
-  reviewStageWords,
   todayIso,
 } from '@/lib/talent/my-format'
 import { revisionInForce } from '@/lib/talent/my-pay'
+import {
+  SAVED_NOTICE,
+  SENT_NOTICE,
+  canSelfReview,
+  reviewPillWords,
+  selfReviewButtonWords,
+  type SelfReviewPayload,
+  type SentReview,
+} from '@/lib/talent/my-self-review'
 import type { PerfAppraisal, PerfBonus, PerfCompensation, PerfGoal, PerfReview } from '@/services/talent/performance'
 import { MyBadge, MyEmpty, MyFacts, MySection, MyState, MyTabPanel, MyTabs } from '../my-parts'
+import { ScreenLoadError } from '../onboarding/screen-access'
+import { MySelfReviewSheet } from './my-self-review-sheet'
 import { formatMoney, formatPct } from './performance-shared'
 import { tabForPathname } from './performance-route'
 
@@ -111,27 +131,105 @@ export function MyPerformance() {
 
 function Reviews() {
   const load = useMyReviews()
-  const rows = load.data ?? []
+
+  // The list on screen. Each answer of the server replaces it. The row of a review that was just saved is patched with what the server stored, and while the list is asked
+  // again behind it the rows stay where they are instead of turning into a skeleton: the button that opened the sheet must still be there to take focus back.
+  const [listed, setListed] = React.useState<PerfReview[] | null>(null)
+  const [seen, setSeen] = React.useState<PerfReview[] | null>(null)
+  if (load.data !== seen) {
+    setSeen(load.data)
+    if (load.data !== null) setListed(load.data)
+  }
+  const rows = listed ?? []
+
+  // The review whose sheet is open, as it was when the person pressed the button: the row of the list is preferred, this is only what is left if the list no longer holds it.
+  const [open, setOpen] = React.useState<PerfReview | null>(null)
+  const [notice, setNotice] = React.useState<string | null>(null)
+  // The sheet is opened from state, so Radix has no trigger to give focus back to: the button that opened it is remembered here.
+  const sheetFocus = useReturnFocus()
+  const list = React.useRef<HTMLUListElement>(null)
+  const current = open === null ? null : (rows.find((row) => row.id === open.id) ?? open)
+
+  const write = (review: PerfReview, opener: Element) => {
+    setNotice(null)
+    sheetFocus.remember(opener)
+    setOpen(review)
+  }
+
+  // What the server just said about a review goes onto its row at once, so the row is right before the list is back.
+  const patchRow = (review: PerfReview, change: Partial<PerfReview>) => {
+    setListed((now) => now && now.map((row) => (row.id === review.id ? { ...row, ...change } : row)))
+  }
+
+  const saved = (review: PerfReview, words: SelfReviewPayload) => {
+    patchRow(review, words)
+    setNotice(SAVED_NOTICE)
+    setOpen(null)
+    load.retry()
+  }
+
+  const sent = (review: PerfReview, patch: SentReview) => {
+    patchRow(review, patch)
+    setNotice(SENT_NOTICE)
+    setOpen(null)
+    load.retry()
+  }
+
+  const giveFocusBack = (event: Event) => {
+    sheetFocus.onCloseAutoFocus(event)
+    if (event.defaultPrevented || open === null) return
+    // The button that opened the sheet is gone (the review has moved on, so the list no longer offers it): focus goes to that review's heading, never to the page.
+    const heading = list.current?.querySelector<HTMLElement>(`[data-review-heading="${open.id}"]`)
+    if (heading) {
+      event.preventDefault()
+      heading.focus()
+    }
+  }
+
+  // Until the first answer the list is the screen's own: a skeleton, then the rows or the failure with Try again. After it, a failed refresh is a strip above the rows.
+  const answered = { loading: false, error: null, retry: load.retry }
+
   return (
     <MySection id={`${PREFIX}-reviews`} title="Reviews" hint="One review for each cycle: where it stands and your rating.">
-      <MyState what="your reviews" load={load}>
+      {notice ? (
+        <p role="status" className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-foreground">
+          {notice}
+        </p>
+      ) : null}
+      {listed !== null && load.error ? (
+        <ScreenLoadError compact screen="your reviews" message={`Your reviews could not be refreshed. ${load.error}`} onRetry={load.retry} />
+      ) : null}
+      <MyState what="your reviews" load={listed === null ? load : answered}>
         {rows.length === 0 ? (
           <MyEmpty title="You have no performance review yet">
             When HR starts a review cycle for you, the review appears here with its due date.
           </MyEmpty>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul ref={list} className="flex flex-col gap-2">
             {rows.map((review) => (
-              <ReviewRow key={review.id} review={review} />
+              <ReviewRow key={review.id} review={review} onWrite={write} />
             ))}
           </ul>
         )}
       </MyState>
+      {current ? (
+        <MySelfReviewSheet
+          key={current.id}
+          review={current}
+          onClose={() => setOpen(null)}
+          onSaved={(words) => saved(current, words)}
+          onStored={(words) => patchRow(current, words)}
+          onSent={(patch) => sent(current, patch)}
+          onRefused={load.retry}
+          onCloseAutoFocus={giveFocusBack}
+        />
+      ) : null}
     </MySection>
   )
 }
 
-function ReviewRow({ review }: { review: PerfReview }) {
+function ReviewRow({ review, onWrite }: { review: PerfReview; onWrite: (review: PerfReview, opener: Element) => void }) {
+  const headingId = React.useId()
   // The final rating, the manager's comments and the manager's rating are the employee's to read once the review is completed, not while it is still moving.
   const completed = review.stage === 'completed'
   const due = formatDay(review.due_date)
@@ -143,7 +241,14 @@ function ReviewRow({ review }: { review: PerfReview }) {
     <li className="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h3 className="text-sm font-semibold text-foreground">{review.cycle ?? 'Performance review'}</h3>
+          <h3
+            id={headingId}
+            data-review-heading={review.id}
+            tabIndex={-1}
+            className="rounded-sm text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {review.cycle ?? 'Performance review'}
+          </h3>
           {!completed && due ? (
             <p className="text-sm text-muted-foreground">
               Due {due}
@@ -151,7 +256,7 @@ function ReviewRow({ review }: { review: PerfReview }) {
             </p>
           ) : null}
         </div>
-        <MyBadge words={reviewStageWords(review.stage)} />
+        <MyBadge words={reviewPillWords(review)} />
       </div>
       <MyFacts
         items={[
@@ -165,6 +270,13 @@ function ReviewRow({ review }: { review: PerfReview }) {
       ) : null}
       {completed && review.manager_comments ? (
         <p className="whitespace-pre-wrap text-sm text-foreground"><span className="text-muted-foreground">Your manager&apos;s comments: </span>{review.manager_comments}</p>
+      ) : null}
+      {canSelfReview(review) ? (
+        <div>
+          <Button type="button" variant="outline" size="sm" aria-haspopup="dialog" aria-describedby={headingId} onClick={(event) => onWrite(review, event.currentTarget)}>
+            {selfReviewButtonWords(review)}
+          </Button>
+        </div>
       ) : null}
     </li>
   )

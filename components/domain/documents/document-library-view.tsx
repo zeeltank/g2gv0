@@ -76,6 +76,8 @@ import { DocumentProcessingProgress } from './document-processing-progress'
 import { DocumentBatchUploadProgress, type BatchFileState } from './document-batch-upload-progress'
 import { DocumentTableView } from './document-table-view'
 import { DocumentUploadDropzone } from './document-upload-dropzone'
+import { HelpGuidesRailItem } from '@/components/domain/help-guides/help-sheet'
+import { placementToUploadFields, type HelpPlacementValue } from '@/components/domain/help-guides/help-placement'
 import { describeFolderContents, DocumentsPage, Notice, SectionHeader, Surface } from './documents-ui'
 
 type ViewMode = 'grid' | 'list'
@@ -568,7 +570,7 @@ export function DocumentLibraryView() {
    * list (`DocumentBatchUploadProgress` - see its own docblock for why it
    * deliberately doesn't poll per-file classification).
    */
-  async function upload(files: DiscoveredFile[], docType: string, directoryPaths: string[]) {
+  async function upload(files: DiscoveredFile[], docType: string, directoryPaths: string[], help?: HelpPlacementValue | null) {
     const context = resolveContext()
     setNotice(null)
 
@@ -598,6 +600,8 @@ export function DocumentLibraryView() {
         const response = await accountService.uploadDocument(context, file, '', docType, {
           category: 'personnel',
           folderId: currentFolderId,
+          // A Help guide is placed by the same request (contract 5.1); only ever a single PDF, which is this branch.
+          help: help ? placementToUploadFields(help) : undefined,
         })
         const id = response.data?.id
 
@@ -1617,6 +1621,8 @@ export function DocumentLibraryView() {
                   Bin
                 </button>
               </li>
+              {/* Read-only: the platform's own guides, which this library never holds. Nothing here for a person without the Help guide right. */}
+              <HelpGuidesRailItem />
             </ul>
           </div>
         </Surface>

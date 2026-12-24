@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -35,6 +35,7 @@ export function ReleaseDocs({ release, slug, onPick, trailing }: {
   const doc = useReleaseDoc(release.version, chosen?.slug ?? null)
   const groups = useMemo(() => groupDocs(release.docs), [release.docs])
   const selectId = useId()
+  const select = useRef<HTMLSelectElement>(null)
 
   if (release.docs.length === 0) {
     return (
@@ -52,7 +53,7 @@ export function ReleaseDocs({ release, slug, onPick, trailing }: {
           <label htmlFor={selectId} className="mb-1 block text-xs text-muted-foreground">
             Doc
           </label>
-          <select id={selectId} value={chosen?.slug ?? ''} onChange={(event) => onPick(event.target.value)} className={SELECT}>
+          <select ref={select} id={selectId} value={chosen?.slug ?? ''} onChange={(event) => onPick(event.target.value)} className={SELECT}>
             {groups.map((group) => (
               <optgroup key={group.label} label={group.label}>
                 {group.docs.map((entry) => (
@@ -99,17 +100,19 @@ export function ReleaseDocs({ release, slug, onPick, trailing }: {
           ))}
         </nav>
 
-        <Reader release={release} state={doc} first={release.docs[0]?.slug ?? null} onPick={onPick} />
+        <Reader release={release} state={doc} first={release.docs[0]?.slug ?? null} onPick={onPick} select={select} />
       </div>
     </div>
   )
 }
 
-function Reader({ release, state, first, onPick }: {
+function Reader({ release, state, first, onPick, select }: {
   release: ReleaseDetail
   state: ReturnType<typeof useReleaseDoc>
   first: string | null
   onPick: (slug: string) => void
+  /** The Doc select of a narrow window. While it has the keyboard the reader leaves it there: an arrow key on a closed select changes its value, and the next one must still reach it. */
+  select: RefObject<HTMLSelectElement | null>
 }) {
   const data = state.data
   const blocks = useMemo(() => (data ? parseMarkdown(data.body) : []), [data])
@@ -117,17 +120,18 @@ function Reader({ release, state, first, onPick }: {
   const titleRef = useRef<HTMLHeadingElement>(null)
   const shown = useRef<string | null>(null)
 
-  // Moving to another doc starts at its title, for the keyboard and for a screen reader, not wherever the last doc was scrolled to. The first doc shown takes no focus.
+  // Moving to another doc starts at its title, for the keyboard and for a screen reader, not wherever the last doc was scrolled to. The first doc shown takes no focus, and neither does a
+  // doc chosen with the Doc select: the keyboard stays on the select (and the select stays in view), so the arrow keys can step through the docs one after another.
   useEffect(() => {
     const now = data?.slug ?? null
 
     if (now === null) return
-    if (shown.current !== null && shown.current !== now) {
+    if (shown.current !== null && shown.current !== now && document.activeElement !== select.current) {
       titleRef.current?.focus({ preventScroll: true })
       titleRef.current?.scrollIntoView({ block: 'start' })
     }
     shown.current = now
-  }, [data?.slug])
+  }, [data?.slug, select])
 
   if (state.isPending && !data) return <div className="min-w-0"><LoadingBlocks rows={4} label="Loading the doc" /></div>
 
@@ -165,7 +169,7 @@ function Reader({ release, state, first, onPick }: {
         )}
 
         <div className="mt-6 max-w-[68ch]">
-          <MarkdownBlocks blocks={blocks} />
+          <MarkdownBlocks blocks={blocks} headingOffset={2} />
         </div>
 
         <Neighbours prev={data.prev} next={data.next} onPick={onPick} />

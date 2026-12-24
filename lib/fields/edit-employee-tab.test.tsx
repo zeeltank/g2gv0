@@ -2,20 +2,19 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { disposeAll } from '../scaffolds/dom-test-kit'
 import { screenKit, type Call } from '../leads/screen-kit'
-import { settle, textOf, typeInto, type Kit } from './dom-helpers'
+import { textOf, typeInto } from './dom-helpers'
 import type { ResolvedField } from './types'
+import { answering, byLabel, DIRECTORY_PATH, field, openPart, partsOf, PERSON, press, profileHarness, savesOf, sentenceBeside } from '../organization/employee-drawer-kit'
 
 /**
- * Edit Employee, Personal Information: where the organisation's own questions appear, and how an edit of them is saved. The administrator chooses where a question shows ("Where it
- * shows" in Field settings), and the Add wizard honours it; this screen has to as well, or the same question is in one place on Add and somewhere else on Edit. The Edit sheet has no
- * "Employment" or "Reporting & bank" step (job role, employee number and joined date sit under Personal Details; bank is its own part), so the six places of the registry map onto the
- * parts this sheet has. The real tab and hook, only the network replaced.
+ * Edit Employee, Profile: where the organisation's own questions appear, and how an edit of them is saved. The administrator chooses where a question shows ("Where it shows" in
+ * Field settings), and the Add wizard honours it; this screen has to as well, or the same question is in one place on Add and somewhere else on Edit.
+ *
+ * The drawer's Profile has six parts down the left (Personal, Work, Address, Emergency contacts, Reporting, More details), so the six places of the registry map onto them:
+ * Employment and Attendance are about work and sit in Work, Reporting & bank sits with Reporting, and anything placed nowhere in particular is More details. (The old sheet
+ * kept job role, number and joining date under "Personal Details" and had its own Attendance and Additional Details parts; this test was keyed to those labels and is rewritten
+ * on purpose.) The real tab and hook, only the network replaced.
  */
-
-const field = (id: number, label: string, section: string, over: Partial<ResolvedField> = {}): ResolvedField => ({
-  id, key: `q${id}`, label, type: 'text', required: false, editable: true, masked: false, help_text: null, section, options: [], number_min: null, number_max: null, preset: null,
-  reason: 'Yours: made by this organisation.', value: null, ...over,
-})
 
 const PERSONAL = field(41, 'Blood group', 'personal')
 const EMPLOYMENT = field(42, 'Union member number', 'employment')
@@ -25,9 +24,11 @@ const ATTENDANCE = field(45, 'Badge colour', 'attendance')
 const ADDITIONAL = field(46, 'T-shirt size', 'additional')
 const ALL = [PERSONAL, EMPLOYMENT, ADDRESS, REPORTING, ATTENDANCE, ADDITIONAL]
 
-const EMPLOYEE = { id: 7, full_name: 'Meera Shah', first_name: 'Meera', last_name: 'Shah', email: 'meera@example.test', mobile: '9876543210', status: 'Active', user_profile_id: 3, department_id: 1 }
-
-const resolved = (fields: ResolvedField[], canManage = false) => ({ success: true, message: 'ok', data: { entity: 'tbluser', surface: 'edit', can_manage: canManage, fields } })
+const REPORTING_OVERVIEW = { manager: null, method: null, chain: [], direct_reports: [], direct_report_count: 0, manager_receives: [] }
+const OPTIONS = {
+  relationships: [], dial_codes: [{ country_code: 'IN', dial_code: '+91', name: 'India' }], reporting_methods: [{ value: 'direct', label: 'Direct' }],
+  limits: { emergency_contacts: 5, responsibilities: 10 },
+}
 
 let active: { restore: () => void } | null = null
 
@@ -40,153 +41,130 @@ afterEach(async () => {
 interface OpenOptions {
   fields?: ResolvedField[]
   canManage?: boolean
-  /** What the page's save does with what the tab hands it (it may throw what the server said). */
-  save?: (data: Record<string, unknown>) => Promise<void> | void
+  /** Who is looking: HR may change the record, anybody else may only read it. */
+  canEdit?: boolean
+  /** What the server answers to a save (it may refuse). */
+  save?: (call: Call) => unknown
 }
 
 async function openTab(opts: OpenOptions = {}) {
   const screen = await screenKit({
-    pathname: '/module/organizational-management/user-management/employee-directory',
-    respond: (call: Call) => {
-      if (call.path.endsWith('/field-settings/resolve/tbluser/edit')) return resolved(opts.fields ?? ALL, opts.canManage)
+    pathname: DIRECTORY_PATH,
+    respond: answering(opts.fields ?? ALL, opts.canManage, (call) => {
+      if (call.path.endsWith('/employee-record/options')) return { status: 1, message: 'ok', data: OPTIONS }
+      if (call.path.endsWith('/employee-record/7/reporting')) return { status: 1, message: 'ok', data: REPORTING_OVERVIEW }
+      if (call.method === 'PUT') return opts.save?.(call)
       return undefined
-    },
+    }),
   })
   active = screen
 
-  const { PersonalInfoTab } = await import('../../components/domain/organization/edit-employee/personal-info-tab')
-  const saved: Array<Record<string, unknown>> = []
-  await screen.mount(
-    screen.k.h(PersonalInfoTab, {
-      employee: EMPLOYEE,
-      departments: [],
-      jobRoles: [],
-      userProfiles: [{ id: 3, name: 'HR Manager' }],
-      employeesList: [],
-      shifts: [],
-      locations: [],
-      onSave: async (data: Record<string, unknown>) => {
-        saved.push(data)
-        await opts.save?.(data)
-      },
-    }),
-    80,
-  )
+  const Harness = await profileHarness()
+  await screen.mount(screen.k.h(Harness, { employee: PERSON, canEdit: opts.canEdit ?? true }), 80)
 
   const { k } = screen
-  const part = (name: string) => k.all('button').find((candidate) => textOf(candidate) === name) as HTMLButtonElement | undefined
-  const open = async (name: string) => {
-    const found = part(name)
-    assert.ok(found, `the part "${name}" is in the list on the left`)
-    await k.click(found)
-    await settle(k, 6)
-  }
-  const press = async (name: string) => {
-    const found = k.all('button').find((candidate) => textOf(candidate) === name)
-    assert.ok(found, `the button "${name}" is drawn`)
-    await k.click(found)
-    await settle(k, 8)
-  }
   /** The labels of the organisation's own questions on the part that is open. */
-  const questions = () => ALL.map((entry) => entry.label).filter((label) => question(k, label) !== null)
+  const questions = () => ALL.map((entry) => entry.label).filter((label) => byLabel(k, label) !== null)
 
-  return { ...screen, part, open, press, questions, saved }
-}
-
-function question(k: Kit, label: string) {
-  const tag = k.all('label').find((candidate) => textOf(candidate).replace(/\*$/, '').trim() === label)
-  const id = tag?.getAttribute('for')
-  return id ? (k.one(`[id="${id}"]`) as HTMLInputElement | null) : null
-}
-
-function sentenceBeside(k: Kit, element: HTMLElement | null) {
-  return (element?.getAttribute('aria-describedby') ?? '').split(' ').map((id) => textOf(k.one(`[id="${id}"]`))).join(' ').trim()
+  return { ...screen, questions, saves: () => savesOf(screen.calls) }
 }
 
 describe('Edit Employee: the organisation’s own questions where they were placed', () => {
-  it('draws each question on the part of the sheet its place maps to, and the rest under Additional Details', async () => {
+  it('draws each question on the part of the profile its place maps to, and the rest under More details', async () => {
     const s = await openTab()
 
-    assert.deepEqual(s.questions(), ['Blood group', 'Union member number'], 'Personal Details: its own place and Employment (job role and joined date live here on Edit)')
+    assert.deepEqual(s.questions(), ['Blood group'], 'Personal: its own place only')
 
-    await s.open('Address')
+    await openPart(s.k, 'Work')
+    assert.deepEqual(s.questions(), ['Union member number', 'Badge colour'], 'Employment and Attendance are about work')
+
+    await openPart(s.k, 'Address')
     assert.deepEqual(s.questions(), ['Landmark'])
 
-    await s.open('Reporting')
+    await openPart(s.k, 'Reporting')
     assert.deepEqual(s.questions(), ['Cost centre'], 'Reporting & bank sits with Reporting')
 
-    await s.open('Attendance')
-    assert.deepEqual(s.questions(), ['Badge colour'])
-
-    await s.open('Additional Details')
+    await openPart(s.k, 'More details')
     assert.deepEqual(s.questions(), ['T-shirt size'])
   })
 
-  it('has no Additional Details part when nothing was placed there, and shows nothing extra when the organisation has no questions', async () => {
-    const s = await openTab({ fields: [PERSONAL] })
-    assert.ok(s.part('Additional Details') === undefined, 'no empty part in the list')
-    assert.deepEqual(s.questions(), ['Blood group'])
-    await disposeAll()
-    active?.restore()
+  it('has no More details part for somebody who can only look, when nothing was placed there', async () => {
+    const s = await openTab({ fields: [PERSONAL], canEdit: false })
+    assert.deepEqual(partsOf(s.k), ['Personal', 'Work', 'Address', 'Emergency contacts', 'Reporting'])
+    // A person who may not change the record is shown each answer as text, not as a box.
+    assert.match(s.k.bodyText(), /Blood group/)
+    assert.equal(byLabel(s.k, 'Blood group'), null, 'and there is nothing to type in')
+  })
 
-    const none = await openTab({ fields: [] })
-    assert.ok(none.part('Additional Details') === undefined)
-    assert.deepEqual(none.questions(), [])
-    await none.press('Save Changes')
-    assert.equal(none.saved.length, 1)
-    assert.equal('custom_fields' in none.saved[0], false, 'no custom_fields key')
+  it('keeps More details for somebody who can only look when a question was placed there', async () => {
+    const s = await openTab({ fields: [PERSONAL, ADDITIONAL], canEdit: false })
+    assert.ok(partsOf(s.k).includes('More details'))
+    await openPart(s.k, 'More details')
+    assert.match(s.k.bodyText(), /T-shirt size/)
+  })
+
+  it('keeps More details for HR, with one plain sentence, when the organisation has no questions', async () => {
+    const s = await openTab({ fields: [] })
+    assert.deepEqual(s.questions(), [])
+    await openPart(s.k, 'More details')
+    assert.match(s.k.bodyText(), /No other questions have been added yet\./)
+    assert.equal(s.k.all('button').some((button) => textOf(button) === 'Save'), false, 'there is nothing in this part to save')
+
+    await openPart(s.k, 'Personal')
+    await press(s.k, 'Save')
+    assert.equal(s.saves().length, 0, 'nothing was changed, so nothing is sent')
   })
 
   it('sends only the answers that were changed, in the same save as the profile', async () => {
     const s = await openTab({ fields: [field(41, 'Blood group', 'personal', { value: 'O+' }), field(43, 'Landmark', 'address', { value: 'Near the temple' })] })
-    assert.equal((question(s.k, 'Blood group') as HTMLInputElement).value, 'O+', 'what is stored is shown')
+    assert.equal((byLabel(s.k, 'Blood group') as HTMLInputElement).value, 'O+', 'what is stored is shown')
 
-    await s.press('Save Changes')
-    assert.equal('custom_fields' in s.saved[0], false, 'an untouched answer is never rewritten')
+    await press(s.k, 'Save')
+    assert.equal(s.saves().length, 0, 'an untouched answer is never rewritten')
 
-    await typeInto(s.k, question(s.k, 'Blood group') as Element, 'AB+')
-    await s.press('Save Changes')
-    assert.deepEqual(s.saved[1].custom_fields, { '41': 'AB+' }, 'only the one that changed')
+    await typeInto(s.k, byLabel(s.k, 'Blood group') as Element, 'AB+')
+    await press(s.k, 'Save')
+
+    assert.equal(s.saves().length, 1)
+    assert.deepEqual(s.saves()[0].body, { custom_fields: { '41': 'AB+' } }, 'only the one that changed, and no profile field with it')
   })
 
   it('stops a save that clears a required answer, on the part that holds it, with the sentence beside it', async () => {
     const s = await openTab({ fields: [field(41, 'Blood group', 'personal', { value: 'O+' }), field(43, 'Landmark', 'address', { value: 'Near the temple', required: true })] })
 
-    await s.open('Address')
-    await typeInto(s.k, question(s.k, 'Landmark') as Element, '')
-    await s.open('Personal Details')
-    await s.press('Save Changes')
+    await openPart(s.k, 'Address')
+    await typeInto(s.k, byLabel(s.k, 'Landmark') as Element, '')
+    await openPart(s.k, 'Personal')
+    await press(s.k, 'Save')
 
-    assert.equal(s.saved.length, 0, 'nothing was sent')
-    const box = question(s.k, 'Landmark')
-    assert.ok(box, 'the sheet went to the part with the problem')
+    assert.equal(s.saves().length, 0, 'nothing was sent')
+    const box = byLabel(s.k, 'Landmark')
+    assert.ok(box, 'the profile went to the part with the problem')
     assert.equal(sentenceBeside(s.k, box), 'This field is required.')
   })
 
   it('puts the server’s sentence beside the question, on the part that holds it, when the server refuses an answer', async () => {
     const s = await openTab({
       fields: [PERSONAL, ADDRESS],
-      save: async () => {
-        const { PlatformApiError } = await import('./client')
-        throw new PlatformApiError('The given data was invalid.', 422, { 'custom_fields.43': ['Pick a landmark from the list.'] })
-      },
+      save: () => ({ status: 0, message: 'The given data was invalid.', errors: { 'custom_fields.43': ['Pick a landmark from the list.'] }, __status: 422 }),
     })
-    await typeInto(s.k, question(s.k, 'Blood group') as Element, 'AB+')
-    await s.open('Address')
-    await typeInto(s.k, question(s.k, 'Landmark') as Element, 'Somewhere')
-    await s.open('Personal Details')
+    await typeInto(s.k, byLabel(s.k, 'Blood group') as Element, 'AB+')
+    await openPart(s.k, 'Address')
+    await typeInto(s.k, byLabel(s.k, 'Landmark') as Element, 'Somewhere')
+    await openPart(s.k, 'Personal')
 
-    await s.press('Save Changes')
+    await press(s.k, 'Save')
 
-    assert.equal(s.saved.length, 1)
-    const box = question(s.k, 'Landmark')
-    assert.ok(box, 'the sheet went to the part with the refused question')
+    assert.equal(s.saves().length, 1)
+    const box = byLabel(s.k, 'Landmark')
+    assert.ok(box, 'the profile went to the part with the refused question')
     assert.equal(sentenceBeside(s.k, box), 'Pick a landmark from the list.')
     assert.equal(box.value, 'Somewhere', 'what was typed is still there')
   })
 
   it('offers “Add or change custom fields” only to a person who may change them', async () => {
     const who = await openTab({ fields: [], canManage: true })
+    await openPart(who.k, 'More details')
     const link = who.k.all('a').find((candidate) => textOf(candidate) === 'Add or change custom fields')
     assert.ok(link, 'the link is there even when there are no questions yet')
     assert.ok((link.getAttribute('href') ?? '').includes('/platform-services/fields-configuration?entity=tbluser&surface=edit'))
@@ -194,6 +172,7 @@ describe('Edit Employee: the organisation’s own questions where they were plac
     active?.restore()
 
     const other = await openTab({ fields: [], canManage: false })
+    await openPart(other.k, 'More details')
     assert.equal(other.k.all('a').some((candidate) => textOf(candidate) === 'Add or change custom fields'), false)
   })
 })
