@@ -13,6 +13,9 @@ import { outreachService, type OutreachApi } from '@/services/signals/outreach'
 import type { OutreachFacets, OutreachFilters } from '@/services/signals/outreach-types'
 import { errorText } from './outreach-parts'
 
+const NOT_DEPLOYED = 'The server you are connected to does not have the import feature yet. Ask your developer to deploy the latest backend (then run php artisan route:clear) and try again. Nothing was saved.'
+const importError = (cause: unknown, fallback: string) => ((cause as { status?: unknown } | null)?.status === 404 ? NOT_DEPLOYED : errorText(cause, fallback))
+
 function download(filename: string, csv: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
   const link = document.createElement('a')
@@ -95,9 +98,9 @@ export function ImportListDialog({ open, onOpenChange, service = outreachService
       if (!dryRun && answers.length > 0) {
         const merged = mergeAnswers(answers)
         setDone(merged); onImported(merged.summary)
-        setProblem(`${errorText(cause, 'The import stopped.')} The first ${saved.toLocaleString('en-US')} of ${rows.length.toLocaleString('en-US')} rows were saved. Upload the same file again to continue: rows already saved are recognised and skipped.`)
+        setProblem(`${importError(cause, 'The import stopped.')} The first ${saved.toLocaleString('en-US')} of ${rows.length.toLocaleString('en-US')} rows were saved. Upload the same file again to continue: rows already saved are recognised and skipped.`)
       } else {
-        setProblem(errorText(cause, dryRun ? 'The file could not be checked.' : 'The file could not be imported.'))
+        setProblem(importError(cause, dryRun ? 'The file could not be checked.' : 'The file could not be imported.'))
       }
     } finally {
       setBusy(false); setProgress(null)
