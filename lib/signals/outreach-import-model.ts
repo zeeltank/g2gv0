@@ -8,18 +8,18 @@ export type ImportField =
   | 'name' | 'designation' | 'department' | 'email' | 'phone' | 'linkedin'
 
 export const IMPORT_FIELDS: ReadonlyArray<{ key: ImportField; label: string; words: readonly string[] }> = [
-  { key: 'company', label: 'Company', words: ['company', 'company name', 'organisation', 'organization', 'org', 'school', 'institute', 'institution', 'account', 'business'] },
+  { key: 'company', label: 'Company', words: ['company', 'company name', 'organisation', 'organization', 'organisation name', 'organization name', 'org', 'org name', 'school', 'school name', 'name of school', 'institute', 'institute name', 'institution', 'institution name', 'college', 'college name', 'account', 'account name', 'business', 'business name', 'firm', 'firm name'] },
   { key: 'website', label: 'Website', words: ['website', 'web', 'site', 'url', 'domain', 'company website'] },
   { key: 'industry', label: 'Industry', words: ['industry', 'sector', 'category'] },
   { key: 'state', label: 'State', words: ['state', 'province', 'state province'] },
-  { key: 'city', label: 'City', words: ['city', 'town', 'location', 'place'] },
+  { key: 'city', label: 'City', words: ['city', 'town', 'district', 'location', 'place'] },
   { key: 'company_phone', label: 'Company phone', words: ['company phone', 'office phone', 'landline', 'board line'] },
   { key: 'company_email', label: 'Company email', words: ['company email', 'office email', 'general email', 'info email'] },
-  { key: 'name', label: 'Person name', words: ['name', 'full name', 'person', 'person name', 'contact', 'contact name', 'contact person'] },
+  { key: 'name', label: 'Person name', words: ['name', 'full name', 'person', 'person name', 'contact', 'contact name', 'contact person', 'principal', 'principal name', 'head', 'head name', 'owner name'] },
   { key: 'designation', label: 'Designation', words: ['designation', 'title', 'job title', 'position', 'role'] },
   { key: 'department', label: 'Department', words: ['department', 'dept'] },
   { key: 'email', label: 'Email', words: ['email', 'e mail', 'email id', 'email address', 'mail', 'work email', 'contact email'] },
-  { key: 'phone', label: 'Phone', words: ['phone', 'mobile', 'mobile no', 'mobile number', 'phone number', 'contact number', 'contact no', 'cell', 'whatsapp'] },
+  { key: 'phone', label: 'Phone', words: ['phone', 'telephone', 'tel', 'mobile', 'mobile no', 'mobile number', 'phone number', 'phone no', 'contact number', 'contact no', 'cell', 'whatsapp'] },
   { key: 'linkedin', label: 'LinkedIn', words: ['linkedin', 'linkedin url', 'linkedin profile'] },
 ]
 
@@ -62,6 +62,9 @@ export function parseCsv(text: string): string[][] {
  * Which field each header most likely is: an exact word first, then a header that contains a field's word. A field is given to ONE column only (the first that fits), so
  * "Company" and "Company website" never both become the company. null = leave this column out.
  */
+/** A header about a code or a number ("School Code", "Affiliation No", "Pin Code") is never a name, however many name-words it holds, so it is only matched when it is exactly a field's word. */
+const LOOKS_LIKE_A_NUMBER = /\b(code|no|number|id|sr|sl|pin|pincode|zip|serial)\b/
+
 export function guessMapping(headers: readonly string[]): Array<ImportField | null> {
   const used = new Set<ImportField>()
   const out: Array<ImportField | null> = headers.map(() => null)
@@ -71,7 +74,9 @@ export function guessMapping(headers: readonly string[]): Array<ImportField | nu
       if (out[index] !== null || header === '') return
       for (const field of IMPORT_FIELDS) {
         if (used.has(field.key)) continue
-        const hit = pass === 'exact' ? field.words.includes(header) : field.words.some((word) => word.length > 3 && header.includes(word))
+        const hit = pass === 'exact'
+          ? field.words.includes(header)
+          : !LOOKS_LIKE_A_NUMBER.test(header) && field.words.some((word) => word.length > 3 && header.includes(word))
         if (hit) { out[index] = field.key; used.add(field.key); return }
       }
     })

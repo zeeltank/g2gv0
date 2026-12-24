@@ -46,12 +46,13 @@ export function ImportListDialog({ open, onOpenChange, service = outreachService
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [preview, setPreview] = useState<{ answer: ImportAnswer; parts: number } | null>(null)
   const [done, setDone] = useState<ImportAnswer | null>(null)
+  const [showColumns, setShowColumns] = useState(false)
 
   const scope = importScope(filters)
   const filedUnder = scopeLines(scope, { product: facets?.products, sub_product: facets?.subProducts, icp: facets?.icps })
 
   const reset = () => {
-    setFileName(''); setTable([]); setMapping([]); setProblem(''); setPreview(null); setDone(null); setBusy(false); setProgress(null)
+    setFileName(''); setTable([]); setMapping([]); setProblem(''); setPreview(null); setDone(null); setBusy(false); setProgress(null); setShowColumns(false)
     if (input.current) input.current.value = ''
   }
   const close = () => { reset(); onOpenChange(false) }
@@ -112,7 +113,7 @@ export function ImportListDialog({ open, onOpenChange, service = outreachService
       <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-2xl">
         <DialogHeader className="shrink-0">
           <DialogTitle>Import a customer list</DialogTitle>
-          <DialogDescription>Upload a CSV or an Excel (.xlsx) file with company names and the people at them. For Excel, the first sheet is read. You see what will be added before anything is saved. Nothing is sent to anyone.</DialogDescription>
+          <DialogDescription>Choose a CSV or Excel (.xlsx) file. Only the company name is needed; everything else is optional. Nothing is saved until you press Import, and nothing is sent to anyone.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 overflow-y-auto">
@@ -154,8 +155,14 @@ export function ImportListDialog({ open, onOpenChange, service = outreachService
 
           {table.length > 1 && !done && (
             <section aria-label="Match your columns" className="space-y-2">
-              <p className="text-sm text-muted-foreground">{fileName}: {(table.length - 1).toLocaleString('en-US')} row{table.length === 2 ? '' : 's'}. Check that each of your columns is matched to the right detail. The company column is required.</p>
-              <div className="max-h-64 overflow-y-auto rounded-lg border border-border">
+              <p className="text-sm text-muted-foreground">{fileName}: {(table.length - 1).toLocaleString('en-US')} row{table.length === 2 ? '' : 's'}.</p>
+              {mapped.has('company') && (
+                <p className="text-sm text-foreground">
+                  Found: {mapping.map((field, i) => (field ? `${IMPORT_FIELDS.find((f) => f.key === field)?.label ?? field} (${table[0][i].replace(/^\uFEFF/, '')})` : null)).filter(Boolean).join(', ')}.{' '}
+                  <button type="button" className="text-primary underline" onClick={() => setShowColumns((v) => !v)}>{showColumns ? 'Hide columns' : 'Change columns'}</button>
+                </p>
+              )}
+              {(showColumns || !mapped.has('company')) && <div className="max-h-64 overflow-y-auto rounded-lg border border-border">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
                     <tr><th className="px-3 py-2 font-medium">Your column</th><th className="px-3 py-2 font-medium">Example</th><th className="px-3 py-2 font-medium">Matches</th></tr>
@@ -186,8 +193,8 @@ export function ImportListDialog({ open, onOpenChange, service = outreachService
                     ))}
                   </tbody>
                 </table>
-              </div>
-              {!mapped.has('company') && <p className="text-sm text-destructive">Choose which column holds the company name.</p>}
+              </div>}
+              {!mapped.has('company') && <p className="text-sm text-destructive">Choose which column holds the company name (for schools: School Name).</p>}
             </section>
           )}
 
