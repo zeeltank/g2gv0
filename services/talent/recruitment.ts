@@ -7,8 +7,8 @@ import { readStageList } from '@/lib/master-setup/hiring-stages'
 import type { HiringStagesResponse } from '@/types/master-setup'
 import type { Role } from '@/types/role'
 import type {
-  CandidateKanbanResponse, CandidateProfileApi, CandidateScreeningResponse, FeedbackApi, FeedbackPayload, FunnelResponse, InterviewApi, InterviewerApi, InterviewPanelApi,
-  JobApplicationApi, JobPostingApi, LaravelId, RequisitionPage,
+  CandidateKanbanResponse, CandidateProfileApi, CandidateScreeningResponse, FeedbackApi, FeedbackPayload, FunnelResponse, GradeLadderStep, InterviewApi, InterviewCancelResultApi, InterviewerApi, InterviewPanelApi,
+  JobApplicationApi, JobPostingApi, JobPostingListResponse, LaravelId, RequisitionPage,
   OfferAcceptResultApi, OfferTemplateApi, ScreeningResultApi, TalentItemResponse, TalentListResponse, TalentOfferApi,
   TeamOverviewApi,
   AssessmentBlueprintApi, AssessmentBlueprintPayload, AssessmentInviteApi, AssessmentJobRoleApi,
@@ -79,9 +79,44 @@ export function canUseCandidateAssessments(role: Role | null | undefined): boole
   return !role || CANDIDATE_ASSESSMENT_ROLES.includes(role)
 }
 
+/**
+ * Who may cancel an interview (finish run D2, 24 Dec 2026): the people who may schedule one. The server's interview routes carry `profile:admin,hr,recruiter`
+ * (hp_erp routes/api.php), which is these four roles; "Cancel interview" is drawn for them only. A role that is not known yet does NOT get the action: it cancels something, and
+ * the server would only answer it with a refusal.
+ */
+export const INTERVIEW_CANCEL_ROLES: readonly Role[] = ['administrator', 'hr_manager', 'hr_executive', 'recruiter']
+
+export function canCancelInterviews(role: Role | null | undefined): boolean {
+  return !!role && INTERVIEW_CANCEL_ROLES.includes(role)
+}
+
+/**
+ * The ladder of grades and designations as the posting list hands it over (finish run D4), kept to the steps that can be used: a step needs a code and a grade word, and a
+ * designation that is not a word is none. Anything else (a server that does not send the field, an answer of another shape) is an EMPTY ladder, which draws no boxes.
+ */
+export function readGradeLadder(value: unknown): GradeLadderStep[] {
+  if (!Array.isArray(value)) return []
+  const steps: GradeLadderStep[] = []
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue
+    const { code, grade, designation } = entry as Record<string, unknown>
+    if (typeof code !== 'string' || code.trim() === '' || typeof grade !== 'string' || grade.trim() === '') continue
+    steps.push({ code, grade, designation: typeof designation === 'string' && designation.trim() !== '' ? designation : null })
+  }
+  return steps
+}
+
 export const recruitmentService = {
   async getJobs() {
-    return (await apiClient.get<TalentListResponse<JobPostingApi>>('/job-postings', contextParams())).data ?? []
+    return (await apiClient.get<JobPostingListResponse>('/job-postings', contextParams())).data ?? []
+  },
+  /**
+   * The organisation's ladder of grades and designations, from the same list route that holds the postings (the only place the server answers it): `[{code, grade, designation}]`,
+   * EMPTY until the organisation has saved one, and from a server that does not know the field yet. The posting form builds its Grade and Designation boxes from it when it opens.
+   * `getJobs` is left as it was (it hands back the rows only), because the screens and their tests read the rows from it.
+   */
+  async getGradeLadder() {
+    return readGradeLadder((await apiClient.get<JobPostingListResponse>('/job-postings', contextParams()))?.grade_ladder)
   },
   async getOpenJobs() {
     return (await this.getJobs()).filter(isOpenJobPosting)
@@ -148,6 +183,14 @@ export const recruitmentService = {
   },
   updateInterview(id: LaravelId, data: Partial<InterviewApi>) {
     return apiClient.put<TalentItemResponse<InterviewApi>>(`/interview-schedules/${id}`, { ...data, ...contextParams() })
+  },
+  /**
+   * HR calls off an interview that has not started (finish run D2, 24 Dec 2026). The reason is required (3 to 500 characters) and is kept on the interview, which stays in the lists as
+   * Cancelled; the candidate goes back to Shortlisted when this was their only interview. An interview that has started or passed, is completed or is already cancelled is refused with
+   * one plain sentence (422): the caller shows it as it is.
+   */
+  cancelInterview(id: LaravelId, reason: string) {
+    return apiClient.post<{ status: number; message: string; data?: InterviewCancelResultApi }>(`/interview-schedules/${id}/cancel`, { reason, ...contextParams() })
   },
   async getOffers() {
     const result = await apiClient.get<TalentListResponse<TalentOfferApi> | TalentOfferApi[]>('/offers', contextParams())

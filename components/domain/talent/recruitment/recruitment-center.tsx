@@ -65,9 +65,13 @@ import { RecruitmentActionDrawer, type RecruitmentAction } from './recruitment-a
 import { usePosterDownload } from './poster-menu'
 import { POSTER_FORMATS, POSTER_FORMAT_LABELS } from '@/lib/poster'
 import { recruitmentService } from '@/services/talent'
-import { RECRUITMENT_ACCESS_DENIED_MESSAGE, canUseCandidateAssessments } from '@/services/talent/recruitment'
+import { RECRUITMENT_ACCESS_DENIED_MESSAGE, canCancelInterviews, canUseCandidateAssessments } from '@/services/talent/recruitment'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { UNKNOWN, startOnboardingHref, toDateKey } from './recruitment-format'
+import {
+  UNKNOWN, consentNotRecordedLine, interviewBadgeVariant, interviewWhen, isCancellableInterview, isCancelledInterview, matchesConsent, startOnboardingHref, toDateKey,
+  type ConsentChoice,
+} from './recruitment-format'
+import { CancelInterviewDialog, type CancelInterviewTarget } from './cancel-interview-dialog'
 import { isHrAdmin } from '@/types/role'
 import { InterviewToolsDrawer } from './interview-tools-drawer'
 import { RecruitmentSignalsTab } from './recruitment-signals-tab'
@@ -167,7 +171,7 @@ function CandidateCalendar({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-foreground">Interview calendar</h3>
-          <p className="mt-1 text-xs text-muted-foreground">Scheduled interviews from this organisation. Follow-up and onboarding dates are not part of this view.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Interviews from this organisation; a cancelled one is greyed and struck through. Follow-up and onboarding dates are not part of this view.</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="icon" className="size-8" aria-label="Previous month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() - 1, 1))}>
@@ -200,10 +204,11 @@ function CandidateCalendar({
                     type="button"
                     onClick={() => candidate && onCandidateClick(candidate)}
                     disabled={!candidate}
-                    className={cn('w-full rounded border px-2 py-1 text-left text-[11px] transition-colors', record.status?.toLowerCase() === 'cancelled' ? 'border-destructive/30 bg-card text-foreground' : 'border-primary/20 bg-primary/5 text-foreground', candidate && 'hover:border-primary/50')}
+                    className={cn('w-full rounded border px-2 py-1 text-left text-[11px] transition-colors', isCancelledInterview(record.status) ? 'border-border bg-muted/40 text-muted-foreground' : 'border-primary/20 bg-primary/5 text-foreground', candidate && 'hover:border-primary/50')}
                   >
-                    <span className="block truncate font-semibold">{name}</span>
-                    <span className="block truncate text-muted-foreground">{record.time || 'Time not set'} · {record.status || 'Scheduled'}</span>
+                    {/* A cancelled interview is not a booking: neutral grey, the name struck through, and the word said (never red: nothing went wrong, it was called off). */}
+                    <span className={cn('block truncate font-semibold', isCancelledInterview(record.status) && 'line-through')}>{name}</span>
+                    <span className="block truncate text-muted-foreground">{record.time || 'Time not set'} · {isCancelledInterview(record.status) ? 'Cancelled' : record.status || 'Scheduled'}</span>
                   </button>
                 ))}
               </div>
@@ -325,6 +330,7 @@ export function RecruitmentCenter() {
     moveCandidate,
     stageCounts: backendStageCounts,
     stageLabels,
+    consent,
   } = useRecruitment()
   /* The columns of the board with the organisation's own words on them (Master setup > Hiring stages); the stages and their order never change. */
   const stages = useMemo(() => pipelineStagesWith(stageLabels), [stageLabels])
@@ -340,6 +346,8 @@ export function RecruitmentCenter() {
   // The server answers the Candidate assessments routes to four roles only (services/talent/recruitment.ts); the tab is not drawn for the others, and a link to it opens Candidates instead.
   const showCandidateAssessments = canUseCandidateAssessments(user?.role)
   const canStartOnboarding = isHrAdmin(user?.role)
+  // The people who may schedule an interview may cancel one (the server's gate is the same); everyone else never sees the action or the reason.
+  const canCancel = canCancelInterviews(user?.role)
   // State
   const [activeTab, setActiveTab] = useState<MainTab>(() => {
     const linked = readDeepLinkTab(searchParams.get('tab'))
@@ -353,6 +361,12 @@ export function RecruitmentCenter() {
   const [selectedRecruiter, setSelectedRecruiter] = useState('')
   const [selectedLocation, setSelectedLocation] = useState('')
   const [selectedTag, setSelectedTag] = useState('')
+  /** The Consent filter (read only: it narrows the list, it writes nothing). Nothing is chosen until the person chooses. */
+  const [selectedConsent, setSelectedConsent] = useState<ConsentChoice>('')
+  /** The interview HR is cancelling, named in words; the dialog is drawn only while this is set, so it starts fresh each time. */
+  const [cancelling, setCancelling] = useState<CancelInterviewTarget | null>(null)
+  /** The dialog is opened from state, so Radix has no trigger to give focus back to: the button or menu that opened it is remembered here. */
+  const cancelFocus = useReturnFocus()
   /** Which bulk dialog is open on the ticked candidates (Assign recruiter, Add tag, Send email); each is drawn only while open, so it starts fresh. */
   const [bulkDialog, setBulkDialog] = useState<'recruiter' | 'tags' | 'email' | null>(null)
   /** The bulk dialogs are opened from state, so Radix has no trigger to give focus back to: the bar button that opened one is remembered here. */
@@ -422,9 +436,12 @@ export function RecruitmentCenter() {
    */
   const [pageSize, setPageSize] = useState(25)
 
+  /** The consent choice that counts: only a server that answers for consent can be filtered by it, so a choice made before it stopped answering narrows nothing. */
+  const consentChoice: ConsentChoice = consent.known ? selectedConsent : ''
+
   /** How many filters are actually narrowing the list, for the clear button. */
   const activeFilterCount = [
-    searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag,
+    searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag, consentChoice,
   ].filter(Boolean).length
 
   /*
@@ -443,6 +460,7 @@ export function RecruitmentCenter() {
   const changeRecruiter = (value: string) => { setSelectedRecruiter(value); afterFilterChange() }
   const changeLocation = (value: string) => { setSelectedLocation(value); afterFilterChange() }
   const changeTag = (value: string) => { setSelectedTag(value); afterFilterChange() }
+  const changeConsent = (value: string) => { setSelectedConsent(value as ConsentChoice); afterFilterChange() }
 
   const tabs: { id: MainTab; label: string }[] = [
     { id: 'requisitions', label: 'Requisitions' },
@@ -466,9 +484,10 @@ export function RecruitmentCenter() {
       } else if (selectedRecruiter && c.recruiter !== selectedRecruiter) return false
       if (selectedLocation && c.location !== selectedLocation) return false
       if (selectedTag && !c.tags.some((tag) => tag.toLowerCase() === selectedTag.toLowerCase())) return false
+      if (!matchesConsent(consentChoice, c.consentStatus)) return false
       return true
     })
-  }, [candidates, searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag])
+  }, [candidates, searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag, consentChoice])
 
   /** The ticked candidates, as the bulk dialogs need them: the name to print and the tags they carry. Never a bare id on screen. */
   const selectedCandidates = useMemo(
@@ -490,7 +509,7 @@ export function RecruitmentCenter() {
 
   // Counts follow the active job/search/filter selection, just like the columns.
   const stageCounts: Record<CandidateStage, number> = useMemo(() => {
-    if (!searchQuery && !selectedJob && !selectedStage && !selectedSource && !selectedRecruiter && !selectedLocation && !selectedTag) {
+    if (!searchQuery && !selectedJob && !selectedStage && !selectedSource && !selectedRecruiter && !selectedLocation && !selectedTag && !consentChoice) {
       return { ...backendStageCounts, Rejected: 0 }
     }
     const counts: Record<CandidateStage, number> = { Applied: 0, Screened: 0, Assessment: 0, Interview: 0, Offer: 0, Hired: 0, Rejected: 0 }
@@ -498,7 +517,7 @@ export function RecruitmentCenter() {
       if (candidate.stage in counts) counts[candidate.stage] += 1
     })
     return counts
-  }, [backendStageCounts, filteredCandidates, searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag])
+  }, [backendStageCounts, filteredCandidates, searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag, consentChoice])
 
   // Unique values for filters
   const uniqueJobs = [...new Set(candidates.map((c) => c.jobOpening))]
@@ -509,6 +528,8 @@ export function RecruitmentCenter() {
   // Tags are one tag whatever their capitals, so the first spelling met is the one offered.
   const uniqueTags = [...new Map(candidates.flatMap((c) => c.tags).map((tag) => [tag.toLowerCase(), tag] as const)).values()].sort((a, b) => a.localeCompare(b))
   const someoneHasNoRecruiter = candidates.some((c) => !c.recruiterId)
+  // "216 people have no consent recorded." Nothing when none, and nothing at all from a server that does not answer for consent.
+  const consentLine = consent.known ? consentNotRecordedLine(consent.notRecorded) : null
 
   const sortedJobs = useMemo(
     () => [...jobs].sort((a, b) => Number(a.status === 'Closed') - Number(b.status === 'Closed')),
@@ -589,24 +610,62 @@ export function RecruitmentCenter() {
   }
 
   /** Mint (or re-issue) the candidate's accept/decline link. Mail is gated per organisation, so the link is always shown to be copied; a refusal (an offer still awaiting internal approval answers 422) is shown in the server's own words. */
+  async function makeCandidateLink(offerId: string): Promise<Notice> {
+    const res = await recruitmentService.candidateLink(offerId)
+    const url = res?.data?.url
+    if (!url) throw new Error(res?.message || 'The link could not be created.')
+    void navigator.clipboard?.writeText(url).catch(() => undefined)
+    // The offers are asked for again (not waited for: the link is what the person came for): a DRAFT offer handed over by link counts as sent from this moment (finish run D13), and its status chip has to say so.
+    void refresh()
+    return {
+      title: 'Candidate link',
+      message: res?.message ?? '',
+      link: {
+        label: res?.data?.email_sent ? 'Emailed to the candidate' : 'Copy this link and send it to the candidate',
+        url,
+        hint: 'Copied to your clipboard. The link works once and replaces any earlier one.',
+      },
+    }
+  }
+
+  /** An offer that is already sent: the link is made at once, and a refusal is shown in the server's own words. */
   async function issueCandidateLink(offerId: string) {
     try {
-      const res = await recruitmentService.candidateLink(offerId)
-      const url = res?.data?.url
-      if (!url) throw new Error(res?.message || 'The link could not be created.')
-      void navigator.clipboard?.writeText(url).catch(() => undefined)
-      setNotice({
-        title: 'Candidate link',
-        message: res?.message ?? '',
-        link: {
-          label: res?.data?.email_sent ? 'Emailed to the candidate' : 'Copy this link and send it to the candidate',
-          url,
-          hint: 'Copied to your clipboard. The link works once and replaces any earlier one.',
-        },
-      })
+      setNotice(await makeCandidateLink(offerId))
     } catch (cause) {
       setNotice({ title: 'The candidate link was not created', message: errorText(cause, 'The link could not be created.') })
     }
+  }
+
+  /**
+   * A DRAFT offer: making the link sends it (the server marks it sent and starts its 14 days, like a mailed offer), so the person is told before it happens, not after. A refusal (an offer
+   * still awaiting internal approval, an expired one) comes back in the server's words and changes nothing.
+   */
+  const askToMakeCandidateLink = (offer: { id: string; candidateName: string }) => setConfirmation({
+    title: `Make the candidate link for ${offer.candidateName}?`,
+    description: 'Making this link marks the offer as sent and starts its 14 days.',
+    confirmLabel: 'Make link',
+    tone: 'default',
+    failureTitle: 'The candidate link was not created',
+    run: () => makeCandidateLink(offer.id),
+  })
+
+  /** The interview a row or a panel names, by id, from the list this screen already holds: the raw row, which says what the server stored. */
+  const interviewRecordOf = (id: string | number) => interviewRecords.find((record) => String(record.id) === String(id)) ?? null
+
+  /** "Cancel interview" is offered to the people who may schedule one, for an interview that is still on the calendar; the server decides whether it has started. */
+  const canCancelRecord = (record: InterviewApi | null | undefined) => canCancel && record != null && isCancellableInterview(record.status)
+
+  /** `opener` is the button that was pressed; without one (a menu item) the element remembered when its menu opened stays, because by now focus is on the item that is about to go. */
+  const askToCancelInterview = (record: InterviewApi, who: string, opener?: Element | null) => {
+    if (opener !== undefined) cancelFocus.remember(opener)
+    setCancelling({ id: String(record.id), who, when: interviewWhen(record) })
+  }
+
+  /** From a row of the Interviews tab: the menu that holds the item was remembered when it opened, so focus comes back to it. */
+  const askToCancelRow = (interview: { id: string; candidateName: string }) => {
+    const record = interviewRecordOf(interview.id)
+    if (record) askToCancelInterview(record, interview.candidateName)
   }
 
   const askToShortlist = (candidate: Candidate) => setConfirmation({
@@ -757,7 +816,7 @@ export function RecruitmentCenter() {
               ...(activeTab === 'offers'
                 ? ['Draft', 'Sent', 'Accepted', 'Declined', 'Expired']
                 : activeTab === 'interviews'
-                  ? ['Scheduled', 'Completed']
+                  ? ['Scheduled', 'Completed', 'Cancelled']
                   : ['Open', 'Closed']).map((status) => ({ label: status, value: status })),
             ]} />
           )}
@@ -887,6 +946,23 @@ export function RecruitmentCenter() {
                   size="sm"
                 />
               </div>
+              {/* READ ONLY, and only when the server answers for consent: the box narrows the list by what the server says is on file, and writes, defaults and sends nothing. */}
+              {consent.known && (
+                <div className="min-w-fit flex-shrink-0">
+                  <Select
+                    value={selectedConsent}
+                    onChange={changeConsent}
+                    aria-label="Filter by consent"
+                    options={[
+                      { label: 'Any consent', value: '' },
+                      { label: 'Not recorded', value: 'not_recorded' },
+                      { label: 'Recorded', value: 'recorded' },
+                    ]}
+                    className="w-32"
+                    size="sm"
+                  />
+                </div>
+              )}
               {/* WAS "More Filters", WITH NO HANDLER AND NOTHING TO ADD.
                   All the filters — job, stage, source, recruiter, location, tag —
                   are already inline to the left, so there were no more filters
@@ -906,6 +982,7 @@ export function RecruitmentCenter() {
                   setSelectedRecruiter('')
                   setSelectedLocation('')
                   setSelectedTag('')
+                  setSelectedConsent('')
                   afterFilterChange()
                 }}
               >
@@ -935,6 +1012,9 @@ export function RecruitmentCenter() {
                 ))}
               </div>
             </div>
+
+            {/* How many people have no consent recorded: a line to read, nothing to press. It counts the whole list, so it does not move with the filters. */}
+            {consentLine && <p className="mb-3 text-sm text-muted-foreground">{consentLine}</p>}
 
             {/* Kanban View */}
             {candidateView === 'kanban' && (
@@ -1225,6 +1305,8 @@ export function RecruitmentCenter() {
               // The live row, so the stage shown follows a move (the stored copy was a snapshot from when the card was clicked).
               candidate={candidates.find((item) => item.id === selectedCandidate.id) ?? selectedCandidate}
               interviewRecords={interviewRecords}
+              // Only for the people who may cancel: they get the action on a scheduled interview and the reason of a cancelled one; nobody else sees either.
+              onCancelInterview={canCancel ? (record, opener) => askToCancelInterview(record, selectedCandidate.name, opener) : undefined}
               onMoveStage={(candidate, stage) => {
                 // Offer and Hired lead somewhere else, so the panel gets out of the way of that.
                 if (stage === 'Offer' || stage === 'Hired') setSelectedCandidate(null)
@@ -1528,20 +1610,31 @@ export function RecruitmentCenter() {
                     )}
                   </TableCell>
                   <TableCell>
-                    <StatusBadge
-                      variant={interview.status === 'Scheduled' ? 'processing' : interview.status === 'Completed' ? 'active' : 'error'}
-                      size="sm"
-                    >
+                    {/* Cancelled is neutral grey, not red: nothing went wrong, the interview was called off. The row stays, and HR can read why. */}
+                    <StatusBadge variant={interviewBadgeVariant(interview.status)} size="sm">
                       {interview.status}
                     </StatusBadge>
+                    {canCancel && interview.status === 'Cancelled' && interview.cancelReason && (
+                      <div className="mt-1 max-w-[16rem] whitespace-normal break-words text-[11px] text-muted-foreground">Reason: {interview.cancelReason}</div>
+                    )}
                   </TableCell>
                   <TableCell>
                     <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger aria-label={`Actions for the interview with ${interview.candidateName}`} className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+                      <DropdownMenuTrigger
+                        aria-label={`Actions for the interview with ${interview.candidateName}`}
+                        className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+                        // The row's own menu button is remembered as the menu opens (by pointer or by key), so that closing "Cancel interview" gives focus back to it and not to whatever had it before.
+                        onPointerDown={(event) => cancelFocus.remember(event.currentTarget)}
+                        onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') cancelFocus.remember(event.currentTarget) }}
+                      >
+                        <MoreHorizontal className="size-4" />
+                      </DropdownMenuTrigger>
                       <DropdownMenuContent>
                         <DropdownMenuItem onClick={() => setInterviewTool('feedback')}>Submit feedback</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => { setDecisionInterviewId(interview.id); setInterviewTool('decision') }}>Hiring decision</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => { setSelectedInterviewRecord(interviewRecords.find((record) => String(record.id) === interview.id) ?? null); setActiveAction('interview-edit') }}>Reschedule</DropdownMenuItem>
+                        {/* A cancelled interview never took place: it takes no hiring decision and is not moved to another day (a new interview is scheduled instead). */}
+                        {interview.status !== 'Cancelled' && <DropdownMenuItem onClick={() => { setDecisionInterviewId(interview.id); setInterviewTool('decision') }}>Hiring decision</DropdownMenuItem>}
+                        {interview.status !== 'Cancelled' && <DropdownMenuItem onClick={() => { setSelectedInterviewRecord(interviewRecordOf(interview.id)); setActiveAction('interview-edit') }}>Reschedule</DropdownMenuItem>}
+                        {canCancelRecord(interviewRecordOf(interview.id)) && <DropdownMenuItem onClick={() => askToCancelRow(interview)}>Cancel interview</DropdownMenuItem>}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
@@ -1605,7 +1698,7 @@ export function RecruitmentCenter() {
                         <DropdownMenuItem onClick={() => { setSelectedOfferRecord(offerRecords.find((record) => String(record.id) === offer.id) ?? null); setActiveAction('offer-view') }}>View details</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => window.open(recruitmentService.offerLetterUrl(offer.id), '_blank', 'noopener,noreferrer')}>View offer letter</DropdownMenuItem>
                         {offer.status !== 'Accepted' && offer.status !== 'Declined' && offer.status !== 'Expired' && (
-                          <DropdownMenuItem onClick={() => void issueCandidateLink(offer.id)}>
+                          <DropdownMenuItem onClick={() => (offer.status === 'Draft' ? askToMakeCandidateLink(offer) : void issueCandidateLink(offer.id))}>
                             Send / copy candidate link
                           </DropdownMenuItem>
                         )}
@@ -1659,6 +1752,8 @@ export function RecruitmentCenter() {
 
       <RecruitmentActionDrawer action={activeAction} jobs={jobs} jobRecords={jobRecords} peopleById={peopleById} candidates={candidates} selectedJob={selectedJobRecord} selectedInterview={selectedInterviewRecord} selectedOffer={selectedOfferRecord} preselectedCandidate={interviewCandidate} onClose={() => { setActiveAction(null); setSelectedJobRecord(null); setSelectedInterviewRecord(null); setSelectedOfferRecord(null); setInterviewCandidate(null) }} onSaved={refresh} onEditJob={() => setActiveAction('job-edit')} />
       <InterviewToolsDrawer open={Boolean(interviewTool)} mode={interviewTool ?? 'panels'} interviewId={decisionInterviewId} jobs={jobs} candidates={candidates} onClose={() => { setInterviewTool(null); setDecisionInterviewId(null) }} onSaved={refresh} />
+      {/* Cancel interview: drawn only while it is wanted, so it starts empty each time. When the server has cancelled it, the interviews and the application are asked for again (the candidate may have gone back to Shortlisted). */}
+      {cancelling && <CancelInterviewDialog interview={cancelling} onClose={() => setCancelling(null)} onCancelled={refresh} onCloseAutoFocus={cancelFocus.onCloseAutoFocus} />}
       {/* The bulk dialogs on the ticked candidates: drawn only while open, so each starts fresh. A success asks the list again (hooks/use-recruitment-bulk.ts). */}
       {bulkDialog === 'recruiter' && <BulkRecruiterDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} onCloseAutoFocus={bulkFocus.onCloseAutoFocus} />}
       {bulkDialog === 'tags' && <BulkTagDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} onCloseAutoFocus={bulkFocus.onCloseAutoFocus} />}

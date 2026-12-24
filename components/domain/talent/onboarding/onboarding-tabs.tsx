@@ -55,6 +55,7 @@ import type {
   OnbFilterOptions,
   OnbJourney,
   OnbPagination,
+  OnbPolicyOption,
   OnbProbation,
   OnbStage,
   OnbTimeline,
@@ -564,7 +565,7 @@ export function TimelineTab({
  * accountable team as information, so nothing here is gated on a role.
  * ------------------------------------------------------------------ */
 
-/** The policies a new hire signs, and the version they are signing. */
+/** The policies a new hire signs, and the version they are signing. These six are what the screen offers while the organisation's Document Library holds no policy (D8). */
 const ONBOARDING_POLICIES: Array<{ key: string; title: string; version: string }> = [
   { key: 'handbook', title: 'Employee handbook', version: '1.0' },
   { key: 'code_of_conduct', title: 'Code of conduct', version: '1.0' },
@@ -573,6 +574,39 @@ const ONBOARDING_POLICIES: Array<{ key: string; title: string; version: string }
   { key: 'posh', title: 'Prevention of sexual harassment (POSH)', version: '1.0' },
   { key: 'leave_attendance', title: 'Leave and attendance policy', version: '1.0' },
 ]
+
+/** A policy the Compliance step offers for acknowledgement. */
+export interface OfferedPolicy {
+  key: string
+  title: string
+  /** The version a person is told, or null when the policy has none (a library document with no version): nothing is said about a version then. */
+  shownVersion: string | null
+  /** The version the acknowledgement is recorded under. A policy with none is recorded under the server's own default, 1.0, so the signed mark finds it again. */
+  version: string
+}
+
+/**
+ * Which policies the Compliance step offers (D8): the organisation's own from the Document Library when it has at least one, otherwise the six fixed ones. Never both lists. A library
+ * policy is acknowledged under the key `library_<document id>` and its current version, so a new version of the same document is a new thing to acknowledge, as "v1 signed is not v3 signed"
+ * requires.
+ */
+export function offeredPolicies(library: OnbPolicyOption[] | null | undefined): OfferedPolicy[] {
+  const own = (library ?? []).filter((policy) => policy && policy.id !== null && policy.id !== undefined)
+
+  if (own.length === 0) {
+    return ONBOARDING_POLICIES.map((policy) => ({ key: policy.key, title: policy.title, shownVersion: policy.version, version: policy.version }))
+  }
+
+  return own.map((policy) => {
+    const given = policy.version === null || policy.version === undefined ? '' : String(policy.version).trim()
+    return {
+      key: `library_${policy.id}`,
+      title: (policy.title ?? '').trim() || 'Untitled policy',
+      shownVersion: given !== '' ? given : null,
+      version: given !== '' ? given.slice(0, 20) : '1.0',
+    }
+  })
+}
 
 /** The nine payroll columns, in the order a finance team fills them. */
 const PAYROLL_FIELDS: Array<{ name: string; label: string; hint?: string }> = [
@@ -651,6 +685,7 @@ function dash(value: string | null | undefined) {
 export function WorkstreamPanel({
   panel,
   data,
+  libraryPolicies,
   journeyId,
   saving,
   onIssueAsset,
@@ -661,6 +696,8 @@ export function WorkstreamPanel({
 }: {
   panel: WorkstreamKey
   data: OnbWorkstreamData
+  /** The organisation's policies from the Document Library (`policies` of the filters); empty or absent: the six fixed policies. */
+  libraryPolicies?: OnbPolicyOption[]
   journeyId: number
   saving: boolean
   onIssueAsset: (journeyId: number, payload: OnbAssetPayload) => void
@@ -707,6 +744,7 @@ export function WorkstreamPanel({
       {panel === 'compliance' && (
         <CompliancePanel
           policies={data.policies}
+          offered={offeredPolicies(libraryPolicies)}
           journeyId={journeyId}
           saving={saving}
           onAcknowledge={onAcknowledgePolicy}
@@ -975,11 +1013,14 @@ function BenefitsPanel({
 
 function CompliancePanel({
   policies,
+  offered,
   journeyId,
   saving,
   onAcknowledge,
 }: {
   policies: OnbWorkstreamData['policies']
+  /** The policies on offer: the organisation's own from the Document Library, or the six fixed ones (see offeredPolicies). */
+  offered: OfferedPolicy[]
   journeyId: number
   saving: boolean
   onAcknowledge: (journeyId: number, payload: { policy_key: string; policy_title: string; policy_version: string }) => void
@@ -993,8 +1034,10 @@ function CompliancePanel({
 
   return (
     <div className="flex flex-col gap-2">
-      {ONBOARDING_POLICIES.map((policy) => {
+      {offered.map((policy) => {
         const ack = signed.get(`${policy.key}@${policy.version}`)
+        // A version is told only when the policy has one; the signing date only once it is signed.
+        const detail = [policy.shownVersion ? `Version ${policy.shownVersion}` : null, ack?.acknowledged_at ? `signed ${ack.acknowledged_at}` : null].filter(Boolean).join(' · ')
         return (
           <div
             key={policy.key}
@@ -1008,10 +1051,7 @@ function CompliancePanel({
               )}
               <div className="flex min-w-0 flex-col">
                 <span className="text-xs font-semibold text-foreground">{policy.title}</span>
-                <span className="text-[10px] text-muted-foreground">
-                  Version {policy.version}
-                  {ack?.acknowledged_at && ` · signed ${ack.acknowledged_at}`}
-                </span>
+                {detail !== '' && <span className="text-[10px] text-muted-foreground">{detail}</span>}
               </div>
             </div>
             {ack ? (
@@ -1041,7 +1081,7 @@ function CompliancePanel({
       {/* Acknowledgements of versions no longer offered above still happened,
           and hiding them would lose the audit trail. */}
       {policies
-        .filter((row) => !ONBOARDING_POLICIES.some((p) => p.key === row.policy_key && p.version === row.policy_version))
+        .filter((row) => !offered.some((p) => p.key === row.policy_key && p.version === row.policy_version))
         .map((row) => (
           <div
             key={row.id}

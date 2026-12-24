@@ -115,6 +115,16 @@ export interface OfferOption extends OnbOption {
   application_id: string | null
 }
 
+/**
+ * A policy of the organisation, from its Document Library (D8, 24 Dec 2026): what a new person acknowledges on the Compliance step. `version` is the document's current version, or null
+ * when it has none; the screen shows a version only when there is one.
+ */
+export interface OnbPolicyOption {
+  id: number
+  title: string
+  version: number | string | null
+}
+
 export interface OnbFilterOptions {
   journeys: JourneyOption[]
   departments: OnbOption[]
@@ -122,6 +132,11 @@ export interface OnbFilterOptions {
   employees: EmployeeOption[]
   offers: OfferOption[]
   document_types: OnbOption[]
+  /**
+   * The organisation's policies from the Document Library, `[]` when it has none. Absent on a server that does not send it yet: the screen then keeps its six fixed policies, exactly as
+   * it does for `[]` (never both lists).
+   */
+  policies?: OnbPolicyOption[]
   categories: OnbOption[]
   task_statuses: OnbOption[]
   journey_statuses: OnbOption[]
@@ -194,6 +209,8 @@ export interface OnbJourney {
   department_id: number | null
   department: string | null
   location: string | null
+  /** The journey's OWN free text (what the edit form seeds from): `location` shows the work centre first, so saving it back would write the centre's name into the journey. Absent on an older back end. */
+  location_text?: string | null
   joining_date: string | null
   joining_date_label: string | null
   stage: JourneyStage
@@ -329,11 +346,15 @@ export interface OnbTask {
   description: string | null
   category: TaskCategory | null
   category_label: string | null
+  /** The person who owns the task, set by the kind of task when the journey starts (D1): IT head, the person's manager, or the HR person who started it. Null while nobody does. */
   owner_id: number | null
   owner_label: string | null
+  /** The owner's name from the directory; while there is no owner it is the team label the template named (IT, HR, Manager), which is not a person. */
   owner_name: string | null
   owner_initials: string
   owner_image: string | null
+  /** The task in Task Management that mirrors this one (D1), or null when there is none (no owner, or not made yet). Absent on a server that does not send it yet. */
+  task_id?: number | null
   due_date: string | null
   due_date_label: string | null
   status: TaskStatus

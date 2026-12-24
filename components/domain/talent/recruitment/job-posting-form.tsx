@@ -25,9 +25,10 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { readLaravelSession } from '@/lib/laravel-session'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { fetchJobRoleSkills } from '@/lib/talent/job-role-skills-request'
 import { recruitmentService } from '@/services/talent'
 import { employeeDirectoryService } from '@/services/organization/employee-directory'
-import type { JobPostingApi } from '@/types/recruitment'
+import type { GradeLadderStep, JobPostingApi } from '@/types/recruitment'
 import { personDisplayName, toDateKey } from './recruitment-format'
 
 interface Department { id: string; department: string }
@@ -39,6 +40,8 @@ interface FormValues {
   certifications: string; jobDescription: string; salaryRangeMin: string
   salaryRangeMax: string; numberOfPositions: string; openingDate: string; applicationDeadline: string
   urgency: string; benefits: string; status: string; reportingManager: string
+  /** The CODE of a step of the organisation's ladder (a string, never a number); '' is none. */
+  gradeId: string; designationId: string
 }
 type Errors = Partial<Record<keyof FormValues, string>>
 
@@ -46,7 +49,7 @@ const emptyForm: FormValues = {
   title: '', department: '', location: '', employmentType: '', workMode: '', experienceRequired: '',
   skillsRequired: '', educationRequirement: '', certifications: '', jobDescription: '',
   salaryRangeMin: '', salaryRangeMax: '', numberOfPositions: '1', openingDate: '', applicationDeadline: '',
-  urgency: '', benefits: '', status: 'active', reportingManager: '',
+  urgency: '', benefits: '', status: 'active', reportingManager: '', gradeId: '', designationId: '',
 }
 
 const CUSTOM_LOCATION = '__custom_location__'
@@ -85,6 +88,11 @@ export function JobPostingForm({
   const [roleSkills, setRoleSkills] = useState<JobRoleSkill[]>([])
   const [locations, setLocations] = useState<{ id: number; name: string }[]>([])
   const [managers, setManagers] = useState<{ label: string; value: string }[]>([])
+  /**
+   * The organisation's ladder of grades and designations (Master setup > Designations and grades), asked for once when the form opens. EMPTY until the organisation has saved one, and
+   * until the answer arrives: with no ladder the Grade and Designation boxes are not drawn and the form behaves exactly as it did before they existed.
+   */
+  const [ladder, setLadder] = useState<GradeLadderStep[]>([])
   const [locationChoice, setLocationChoice] = useState('')
   /*
    * EVERY SKILL THIS ORGANISATION HAS, not only the ones already mapped to the
@@ -132,6 +140,22 @@ export function JobPostingForm({
     setErrors((current) => ({ ...current, [field]: undefined }))
   }
 
+  /*
+   * GRADE AND DESIGNATION ARE TWO WAYS OF NAMING ONE STEP OF THE LADDER (finish run D4, 24 Dec 2026).
+   *
+   * Choosing a step in either box puts that step's code in BOTH, because a step has one grade and, usually, one designation; a step with no designation can only be a grade, so the
+   * designation is left empty then. Choosing "No grade" or "No designation" clears that box alone, which is how a person keeps only a grade (or only a designation). The server
+   * keeps the two fields apart and checks each against the organisation's own ladder.
+   */
+  const chooseGrade = (code: string) => {
+    setForm((current) => ({ ...current, gradeId: code, ...(code ? { designationId: ladder.find((step) => step.code === code)?.designation ? code : '' } : {}) }))
+    setErrors((current) => ({ ...current, gradeId: undefined, designationId: undefined }))
+  }
+  const chooseDesignation = (code: string) => {
+    setForm((current) => ({ ...current, designationId: code, ...(code ? { gradeId: code } : {}) }))
+    setErrors((current) => ({ ...current, gradeId: undefined, designationId: undefined }))
+  }
+
   useEffect(() => {
     queueMicrotask(() => {
       autoDescription.current = ''
@@ -158,10 +182,22 @@ export function JobPostingForm({
         urgency: normalisePriority(editingJob.priority_level), benefits: editingJob.benefits ?? '',
         status: normalisePostingStatus(editingJob.status) || 'active',
         reportingManager: editingJob.hiring_manager_id == null ? '' : String(editingJob.hiring_manager_id),
+        // The saved codes, as the server holds them (strings): the boxes show the step each one names.
+        gradeId: editingJob.grade_id ?? '', designationId: editingJob.designation_id ?? '',
       })
       setLocationChoice('')
     })
   }, [editingJob])
+
+  // The ladder comes with the list of postings (the only place the server answers it). A failed call is no ladder: the boxes stay out and the posting is saved as before.
+  useEffect(() => {
+    if (!token || !subInstituteId) return
+    let cancelled = false
+    recruitmentService.getGradeLadder()
+      .then((steps) => { if (!cancelled) setLadder(steps) })
+      .catch(() => { if (!cancelled) setLadder([]) })
+    return () => { cancelled = true }
+  }, [token, subInstituteId])
 
   // The tenant's own skill library. Same table_data call the departments and
   // roles above use, so there is one way this form reads reference data.
@@ -267,15 +303,9 @@ export function JobPostingForm({
       }
       setLoadingSkills(true)
     })
-    // The token is in the query because `jobroleLibraryController::create` reads it from the request input only (found by the real-route check of 24 Dec 2026: a header alone
-    // answers 401 "Token not provided"). An address is written into server logs, so the header is the better place; that is a TWO-STEP change: the back end now accepts the
-    // bearer too, and this call moves to the header once that back end is deployed (a front end that moved first would lose the role's skills).
-    // `type=API` is what lets the request past the menu middleware.
-    const params = new URLSearchParams({
-      type: 'API', token: session.token, sub_institute_id: String(session.sub_institute_id),
-      org_type: session.org_type ?? '', jobrole: role.jobrole, formType: 'skills',
-    })
-    fetch(`${session.APP_URL}/jobrole_library/create?${params}`)
+    // The token goes in the Authorization header (D14, 24 Dec 2026: an address is written into server logs). A back end that does not read the bearer yet answers 401 and the call is
+    // retried once in the old form, with the token in the address; see lib/talent/job-role-skills-request.ts.
+    fetchJobRoleSkills(session, role.jobrole)
       .then(async (response) => {
         if (!response.ok) throw new Error(`Failed to fetch job role skills: ${response.status}`)
         const data = await response.json() as { userskillData?: Array<Record<string, unknown>> }
@@ -428,6 +458,15 @@ export function JobPostingForm({
       }
       // 'Requested' is set only by the approval chain: a client never sends it, and it is not sent back unchanged either.
       if (form.status !== 'requested') entries.status = form.status
+      /*
+       * The grade and the designation (finish run D4): codes, only where the form drew the boxes (an organisation with no ladder saves a posting exactly as before), and only when
+       * they say something new. A NEW posting sends the ones that were chosen; an EDIT sends one only when it changed, and an empty string when the person cleared it, which is how the
+       * server is told to clear it. A saved code the person did not touch is not sent back: the server leaves what a request does not mention alone.
+       */
+      if (ladder.length > 0) {
+        if (form.gradeId !== (editingJob?.grade_id ?? '')) entries.grade_id = form.gradeId
+        if (form.designationId !== (editingJob?.designation_id ?? '')) entries.designation_id = form.designationId
+      }
       Object.entries(entries).forEach(([key, value]) => data.set(key, value))
       if (editingJob) await recruitmentService.updateJobForm(editingJob.id, data)
       else await recruitmentService.createJobForm(data)
@@ -436,6 +475,9 @@ export function JobPostingForm({
     } catch (cause) {
       const raw = cause instanceof Error ? cause.message : `Failed to ${editingJob ? 'update' : 'create'} job posting`
       if (/reporting manager/i.test(raw)) setErrors((current) => ({ ...current, reportingManager: raw }))
+      // The server's sentences for a code that is not in this organisation's ladder: "Grade not found in this organisation." and "Designation not found in this organisation."
+      if (/^grade not found/i.test(raw)) setErrors((current) => ({ ...current, gradeId: raw }))
+      if (/^designation not found/i.test(raw)) setErrors((current) => ({ ...current, designationId: raw }))
       setMessage(raw.includes('No talent records found for this department')
         ? "Department validation failed. The selected department doesn't have any talent records. Please contact support."
         : raw)
@@ -541,6 +583,10 @@ export function JobPostingForm({
         {field('educationRequirement', 'Education Requirement', <Select id="jp-educationRequirement" value={form.educationRequirement} onChange={(v) => change('educationRequirement', v)} placeholder="Select education level" options={asOptions(EDUCATION_LEVELS)} />)}
         {/* All four words the requisition list can show, including Critical. */}
         {field('urgency', 'Priority Level', <Select id="jp-urgency" value={form.urgency} onChange={(v) => change('urgency', v)} placeholder="Select priority" options={PRIORITY_LEVELS.map((v) => ({ label: v, value: v }))} />)}
+        {/* The grade and the designation the hire is for, from the organisation's own ladder (finish run D4). Both optional and empty by default; not drawn at all while the
+            organisation has no ladder, so the form is then exactly what it was. A designation is offered only for a step that has one. */}
+        {ladder.length > 0 && field('gradeId', 'Grade', <Select id="jp-gradeId" value={form.gradeId} onChange={chooseGrade} placeholder="Select grade" options={[{ label: 'No grade', value: '' }, ...ladder.map((step) => ({ label: step.grade, value: step.code }))]} />)}
+        {ladder.length > 0 && field('designationId', 'Designation', <Select id="jp-designationId" value={form.designationId} onChange={chooseDesignation} placeholder="Select designation" options={[{ label: 'No designation', value: '' }, ...ladder.flatMap((step) => (step.designation ? [{ label: step.designation, value: step.code }] : []))]} />)}
         {/* WHO THE HIRE WILL REPORT TO. Chosen from the organisation's people, saved
             as hiring_manager_id, and used as the default Report manager when an offer
             is made against this posting. */}

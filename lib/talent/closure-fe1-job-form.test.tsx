@@ -2,9 +2,8 @@
  * THE JOB POSTING FORM (24 Dec 2026, closure track FE-1: T-A21, T-A40, T-A32).
  *
  * The real form in a fake browser; only the network and the organisation's reference-data call are replaced. Pinned:
- *   - the skills of a chosen role are asked for with every parameter the route reads, the token included: `jobroleLibraryController::create` reads `token` from the request
- *     input and answers a header-only call with 401 (the lead's real-route check of 24 Dec 2026 caught a first version of this track that had moved it to the header; the back
- *     end now accepts the bearer as well, and the move to the header is the next release);
+ *   - the skills of a chosen role are asked for with the token in the Authorization header and NOT in the address (D14 of the finish run, 24 Dec 2026: an address is written into
+ *     server logs). The back end now accepts the bearer; a host that does not answers 401 and the call is retried once in the old form (lib/talent/finish-lead-job-role-skills-token.test.ts);
  *   - the reference data is asked for ONCE per signed-in person, even when another part of the page keeps replacing the shared session snapshot (a session with no
  *     user id used to make the form ask again on every render);
  *   - a NEW posting can be saved as a draft, in plain words, as the server accepts.
@@ -79,7 +78,7 @@ async function openForm(session: Record<string, unknown>) {
 }
 
 describe('the skills of a chosen role', () => {
-  it('are asked for with every parameter the route reads, the token included (jobroleLibraryController::create reads it from the input, a header alone is a 401)', async () => {
+  it('are asked for with every parameter the route reads, the token in the Authorization header and not in the address (D14)', async () => {
     const form = await openForm({ token: 'secret-token-1', sub_institute_id: 6, user_id: 28, user_profile_id: 4, syear: 2026, org_type: 'school', APP_URL })
     await form.choose('jp-department', 'Science')
     await form.choose('jp-title', 'Mathematics Teacher')
@@ -87,9 +86,10 @@ describe('the skills of a chosen role', () => {
     const asked = form.calls.filter((call) => call.path === '/jobrole_library/create')
     assert.equal(asked.length, 1, 'the role\'s skills were asked for once')
     const [call] = asked
-    // Found by the real-route check on the local clone (24 Dec 2026): an earlier change of this call moved the token to the Authorization header and the route answered
-    // 401 "Token not provided", so the role's skills would have vanished. The back end now accepts the bearer too; the move to the header is the NEXT release.
-    assert.equal(call.query.get('token'), 'secret-token-1', 'the token the route reads')
+    // An earlier change of this call (24 Dec 2026) moved the token to the header while the route still read the input only and answered 401 "Token not provided". The back end now
+    // accepts the bearer, so the header is the first try; an old back end gets the one retry with `token=` in the address (pinned in finish-lead-job-role-skills-token.test.ts).
+    assert.equal(call.query.get('token'), null, 'no token in the address')
+    assert.equal(call.headers.Authorization, 'Bearer secret-token-1', 'the token is in the header')
     assert.equal(call.query.get('type'), 'API', 'type=API stays: it is what lets the request past the menu middleware')
     assert.equal(call.query.get('sub_institute_id'), '6')
     assert.equal(call.query.get('org_type'), 'school')

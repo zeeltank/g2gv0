@@ -40,6 +40,11 @@ export interface Candidate {
   recruiterName: string | null
   /** The tags put on this application (Add tag on the Candidates table); an empty list when there are none. */
   tags: string[]
+  /**
+   * Whether this candidate's consent to keep their details is on file, as the server's own list says (finish run D7). READ ONLY: never written, defaulted or assumed here. Null is a row
+   * the server said nothing about (a server that does not know the field, or a row that came only from the application list).
+   */
+  consentStatus?: 'recorded' | 'not_recorded' | null
 }
 
 export interface Requisition {
@@ -85,6 +90,8 @@ export interface Interview {
   status: InterviewStatus
   /** From the schedule's own round_no; null when the row carries none. */
   round: number | null
+  /** Why HR cancelled it (finish run D2): set only on a Cancelled interview, null otherwise or when the server has not kept it. */
+  cancelReason: string | null
 }
 
 export interface Offer {

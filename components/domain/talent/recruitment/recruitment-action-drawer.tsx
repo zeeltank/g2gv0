@@ -19,6 +19,10 @@ import { JobPostingForm } from './job-posting-form'
 import { CandidateApplicationForm } from './candidate-application-form'
 import { isHrAdmin } from '@/types/role'
 import { PosterMenu } from './poster-menu'
+import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
+import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
+import { answersNotice } from '@/lib/fields/answers-notice'
+import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { POSTING_STATUS_LABELS, normalisePostingStatus } from '@/lib/recruitment-vocabulary'
 import {
   UNKNOWN, digitsOnly, formatAmount, formatDay, resolvePerson, seedSalary, toDateKey, type PeopleById,
@@ -64,7 +68,13 @@ function JobOpeningDetails({ job, departmentName, managerName, canEdit, onEdit }
   const closingDate = job.deadline ?? job.end_date
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border bg-muted/20 p-4">
-      <div><h3 className="text-lg font-bold">{job.title}</h3><p className="mt-1 text-sm text-muted-foreground">{departmentName} · {job.location}</p></div>
+      <div>
+        <h3 className="text-lg font-bold">{job.title}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{departmentName} · {job.location}</p>
+        {/* The grade and the designation the hire is for (finish run D4), in the words of the organisation's own ladder: one plain line each, and nothing at all when the posting has none. */}
+        {job.grade_name && <p className="text-sm text-muted-foreground">Grade: {job.grade_name}</p>}
+        {job.designation_name && <p className="text-sm text-muted-foreground">Designation: {job.designation_name}</p>}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={status === 'Open' ? 'default' : 'secondary'}>{status}</Badge>
         {stored && stored !== 'active' && <Badge variant="secondary">{POSTING_STATUS_LABELS[stored]}</Badge>}
@@ -166,6 +176,12 @@ export function RecruitmentActionDrawer({ action, jobs, jobRecords = [], candida
   // The organisation's own questions on the interview branch only (Schedule interview / Reschedule interview); the other actions have their own records.
   const isInterview = action === 'interview' || action === 'interview-edit'
   const interviewId = action === 'interview-edit' && selectedInterview ? Number(selectedInterview.id) : null
+  const custom = useCustomFields({
+    entity: 'talent_interview_schedules',
+    surface: action === 'interview-edit' ? 'edit' : 'create',
+    recordId: interviewId && Number.isFinite(interviewId) ? interviewId : null,
+    enabled: isInterview,
+  })
 
   const set = (key: string, value: string) => {
     const next = { ...valuesRef.current, [key]: value }
@@ -303,6 +319,7 @@ export function RecruitmentActionDrawer({ action, jobs, jobRecords = [], candida
           }
         }
         if (!interviewerIds.length) throw new Error('The selected interview panel has no interviewers assigned.')
+        if (!custom.validate()) throw new Error('Some additional details need attention.')
         const payload = {
           applicant_id: applicantId,
           job_id: jobId,
@@ -315,12 +332,20 @@ export function RecruitmentActionDrawer({ action, jobs, jobRecords = [], candida
           // A new interview starts Scheduled. Rescheduling one must NOT reset it: a completed or cancelled interview moved to a new day stays what it was.
           status: action === 'interview-edit' && selectedInterview?.status ? selectedInterview.status : 'Scheduled',
           additional_notes: formValues.notes ?? formValues.additional_notes,
+          ...(Object.keys(custom.payload).length > 0 ? { custom_fields: custom.payload } : {}),
         }
+        let notice = ''
         if (action === 'interview-edit' && selectedInterview) {
-          await recruitmentService.updateInterview(selectedInterview.id, payload)
+          notice = answersNotice(await recruitmentService.updateInterview(selectedInterview.id, payload))
         } else {
-          await recruitmentService.createInterview(payload)
+          notice = answersNotice(await recruitmentService.createInterview(payload))
           await recruitmentService.updateApplication(applicantId, { status: 'Interview Scheduled' })
+        }
+        if (notice) {
+          // The interview exists, so refresh the list, but do not close: the person has to read that its answers were lost, and a second press of the button would schedule it twice.
+          await onSaved()
+          setSavedNotice(`The interview was saved.${notice}`)
+          return
         }
       } else if (action === 'offer') {
         if (!values.application_id || !values.job_id || !values.salary || !values.start_date) {
@@ -349,6 +374,7 @@ export function RecruitmentActionDrawer({ action, jobs, jobRecords = [], candida
       onClose()
       replaceValues({})
     } catch (cause) {
+      if (isInterview) custom.applyServerErrors(cause instanceof Error ? cause : null)
       setError(cause instanceof Error ? cause.message : 'The operation could not be completed.')
     } finally {
       setSaving(false)
@@ -425,6 +451,18 @@ export function RecruitmentActionDrawer({ action, jobs, jobRecords = [], candida
             <Field id="iv-notes" label="Notes" className="sm:col-span-2">
               <Textarea id="iv-notes" value={values.notes ?? values.additional_notes ?? ''} onChange={(event) => set('notes', event.target.value)} />
             </Field>
+            <div className="sm:col-span-2">
+              <CustomFieldsSection
+                entity="talent_interview_schedules"
+                surface={action === 'interview-edit' ? 'edit' : 'create'}
+                recordId={interviewId && Number.isFinite(interviewId) ? interviewId : null}
+                fields={custom.fields}
+                values={custom.values}
+                onChange={custom.setValues}
+                errors={custom.errors}
+              />
+              {custom.canManage ? <ManageFieldsLink entity="talent_interview_schedules" surface={action === 'interview-edit' ? 'edit' : 'create'} className="mt-2" /> : null}
+            </div>
           </div>
         )}
 
@@ -503,7 +541,7 @@ export function RecruitmentActionDrawer({ action, jobs, jobRecords = [], candida
         </div>
         {!['job', 'job-edit', 'job-view', 'candidate'].includes(action ?? '') && <SheetFooter className="border-t p-6">
           <Button variant="outline" onClick={onClose}>{savedNotice ? 'Close' : 'Cancel'}</Button>
-          {!readOnly && !savedNotice && <Button disabled={saving} onClick={() => void submit()}>{saving ? 'Saving…' : title}</Button>}
+          {!readOnly && !savedNotice && <Button disabled={saving || (isInterview && custom.loading)} onClick={() => void submit()}>{saving ? 'Saving…' : title}</Button>}
         </SheetFooter>}
       </SheetContent>
     </Sheet>

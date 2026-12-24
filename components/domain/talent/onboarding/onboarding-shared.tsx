@@ -25,6 +25,7 @@ import type {
   DocumentStatus,
   JourneyStage,
   JourneyStatus,
+  OnbTask,
   StageStatus,
   TaskStatus,
 } from '@/services/talent/onboarding'
@@ -145,6 +146,51 @@ export function Initials({ value, className }: { value: string; className?: stri
       )}
     >
       {value}
+    </div>
+  )
+}
+
+/** What a task without an owner says (D1): nobody has been found for it yet. Plain words, not "Unassigned" and not the team label the template carries. */
+export const NO_OWNER_YET = 'No owner yet'
+
+/** The one quiet line of a task that also exists in Task Management (D1). No link: the address of a single task is not known to this screen. */
+export const TASK_MANAGEMENT_LINE = 'Also a task in Task Management'
+
+/**
+ * Who owns a task, as a person reads it.
+ *
+ * An owner is a PERSON (`owner_id`). Until D1 every task had none and the screen printed `owner_name`, which then held the team label the template names ("IT", "HR", "Manager"); that
+ * label is not a person, so a task with no `owner_id` reads "No owner yet" and keeps the team label as a second, quieter word. An owner the directory cannot name (`owner_name` empty) falls
+ * back to the team label, and then to a sentence: never "undefined" and never a raw id.
+ */
+export function taskOwnerOf(task: Pick<OnbTask, 'owner_id' | 'owner_name' | 'owner_label'>): { hasOwner: boolean; name: string; team: string | null } {
+  const team = (task.owner_label ?? '').trim() || null
+
+  if (task.owner_id) {
+    const name = (task.owner_name ?? '').trim() || team || 'Owner not listed'
+    return { hasOwner: true, name, team: null }
+  }
+
+  return { hasOwner: false, name: NO_OWNER_YET, team }
+}
+
+/** The Owner cell of the task table: the person's initials and name, or "No owner yet" (with the team the template names, when it names one). */
+export function TaskOwnerCell({ task }: { task: Pick<OnbTask, 'owner_id' | 'owner_name' | 'owner_label' | 'owner_initials'> }) {
+  const owner = taskOwnerOf(task)
+
+  if (!owner.hasOwner) {
+    return (
+      <div className="flex flex-col">
+        <span className="text-sm text-muted-foreground">{owner.name}</span>
+        {owner.team && <span className="text-xs text-muted-foreground">{owner.team}</span>}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <Initials value={task.owner_initials} />
+      <span className="text-sm text-foreground">{owner.name}</span>
     </div>
   )
 }

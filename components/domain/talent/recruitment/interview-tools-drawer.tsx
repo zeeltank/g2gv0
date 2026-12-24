@@ -12,6 +12,7 @@ import { Search, Plus, X, Users, CalendarDays, Trash2, Pencil } from 'lucide-rea
 import { recruitmentService } from '@/services/talent'
 import type { FeedbackApi, FeedbackPayload, InterviewerApi, InterviewPanelApi } from '@/types/recruitment'
 import type { Candidate, JobOpening } from './recruitment-data'
+import { isCancelledInterview } from './recruitment-format'
 
 /** A visible label over a control. A placeholder is not one: it disappears as soon as someone types. */
 function Field({ id, label, className, children }: { id: string; label: string; className?: string; children: React.ReactNode }) {
@@ -311,7 +312,8 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
                 const memberIds = parseIds(panel.available_interviewers)
                 const positionIds = (panel.target_positions ?? '').split(',').map((item) => item.trim()).filter(Boolean)
                 const expanded = expandedPanelId === String(panel.id)
-                const schedules = panel.schedules ?? []
+                // A cancelled interview is not on the panel's calendar any more (finish run D2): it counts as neither upcoming nor one of the panel's interviews.
+                const schedules = (panel.schedules ?? []).filter((schedule) => !isCancelledInterview(schedule.status))
                 const upcoming = schedules.filter((schedule) => schedule.interview_date && new Date(schedule.interview_date) >= new Date()).length
                 return (
                   <div key={String(panel.id)} className="rounded-xl border bg-card p-4">
