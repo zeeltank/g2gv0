@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { actionsText, dateLine, formatInstantDay, tallyText, updatedLine } from '@/lib/releases/group'
@@ -27,9 +27,28 @@ function labelFor(release: ReleaseDetail): string {
 /**
  * The strip over the notes: the one bright thing on the screen. The version number is set large in tabular figures, with its title, its date, and one plain line of what is in it
  * ("6 new features, 9 improvements, 4 fixes"). The current version's number takes the accent; every other version's is plain, so the eye finds "now" before anything else.
+ *
+ * When the owners' editor is closed the page comes back without the button that opened it, and `takeFocus` puts the keyboard on the heading of the version, which says where the person is.
  */
-export function ReleaseStrip({ release, canManage, onEdit, now, timeZone }: { release: ReleaseDetail; canManage: boolean; onEdit: () => void; now?: Date; timeZone?: string }) {
+export function ReleaseStrip({ release, canManage, onEdit, now, timeZone, takeFocus, onFocused }: {
+  release: ReleaseDetail
+  canManage: boolean
+  onEdit: () => void
+  now?: Date
+  timeZone?: string
+  takeFocus?: boolean
+  onFocused?: () => void
+}) {
   const headingId = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    if (!takeFocus) return
+
+    heading.current?.focus()
+    onFocused?.()
+  }, [takeFocus, onFocused])
+
   const tally = tallyText(release.counts)
   const actions = actionsText(release.admin_actions)
   const dates = [dateLine(release, now, timeZone), updatedLine(release, now, timeZone)].filter(Boolean)
@@ -40,7 +59,7 @@ export function ReleaseStrip({ release, canManage, onEdit, now, timeZone }: { re
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <p className="text-sm text-muted-foreground">{labelFor(release)}</p>
-          <h2 id={headingId} className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h2 ref={heading} tabIndex={-1} id={headingId} className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 outline-none">
             <span data-version className={cn('text-3xl leading-none font-semibold tabular-nums', release.is_current ? 'text-primary dark:text-[color-mix(in_oklab,var(--primary)_80%,white)]' : 'text-foreground')}>{release.version}</span>
             <span className="text-base font-medium text-foreground">{release.title}</span>
           </h2>

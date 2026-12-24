@@ -128,6 +128,8 @@ export interface OrgDealLine {
   amount: number | null
   currency: string | null
   closing_date: string | null
+  /** A CRM line of an organisation that chose its own won and lost stages (Master Setup > Won and lost stages) says whether the deal is closed; every other line says nothing. */
+  closed?: boolean
 }
 
 export interface OrgActivityLine {

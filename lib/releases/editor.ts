@@ -198,6 +198,18 @@ export function rowCue(line: Pick<LineDraft, 'detail' | 'admin_action' | 'refs'>
   return held.length > 0 ? `${held[0][0].toUpperCase()}${held[0].slice(1)}${held.slice(1).map((word) => `, ${word}`).join('')}` : null
 }
 
+/**
+ * Which of a row's two move buttons the keyboard goes to after the row moved to position `to` of `count`. The one that was pressed, so that pressing it again keeps moving the row, until
+ * the row has reached the end it was heading for: that button is then disabled, a disabled button cannot keep the keyboard, and the other one is the one that still works.
+ */
+export function buttonAfterMove(direction: -1 | 1, to: number, count: number): 'up' | 'down' {
+  const reachedTheEnd = direction === -1 ? to <= 0 : to >= count - 1
+
+  if (direction === -1) return reachedTheEnd ? 'down' : 'up'
+
+  return reachedTheEnd ? 'up' : 'down'
+}
+
 /** The fields of a row that a folded row does not show: where an error has to open the row to be seen. */
 const FOLDED_FIELDS: Record<'items' | 'docs', readonly string[]> = { items: ['detail', 'admin_action', 'refs'], docs: ['body'] }
 

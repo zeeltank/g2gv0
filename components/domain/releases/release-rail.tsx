@@ -72,6 +72,13 @@ export function ReleaseRail({ rows, selected, canManage, onSelect, onNew, loadin
       </nav>
 
       <div className="flex flex-wrap items-end gap-3 lg:hidden">
+        {/* The column above is hidden in a narrow window, and a failed list there is a select with one version in it: the sentence and the way to try again are on this side too. */}
+        {failed && onRetry && (
+          <div className="w-full">
+            <Notice tone="error" message="The versions could not be loaded" action={{ label: 'Try again', onClick: onRetry }} />
+          </div>
+        )}
+
         <div className="min-w-0 flex-1 basis-56">
           <label htmlFor={selectId} className="mb-1 block text-xs text-muted-foreground">
             Version

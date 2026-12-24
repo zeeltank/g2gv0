@@ -1,19 +1,22 @@
 'use client'
 
 /**
- * Master setup: "Task priorities and deadlines", the third area. Two groups, no tabs.
+ * Master setup: "Task priorities and deadlines", the third area. Two groups, no tabs, and a third that holds one switch when the server lists it.
  *
  *   - "Working hours": when the working day opens and closes. A task is counted in these hours only; weekly offs and holidays come from the Holiday calendar and are not set here.
  *   - "Time to finish": for each of the four priorities (Urgent first), the working hours a task of that priority is meant to take. Empty means no automatic due time.
+ *   - "Ticket response time": one switch, whether the time a ticket may wait for its first reply is counted in the same working hours. Off until it is turned on.
  *
  * A box the server does not list is not drawn (the server decides what can be set). What the server refuses comes back as a sentence for its field and is shown under that field.
- * "What this does" shows the server's own worked examples ("An Urgent task made on Mon 4 Jan at 4:00 PM is due on Tue 5 Jan at 11:00 AM."). The due date is never worked out here:
- * the server counts the working hours, so the screen and the tasks that get a due date can never disagree.
+ * "What this does" shows the server's own worked examples ("An Urgent task made on Mon 4 Jan at 4:00 PM is due on Tue 5 Jan at 11:00 AM.") and one for a ticket. The due date is never
+ * worked out here: the server counts the working hours, so the screen and the tasks and tickets that get a due date can never disagree.
  */
 
 import { useId, useState } from 'react'
+import { Switch } from '@/components/ui/switch'
 import {
   TASK_SLA_LEVELS,
+  TICKETS_KEY,
   acceptDefaults,
   anyLevelListed,
   cleanDraft,
@@ -22,8 +25,10 @@ import {
   dayText,
   readDraft,
   readExamples,
+  readTicketExample,
   sameDraft,
   withHours,
+  withTickets,
   withWorkEnd,
   withWorkStart,
   type TaskSlaDraft,
@@ -88,7 +93,7 @@ export function TaskSlaForm({ draft, onChange, errors, disabled }: PolicyFormPro
   const hasHours = draft.listed.start || draft.listed.end
   const levels = TASK_SLA_LEVELS.filter((level) => draft.listed.levels[level])
 
-  if (!hasHours && !anyLevelListed(draft.listed)) return <p className="text-sm text-muted-foreground">{COPY.taskSlaNothingToSet}</p>
+  if (!hasHours && !anyLevelListed(draft.listed) && !draft.listed.tickets) return <p className="text-sm text-muted-foreground">{COPY.taskSlaNothingToSet}</p>
 
   return (
     <div className="space-y-6">
@@ -178,15 +183,41 @@ export function TaskSlaForm({ draft, onChange, errors, disabled }: PolicyFormPro
           </div>
         </section>
       )}
+
+      {draft.listed.tickets && (
+        <section aria-labelledby={`${uid}-tickets`} className="space-y-1">
+          <h3 id={`${uid}-tickets`} className="text-sm font-semibold text-foreground">{COPY.taskSlaTicketsGroup}</h3>
+          <p className="text-sm text-muted-foreground">{COPY.taskSlaTicketsHint}</p>
+          <div className="divide-y divide-border border-y border-border">
+            <RuleRow label={COPY.taskSlaTicketsRow} error={errors[TICKETS_KEY]} hint={COPY.taskSlaTicketsHelp}>
+              {(ids) => (
+                <label className="inline-flex min-h-10 items-center gap-3 sm:min-h-8">
+                  <Switch
+                    checked={draft.tickets === true}
+                    disabled={disabled}
+                    aria-label={COPY.taskSlaTicketsSwitch}
+                    aria-invalid={Boolean(errors[TICKETS_KEY]) || undefined}
+                    aria-describedby={ids.describedBy}
+                    data-field={TICKETS_KEY}
+                    onChange={(event) => onChange(withTickets(draft, event.target.checked))}
+                  />
+                  <span className="text-sm text-foreground">{COPY.taskSlaTicketsSwitch}</span>
+                </label>
+              )}
+            </RuleRow>
+          </div>
+        </section>
+      )}
     </div>
   )
 }
 
-/** "What this does" for this area: a task of each priority that has hours, made and due, for the person on screen, in the server's own times. */
+/** "What this does" for this area: a task of each priority that has hours, made and due, for the person on screen, and one support ticket, in the server's own times. */
 export function TaskSlaPreview({ result, today }: PolicyPreviewProps) {
   const { person, examples } = readExamples(result)
+  const ticket = readTicketExample(result)
 
-  if (examples.length === 0) return null
+  if (examples.length === 0 && ticket === null) return null
 
   return (
     <div aria-live="polite" aria-atomic="true">
@@ -197,6 +228,15 @@ export function TaskSlaPreview({ result, today }: PolicyPreviewProps) {
 
           return <li key={example.level}>{person === null ? COPY.taskSlaExample(example.name, made, due) : COPY.taskSlaExampleFor(person, example.name, made, due)}</li>
         })}
+        {ticket !== null && (
+          <li key="ticket">
+            {COPY.taskSlaTicketExample(
+              ticket.hours,
+              COPY.taskSlaWhen(dayText(ticket.made.day, today), clockText(ticket.made.time)),
+              COPY.taskSlaWhen(dayText(ticket.due.day, today), clockText(ticket.due.time)),
+            )}
+          </li>
+        )}
       </ul>
     </div>
   )

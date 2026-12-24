@@ -7,6 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SearchableSelect, type SearchableOption } from '@/components/ui/searchable-select'
 import type { DocumentTypeChoices } from '@/services/account'
+import { useHelpAuthoring } from '@/hooks/use-help-guides'
+import { HelpPlacementSection } from '@/components/domain/help-guides/help-placement-fields'
+import { isPlacementReady, placementFieldsVisible, type HelpPlacementValue } from '@/components/domain/help-guides/help-placement'
 import { documentTypeOptions, FieldLabel } from './documents-ui'
 import { distinctDirectoryPaths, expandZipFiles, filesFromDataTransfer, filesFromFileList, type DiscoveredFile } from './document-folder-upload'
 
@@ -17,7 +20,7 @@ export interface DocumentUploadDropzoneProps {
   types: DocumentTypeChoices
   uploading: boolean
   /** One call for the whole batch — a single file is just a batch of one; the caller decides whether that gets the full single-document progress view or the batch list. `directoryPaths` is empty for a flat multi-file pick, non-empty for a folder (what the caller resolves via `resolveFolderPaths` before uploading). `documentType` may be '' — AI fills it in per file afterward, same as an unset title falls back to the filename. */
-  onUpload: (files: DiscoveredFile[], documentType: string, directoryPaths: string[]) => Promise<void>
+  onUpload: (files: DiscoveredFile[], documentType: string, directoryPaths: string[], help?: HelpPlacementValue | null) => Promise<void>
 }
 
 /**
@@ -59,6 +62,13 @@ export function DocumentUploadDropzone({ types, uploading, onUpload }: DocumentU
   // network phase afterward. Both disable the dropzone for the same reason:
   // the file list isn't stable yet.
   const [extracting, setExtracting] = useState(false)
+  // The Help guide section: null while its tick is off. Offered only to people who hold Help add, for exactly one PDF (see `placementFieldsVisible`).
+  const [help, setHelp] = useState<HelpPlacementValue | null>(null)
+  const { canAdd } = useHelpAuthoring({ enabled: files.length > 0 })
+  const helpVisible = placementFieldsVisible({ canAdd, files: files.map((entry) => entry.file), directoryPaths })
+  const helpIncomplete = helpVisible && help !== null && !isPlacementReady(help)
+  // With the Help section open the person is filling in a form, not looking for a file: the drop area gives up its reminders so the whole dialog fits a laptop screen.
+  const compact = helpVisible && help !== null
   const filesInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
 
@@ -80,7 +90,8 @@ export function DocumentUploadDropzone({ types, uploading, onUpload }: DocumentU
 
     const resolvedType = documentType === 'other' ? customTypeLabel.trim() : documentType
 
-    await onUpload(files, resolvedType, directoryPaths)
+    await onUpload(files, resolvedType, directoryPaths, helpVisible ? help : null)
+    setHelp(null)
     setFiles([])
     setDirectoryPaths([])
     setDocumentType('')
@@ -107,7 +118,7 @@ export function DocumentUploadDropzone({ types, uploading, onUpload }: DocumentU
           setDragging(false)
           void filesFromDataTransfer(e.dataTransfer).then(setDiscovered)
         }}
-        className={`flex min-w-0 flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors ${dragging ? 'border-primary bg-primary/5' : 'border-border bg-card'} ${uploading ? 'pointer-events-none opacity-70' : ''}`}
+        className={`flex min-w-0 flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 ${compact ? 'py-4' : 'py-8'} text-center transition-colors ${dragging ? 'border-primary bg-primary/5' : 'border-border bg-card'} ${uploading ? 'pointer-events-none opacity-70' : ''}`}
       >
         <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
           {uploading ? <Loader2 className="size-5 animate-spin" /> : <Upload className="size-5" />}
@@ -116,13 +127,15 @@ export function DocumentUploadDropzone({ types, uploading, onUpload }: DocumentU
           <span className="block text-sm font-semibold text-foreground">{summary}</span>
           <span className="mt-1 block text-sm text-muted-foreground">PDF, Office, or an image</span>
         </span>
-        <span className="flex flex-wrap justify-center gap-1.5">
-          {FORMATS.map((f) => (
-            <Badge key={f} variant="muted">
-              {f}
-            </Badge>
-          ))}
-        </span>
+        {!compact && (
+          <span className="flex flex-wrap justify-center gap-1.5">
+            {FORMATS.map((f) => (
+              <Badge key={f} variant="muted">
+                {f}
+              </Badge>
+            ))}
+          </span>
+        )}
         {/* Two co-equal, explicitly labeled pickers - not one big implicit
             click target plus one small button. A single <input> can't offer
             both "pick several files" and "pick a whole folder" at once
@@ -155,9 +168,11 @@ export function DocumentUploadDropzone({ types, uploading, onUpload }: DocumentU
             ("Open" / "Select Folder"), not an "Upload" button - no web page can
             relabel that native dialog. This line exists so that reads as
             expected, not as a bug. */}
-        <span className="text-xs text-muted-foreground">
-          Your browser&apos;s picker says &quot;Open&quot; or &quot;Select Folder&quot; — that&apos;s normal, just confirm your choice there.
-        </span>
+        {!compact && (
+          <span className="text-xs text-muted-foreground">
+            Your browser&apos;s picker says &quot;Open&quot; or &quot;Select Folder&quot; — that&apos;s normal, just confirm your choice there.
+          </span>
+        )}
         <input
           ref={filesInputRef}
           type="file"
@@ -179,7 +194,7 @@ export function DocumentUploadDropzone({ types, uploading, onUpload }: DocumentU
           onChange={(e) => e.target.files && setDiscovered(filesFromFileList(e.target.files))}
           disabled={uploading}
         />
-        <span className="text-xs text-muted-foreground">Up to 50 MB per file.</span>
+        {!compact && <span className="text-xs text-muted-foreground">Up to 50 MB per file.</span>}
       </div>
 
       <div className="flex flex-col justify-center gap-4 rounded-xl border border-border bg-card p-4">
@@ -206,11 +221,16 @@ export function DocumentUploadDropzone({ types, uploading, onUpload }: DocumentU
           </FieldLabel>
         )}
 
-        <p className="text-xs text-muted-foreground">
-          Each file keeps its own name as its title, and gets read and classified automatically. Pick a type here only if you want to set it yourself for every file in this batch.
-        </p>
+        {!compact && (
+          <p className="text-xs text-muted-foreground">
+            Each file keeps its own name as its title, and gets read and classified automatically. Pick a type here only if you want to set it yourself for every file in this batch.
+          </p>
+        )}
 
-        <Button type="button" onClick={() => void submit()} disabled={files.length === 0 || uploading}>
+        {helpVisible && <HelpPlacementSection value={help} onChange={setHelp} disabled={uploading} />}
+        {helpIncomplete && <p className="text-xs text-destructive">Choose a module for the Help guide, or untick it.</p>}
+
+        <Button type="button" onClick={() => void submit()} disabled={files.length === 0 || uploading || helpIncomplete}>
           {uploading ? (
             <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
           ) : (

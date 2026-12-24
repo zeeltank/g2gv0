@@ -143,7 +143,10 @@ export function useReleaseModules(enabled = true) {
 export const SEARCH_MIN = 2
 export const SEARCH_MAX = 80
 
-/** Search over lines and docs. It asks only for a query of the length the server accepts, and keeps the last answer on screen while the next one loads, so typing does not blank the list. */
+/**
+ * Search over lines and docs. It asks only for a query of the length the server accepts. While the next question is out it keeps the last answer on hand (`placeholderData`), and says so
+ * (`isPlaceholderData`): that answer belongs to other words, and the search dialog shows hits only once the question for what is typed now has been answered.
+ */
 export function useReleaseSearch(query: string, version: string | null, enabled = true) {
   const person = usePersonKey()
   const q = query.trim()

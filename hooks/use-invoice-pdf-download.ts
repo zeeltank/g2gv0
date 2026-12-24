@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react'
 
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { pdfFileName } from '@/lib/crm/pdf-file-name'
 import { crmService } from '@/services/crm'
 import { saveBlob } from '@/components/domain/hrms/hrit/payroll-management/shared/payroll-shell'
 
@@ -24,7 +25,7 @@ export function useInvoicePdfDownload() {
     setError(null)
     try {
       const blob = await crmService.downloadInvoicePdf(context, invoiceId)
-      saveBlob(`invoice-${invoiceNo ?? invoiceId}.pdf`, blob)
+      saveBlob(pdfFileName('invoice', invoiceNo, invoiceId), blob)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'This invoice PDF could not be produced.')
     } finally {

@@ -11,7 +11,14 @@
  *
  *   Grade        a selector of the tenant's grades PLUS "Add a new grade", because
  *                grades are not a master here and the first one has to come from
- *                somewhere.
+ *                somewhere. WHEN THE ORGANISATION HAS SAVED ITS OWN LADDER (Master
+ *                Setup > Designations and grades, 23 Dec 2026) the selector shows
+ *                that ladder instead: each grade with its designation ("G2 -
+ *                Executive", the stored text stays "G2"), in the saved order, and
+ *                no "Add a new grade" because the list is the organisation's. A
+ *                grade already on a record that is not on the ladder still shows,
+ *                marked "not on the list": nothing is refused, the ladder is
+ *                offered and not enforced.
  *   Job title    a selector of the tenant's job roles. Free text is offered only
  *                when the tenant has configured NO job roles, so the list is
  *                never bypassed by habit.
@@ -22,19 +29,32 @@ import * as React from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
+import { gradeText } from '@/lib/master-setup/designation-grades'
+import type { MobilityGradeStep } from '@/services/talent/mobility'
 
 export interface FieldOption {
   value: string
   label: string
+  /**
+   * Words shown after the label ("Executive" after "G2" reads "G2 - Executive"). The stored value stays the label: it is what a record keeps and what a typed value is compared
+   * with, so a designation never changes what is saved.
+   */
+  detail?: string
 }
 
 const ADD_NEW = '__add_new__'
 const NOTHING = '__nothing__'
 
+/** The entry that lets a person type a grade that is not in the list. Offered only while the organisation keeps no ladder of its own. */
+export const ADD_GRADE_LABEL = 'Add a new grade…'
+
 /**
  * The options the select shows: the list, plus the record's current value when it
  * is not on the list (so editing never blanks it), plus - when asked - the
  * "add a new one" entry. Pure, so it is testable.
+ *
+ * An option with a `detail` shows it after its label; the value it stands for is
+ * still the label alone.
  */
 export function choiceOptions(
   options: FieldOption[],
@@ -45,10 +65,28 @@ export function choiceOptions(
   const known = options.some((option) => option.label.toLowerCase() === typed.toLowerCase())
   return [
     { value: NOTHING, label: emptyLabel },
-    ...options.map((option) => ({ value: option.label, label: option.label })),
+    ...options.map((option) => ({ value: option.label, label: gradeText(option.label, option.detail) })),
     ...(typed && !known ? [{ value: typed, label: `${typed} (not on the list)` }] : []),
     ...(addLabel ? [{ value: ADD_NEW, label: addLabel }] : []),
   ]
+}
+
+/**
+ * What the grade drop-downs of Mobility (job, edit job, record promotion) offer, from the answer of `/mobility/filters`.
+ *
+ * With the organisation's own ladder (`grade_ladder`, present only when it has saved one): the ladder, in its order, each grade with its designation, and NO "Add a new grade" entry,
+ * because the list is the organisation's. Without one: exactly what it always was, the grades already typed on the jobs (`grades`) and the "Add a new grade" entry. Pure, so it is testable.
+ *
+ * Nothing is refused here or anywhere: a grade a record already holds that is not on the ladder still shows in its drop-down (`choiceOptions` keeps it, marked "not on the list").
+ */
+export function gradeChoices(filters: { grades?: FieldOption[]; grade_ladder?: MobilityGradeStep[] } | null | undefined): { options: FieldOption[]; addLabel: string | undefined } {
+  const ladder = filters?.grade_ladder ?? []
+
+  if (ladder.length > 0) {
+    return { options: ladder.map((step) => ({ value: step.grade, label: step.grade, ...(step.designation ? { detail: step.designation } : {}) })), addLabel: undefined }
+  }
+
+  return { options: filters?.grades ?? [], addLabel: ADD_GRADE_LABEL }
 }
 
 /** The select's value for the record's current text: the matching option, the text itself, or "nothing". */

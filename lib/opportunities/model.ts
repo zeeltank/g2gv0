@@ -76,22 +76,53 @@ export function readLossReasons(raw: unknown): OpportunityLossReasonOption[] | u
   return out
 }
 
-/** The pipeline answer's data with its `lossReasons` read; the key is left out when the server did not say, so an older server's answer comes back as it was. */
+/** A stage of the pipeline answer (`won` or `lost`): text with something in it, else `undefined`. */
+function readOutcomeStage(raw: unknown): string | undefined {
+  return typeof raw === 'string' && raw.trim() !== '' ? raw : undefined
+}
+
+/**
+ * The pipeline answer's data with its `lossReasons` read, and the organisation's own `won` and `lost` stages (Master Setup > Won and lost stages) when the server said them. A key the server did not
+ * say is left out, so an older server's answer, and the answer of an organisation that chose nothing, come back as they were.
+ */
 export function withPipelineReasons(data: CrmOpportunityPipelineResponse['data']): CrmOpportunityPipelineResponse['data'] {
-  const { lossReasons: raw, ...rest } = data as CrmOpportunityPipelineResponse['data'] & { lossReasons?: unknown }
+  const { lossReasons: raw, won: rawWon, lost: rawLost, ...rest } = data as CrmOpportunityPipelineResponse['data'] & { lossReasons?: unknown; won?: unknown; lost?: unknown }
   const read = readLossReasons(raw)
-  return read === undefined ? rest : { ...rest, lossReasons: read }
+  const won = readOutcomeStage(rawWon)
+  const lost = readOutcomeStage(rawLost)
+
+  return { ...rest, ...(read === undefined ? {} : { lossReasons: read }), ...(won === undefined ? {} : { won }), ...(lost === undefined ? {} : { lost }) }
 }
 
 // ── The stage ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Closed Lost, however the stage is spelled in the picklist (the server compares without regard to case too). */
-export function isClosedLost(stage: string | null | undefined): boolean {
-  return (stage ?? '').trim().toLowerCase() === 'closed lost'
+/** The stage that means a deal was lost until an organisation chooses another one (Master Setup > Won and lost stages): what the server has always called it. */
+export const CLOSED_LOST = 'Closed Lost'
+
+/** The stage that means a deal was won until an organisation chooses another one. */
+export const CLOSED_WON = 'Closed Won'
+
+/** The stage this organisation's pipeline answer says means lost, else `Closed Lost`. */
+export function lostStageOf(answer: { lost?: string | null | undefined } | null | undefined): string {
+  return readOutcomeStage(answer?.lost) ?? CLOSED_LOST
 }
 
-/** A move INTO Closed Lost: the only moment a reason is asked for (editing a deal that is already lost does not ask again). */
-export const entersClosedLost = (fromStage: string | null | undefined, toStage: string | null | undefined): boolean => isClosedLost(toStage) && !isClosedLost(fromStage)
+/** The stage this organisation's pipeline answer says means won, else `Closed Won`. */
+export function wonStageOf(answer: { won?: string | null | undefined } | null | undefined): string {
+  return readOutcomeStage(answer?.won) ?? CLOSED_WON
+}
+
+/**
+ * The lost stage, however the stage is spelled in the picklist (the server compares without regard to case too). `lostStage` is the organisation's own lost stage from the pipeline answer
+ * (`lostStageOf`); without it, `Closed Lost`, as it has always been.
+ */
+export function isClosedLost(stage: string | null | undefined, lostStage: string = CLOSED_LOST): boolean {
+  return (stage ?? '').trim().toLowerCase() === lostStage.trim().toLowerCase()
+}
+
+/** A move INTO the lost stage: the only moment a reason is asked for (editing a deal that is already lost does not ask again). */
+export const entersClosedLost = (fromStage: string | null | undefined, toStage: string | null | undefined, lostStage: string = CLOSED_LOST): boolean =>
+  isClosedLost(toStage, lostStage) && !isClosedLost(fromStage, lostStage)
 
 // ── The words ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -178,16 +209,16 @@ export function reasonChoices(reasons: readonly OpportunityLossReasonOption[], c
  * The reason part of a create or edit request: only for a deal that ends up Closed Lost (the server refuses a code on any other, and clears it when a lost
  * deal is reopened). On an edit it is left out when the person did not change it, and a cleared one is sent as null.
  */
-export function lossReasonPayload(stage: string | null | undefined, chosen: string, original: string | null, editing: boolean): { lossReasonCode?: string | null } {
-  if (!isClosedLost(stage)) return {}
+export function lossReasonPayload(stage: string | null | undefined, chosen: string, original: string | null, editing: boolean, lostStage: string = CLOSED_LOST): { lossReasonCode?: string | null } {
+  if (!isClosedLost(stage, lostStage)) return {}
   const code = chosen.trim()
   if (code === '') return editing && original ? { lossReasonCode: null } : {}
   return editing && original === code ? {} : { lossReasonCode: code }
 }
 
-/** The body of a stage move from the board. A reason goes with a move into Closed Lost only; the free text only when the person wrote some. */
-export function stageChangePayload(stage: string, answer?: { code: string; note: string }): CrmOpportunityStageChangePayload {
-  if (!isClosedLost(stage) || !answer) return { salesStage: stage }
+/** The body of a stage move from the board. A reason goes with a move into the lost stage only; the free text only when the person wrote some. */
+export function stageChangePayload(stage: string, answer?: { code: string; note: string }, lostStage: string = CLOSED_LOST): CrmOpportunityStageChangePayload {
+  if (!isClosedLost(stage, lostStage) || !answer) return { salesStage: stage }
   const code = answer.code.trim()
   const note = answer.note.trim()
   return { salesStage: stage, ...(code !== '' ? { lossReasonCode: code } : {}), ...(note !== '' ? { closeReason: note } : {}) }

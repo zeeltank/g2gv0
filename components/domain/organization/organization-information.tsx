@@ -2,28 +2,31 @@
 
 import type { ReactNode } from 'react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { Building2, Globe, Mail, Network, Pencil, Phone, Plus } from 'lucide-react'
+import { Globe, Mail, Pencil, Phone, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { SectionCard, ReadField, AccessDenied } from './components'
+import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
+import { SectionCard, AccessDenied } from './components'
 import { getAccess, roleLabel, type Role } from '@/lib/gtg-roles'
 import { useAuth } from '@/components/auth/gtg-auth'
 import { getLaravelContext } from '@/lib/laravel-context'
-import type { CustomFieldsPayload } from '@/lib/fields/types'
 import {
   organizationService,
   type LaravelOrgDetail,
   type OrganizationIdentity,
 } from '@/services/organization'
+import { employeeRecordService, type DialCodeOption } from '@/services/organization/employee-record'
+import {
+  countryName,
+  phoneDisplay,
+  profileSavePayload,
+  readAddress,
+  readPhone,
+  type ProfileAddressSource,
+  type ProfileFormValues,
+} from './organization-profile-model'
+import { SisterCompanyCard } from './sister-company-card'
+import { SisterCompanyDialog, type SisterRecord, type SisterSave } from './sister-company-dialog'
 
 const LazyOrganizationInformationEditPanel = lazy(() =>
   import('@/domain/organization/organization-information-edit-panel').then((module) => ({
@@ -31,20 +34,22 @@ const LazyOrganizationInformationEditPanel = lazy(() =>
   })),
 )
 
-function ViewReadField({ label, value }: { label: string; value: ReactNode }) {
-  return <ReadField label={label} value={value} />
-}
+/**
+ * The profile as the server sends it. The service's own type does not name `registered_address_parts` (the address in six parts) yet, so it is added here, locally.
+ */
+type OrgRecord = LaravelOrgDetail & ProfileAddressSource
 
-function splitAddress(address?: string | null) {
-  const parts = (address ?? '').split(',').map((part) => part.trim())
-  return {
-    line1: parts[0] ?? '',
-    line2: parts[1] ?? '',
-    city: parts[2] ?? '',
-    state: parts[3] ?? '',
-    postal: parts[4] ?? '',
-    country: parts[5] ?? '',
-  }
+/**
+ * A label over its value. The label is written in sentence case in muted text: the shared `ReadField` draws every label in capitals with wide tracking, which this screen's
+ * design rules do not allow, so the screen draws its own.
+ */
+function ViewReadField({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm font-medium text-foreground">{value || '—'}</dd>
+    </div>
+  )
 }
 
 /**
@@ -60,13 +65,24 @@ function splitAddress(address?: string | null) {
  * name and email beside a different company's registration number, industry,
  * address and headcount, with nothing to tell them apart.
  *
- * Blank now stays blank. `ReadField` renders an em dash for an empty value, and
+ * Blank now stays blank. `ViewReadField` renders an em dash for an empty value, and
  * the screen says plainly when the profile has not been filled in.
  *
  * `fax` and `founded` are gone entirely rather than blanked: `org_details` has
  * no such columns, so those two fields could ONLY ever have shown the fixture.
+ *
+ * ── THE ADDRESS AND THE PHONE ───────────────────────────────────────────────
+ *
+ * The address used to be cut at its commas and handed out BY POSITION (line 1, line 2,
+ * city, state, postal code, country), so an address with no second line showed "Adajan
+ * Patiya" as the City, "Surat" as the State and "Gujarat" as the Postal code. It is now
+ * read from the six parts the server returns, and never cut here.
+ *
+ * The phone was `${country_code} ${mobile_no}`: a number that still carried its own
+ * "+91" printed it twice, and an empty one printed "+91" alone. It is the code and the
+ * digits now, and nothing at all when there are no digits.
  */
-function mapOrgProfile(data?: LaravelOrgDetail) {
+function mapOrgProfile(data?: OrgRecord, dials: readonly string[] = []) {
   const employeeCount = Number(data?.employee_count)
 
   return {
@@ -86,8 +102,8 @@ function mapOrgProfile(data?: LaravelOrgDetail) {
     udyamNumber: data?.udyam_registration_no ?? '',
     website: data?.website ?? '',
     email: data?.email ?? '',
-    phone: `${data?.country_code ?? ''} ${data?.mobile_no ?? ''}`.trim(),
-    address: splitAddress(data?.registered_address),
+    phone: phoneDisplay(data?.mobile_no, data?.country_code, dials),
+    address: readAddress(data),
     totalEmployees: Number.isFinite(employeeCount) && employeeCount > 0 ? employeeCount : null,
   }
 }
@@ -101,6 +117,15 @@ function mapOrgProfile(data?: LaravelOrgDetail) {
  */
 function isProfileIncomplete(org: ReturnType<typeof mapOrgProfile>) {
   return !org.registrationNumber || !org.industry || !org.address.line1
+}
+
+/** What a profile that is not complete still lacks, in the words of the form. */
+function missingFrom(org: ReturnType<typeof mapOrgProfile>) {
+  return [
+    !org.registrationNumber ? 'registration number' : '',
+    !org.industry ? 'industry' : '',
+    !org.address.line1 ? 'registered address' : '',
+  ].filter(Boolean)
 }
 
 /**
@@ -123,126 +148,6 @@ function isProfileIncomplete(org: ReturnType<typeof mapOrgProfile>) {
  * next line. It is read from there now, and the prop survives only so the
  * showcase can preview the screen as somebody else.
  */
-/**
- * Add one subsidiary.
- *
- * Only the fields the card actually shows, plus the two the server needs to
- * store a usable row. Asking for eight fields to add a name nobody will read is
- * how a form stops being filled in.
- */
-function AddSisterCompanyDialog({
-  open,
-  saving,
-  onCancel,
-  onSave,
-}: {
-  open: boolean
-  saving: boolean
-  onCancel: () => void
-  onSave: (sister: {
-    legal_name: string
-    cin: string
-    registered_address: string
-    industry: string
-    employee_count: string
-  }) => void
-}) {
-  const [form, setForm] = useState({
-    legal_name: '',
-    cin: '',
-    registered_address: '',
-    industry: '',
-    employee_count: '',
-  })
-
-  const set = (field: keyof typeof form, value: string) =>
-    setForm((current) => ({ ...current, [field]: value }))
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          onCancel()
-          setForm({ legal_name: '', cin: '', registered_address: '', industry: '', employee_count: '' })
-        }
-      }}
-    >
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Add a sister company</DialogTitle>
-          <DialogDescription>
-            A subsidiary or branch of this organisation.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Legal name
-            </span>
-            <Input
-              value={form.legal_name}
-              onChange={(event) => set('legal_name', event.target.value)}
-              placeholder="Registered name of the subsidiary"
-            />
-          </label>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Registration number
-              </span>
-              <Input value={form.cin} onChange={(event) => set('cin', event.target.value)} />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Industry
-              </span>
-              <Input
-                value={form.industry}
-                onChange={(event) => set('industry', event.target.value)}
-              />
-            </label>
-          </div>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Registered address
-            </span>
-            <Input
-              value={form.registered_address}
-              onChange={(event) => set('registered_address', event.target.value)}
-            />
-          </label>
-
-          <label className="flex flex-col gap-1.5 sm:w-1/2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Employees
-            </span>
-            <Input
-              type="number"
-              min={0}
-              value={form.employee_count}
-              onChange={(event) => set('employee_count', event.target.value)}
-            />
-          </label>
-        </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={onCancel} disabled={saving}>
-            Cancel
-          </Button>
-          {/* A name is the one thing a card cannot be drawn without. */}
-          <Button onClick={() => onSave(form)} disabled={saving || form.legal_name.trim() === ''}>
-            {saving ? 'Adding…' : 'Add sister company'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 export function OrganizationInformation({ role }: { role?: Role }) {
   const { user } = useAuth()
   // An explicit prop wins (the showcase previews other roles); otherwise this is
@@ -250,7 +155,7 @@ export function OrganizationInformation({ role }: { role?: Role }) {
   const effectiveRole = role ?? user?.role
   const access = effectiveRole ? getAccess('organization-information', effectiveRole) : 'none'
   const [editing, setEditing] = useState(false)
-  const [orgData, setOrgData] = useState<LaravelOrgDetail>()
+  const [orgData, setOrgData] = useState<OrgRecord>()
   /**
    * The organisation's identity, from `school_setup` rather than `org_details`.
    *
@@ -273,23 +178,22 @@ export function OrganizationInformation({ role }: { role?: Role }) {
    */
   const [industries, setIndustries] = useState<string[]>([])
   const [organisationTypes, setOrganisationTypes] = useState<string[]>([])
-  /**
-   * The organisation's real departments, for the structure preview.
-   *
-   * That preview rendered the literal list ['Engineering', 'Human Resources',
-   * 'Sales & Marketing', 'Finance'] for every tenant on the platform — a
-   * picture of a company that does not exist, on a screen titled "Organization
-   * Structure".
-   */
-  const [departments, setDepartments] = useState<
-    { id: number; name: string; parentId: number | null; head: string; employees: number }[]
-  >([])
-  /** The Add Sister Company dialog, and whether a save is in flight. */
-  const [addingSister, setAddingSister] = useState(false)
-  const [savingSister, setSavingSister] = useState(false)
+  /** The calling codes for the phone number, India first. Empty until they arrive, or when they cannot be read: the code that is stored stays the only choice then. */
+  const [dialCodes, setDialCodes] = useState<DialCodeOption[]>([])
+  /** The sister company dialog: closed (null), adding (`sister: null`) or changing one of them. */
+  const [sisterDialog, setSisterDialog] = useState<{ sister: SisterRecord | null } | null>(null)
+  const [sisterBusy, setSisterBusy] = useState(false)
+  /** Why the last save in the dialog was refused, in the server's words. */
+  const [sisterError, setSisterError] = useState<string | null>(null)
+  /** What the last add, change or removal said. It is drawn inside the Sister companies card, where the person is looking, and not at the top of a long page. */
+  const [sisterNotice, setSisterNotice] = useState<{ refused: boolean; text: string } | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [notice, setNotice] = useState('')
+  /** A profile Save that is on its way, and why the last one was refused (the edit form shows it beside its Save button). */
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const context = useMemo(() => getLaravelContext(user), [user])
+  const { confirm, confirmDialog } = useConfirm()
 
   const loadOrganization = useCallback((activeRef: { active: boolean }) => {
     setIsLoading(true)
@@ -320,6 +224,15 @@ export function OrganizationInformation({ role }: { role?: Role }) {
             )
           })
           .catch(() => {})
+        // The calling codes, fetched once and left empty on a failure for the same reason.
+        employeeRecordService
+          .options(context)
+          .then((optionsResponse) => {
+            if (!activeRef.active) return
+
+            setDialCodes(Array.isArray(optionsResponse.data?.dial_codes) ? optionsResponse.data.dial_codes : [])
+          })
+          .catch(() => {})
         // A newly loaded logo deserves a fresh attempt; without this, one failed
         // load would keep the monogram for the rest of the session.
         setLogoBroken(false)
@@ -340,64 +253,13 @@ export function OrganizationInformation({ role }: { role?: Role }) {
     }
   }, [loadOrganization])
 
-  /*
-   * The structure preview shows THIS organisation's departments.
-   *
-   * A failure here is deliberately silent: the preview is illustrative, and a
-   * departments call falling over must not take down the profile beside it.
-   * An empty list renders as "no departments yet", which is the truth.
-   */
-  useEffect(() => {
-    let active = true
-
-    queueMicrotask(() => {
-      organizationService
-        .getDepartmentsManagement(context)
-        .then((response) => {
-          if (!active) return
-          // `departments` is the flat ordered list; `main_departments` is the
-          // tree's top level and is always present.
-          const rows = response.departments ?? response.main_departments ?? []
-
-          /*
-           * KEEP THE HEAD AND THE HEADCOUNT.
-           *
-           * This used to map to `{ id, name }` and discard everything else - on a
-           * card titled "Organization Structure". The response already carries,
-           * per department: `head_name` (resolved to a full name by the server),
-           * `employee_count` (a live subquery against tbluser), `parent_id`, and a
-           * ready-made two-level tree.
-           *
-           * So the screen was making a request, receiving an org chart, and
-           * rendering a row of name-only chips truncated at eight.
-           */
-          setDepartments(
-            rows
-              .map((row) => ({
-                id: Number(row.id),
-                name: String(row.department ?? ''),
-                parentId: row.parent_id === null || row.parent_id === undefined ? null : Number(row.parent_id),
-                head: (row.head_name ?? '').trim(),
-                employees: Number(row.employee_count ?? 0),
-              }))
-              .filter((row) => row.name !== ''),
-          )
-        })
-        .catch(() => {
-          if (active) setDepartments([])
-        })
-    })
-
-    return () => {
-      active = false
-    }
-  }, [context])
-
   if (access === 'none') {
     return <AccessDenied role={effectiveRole ? roleLabel(effectiveRole) : ''} />
   }
 
-  const org = mapOrgProfile(orgData)
+  const dialValues = dialCodes.map((row) => row.dial_code)
+  const org = mapOrgProfile(orgData, dialValues)
+  const phone = readPhone(orgData?.mobile_no, orgData?.country_code, dialValues)
   const editData = {
     id: orgData?.id,
     organizationName: org.name,
@@ -414,16 +276,16 @@ export function OrganizationInformation({ role }: { role?: Role }) {
     panNo: orgData?.pan ?? '',
     udyamNumber: orgData?.udyam_registration_no ?? '',
     website: org.website,
-    companyDescription: '',
     email: org.email,
-    phone: orgData?.mobile_no ?? org.phone,
-    alternatePhone: '',
+    // The number WITHOUT its code, and the code on its own: the form shows them in two boxes.
+    phone: phone.number,
+    phoneCountryCode: phone.dial,
     addressLine1: org.address.line1,
     addressLine2: org.address.line2,
-    country: org.address.country,
+    country: org.address.countryCode,
     state: org.address.state,
     city: org.address.city,
-    postalCode: org.address.postal,
+    postalCode: org.address.postalCode,
     brandName: org.name,
     tagline: '',
     brandDescription: '',
@@ -440,154 +302,90 @@ export function OrganizationInformation({ role }: { role?: Role }) {
     totalEmployees: org.totalEmployees,
   }
 
-  async function saveOrganization(data: {
-    organizationName: string
-    organizationCode: string
-    industryType: string
-    registrationNo: string
-    gstNo: string
-    panNo: string
-    website: string
-    email: string
-    phone: string
-    addressLine1: string
-    addressLine2: string
-    city: string
-    state: string
-    postalCode: string
-    country: string
-    workingDays: string[]
-    /** The legal form, now a real column rather than a discarded dropdown. */
-    organizationType: string
-    udyamNumber: string
-    logoFile?: File
-    customFields?: CustomFieldsPayload
-  }) {
-    try {
-      await organizationService.saveOrganizationProfile(context, {
-        legal_name: data.organizationName,
-        cin: data.registrationNo || data.organizationCode,
-        gstin: data.gstNo,
-        pan: data.panNo,
-        registered_address: [
-          data.addressLine1,
-          data.addressLine2,
-          data.city,
-          data.state,
-          data.postalCode,
-          data.country,
-        ].filter(Boolean).join(', '),
-        industry: data.industryType,
-        /*
-         * `employee_count` IS NO LONGER SENT, and that is the fix rather than an
-         * omission.
-         *
-         * This was `String(org.totalEmployees)`. `totalEmployees` was null for
-         * every organisation - nothing on the screen could set it - so every save
-         * wrote the literal four-character string "null" into the column. The next
-         * load parsed it as NaN and showed a dash, so the field re-poisoned itself
-         * on each submit and could never recover.
-         *
-         * The headcount is now COUNTED by the server from staff records, so there
-         * is nothing here to send. The old column is left alone for any caller
-         * still reading it.
-         */
-        organization_type: data.organizationType,
-        udyam_registration_no: data.udyamNumber,
-        work_week: data.workingDays.join(','),
-        mobile_no: data.phone,
-        country_code: '+91',
-        email: data.email,
-        website: data.website,
-        logo: data.logoFile,
-        custom_fields: data.customFields,
-      })
-      const refreshed = await organizationService.getOrganizationProfile(context)
-      setOrgData(refreshed.org_data?.[0])
-      setIdentity(refreshed.identity)
-      setLogoBroken(false)
-      setEditing(false)
-      setNotice('Organization profile updated successfully.')
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Failed to save organization profile.')
-    }
+  /** Read the profile again, so the screen shows what the server holds (including the sister companies it lists). */
+  async function reloadProfile() {
+    const refreshed = await organizationService.getOrganizationProfile(context)
+    setOrgData(refreshed.org_data?.[0])
+    setIdentity(refreshed.identity)
+    setLogoBroken(false)
   }
 
   /**
-   * Add one subsidiary.
-   *
-   * ── WHY THIS RESENDS EVERYTHING ─────────────────────────────────────────
-   *
-   * Two server behaviours force it, and getting either wrong destroys data:
-   *
-   *   1. organizationDetails::updateOrCreate writes EVERY organisation column
-   *      from the request (organizationDetailsController.php:120-136). A field
-   *      the payload omits is written as NULL. So posting only the sister list
-   *      would blank the organisation's own name, address and registration.
-   *   2. The sister write is a full replace — it deletes every row for this
-   *      org and reinserts what was sent (`:169-172`). So the existing
-   *      subsidiaries have to travel with the new one or they are deleted.
-   *
-   * Hence: the current org record, plus every existing sister, plus the new one.
+   * Save the profile. The request is built by `profileSavePayload`: the six address parts, the number and its code, and NO list of sister companies. A sister company is added,
+   * changed and removed on its own, one at a time (below), so nothing here can replace them or erase what a card does not show.
    */
-  async function addSisterCompany(sister: {
-    legal_name: string
-    cin: string
-    registered_address: string
-    industry: string
-    employee_count: string
-  }) {
-    setSavingSister(true)
-
+  async function saveOrganization(data: ProfileFormValues) {
+    setSaving(true)
+    setSaveError(null)
     try {
-      const payload: Record<string, string | File | undefined> = {
-        // The organisation's own record, unchanged. See (1) above.
-        legal_name: org.name,
-        cin: orgData?.cin ?? '',
-        gstin: orgData?.gstin ?? '',
-        pan: orgData?.pan ?? '',
-        registered_address: orgData?.registered_address ?? '',
-        industry: org.industry,
-        employee_count: orgData?.employee_count ? String(orgData.employee_count) : '',
-        work_week: orgData?.work_week ?? '',
-        mobile_no: orgData?.mobile_no ?? '',
-        country_code: orgData?.country_code ?? '+91',
-        email: org.email,
-        website: org.website,
-      }
-
-      // Existing subsidiaries first, then the new one. See (2) above.
-      const all = [
-        ...sisters.map((row) => ({
-          legal_name: row.legal_name ?? '',
-          cin: row.cin ?? '',
-          registered_address: row.registered_address ?? '',
-          industry: row.industry ?? '',
-          employee_count: row.employee_count ? String(row.employee_count) : '',
-          work_week: row.work_week ?? '',
-        })),
-        { ...sister, work_week: '' },
-      ]
-
-      all.forEach((row, index) => {
-        Object.entries(row).forEach(([field, value]) => {
-          payload[`sister_companies[${index}][${field}]`] = value
-        })
-      })
-
-      await organizationService.saveOrganizationProfile(context, payload)
-
-      const refreshed = await organizationService.getOrganizationProfile(context)
-      setOrgData(refreshed.org_data?.[0])
-      setIdentity(refreshed.identity)
-      setLogoBroken(false)
-      setAddingSister(false)
-      setNotice(`${sister.legal_name} added.`)
+      await organizationService.saveOrganizationProfile(context, profileSavePayload(data))
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not add the sister company.')
-    } finally {
-      setSavingSister(false)
+      setSaveError(error instanceof Error ? error.message : 'The profile could not be saved.')
+      setSaving(false)
+      return
     }
+    try {
+      await reloadProfile()
+      setNotice('Profile saved.')
+    } catch {
+      setNotice('Profile saved. It could not be read again: reload the page to see it.')
+    }
+    setSaving(false)
+    setEditing(false)
+  }
+
+  /**
+   * What an add, a change or a removal says once the server has answered: the list is read again, so a card is what the server holds and not what this screen guessed.
+   * A list that cannot be read again is said so, and the screen keeps the old one.
+   */
+  async function sisterDone(text: string) {
+    try {
+      await reloadProfile()
+      setSisterNotice({ refused: false, text })
+    } catch {
+      setSisterNotice({ refused: false, text: `${text} The list could not be read again: reload the page to see it.` })
+    }
+  }
+
+  /** Add one sister company, or save the changes to the one the dialog was opened on. The dialog stays open, with the reason, when the server refuses. */
+  const saveSister: SisterSave = async (input, logo) => {
+    const target = sisterDialog?.sister ?? null
+    setSisterBusy(true)
+    setSisterError(null)
+    try {
+      if (target) {
+        await employeeRecordService.sisterCompanies.update(context, Number(target.id), input, { logo: logo.file, removeLogo: logo.remove })
+      } else {
+        await employeeRecordService.sisterCompanies.add(context, input, logo.file)
+      }
+    } catch (error) {
+      setSisterError(error instanceof Error ? error.message : 'The sister company could not be saved.')
+      setSisterBusy(false)
+      return
+    }
+    setSisterDialog(null)
+    setSisterBusy(false)
+    await sisterDone(`${input.legal_name} ${target ? 'saved' : 'added'}.`)
+  }
+
+  /** Ask once, then remove. When the server refuses (something still refers to the company) its sentence, which names what, is shown in the card. */
+  async function removeSister(sister: SisterRecord) {
+    const name = (sister.legal_name ?? '').trim() || 'this sister company'
+    const sure = await confirm({
+      title: `Remove ${name}?`,
+      description: 'It will no longer be listed as a sister company. This cannot be undone.',
+      confirmLabel: 'Remove',
+    })
+    if (!sure) return
+
+    setSisterNotice(null)
+    try {
+      await employeeRecordService.sisterCompanies.remove(context, Number(sister.id))
+    } catch (error) {
+      setSisterNotice({ refused: true, text: error instanceof Error ? error.message : `${name} could not be removed.` })
+      return
+    }
+    await sisterDone(`${name} removed.`)
   }
 
   if (editing) {
@@ -604,7 +402,13 @@ export function OrganizationInformation({ role }: { role?: Role }) {
           industries={industries}
           organisationTypes={organisationTypes}
           storedLogoUrl={identity?.logo_url ?? null}
-          onCancel={() => setEditing(false)}
+          dialCodes={dialCodes}
+          saving={saving}
+          saveError={saveError}
+          onCancel={() => {
+            setSaveError(null)
+            setEditing(false)
+          }}
           onSave={saveOrganization}
         />
       </Suspense>
@@ -612,6 +416,8 @@ export function OrganizationInformation({ role }: { role?: Role }) {
   }
 
   const canEdit = access === 'full'
+  /** A sister company hangs off the profile's own record, so there is nothing to add one to until the profile has been saved once. */
+  const canAddSister = canEdit && Boolean(orgData?.id)
   /*
    * `identity` comes from `school_setup`, which has a row for every tenant, and
    * falls back to `org_details.logo` server-side. Reading it from `org_details`
@@ -620,21 +426,7 @@ export function OrganizationInformation({ role }: { role?: Role }) {
    */
   const logoUrl = logoBroken ? null : (identity?.logo_url ?? null)
 
-  /*
-   * The tree, derived here rather than asking for it.
-   *
-   * `main_departments` / `sub_departments` come back from the API already
-   * shaped, but the flat `departments` list is what this screen receives, and a
-   * parent that is missing from the list (soft-deleted, or outside the page)
-   * would orphan its children. Treating "no parent, or a parent I cannot see" as
-   * top-level means every department is rendered exactly once.
-   */
-  const byId = new Set(departments.map((department) => department.id))
-  const topLevel = departments.filter(
-    (department) => department.parentId === null || !byId.has(department.parentId),
-  )
-  const childrenOf = (id: number) => departments.filter((department) => department.parentId === id)
-  const sisters = orgData?.sistersOrg ?? orgData?.sisters_org ?? []
+  const sisters: SisterRecord[] = orgData?.sistersOrg ?? orgData?.sisters_org ?? []
   // Up to three initials from the organisation's own name.
   const initials = org.name
     .split(/\s+/)
@@ -642,36 +434,25 @@ export function OrganizationInformation({ role }: { role?: Role }) {
     .slice(0, 3)
     .map((word) => word[0]?.toUpperCase() ?? '')
     .join('')
-  // Only the parts that exist. The template literal produced ", , , ,  ," for a
-  // blank address, which reads as data rather than as absence.
-  const fullAddress = [
-    org.address.line1,
-    org.address.line2,
-    org.address.city,
-    [org.address.state, org.address.postal].filter(Boolean).join(' '),
-    org.address.country,
-  ]
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .join(', ')
+  const missing = missingFrom(org)
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Badge variant="outline">{org.organizationType}</Badge>
-          {access === 'view' && <Badge variant="outline">View Only</Badge>}
+          {org.organizationType && <Badge variant="outline">{org.organizationType}</Badge>}
+          {access === 'view' && <Badge variant="outline">View only</Badge>}
         </div>
         {canEdit && (
           <Button onClick={() => setEditing(true)}>
             <Pencil className="size-4" aria-hidden="true" />
-            Edit Information
+            Edit information
           </Button>
         )}
       </div>
       {(isLoading || notice) && (
-        <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
-          {isLoading ? 'Loading organization profile...' : notice}
+        <div role="status" className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+          {isLoading ? 'Loading profile…' : notice}
         </div>
       )}
 
@@ -681,31 +462,25 @@ export function OrganizationInformation({ role }: { role?: Role }) {
         * There was no such state, because there could not be: every blank field
         * was filled from a fixture, so an untouched profile looked complete and
         * belonged to somebody else. Now that blanks stay blank, the screen has
-        * to say what the blanks mean and what to do about them.
+        * to say what the blanks mean - in one line, with the one thing to do.
         */}
       {!isLoading && isProfileIncomplete(org) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/5 px-4 py-3">
           <div className="flex flex-col gap-0.5">
-            <span className="text-sm font-semibold text-foreground">
-              Your organisation profile is not complete yet
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {org.name
-                ? `We have ${org.name}'s name and contact details. The registration number, industry and registered address are still missing.`
-                : 'Add your legal name, registration number, industry and registered address so the rest of the product can use them.'}
-            </span>
+            <span className="text-sm font-medium text-foreground">The profile is not complete</span>
+            <span className="text-xs text-muted-foreground">Still missing: {missing.join(', ')}.</span>
           </div>
           {canEdit && (
-            <Button size="sm" onClick={() => setEditing(true)}>
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
               <Pencil className="size-4" aria-hidden="true" />
-              Complete it now
+              Complete the profile
             </Button>
           )}
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <SectionCard title="Company Logo" className="lg:col-span-1">
+        <SectionCard title="Company logo" className="lg:col-span-1">
           <div className="flex flex-col items-center gap-4">
             {/*
               ══════════════════════════════════════════════════════════════════
@@ -738,7 +513,7 @@ export function OrganizationInformation({ role }: { role?: Role }) {
               />
             ) : (
               <div
-                className="flex size-28 items-center justify-center rounded-2xl bg-primary text-3xl font-bold text-primary-foreground shadow-md"
+                className="flex size-28 items-center justify-center rounded-2xl bg-primary text-3xl font-semibold text-primary-foreground shadow-md"
                 aria-hidden="true"
               >
                 {initials || '—'}
@@ -756,7 +531,7 @@ export function OrganizationInformation({ role }: { role?: Role }) {
                 dashboard instead of contradicting it.
               */}
               <ViewReadField
-                label="Total Employees"
+                label="Total employees"
                 value={
                   identity?.employee_count === undefined || identity?.employee_count === null
                     ? ''
@@ -768,12 +543,12 @@ export function OrganizationInformation({ role }: { role?: Role }) {
         </SectionCard>
 
         <SectionCard
-          title="Company Details"
+          title="Company details"
           description="Core registration and identity information."
           className="lg:col-span-2"
         >
           <dl className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
-            <ViewReadField label="Company Name" value={org.name} />
+            <ViewReadField label="Company name" value={org.name} />
             {/*
               "Company Code" is gone, and that is a fix rather than a removal.
               It and "Registration Number" were BOTH bound to `org_details.cin`,
@@ -781,7 +556,7 @@ export function OrganizationInformation({ role }: { role?: Role }) {
               overwrote the other. CIN is the registration number; there was never
               a second thing to show.
             */}
-            <ViewReadField label="Registration Number (CIN)" value={org.registrationNumber} />
+            <ViewReadField label="Registration number (CIN)" value={org.registrationNumber} />
             {/*
               GSTIN and PAN were stored, validated and round-tripped through the
               edit panel - and rendered NOWHERE. An organisation could not see its
@@ -789,16 +564,20 @@ export function OrganizationInformation({ role }: { role?: Role }) {
             */}
             <ViewReadField label="GSTIN" value={orgData?.gstin ?? ''} />
             <ViewReadField label="PAN" value={orgData?.pan ?? ''} />
-            <ViewReadField label="Udyam Registration" value={orgData?.udyam_registration_no ?? ''} />
+            <ViewReadField label="Udyam registration" value={orgData?.udyam_registration_no ?? ''} />
             <ViewReadField label="Industry" value={org.industry} />
-            <ViewReadField label="Organization Type" value={org.organizationType} />
+            <ViewReadField label="Organization type" value={org.organizationType} />
             <ViewReadField
               label="Website"
               value={
-                <span className="inline-flex items-center gap-1.5 text-primary">
-                  <Globe className="size-3.5" aria-hidden="true" />
-                  {org.website}
-                </span>
+                org.website ? (
+                  <span className="inline-flex items-center gap-1.5 text-primary">
+                    <Globe className="size-3.5" aria-hidden="true" />
+                    {org.website}
+                  </span>
+                ) : (
+                  ''
+                )
               }
             />
           </dl>
@@ -806,196 +585,129 @@ export function OrganizationInformation({ role }: { role?: Role }) {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <SectionCard title="Contact Information">
+        <SectionCard title="Contact information">
           <dl className="flex flex-col gap-5">
+            {/* An empty value is a dash, not an icon standing next to nothing. */}
             <ViewReadField
-              label="Email Address"
+              label="Email address"
               value={
-                <span className="inline-flex items-center gap-1.5">
-                  <Mail className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                  {org.email}
-                </span>
+                org.email ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Mail className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                    {org.email}
+                  </span>
+                ) : (
+                  ''
+                )
               }
             />
             <ViewReadField
-              label="Phone Number"
+              label="Phone number"
               value={
-                <span className="inline-flex items-center gap-1.5">
-                  <Phone className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                  {org.phone}
-                </span>
+                org.phone ? (
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
+                    <Phone className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                    {org.phone}
+                  </span>
+                ) : (
+                  ''
+                )
               }
             />
           </dl>
         </SectionCard>
 
-        <SectionCard title="Registered Address">
-          <dl className="flex flex-col gap-5">
-            <ViewReadField label="Full Address" value={fullAddress} />
-            <div className="grid grid-cols-2 gap-5">
-              <ViewReadField label="City" value={org.address.city} />
-              <ViewReadField label="State" value={org.address.state} />
-              <ViewReadField label="Postal Code" value={org.address.postal} />
-              <ViewReadField label="Country" value={org.address.country} />
+        <SectionCard title="Registered address">
+          {/* The six parts, each in its own place: nothing is cut out of one text, so nothing can land in the wrong box. */}
+          <dl className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <ViewReadField label="Address line 1" value={org.address.line1} />
             </div>
+            <div className="sm:col-span-2">
+              <ViewReadField label="Address line 2" value={org.address.line2} />
+            </div>
+            <ViewReadField label="Country" value={countryName(org.address.countryCode)} />
+            <ViewReadField label="State" value={org.address.state} />
+            <ViewReadField label="City" value={org.address.city} />
+            <ViewReadField label="Postal code" value={org.address.postalCode} />
           </dl>
         </SectionCard>
       </div>
 
       <SectionCard
-        title="Sister Companies"
+        title="Sister companies"
         description="Subsidiaries and branches linked to this organization."
         actions={
-          canEdit ? (
-            <Button variant="outline" size="sm" onClick={() => setAddingSister(true)}>
+          canAddSister ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSisterError(null)
+                setSisterDialog({ sister: null })
+              }}
+            >
               <Plus aria-hidden="true" />
-              Add Sister Company
+              Add sister company
             </Button>
           ) : undefined
         }
       >
+        {sisterNotice && (
+          <p
+            role={sisterNotice.refused ? 'alert' : 'status'}
+            className={`mb-4 rounded-lg border bg-card px-4 py-3 text-sm text-foreground ${sisterNotice.refused ? 'border-destructive/40' : 'border-border'}`}
+          >
+            {sisterNotice.text}
+          </p>
+        )}
         {/*
           * ── REAL SUBSIDIARIES ONLY ──────────────────────────────────────────
           *
           * This fell back to the SISTER_COMPANIES fixture — three invented
           * subsidiaries — so an organisation with none appeared to own three.
-          * And the button above had no onClick at all, while the controller's
-          * write path (organizationDetailsController.php:168-214) sat there
-          * unreachable.
+          * Every card below is a row the server holds, and each is added,
+          * changed and removed on its own: the profile Save carries no list of
+          * them, and a change to one cannot touch another.
           */}
         {sisters.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border bg-surface-muted px-4 py-6 text-center text-sm text-muted-foreground">
-            No sister companies recorded.
-            {canEdit && ' Add one if this organisation has subsidiaries or branches.'}
+            {isLoading
+              ? 'Loading sister companies…'
+              : canEdit && !orgData?.id
+                ? 'Save the profile first, then add sister companies.'
+                : 'No sister companies yet.'}
           </p>
         ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {/*
-            * The `'name' in sc ? … : …` narrowing that used to be on every line
-            * here existed only because the fixture had a different shape from
-            * the API row. With the fixture gone these are all LaravelSisterOrg.
-            */}
-          {sisters.map((sc) => (
-            <div key={sc.id} className="flex flex-col gap-3 rounded-lg border border-border bg-surface-muted p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div
-                  className="flex size-10 items-center justify-center rounded-md bg-secondary text-sm font-bold text-secondary-foreground"
-                  aria-hidden="true"
-                >
-                  {(sc.legal_name ?? '').trim().slice(0, 2).toUpperCase() || '—'}
-                </div>
-                <Badge variant="outline">Sister Company</Badge>
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-foreground">{sc.legal_name || '—'}</p>
-                <p className="text-xs text-muted-foreground">{sc.cin || '—'}</p>
-              </div>
-              <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
-                <span className="truncate">{sc.registered_address || '—'}</span>
-                {/* Blank stays blank; "0 staff" is a claim nobody made. */}
-                {sc.employee_count ? (
-                  <span className="shrink-0 font-semibold text-foreground">
-                    {sc.employee_count} staff
-                  </span>
-                ) : null}
-              </div>
-            </div>
-          ))}
-        </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {sisters.map((sister) => (
+              <SisterCompanyCard
+                key={sister.id}
+                sister={sister}
+                canEdit={canEdit}
+                onEdit={() => {
+                  setSisterError(null)
+                  setSisterDialog({ sister })
+                }}
+                onRemove={() => void removeSister(sister)}
+              />
+            ))}
+          </div>
         )}
       </SectionCard>
 
-      <SectionCard
-        title="Organization Structure Preview"
-        description="A high-level view of the reporting structure."
-      >
-        <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed border-border bg-surface-muted p-6">
-          {/*
-            * ── THIS ORGANISATION'S DEPARTMENTS ─────────────────────────────
-            *
-            * This rendered the literal list ['Engineering', 'Human Resources',
-            * 'Sales & Marketing', 'Finance'] for every tenant on the platform —
-            * a picture of a company that does not exist, under the heading
-            * "Organization Structure".
-            */}
-          <div className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
-            {org.name || 'Your organisation'}
-          </div>
-          <div className="h-5 w-px bg-border" aria-hidden="true" />
-
-          {departments.length === 0 ? (
-            <p className="text-center text-sm text-muted-foreground">
-              No departments yet.
-              {canEdit && ' Add them under Department Management to see the structure here.'}
-            </p>
-          ) : (
-            <>
-              {/*
-                ══════════════════════════════════════════════════════════════
-                THE STRUCTURE, RATHER THAN EIGHT NAMES
-                ══════════════════════════════════════════════════════════════
-
-                This rendered up to eight name-only chips and truncated the rest
-                with "and N more" — on a card titled "Organization Structure".
-                Everything below was ALREADY in the response it fetches and was
-                being thrown away in the mapper: the parent/child relationship,
-                each department's head, and a live headcount per department.
-
-                So: top-level departments as rows, their children nested under
-                them, each with who runs it and how many people are in it. No
-                truncation — a structure with a quarter of it hidden is not one,
-                and twelve is not a large number of departments.
-              */}
-              <div className="w-full space-y-2">
-                {topLevel.map((department) => (
-                  <div key={department.id} className="rounded-md border border-border bg-card shadow-xs">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                      <Network className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span className="text-sm font-semibold text-foreground">{department.name}</span>
-                      {/* Blank stays blank. "No head" is a claim; an absent line is not. */}
-                      {department.head && (
-                        <span className="text-xs text-muted-foreground">led by {department.head}</span>
-                      )}
-                      <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
-                        {department.employees} {department.employees === 1 ? 'person' : 'people'}
-                      </span>
-                    </div>
-
-                    {childrenOf(department.id).length > 0 && (
-                      <div className="space-y-1 border-t border-border px-3 py-2 pl-9">
-                        {childrenOf(department.id).map((child) => (
-                          <div key={child.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span className="text-sm text-foreground">{child.name}</span>
-                            {child.head && (
-                              <span className="text-xs text-muted-foreground">led by {child.head}</span>
-                            )}
-                            <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
-                              {child.employees} {child.employees === 1 ? 'person' : 'people'}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <p className="flex items-center gap-1.5 pt-1 text-xs text-muted-foreground">
-                <Building2 className="size-3.5" aria-hidden="true" />
-                Full interactive view available under Department Management.
-              </p>
-            </>
-          )}
-        </div>
-      </SectionCard>
-
-      {canEdit && (
-        <AddSisterCompanyDialog
-          open={addingSister}
-          saving={savingSister}
-          onCancel={() => setAddingSister(false)}
-          onSave={addSisterCompany}
+      {canEdit && sisterDialog && (
+        <SisterCompanyDialog
+          // A fresh form for each company the dialog is opened on, never the last one's.
+          key={sisterDialog.sister?.id ?? 'new'}
+          sister={sisterDialog.sister}
+          saving={sisterBusy}
+          error={sisterError}
+          onCancel={() => setSisterDialog(null)}
+          onSave={saveSister}
         />
       )}
+      {confirmDialog}
     </div>
   )
 }

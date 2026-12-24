@@ -25,7 +25,7 @@ import type { CrmOpportunity, CrmOpportunityPayload, CrmPicklistValue } from '@/
 import { useAssignableEmployees } from './lead-employees'
 import { useOrganizationOptions } from './organization-options'
 import { useCampaignOptions } from './campaign-options'
-import { useLossReasons, useProductOptions } from './opportunity-form-options'
+import { useDealOutcomes, useProductOptions } from './opportunity-form-options'
 import { LossReasonSelect, OpportunityProductSelect } from './opportunity-parts'
 
 interface Props {
@@ -71,7 +71,8 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
   const [error, setError] = useState('')
   // Slice 11b: the optional Product (an id as text, '' for none) and the coded Reason (a code, '' for none). Each joins the request only when it applies.
   const productOptions = useProductOptions(context, isOpen)
-  const lossReasons = useLossReasons(context, isOpen)
+  // The coded reasons, and the stage that means lost for this organisation (Master Setup > Won and lost stages; `Closed Lost` until it chooses another).
+  const { reasons: lossReasons, lostStage } = useDealOutcomes(context, isOpen)
   const [productValue, setProductValue] = useState('')
   const [lossCode, setLossCode] = useState('')
   const [reasonError, setReasonError] = useState('')
@@ -111,7 +112,7 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
       setError('Opportunity Name and Assigned To are required.')
       return
     }
-    if (entersClosedLost(opportunity?.salesStage, form.salesStage)) {
+    if (entersClosedLost(opportunity?.salesStage, form.salesStage, lostStage)) {
       const problem = lossReasonProblem(lossReasons, lossCode, form.closeReason ?? '')
       if (problem) {
         // Next to the Reason box when there is one, else the message it has always been.
@@ -135,7 +136,7 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
       const payload: CrmOpportunityPayload = {
         ...form,
         ...productPayload(opportunity?.product?.id ?? null, chosenProduct(productValue), opportunity !== null),
-        ...lossReasonPayload(form.salesStage, lossCode, opportunity?.lossReason?.code ?? null, opportunity !== null),
+        ...lossReasonPayload(form.salesStage, lossCode, opportunity?.lossReason?.code ?? null, opportunity !== null, lostStage),
         ...(placeTouched ? { stateId: placeNow.stateId, cityId: placeNow.cityId } : {}),
       }
       // The answers go WITH the request: the server checks them before the opportunity is made (a refused answer means no opportunity) and stores them with it.
@@ -225,7 +226,7 @@ export function CreateOpportunityModal({ isOpen, onClose, onSaved, opportunity, 
             </div>
           </div>
 
-          {isClosedLost(form.salesStage) && (
+          {isClosedLost(form.salesStage, lostStage) && (
             <div className="space-y-4" data-opportunity-reason-fields>
               {lossReasons.length > 0 && (
                 <LossReasonSelect

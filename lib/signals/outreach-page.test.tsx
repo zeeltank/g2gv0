@@ -110,9 +110,9 @@ describe('the Outreach page: the header button and the lists\' memory', () => {
     return s.k.all('button').filter((b) => (b.compareDocumentPosition(tablist) & s.k.w.Node.DOCUMENT_POSITION_FOLLOWING) !== 0).map((b) => b.textContent?.trim())
   }
 
-  it('draws Add company above the tabs on Companies, Add person there on All people, and neither on Messages', async () => {
+  it('draws Import list and Add company above the tabs on Companies, Add person there on All people, and neither on Messages', async () => {
     const s = await open()
-    assert.deepEqual(headerButtons(s), ['Add company'])
+    assert.deepEqual(headerButtons(s), ['Import list', 'Add company'])
     await s.press(s.tab('All people'), 40)
     assert.deepEqual(headerButtons(s), ['Add person'])
     await s.press(s.tab('Messages'), 40)
