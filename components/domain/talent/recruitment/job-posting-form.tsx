@@ -51,8 +51,13 @@ const emptyForm: FormValues = {
 
 const CUSTOM_LOCATION = '__custom_location__'
 
-/** A new posting can only be saved Active or Inactive: the create route's status rule accepts those two. Editing offers all four. */
-const CREATE_STATUS_OPTIONS = POSTING_STATUS_OPTIONS.filter((option) => option.value === 'active' || option.value === 'inactive')
+/**
+ * A new posting can be saved as a draft (kept off the careers page), Active or Inactive: the create route's status rule is `in:active,inactive,draft`. Editing offers all four.
+ * The vocabulary's own word for a draft is the short "Draft" the badges use; here it says what it does.
+ */
+export const CREATE_STATUS_OPTIONS = POSTING_STATUS_OPTIONS
+  .filter((option) => option.value === 'draft' || option.value === 'active' || option.value === 'inactive')
+  .map((option) => (option.value === 'draft' ? { ...option, label: 'Draft, not published' } : option))
 
 function flattenResponse(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
@@ -69,7 +74,9 @@ export function JobPostingForm({
   onSaved: () => Promise<void> | void
 }) {
   const { resolveAccessLink } = useSidebarNavigation()
-  const context = getLaravelContext()
+  // The two values that decide whether this person may ask for the organisation's lists. They are what the effect below depends on: the context object itself is a
+  // shared snapshot that other callers replace (a session with no user id made it a new object on every render, and the lists were asked for again each time).
+  const { token, subInstituteId } = getLaravelContext()
   const [form, setForm] = useState<FormValues>(emptyForm)
   const [errors, setErrors] = useState<Errors>({})
   const [message, setMessage] = useState<string | null>(null)
@@ -182,9 +189,9 @@ export function JobPostingForm({
   }, [])
 
   useEffect(() => {
-    if (!context.token || !context.subInstituteId) return
+    if (!token || !subInstituteId) return
     queueMicrotask(() => setLoadingDepartments(true))
-    employeeDirectoryService.referenceData(context)
+    employeeDirectoryService.referenceData(getLaravelContext())
       .then((response) => {
         const reference = response?.data
         setDepartments((reference?.departments ?? []).map((item) => ({
@@ -200,7 +207,7 @@ export function JobPostingForm({
       })
       .catch((cause) => setMessage(cause instanceof Error ? cause.message : 'Failed to fetch organisation reference data.'))
       .finally(() => setLoadingDepartments(false))
-  }, [context])
+  }, [token, subInstituteId])
 
   useEffect(() => {
     if (!editingJob || !locations.length) return
@@ -260,6 +267,10 @@ export function JobPostingForm({
       }
       setLoadingSkills(true)
     })
+    // The token is in the query because `jobroleLibraryController::create` reads it from the request input only (found by the real-route check of 24 Dec 2026: a header alone
+    // answers 401 "Token not provided"). An address is written into server logs, so the header is the better place; that is a TWO-STEP change: the back end now accepts the
+    // bearer too, and this call moves to the header once that back end is deployed (a front end that moved first would lose the role's skills).
+    // `type=API` is what lets the request past the menu middleware.
     const params = new URLSearchParams({
       type: 'API', token: session.token, sub_institute_id: String(session.sub_institute_id),
       org_type: session.org_type ?? '', jobrole: role.jobrole, formType: 'skills',
@@ -469,7 +480,7 @@ export function JobPostingForm({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-5">
-      {message && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{message}</div>}
+      {message && <div role="alert" className="rounded-lg border border-destructive/30 bg-card p-3 text-sm text-foreground">{message}</div>}
       <fieldset disabled={readOnly || saving} className="grid gap-4 sm:grid-cols-2">
         {field('department', 'Department', <Select id="jp-department" value={form.department} onChange={(value) => change('department', value)} placeholder={loadingDepartments ? 'Loading departments...' : 'Select department'} options={departments.map((item) => ({ label: item.department, value: item.id }))} />)}
         {fieldRequired('title', 'Job Title', <Select id="jp-title" value={form.title} onChange={(value) => change('title', value)} disabled={!form.department} placeholder={loadingRoles ? 'Loading job roles...' : 'Select job title'} options={roles.map((item) => ({ label: item.jobrole, value: item.id }))} />)}

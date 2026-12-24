@@ -89,9 +89,9 @@ export function ResumeReviewBlock({ applicationId }: { applicationId: number | n
       </div>
 
       {error && (
-        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2">
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-card px-3 py-2">
           <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-          <p className="text-[11px] text-destructive">{error}</p>
+          <p className="text-[11px] text-foreground">{error}</p>
         </div>
       )}
 
@@ -219,9 +219,9 @@ function ReviewForm({
     <div className="mt-3 flex flex-col gap-3 border-t border-border/40 pt-3">
       {/* Errors sit above the fields they belong to. */}
       {error && (
-        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2">
+        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-card px-3 py-2">
           <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
-          <p className="text-[11px] text-destructive">{error}</p>
+          <p className="text-[11px] text-foreground">{error}</p>
         </div>
       )}
 

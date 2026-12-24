@@ -906,7 +906,7 @@ function RatingEditor({
       {/* Inside the panel, above the fields. Never a toast. */}
       {error && (
         <div
-          className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-xs text-destructive"
+          className="rounded-md border border-destructive/30 bg-card px-2.5 py-1.5 text-xs text-foreground"
           role="alert"
         >
           {error}

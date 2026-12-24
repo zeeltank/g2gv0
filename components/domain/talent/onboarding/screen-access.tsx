@@ -66,7 +66,7 @@ export function ScreenLoadError({
         role="alert"
         className={cn(
           'flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm',
-          refused ? 'border-border bg-muted/30 text-foreground' : 'border-destructive/30 bg-destructive/5 text-destructive',
+          refused ? 'border-border bg-muted/30 text-foreground' : 'border-destructive/30 bg-card text-foreground',
           className,
         )}
       >
@@ -85,7 +85,7 @@ export function ScreenLoadError({
       role="alert"
       className={cn(
         'flex flex-col items-center justify-center gap-2 rounded-lg border px-6 py-16 text-center',
-        refused ? 'border-border bg-muted/20' : 'border-destructive/30 bg-destructive/5',
+        refused ? 'border-border bg-muted/20' : 'border-destructive/30 bg-card',
         className,
       )}
     >

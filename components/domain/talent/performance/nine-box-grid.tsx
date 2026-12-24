@@ -4,7 +4,7 @@ import * as React from 'react'
 import { AlertCircle, Loader2, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getLaravelContext } from '@/lib/laravel-context'
-import { nineBoxService, type NineBox } from '@/services/competency/nine-box'
+import { nineBoxService, type NineBox, type NineBoxEmployee } from '@/services/competency/nine-box'
 import { ScreenLoadError } from '../onboarding/screen-access'
 
 /**
@@ -42,6 +42,30 @@ const BOX_LABELS: Record<string, string> = {
   'low:high':      'Under-used capability',
   'low:medium':    'Developing',
   'low:low':       'Needs attention',
+}
+
+/**
+ * What the list under the grid calls a person it cannot place.
+ *
+ * The server's own `name` first: it is sent for everyone, while the names the Performance filters know stop at the first 500 people. Then the name the screen knows from those
+ * filters, which is all an older back end leaves us with. Then "Employee {id}", which is how the list always read for someone nobody could name. A name that is empty or only
+ * blanks is no name.
+ */
+export function nineBoxPersonName(employee: Pick<NineBoxEmployee, 'user_id' | 'name'>, known: Record<string, string> = {}): string {
+  const own = typeof employee.name === 'string' ? employee.name.trim() : ''
+  if (own !== '') return own
+  const fromFilters = known[String(employee.user_id)]?.trim()
+  return fromFilters ? fromFilters : `Employee ${employee.user_id}`
+}
+
+/**
+ * One text per person, in the order given. Two people who share a name are told apart ("Asha Rao (employee 41)", "Asha Rao (employee 42)"), so a line never reads as somebody else.
+ */
+export function nineBoxPeopleLabels(people: Array<Pick<NineBoxEmployee, 'user_id' | 'name'>>, known: Record<string, string> = {}): string[] {
+  const labels = people.map((person) => nineBoxPersonName(person, known))
+  const counts = new Map<string, number>()
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1)
+  return labels.map((label, index) => ((counts.get(label) ?? 0) > 1 ? `${label} (employee ${people[index].user_id})` : label))
 }
 
 export function NineBoxGrid({ names = {} }: { names?: Record<string, string> } = {}) {
@@ -95,6 +119,9 @@ export function NineBoxGrid({ names = {} }: { names?: Record<string, string> } =
   }
 
   const unplacedEmployees = data.employees.filter((e) => e.box === null)
+  // The list names the first twelve; the rest are counted. Each line's text is worked out for the twelve together, so two people with one name are told apart.
+  const shownUnplaced = unplacedEmployees.slice(0, 12)
+  const unplacedLabels = nineBoxPeopleLabels(shownUnplaced, names)
   const leftOut = data.employees.filter((e) => (e.competencies_unverified ?? 0) + (e.competencies_stale ?? 0) > 0).length
   const max = Math.max(1, ...Object.values(data.grid))
 
@@ -207,9 +234,9 @@ export function NineBoxGrid({ names = {} }: { names?: Record<string, string> } =
             competencies to their role if none are set.
           </p>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-            {unplacedEmployees.slice(0, 12).map((e) => (
+            {shownUnplaced.map((e, index) => (
               <li key={e.user_id} className="text-[11px] text-foreground/80">
-                {names[String(e.user_id)] ?? `Employee ${e.user_id}`}
+                {unplacedLabels[index]}
                 <span className="text-muted-foreground">
                   {' '}— performance {e.performance},{' '}
                   {e.competencies_required === 0 ? 'no competencies set for their role' : 'no competency assessed'}

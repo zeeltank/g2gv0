@@ -297,9 +297,9 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
             <div className="flex flex-col gap-3 sm:flex-row">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input className="pl-9" placeholder="Search panels..." value={panelSearch} onChange={(event) => setPanelSearch(event.target.value)} />
+                <Input className="pl-9" aria-label="Search panels" placeholder="Search panels..." value={panelSearch} onChange={(event) => setPanelSearch(event.target.value)} />
               </div>
-              <Select className="sm:w-40" value={panelStatus} onChange={setPanelStatus} options={[
+              <Select className="sm:w-40" aria-label="Filter panels by status" value={panelStatus} onChange={setPanelStatus} options={[
                 { label: 'All panels', value: '' }, { label: 'Available', value: 'available' },
                 { label: 'Active', value: 'active' }, { label: 'Assigned', value: 'assigned' },
                 { label: 'Inactive', value: 'inactive' },
@@ -321,14 +321,14 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
                         <div className="mt-1 flex gap-1"><Badge variant="secondary">{panel.status}</Badge><Badge variant="outline">{memberIds.length} members</Badge></div>
                       </div>
                       <div className="flex gap-1">
-                        <Button size="icon" variant="ghost" onClick={() => {
+                        <Button size="icon" variant="ghost" aria-label={`Edit panel ${panel.panel_name}`} onClick={() => {
                           setEditingPanelId(String(panel.id))
                           setSelectedPositionIds(positionIds)
                           setSelectedInterviewerIds(memberIds)
                           setValues({ panel_name: panel.panel_name, description: panel.description ?? '', panel_status: panel.status })
                           setPanelTab('create')
                         }}><Pencil className="size-4" /></Button>
-                        <Button size="icon" variant="ghost" onClick={() => setDeletingPanelId(String(panel.id))}><Trash2 className="size-4 text-destructive" /></Button>
+                        <Button size="icon" variant="ghost" aria-label={`Delete panel ${panel.panel_name}`} onClick={() => setDeletingPanelId(String(panel.id))}><Trash2 className="size-4 text-destructive" /></Button>
                       </div>
                     </div>
                     <p className="mt-3 text-sm text-muted-foreground">{panel.description || 'No description provided.'}</p>
@@ -411,9 +411,9 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
               <div className="flex flex-col gap-3 sm:flex-row">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input className="pl-9" placeholder="Search feedback..." value={feedbackSearch} onChange={(event) => setFeedbackSearch(event.target.value)} />
+                  <Input className="pl-9" aria-label="Search feedback" placeholder="Search feedback..." value={feedbackSearch} onChange={(event) => setFeedbackSearch(event.target.value)} />
                 </div>
-                <Select className="sm:w-40" value={feedbackStatus} onChange={setFeedbackStatus} options={[
+                <Select className="sm:w-40" aria-label="Filter feedback by status" value={feedbackStatus} onChange={setFeedbackStatus} options={[
                   { label: 'All statuses', value: '' }, { label: 'Submitted', value: 'submitted' },
                   { label: 'Approved', value: 'approved' }, { label: 'Draft', value: 'draft' },
                   { label: 'Rejected', value: 'rejected' },

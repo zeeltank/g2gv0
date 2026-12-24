@@ -17,6 +17,7 @@ import { DatePicker } from '@/components/ui/date-picker'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -45,7 +46,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type { MutationResult } from '@/hooks/use-onboarding'
 import { preselectableOffer } from './onboarding-offer-param'
-import { labelFor, type OrgReferenceState } from './org-reference'
+import { labelFor, type OrgOption, type OrgReferenceState } from './org-reference'
 import { WorkLocationField } from './work-location-field'
 import {
   ALL,
@@ -280,6 +281,7 @@ const EMPTY_JOURNEY = {
   candidate_name: '',
   candidate_email: '',
   candidate_phone: '',
+  employee_id: ALL,
   position: '',
   location: '',
   department_id: ALL,
@@ -301,6 +303,114 @@ function displayDate(value?: string | null) {
     : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** The one sentence under every Employee choice, for a person who is not in the list. */
+const EMPLOYEE_NOT_IN_LIST = 'Not in the list? Add them in the Employee Directory first, then link them here.'
+
+/** A person in a picker: their name, and their employee number when there is one (two people may share a name). */
+function employeeLabel(person: { label: string; employee_no?: string | null }) {
+  return person.employee_no ? `${person.label} (${person.employee_no})` : person.label
+}
+
+/**
+ * The entries of an Employee picker: the people of the organisation by name and number, with "nobody" first when the choice is optional. A person the journey is already linked to
+ * who is not in the list (a big organisation's list is cut) stays visible by the journey's own name, marked "not in the list", and never by their id.
+ */
+function employeeChoices(
+  people: Array<{ value: string; label: string; employee_no?: string | null }>,
+  linked: { id: string; name: string | null | undefined } | null,
+  nobodyLabel: string | null,
+): OnbOption[] {
+  const choices = people.map((person) => ({ value: person.value, label: employeeLabel(person) }))
+  const missing = linked !== null && !choices.some((choice) => choice.value === linked.id)
+
+  return [
+    ...(nobodyLabel ? [{ value: ALL, label: nobodyLabel }] : []),
+    ...choices,
+    ...(missing && linked ? [{ value: linked.id, label: `${linked.name?.trim() || 'This person'} (not in the list)` }] : []),
+  ]
+}
+
+/**
+ * What a journey's payload says about its employee (contract C4). Nothing when the server owns the link (a journey that came from an accepted offer) or when the choice is as it
+ * was, so a save never sends the same person again; the person's id when one is chosen; null when the choice is cleared.
+ */
+export function journeyEmployeePart(fromOffer: boolean, current: number | null | undefined, chosen: string): { employee_id?: number | null } {
+  if (fromOffer) return {}
+  const next = chosen === ALL || chosen === '' ? null : Number(chosen)
+
+  return next === (current ?? null) ? {} : { employee_id: next }
+}
+
+/** The select's own "no position chosen" value. */
+const NO_POSITION = '__no_position__'
+
+/** The organisation's job roles, one entry per name (two departments may keep a role of the same name). */
+function positionRoles(roles: OrgOption[]): OrgOption[] {
+  const seen = new Set<string>()
+  return roles.filter((role) => {
+    const key = role.label.trim().toLowerCase()
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/**
+ * A journey's Position, chosen rather than typed.
+ *
+ * It is chosen from the organisation's job roles: two spellings of one role split every report. The stored value is the role's NAME, because a journey keeps a text
+ * position. A position the journey already holds that is not (or no longer) a job role stays visible as its own entry, so editing never silently blanks it. Only an
+ * organisation with no job roles to choose from (or none that could be loaded) gets a text box, and the box says why. A journey that came from an accepted offer
+ * shows the offer's position, locked.
+ */
+function PositionField({
+  value,
+  reference,
+  locked,
+  onChange,
+}: {
+  value: string
+  reference: OrgReferenceState
+  locked: boolean
+  onChange: (value: string) => void
+}) {
+  const id = React.useId()
+  const typed = value.trim()
+  const roles = positionRoles(reference.jobRoles)
+  const known = roles.find((role) => role.label.toLowerCase() === typed.toLowerCase())
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id} className="text-xs font-semibold text-muted-foreground">
+        Position
+      </Label>
+      {locked ? (
+        <Input id={id} value={value} readOnly disabled />
+      ) : reference.loading || !reference.loaded ? (
+        <Input id={id} value={value} placeholder="Loading job roles…" readOnly disabled />
+      ) : roles.length > 0 ? (
+        <Select
+          id={id}
+          value={typed ? (known ? known.label : typed) : NO_POSITION}
+          options={[
+            { value: NO_POSITION, label: 'Not set' },
+            ...roles.map((role) => ({ value: role.label, label: role.label })),
+            ...(typed && !known ? [{ value: typed, label: `${typed} (not on the list)` }] : []),
+          ]}
+          onChange={(next) => onChange(next === NO_POSITION ? '' : next)}
+        />
+      ) : (
+        <>
+          <Input id={id} value={value} onChange={(event) => onChange(event.target.value)} placeholder="Type the position" />
+          <p className="text-[11px] text-muted-foreground">
+            Job roles are not available for this organisation, so the position is typed.
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
 export function JourneySheet({
   open,
   journey,
@@ -316,10 +426,12 @@ export function JourneySheet({
   orgReference: OrgReferenceState
   saving: boolean
   onClose: () => void
-  onSubmit: (payload: JourneyPayload) => void
+  /** A save may hand its outcome back: `ok: false` keeps the sheet open with the server's own sentence. A save that answers nothing is taken as done. */
+  onSubmit: (payload: JourneyPayload) => void | MutationResult | Promise<void | MutationResult>
 }) {
   const [form, setForm] = React.useState(EMPTY_JOURNEY)
   const [error, setError] = React.useState<string | null>(null)
+  const employeeFieldId = React.useId()
 
   /*
    * A journey that was started from an accepted offer OWNS the facts the offer
@@ -343,6 +455,7 @@ export function JourneySheet({
             candidate_name: journey.candidate_name ?? journey.name ?? '',
             candidate_email: journey.candidate_email ?? journey.email ?? '',
             candidate_phone: journey.candidate_phone ?? '',
+            employee_id: journey.employee_id ? String(journey.employee_id) : ALL,
             position: journey.position ?? '',
             location: journey.location ?? '',
             department_id: journey.department_id ? String(journey.department_id) : ALL,
@@ -359,7 +472,14 @@ export function JourneySheet({
     }
   }
 
-  const submit = () => {
+  // The people of the organisation the journey can be linked to: optional, so "Not linked" comes first.
+  const employeeOptions = employeeChoices(
+    options?.employees ?? [],
+    journey?.employee_id ? { id: String(journey.employee_id), name: journey.name ?? journey.candidate_name } : null,
+    'Not linked',
+  )
+
+  const submit = async () => {
     if (!form.candidate_name.trim()) {
       setError('Hire name is required.')
       return
@@ -370,7 +490,8 @@ export function JourneySheet({
       return
     }
 
-    onSubmit({
+    setError(null)
+    const outcome = await onSubmit({
       candidate_name: form.candidate_name.trim(),
       candidate_email: form.candidate_email.trim() || null,
       candidate_phone: form.candidate_phone.trim() || null,
@@ -382,7 +503,11 @@ export function JourneySheet({
       joining_date: orNull(form.joining_date),
       probation_start: orNull(form.probation_start),
       probation_end: orNull(form.probation_end),
+      ...journeyEmployeePart(fromOffer, journey?.employee_id, form.employee_id),
     })
+
+    // The server's own sentence (a 422: the person is not in this organisation, already has a journey) is shown here, where the person is looking, and the sheet stays open.
+    if (outcome && outcome.ok === false) setError(outcome.message)
   }
 
   return (
@@ -434,16 +559,29 @@ export function JourneySheet({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          {/* The person's employee record, when there is one. A journey that came from an offer is linked by the server, so the choice is not drawn for it. */}
+          {!fromOffer && (
             <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Position</Label>
-              <Input
-                value={form.position}
-                readOnly={fromOffer}
-                disabled={fromOffer}
-                onChange={(event) => setForm((state) => ({ ...state, position: event.target.value }))}
+              <Label htmlFor={employeeFieldId} className="text-xs font-semibold text-muted-foreground">
+                Employee
+              </Label>
+              <Select
+                id={employeeFieldId}
+                value={form.employee_id}
+                options={employeeOptions}
+                onChange={(value) => setForm((state) => ({ ...state, employee_id: value }))}
               />
+              <p className="text-[11px] text-muted-foreground">{EMPLOYEE_NOT_IN_LIST}</p>
             </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <PositionField
+              value={form.position}
+              reference={orgReference}
+              locked={fromOffer}
+              onChange={(position) => setForm((state) => ({ ...state, position }))}
+            />
             <WorkLocationField
               value={form.location}
               reference={orgReference}
@@ -524,6 +662,123 @@ export function JourneySheet({
         </SheetFooter>
       </SheetContent>
     </Sheet>
+  )
+}
+
+/**
+ * The line the screen shows for the selected journey that has no employee record: what is missing, and the action that puts it right. Nothing for a journey that already has an
+ * employee, or that came from an accepted offer (the server links that one), or when no journey is selected.
+ */
+export function LinkEmployeeStrip({
+  journey,
+  onLink,
+}: {
+  journey: Pick<OnbJourney, 'name' | 'employee_id' | 'offer_id'> | null
+  onLink: (event: React.MouseEvent<HTMLButtonElement>) => void
+}) {
+  if (!journey || journey.employee_id || journey.offer_id) return null
+
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
+      <p className="text-sm text-foreground">{journey.name} is not linked to an employee record yet.</p>
+      <Button variant="outline" size="sm" onClick={onLink}>
+        Link employee
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * "Link employee": a small dialog that puts a journey that has no employee record on one. The people are the organisation's, by name and number; a refusal from the server (422)
+ * is shown in here, where the person is looking, and the dialog stays open. It starts clean every time it opens.
+ */
+export function LinkEmployeeDialog({
+  open,
+  journey,
+  options,
+  saving,
+  onClose,
+  onCloseAutoFocus,
+  onSubmit,
+}: {
+  open: boolean
+  journey: Pick<OnbJourney, 'name'> | null
+  options: OnbFilterOptions | null
+  saving: boolean
+  onClose: () => void
+  /** Gives focus back to the button that opened the dialog (hooks/use-return-focus.ts): the dialog is opened from state, so Radix has no trigger to return it to. */
+  onCloseAutoFocus: (event: Event) => void
+  onSubmit: (employeeId: number) => Promise<MutationResult>
+}) {
+  const [chosen, setChosen] = React.useState('')
+  const [error, setError] = React.useState<string | null>(null)
+  const [lastOpen, setLastOpen] = React.useState(open)
+  const fieldId = React.useId()
+
+  if (open !== lastOpen) {
+    setLastOpen(open)
+    // Every opening, and every closing, starts clean: a stale choice or sentence never carries over.
+    setChosen('')
+    setError(null)
+  }
+
+  const people = employeeChoices(options?.employees ?? [], null, null)
+
+  const submit = async () => {
+    if (!chosen) return
+    setError(null)
+    const outcome = await onSubmit(Number(chosen))
+    if (!outcome.ok) setError(outcome.message)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
+      <DialogContent
+        className="max-w-md"
+        onCloseAutoFocus={onCloseAutoFocus}
+        // The product Select is not a Radix layer: Escape on its open list would close this whole dialog, so the dialog stands aside while a list is open.
+        onEscapeKeyDown={(event) => {
+          if (document.querySelector('[role="combobox"][aria-expanded="true"]')) event.preventDefault()
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Link employee</DialogTitle>
+          <DialogDescription>Link {journey?.name ?? 'this hire'} to their employee record.</DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-1.5 py-2">
+          <Label htmlFor={fieldId} className="text-xs font-semibold text-muted-foreground">
+            Employee
+          </Label>
+          <Select
+            id={fieldId}
+            value={chosen}
+            options={people}
+            placeholder="Choose the employee"
+            onChange={(value) => {
+              setChosen(value)
+              setError(null)
+            }}
+          />
+          <p className="text-[11px] text-muted-foreground">{EMPLOYEE_NOT_IN_LIST}</p>
+
+          {error && (
+            <p role="alert" className="mt-2 rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm text-foreground">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={!chosen || saving}>
+            Link employee
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -639,7 +894,7 @@ export function StartFromOfferDialog({
           )}
 
           {error && (
-            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm text-foreground">
               {error}
             </p>
           )}
@@ -1444,9 +1699,9 @@ export function ProbationDecisionDialog({
           )}
 
           {decision === 'terminate' && (
-            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-card p-3">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
-              <p className="text-xs text-destructive">
+              <p className="text-xs text-foreground">
                 This closes the journey as cancelled and cannot be undone from this screen.
               </p>
             </div>

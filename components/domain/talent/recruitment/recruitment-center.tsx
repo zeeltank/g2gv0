@@ -65,7 +65,7 @@ import { POSTER_FORMATS, POSTER_FORMAT_LABELS } from '@/lib/poster'
 import { recruitmentService } from '@/services/talent'
 import { RECRUITMENT_ACCESS_DENIED_MESSAGE, canUseCandidateAssessments } from '@/services/talent/recruitment'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { UNKNOWN } from './recruitment-format'
+import { UNKNOWN, startOnboardingHref, toDateKey } from './recruitment-format'
 import { isHrAdmin } from '@/types/role'
 import { InterviewToolsDrawer } from './interview-tools-drawer'
 import { RecruitmentSignalsTab } from './recruitment-signals-tab'
@@ -129,7 +129,8 @@ function CandidateCalendar({
 }) {
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const monthLabel = month.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
-  const todayKey = dateKey(new Date().toISOString())
+  // The viewer's own day: toISOString() is the UTC day, which is already tomorrow's date in the evening in the Americas and yesterday's in the morning in India.
+  const todayKey = toDateKey(new Date())
   const events = useMemo(() => records.flatMap((record) => {
     const key = dateKey(record.interview_date)
     if (!key) return []
@@ -197,7 +198,7 @@ function CandidateCalendar({
                     type="button"
                     onClick={() => candidate && onCandidateClick(candidate)}
                     disabled={!candidate}
-                    className={cn('w-full rounded border px-2 py-1 text-left text-[11px] transition-colors', record.status?.toLowerCase() === 'cancelled' ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-primary/20 bg-primary/5 text-foreground', candidate && 'hover:border-primary/50')}
+                    className={cn('w-full rounded border px-2 py-1 text-left text-[11px] transition-colors', record.status?.toLowerCase() === 'cancelled' ? 'border-destructive/30 bg-card text-foreground' : 'border-primary/20 bg-primary/5 text-foreground', candidate && 'hover:border-primary/50')}
                   >
                     <span className="block truncate font-semibold">{name}</span>
                     <span className="block truncate text-muted-foreground">{record.time || 'Time not set'} · {record.status || 'Scheduled'}</span>
@@ -303,6 +304,8 @@ function pageWindow(page: number, total: number) {
 export function RecruitmentCenter() {
   const router = useRouter()
   const { resolveAccessLink } = useSidebarNavigation()
+  // '/dashboard' when this profile's menu has no Onboarding row (see startOnboardingHref).
+  const onboardingPath = resolveAccessLink(TALENT_ONBOARDING_ACCESS_LINK)
   const {
     candidates,
     jobs,
@@ -353,8 +356,8 @@ export function RecruitmentCenter() {
    * THE STATUS FILTER IS PER TAB, NOT SHARED.
    *
    * This was one string across Job Openings, Interviews and Offers, while the
-   * OPTIONS differ per tab: Draft/Sent/Accepted/Declined, Scheduled/Completed/
-   * Cancelled, Open/Closed. Nothing overlaps.
+   * OPTIONS differ per tab: Draft/Sent/Accepted/Declined, Scheduled/Completed,
+   * Open/Closed. Nothing overlaps.
    *
    * So choosing "Accepted" on Offers and switching to Interviews left
    * tableStatus = 'Accepted'. That value is not among the Interviews options,
@@ -749,7 +752,7 @@ export function RecruitmentCenter() {
               ...(activeTab === 'offers'
                 ? ['Draft', 'Sent', 'Accepted', 'Declined', 'Expired']
                 : activeTab === 'interviews'
-                  ? ['Scheduled', 'Completed', 'Cancelled']
+                  ? ['Scheduled', 'Completed']
                   : ['Open', 'Closed']).map((status) => ({ label: status, value: status })),
             ]} />
           )}
@@ -1605,8 +1608,10 @@ export function RecruitmentCenter() {
                             hand-written with the last segment doubled, so the
                             single most important link in the hiring lifecycle
                             pushed a URL that resolved to nothing and left the
-                            user on Recruitment. */}
-                         {offer.status === 'Accepted' && canStartOnboarding && <DropdownMenuItem onClick={() => router.push(`${resolveAccessLink(TALENT_ONBOARDING_ACCESS_LINK)}?offerId=${encodeURIComponent(offer.id)}`)}>Start onboarding</DropdownMenuItem>}
+                            user on Recruitment. It is left out for a profile whose
+                            menu has no Onboarding row: that address resolves to
+                            the dashboard, where the offer id would go unread. */}
+                         {offer.status === 'Accepted' && canStartOnboarding && startOnboardingHref(onboardingPath, offer.id) && <DropdownMenuItem onClick={() => { const href = startOnboardingHref(onboardingPath, offer.id); if (href) router.push(href) }}>Start onboarding</DropdownMenuItem>}
                         {offer.status !== 'Accepted' && offer.status !== 'Declined' && offer.status !== 'Expired' && <DropdownMenuItem onClick={() => askToAcceptOffer(offer)}>Accept offer</DropdownMenuItem>}
                         {offer.status !== 'Accepted' && offer.status !== 'Declined' && offer.status !== 'Expired' && <DropdownMenuItem onClick={() => setConfirmation({
                           title: 'Reject this offer?',

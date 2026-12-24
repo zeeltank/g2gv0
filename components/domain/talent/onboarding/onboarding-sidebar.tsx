@@ -67,9 +67,9 @@ export function OnboardingSidebar({
 
   if (error) {
     return (
-      <Card className="border-destructive/30 bg-destructive/5 shadow-sm">
+      <Card className="border-destructive/30 bg-card shadow-sm">
         <CardContent className="flex flex-col items-center gap-2 p-6 text-center">
-          <p className="text-sm font-semibold text-destructive">Could not load this hire</p>
+          <p className="text-sm font-semibold text-foreground">Could not load this hire</p>
           <p className="text-xs text-muted-foreground">{error}</p>
           <Button variant="outline" size="sm" onClick={onRetry}>
             Retry
@@ -141,7 +141,7 @@ export function OnboardingSidebar({
                 onClick={onViewEmployee}
                 className="flex w-fit items-center gap-1 text-xs font-semibold text-primary hover:underline"
               >
-                View Employee Profile <ExternalLink className="size-3" />
+                Open Employee Directory <ExternalLink className="size-3" />
               </button>
             )}
           </div>

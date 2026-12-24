@@ -745,7 +745,7 @@ export function OffboardingManagementCenter() {
         {banner && (
           <div className={cn(
             "fixed top-4 right-4 z-[100] flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg border text-sm transition-all duration-300 animate-in fade-in slide-in-from-top-4",
-            banner.type === 'success' ? "bg-success/15 text-success-foreground border-success/30" : "bg-destructive/15 text-destructive-foreground border-destructive/30"
+            banner.type === 'success' ? "bg-success/15 text-success-foreground border-success/30" : "bg-card text-foreground border-destructive/30"
           )}>
             <AlertCircle className="size-4 shrink-0" />
             <span>{banner.message}</span>
@@ -1969,7 +1969,7 @@ export function OffboardingManagementCenter() {
                             </Button>
                             <Button
                               variant="outline"
-                              className="w-full justify-start text-[11px] h-10 gap-3 font-medium text-destructive hover:bg-destructive/5 border-destructive/30 bg-card"
+                              className="w-full justify-start text-[11px] h-10 gap-3 font-medium text-foreground border-destructive/30 hover:border-destructive bg-card"
                               onClick={() => setConfirmation({
                                 title: 'Reject closing this exit case?',
                                 description: 'The case remains open at its current status.',
@@ -2002,7 +2002,7 @@ export function OffboardingManagementCenter() {
                       <div className="mt-auto pt-4">
                         <Button 
                           variant="outline" 
-                          className="w-full justify-start text-[11px] h-10 gap-3 font-semibold text-destructive hover:bg-destructive/5 border-destructive/30 hover:border-destructive bg-card"
+                          className="w-full justify-start text-[11px] h-10 gap-3 font-semibold text-foreground border-destructive/30 hover:border-destructive bg-card"
                           onClick={() => setWithdrawOpen(true)}
                         >
                           <Trash2 className="size-4 text-destructive" /> Withdraw resignation
@@ -2064,7 +2064,7 @@ export function OffboardingManagementCenter() {
                           <div className="flex flex-col gap-0.5">
                             <div className="flex items-center gap-2">
                               <span className="text-xs font-semibold text-foreground">{doc.title}</span>
-                              {doc.isMandatory && <span className="text-[9px] font-bold text-destructive bg-destructive/10 px-1.5 py-0.5 rounded">Required</span>}
+                              {doc.isMandatory && <span className="text-[9px] font-bold text-foreground border border-destructive/40 bg-card px-1.5 py-0.5 rounded">Required</span>}
                             </div>
                             <span className="text-[10px] text-muted-foreground">
                               {doc.fileName ? `File: ${doc.fileName}` : 'No file uploaded yet'}
@@ -2324,7 +2324,7 @@ export function OffboardingManagementCenter() {
             />
 
             {createError && (
-              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <p role="alert" className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
                 {createError}
               </p>
             )}
@@ -2356,7 +2356,7 @@ export function OffboardingManagementCenter() {
               />
             </div>
             {extendError && (
-              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <p role="alert" className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
                 {extendError}
               </p>
             )}
@@ -2480,7 +2480,7 @@ export function OffboardingManagementCenter() {
             </label>
 
             {uploadError && (
-              <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <p className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
                 {uploadError}
               </p>
             )}
