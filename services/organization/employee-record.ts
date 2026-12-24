@@ -17,11 +17,13 @@ import type { LaravelContext } from '@/lib/laravel-context'
 type Envelope<T> = { status: number | string; message?: string; data: T }
 type StatusOnly = { status?: number | string; message?: string }
 
-function baseParams(context: LaravelContext) {
-  return {
-    sub_institute_id: context.subInstituteId,
-    ...(context.token ? { type: 'api', token: context.token } : {}),
-  }
+/**
+ * Nothing goes in the query string. `apiClient` sends the bearer token in a header, and these routes take the organisation from that token and never from the request
+ * (CONTRACT 0.5 and 9): a token or an organisation number in an address would land in server logs and browser history. Kept as one function so every call site stays as it is
+ * and a future need is added in one place.
+ */
+function baseParams(_context: LaravelContext): Record<string, string> {
+  return {}
 }
 
 async function ensureSuccess<T extends StatusOnly>(request: Promise<T>): Promise<T> {

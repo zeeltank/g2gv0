@@ -1,271 +1,209 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { Award, Download, ExternalLink } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
+import { Input } from '@/components/ui/input'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { EmptyState } from '@/components/ui/empty-state'
-import { ErrorState } from '@/components/ui/error-state'
+import { DocumentViewer } from '@/components/shared/business/document-viewer'
+import { Field } from '@/components/shared/scaffolds/form-field'
+import { FormLayout } from '@/components/shared/scaffolds/form-layout'
 import { useAuth } from '@/hooks/use-auth'
-import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
-import { lmsCertificateService, type LearningCertificate } from '@/services/lms'
+import { getLaravelContext } from '@/lib/laravel-context'
+import { apiClient } from '@/services/core'
+import { accountService } from '@/services/account'
+import { employeeRecordService, type EmployeeCertificate, type EmployeeCertificateList } from '@/services/organization/employee-record'
+import { chipOf, countsLine, datesLine, EXPIRING_DAYS, fileNameFor, sourceLine } from './profile/certificate-model'
+import type { DrawerEmployee } from './profile/employee-model'
+import { Loading, PlainState, Purpose } from './profile/parts'
+import { dataOf, readProblem, saveBlob, sentenceOf, statusOf } from './profile/shared'
+import { useLoaded } from './profile/use-loaded'
+
+export const CERTIFICATES_REFUSED = "You do not have access to this person's certificates."
+
+/** What a certificate added here is filed as in the Document Library (a type that exists in the Library's own list). */
+const CERTIFICATE_TYPE = 'certificate'
 
 /**
- * The certificates an employee has earned.
- *
- * ── WHY THIS TAB EXISTS ─────────────────────────────────────────────────────
- *
- * Certificates were only ever visible on Certifications & Records, which shows
- * the SIGNED-IN person's own. So the one place an HR user looks at an
- * employee — this drawer — could show their skills, their tasks, their
- * competency ratings and their documents, and not one thing about what training
- * they had actually completed.
- *
- * ── HOW IT IS SCOPED ────────────────────────────────────────────────────────
- *
- * `scope: 'all'` is gated server-side on the authoring profile, and `userId`
- * narrows that set to this employee. An ordinary employee opening their own
- * record still gets their own certificates, because the endpoint falls back to
- * the caller when the scope is not granted.
+ * The certificates a person holds: ones earned in a course, ones from the competency framework, and ones somebody filed. What each one is and whether it still holds comes
+ * from the server; this tab says it plainly and hands over the file. Files are fetched with the sign-in in a header, never with a token in an address.
  */
-export function CertificatesTab({ employeeId }: { employeeId: number | null }) {
+export function CertificatesTab({ employee, canEdit, libraryHref = null, onNotice, onChanged }: {
+  employee: DrawerEmployee
+  canEdit: boolean
+  /** Where the Document Library is, for the people whose menu grants it (null otherwise: then no row offers the link). */
+  libraryHref?: string | null
+  onNotice: (message: string) => void
+  onChanged?: () => void
+}) {
   const { user } = useAuth()
-  const [certificates, setCertificates] = useState<LearningCertificate[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  /** Which row's Verify is in flight, so its button can be disabled. */
-  const [verifyingId, setVerifyingId] = useState<number | null>(null)
-  /** The last verification answer, shown on the row it belongs to. */
-  const [verification, setVerification] = useState<{ id: number; ok: boolean; message: string } | null>(null)
+  const context = useMemo(() => getLaravelContext(user), [user])
+  const employeeId = Number(employee.id)
 
-  const load = useCallback(async () => {
-    const context = getLaravelContext(user)
+  const { state, reload, refreshing } = useLoaded<EmployeeCertificateList>(
+    `certificates-${employeeId}`,
+    async () => dataOf(await employeeRecordService.certificates(context, employeeId)),
+  )
 
-    if (!isLaravelContextReady(context) || !employeeId) {
-      setLoading(false)
+  const [adding, setAdding] = useState(false)
+  const [title, setTitle] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [fileKey, setFileKey] = useState(0)
+  const [problems, setProblems] = useState<{ title?: string; file?: string }>({})
+  const [sending, setSending] = useState(false)
+  const [sendProblem, setSendProblem] = useState('')
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<EmployeeCertificate | null>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+
+  const closeForm = () => {
+    setAdding(false)
+    setTitle('')
+    setFile(null)
+    setFileKey((key) => key + 1)
+    setProblems({})
+    setSendProblem('')
+    addButton.current?.focus()
+  }
+
+  const upload = async () => {
+    if (sending) return
+    const found: { title?: string; file?: string } = {}
+    const name = title.trim()
+    if (name === '') found.title = 'Give the certificate a title.'
+    else if (name.length < 3) found.title = 'A title needs at least 3 characters.'
+    else if (name.length > 191) found.title = 'A title can be up to 191 characters.'
+    if (file === null) found.file = 'Choose a file.'
+    if (Object.keys(found).length > 0 || file === null) {
+      setProblems(found)
       return
     }
 
-    setLoading(true)
-    setError(null)
-
+    setSending(true)
+    setSendProblem('')
     try {
-      const response = await lmsCertificateService.list(context, {
-        scope: 'all',
-        userId: employeeId,
-        profileName: user?.profileName,
-      })
-      setCertificates(response.data ?? [])
-    } catch (loadError) {
-      setError(
-        loadError instanceof Error ? loadError.message : 'Could not load their certificates.',
-      )
-      setCertificates([])
+      const body = new FormData()
+      body.append('document', file)
+      body.append('title', name)
+      body.append('document_type', CERTIFICATE_TYPE)
+      body.append('category', 'personnel')
+      await accountService.uploadEmployeeDocument(employeeId, body)
+      closeForm()
+      onNotice('Certificate added')
+      onChanged?.()
+      reload()
+    } catch (cause) {
+      setSendProblem(sentenceOf(cause, 'That certificate could not be added'))
     } finally {
-      setLoading(false)
+      setSending(false)
     }
-  }, [employeeId, user])
+  }
 
-  useEffect(() => {
-    queueMicrotask(() => {
-      void load()
-    })
-  }, [load])
-
-  /**
-   * The rendered PDF.
-   *
-   * `downloadUrl()` builds an ABSOLUTE url against the API host and carries the
-   * context in the query string, which is what makes this work at all: a
-   * download navigation sends no Authorization header, and the endpoint
-   * requires a token. The previous relative path resolved against the Next
-   * origin and 404'd.
-   *
-   * The endpoint is also already ownership-guarded - LmsLearningController
-   * :1692-1697 scopes to the tenant for an authoring profile and to the
-   * caller's own rows otherwise - so this button cannot fetch a certificate the
-   * signed-in user should not see.
-   */
-  const onDownload = useCallback(
-    (certificate: LearningCertificate) => {
-      const context = getLaravelContext(user)
-
-      if (!isLaravelContextReady(context)) {
-        setVerification({ id: certificate.id, ok: false, message: 'Your session is not ready yet. Reload and try again.' })
-        return
-      }
-
-      window.open(lmsCertificateService.downloadUrl(context, certificate.id), '_blank', 'noopener')
-    },
-    [user],
-  )
-
-  /**
-   * Verification, shown inline rather than in a new tab.
-   *
-   * The endpoint is public and returns JSON, not a page - there is no
-   * /verify/certificate route in this app, which is why the old button 404'd.
-   * Opening raw JSON at an HR user would be a poor answer to "is this genuine",
-   * so the answer is rendered on the row instead.
-   */
-  const onVerify = useCallback(async (certificate: LearningCertificate) => {
-    if (!certificate.verification_code) return
-
-    setVerifyingId(certificate.id)
+  const download = async (certificate: EmployeeCertificate) => {
+    if (!certificate.download) return
+    setBusyId(certificate.id)
     try {
-      const response = await lmsCertificateService.verify(certificate.verification_code)
-      const parts = [
-        response.valid ? 'Genuine' : 'Not verified',
-        response.data?.learner_name ?? null,
-        response.data?.is_superseded ? 'superseded by a reissue' : null,
-        response.data?.is_expired ? 'expired' : null,
-      ].filter(Boolean)
-
-      setVerification({
-        id: certificate.id,
-        ok: Boolean(response.valid),
-        message: parts.join(' · ') || response.message || 'No verification detail returned.',
-      })
-    } catch (verifyError) {
-      setVerification({
-        id: certificate.id,
-        ok: false,
-        message:
-          verifyError instanceof Error ? verifyError.message : 'Could not reach the verification service.',
-      })
+      const blob = await apiClient.getBlob(certificate.download.path)
+      saveBlob(blob, fileNameFor(certificate.title, blob.type))
+    } catch (cause) {
+      onNotice(sentenceOf(cause, 'That certificate could not be downloaded'))
     } finally {
-      setVerifyingId(null)
+      setBusyId(null)
     }
-  }, [])
+  }
 
-  if (loading) {
+  const purpose = <Purpose>Certificates this person holds, and when they run out.</Purpose>
+
+  if (state.status === 'loading') return <div className="space-y-5">{purpose}<Loading>Loading certificates…</Loading></div>
+
+  if (state.status === 'failed') {
     return (
-      <div className="flex flex-col gap-3 p-1">
-        {Array.from({ length: 3 }).map((_, index) => (
-          <Skeleton key={index} className="h-20 rounded-xl" />
-        ))}
+      <div className="space-y-5">
+        {purpose}
+        <PlainState tone="error" action={<Button type="button" variant="outline" size="sm" onClick={reload}>Try again</Button>}>
+          {statusOf(state.cause) === 403 ? CERTIFICATES_REFUSED : readProblem(state.cause, 'Certificates could not be loaded')}
+        </PlainState>
       </div>
     )
   }
 
-  if (error) {
-    return <ErrorState title="Couldn't load certificates" description={error} retry={load} />
-  }
-
-  if (certificates.length === 0) {
-    return (
-      <EmptyState
-        icon={<Award className="size-8" />}
-        title="No certificates yet"
-        description="Certificates appear here once this employee completes a course and passes its quiz."
-      />
-    )
-  }
+  const { items, counts } = state.value
+  const anyExpiring = items.some((item) => item.state === 'expiring')
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-xs text-muted-foreground">
-        {certificates.length} certificate{certificates.length === 1 ? '' : 's'} earned.
-      </p>
+    <div className="space-y-5" aria-busy={refreshing}>
+      {purpose}
 
-      {certificates.map((certificate) => {
-        const expired =
-          certificate.expires_at !== null && new Date(certificate.expires_at) < new Date()
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {items.length > 0 && <p className="text-sm text-muted-foreground tabular-nums">{countsLine(counts)}</p>}
+        {canEdit && (
+          <Button ref={addButton} type="button" size="sm" aria-expanded={adding} onClick={() => { if (adding) closeForm(); else setAdding(true) }}>
+            Add certificate
+          </Button>
+        )}
+      </div>
 
-        return (
-          <div
-            key={certificate.id}
-            className="flex items-start gap-3 rounded-xl border border-border/70 bg-card p-4"
-          >
-            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Award className="size-5" />
-            </span>
-
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="truncate text-sm font-semibold text-foreground">
-                {certificate.course_title ?? certificate.name}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {certificate.certificate_number}
-                {certificate.issued_at &&
-                  ` · issued ${new Date(certificate.issued_at).toLocaleDateString()}`}
-              </span>
-              {/*
-                * An expiry is only shown when there is one. Most courses set no
-                * validity period, and inventing "never expires" text for every
-                * certificate would bury the ones that genuinely do lapse.
-                */}
-              {certificate.expires_at && (
-                <span
-                  className={
-                    expired
-                      ? 'text-xs font-semibold text-destructive'
-                      : 'text-xs text-muted-foreground'
-                  }
-                >
-                  {expired ? 'Expired' : 'Valid until'}{' '}
-                  {new Date(certificate.expires_at).toLocaleDateString()}
-                </span>
-              )}
-
-              {/* The Verify answer, on the row it was asked about. */}
-              {verification?.id === certificate.id && (
-                <span
-                  className={
-                    verification.ok
-                      ? 'text-xs font-semibold text-primary'
-                      : 'text-xs font-semibold text-destructive'
-                  }
-                >
-                  {verification.message}
-                </span>
-              )}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              <StatusBadge
-                variant={expired ? 'inactive' : 'active'}
-                size="sm"
-                className="text-[10px] font-bold uppercase tracking-wider"
-              >
-                {expired ? 'Expired' : (certificate.status ?? 'issued')}
-              </StatusBadge>
-
-              {/*
-                * Both of these used to be hand-written relative paths -
-                * `/api/lms/learning/certificates/{id}/download` and
-                * `/verify/certificate/{code}` - which resolve against the NEXT
-                * origin, where neither route exists. Both 404'd. The endpoints
-                * are on Laravel, and lmsCertificateService already knew how to
-                * reach them; this screen just was not asking it.
-                */}
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Download ${certificate.certificate_number}`}
-                className="size-8 text-muted-foreground"
-                onClick={() => onDownload(certificate)}
-              >
-                <Download className="size-4" />
-              </Button>
-
-              {certificate.verification_code && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Verify this certificate"
-                  className="size-8 text-muted-foreground"
-                  disabled={verifyingId === certificate.id}
-                  onClick={() => onVerify(certificate)}
-                >
-                  <ExternalLink className="size-4" />
-                </Button>
-              )}
-            </div>
+      {adding && (
+        <FormLayout onSubmit={() => { void upload() }}>
+          <fieldset disabled={sending} className="m-0 grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2">
+            <Field label="Title" required error={problems.title}>
+              {(control) => <Input {...control} value={title} maxLength={191} autoComplete="off" onChange={(event) => { setTitle(event.target.value); setProblems((previous) => ({ ...previous, title: undefined })) }} />}
+            </Field>
+            <Field label="File" required error={problems.file}>
+              {(control) => <Input {...control} key={fileKey} type="file" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setProblems((previous) => ({ ...previous, file: undefined })) }} />}
+            </Field>
+          </fieldset>
+          {sendProblem && <p role="alert" className="text-sm text-destructive">{sendProblem}</p>}
+          <div className="flex items-center gap-2">
+            <Button type="submit" disabled={sending}>{sending ? 'Adding…' : 'Add'}</Button>
+            <Button type="button" variant="outline" disabled={sending} onClick={closeForm}>Cancel</Button>
           </div>
-        )
-      })}
+        </FormLayout>
+      )}
+
+      {items.length === 0 ? (
+        <PlainState>No certificates yet. Ones earned in a course appear here on their own.</PlainState>
+      ) : (
+        <ul className="divide-y divide-border border-y border-border">
+          {items.map((certificate) => {
+            const chip = chipOf(certificate.state, certificate.days_to_expiry)
+            const dates = datesLine(certificate)
+            const source = sourceLine(certificate)
+            return (
+              <li key={certificate.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
+                <div className="min-w-0 space-y-1">
+                  <p className="break-words text-sm font-medium text-foreground">{certificate.title}</p>
+                  {source && <p className="break-words text-sm text-muted-foreground">{source}</p>}
+                  {dates && <p className="text-sm tabular-nums text-muted-foreground">{dates}</p>}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <StatusBadge variant={chip.variant} size="sm">{chip.label}</StatusBadge>
+                  {certificate.library_document_id !== null && (
+                    <Button type="button" variant="ghost" size="sm" aria-label={`View ${certificate.title}`} onClick={() => setViewing(certificate)}>View</Button>
+                  )}
+                  {certificate.download && (
+                    <Button type="button" variant="ghost" size="sm" disabled={busyId !== null} aria-label={`Download ${certificate.title}`} onClick={() => { void download(certificate) }}>Download</Button>
+                  )}
+                  {certificate.library_document_id !== null && libraryHref && (
+                    <Button asChild variant="ghost" size="sm">
+                      <Link href={`${libraryHref}?open=${certificate.library_document_id}`} aria-label={`Open ${certificate.title} in Library`}>Open in Library</Link>
+                    </Button>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {anyExpiring && <p className="text-xs text-muted-foreground">Expires soon means within {EXPIRING_DAYS} days.</p>}
+
+      <DocumentViewer
+        open={viewing !== null}
+        onOpenChange={(next) => { if (!next) setViewing(null) }}
+        documentId={viewing?.library_document_id ?? null}
+        title={viewing?.title ?? ''}
+      />
     </div>
   )
 }

@@ -13,6 +13,7 @@ import {
   type ActiveNav,
 } from '@/lib/gtg-navigation'
 import { collapseSignalsNav } from '@/lib/signals-nav'
+import { dropEmptiedFolders } from '@/lib/navigation-emptied-folders'
 import { resolveLegacyModulePath } from '@/lib/legacy-module-route'
 
 type FlatNode = {
@@ -86,6 +87,7 @@ function buildModuleTree(rawModules: SidebarMenuNode[]): NavModule[] {
   // tenant creates without submenus behaves correctly too.
   return buildChildren(flat, null).map((node) => ({
     ...node,
+    children: dropEmptiedFolders(node.children),
     short: node.label,
     standalone: node.children.length === 0,
   }))

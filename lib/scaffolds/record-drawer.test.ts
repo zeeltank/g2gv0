@@ -136,6 +136,50 @@ describe('RecordDrawer', () => {
     })
   }
 
+  it('is as wide as its width says, and size="full" makes it the large drawer without touching the others', async () => {
+    const { k, element } = await setup()
+    const dialog = () => k.one('[role="dialog"]')!
+    assert.ok(dialog().className.includes('sm:max-w-xl'), 'the default width is unchanged')
+    assert.ok(dialog().className.includes('w-full'), 'the whole width of a phone')
+
+    await k.render(element({ width: 'md' })); await k.tick()
+    assert.ok(dialog().className.includes('sm:max-w-md'))
+
+    await k.render(element({ size: 'full' })); await k.tick()
+    assert.ok(dialog().className.includes('sm:max-w-[1200px]'), 'about 1200 px on a wide screen')
+    assert.ok(dialog().className.includes('w-full'), 'the whole width below 640 px')
+    assert.ok(!dialog().className.includes('sm:max-w-xl'), 'and no second width fighting it')
+    assert.ok(!dialog().className.includes('sm:max-w-md'))
+  })
+
+  it('shows its own header in place of the title row, keeps the title for a screen reader, and scrolls only the body', async () => {
+    const { k, element } = await setup({ dirty: true })
+    const identity = k.h('div', { id: 'identity' }, 'Asha Mehta, Teacher')
+    await k.render(element({ size: 'full', header: identity, description: 'Edit this person' })); await k.tick()
+
+    const dialog = k.one('[role="dialog"]')!
+    const body = k.all('[role="dialog"] div').find((el) => el.className.includes('overflow-y-auto'))!
+    assert.ok(k.one('#identity'), 'the header is drawn')
+    assert.equal(body.contains(k.one('#identity')), false, 'the header is outside the scrolling body, so it stays in place')
+    assert.equal(body.contains(k.one('#name')), true, 'the form is inside it')
+
+    const title = k.all('[role="dialog"] h2').find((el) => el.textContent === 'Scholar Core')
+    assert.ok(title, 'the title is still there for a screen reader')
+    assert.ok(title.className.includes('sr-only'), 'and is not drawn a second time')
+    assert.equal(dialog.getAttribute('aria-labelledby'), title.id, 'the dialog is named by it')
+    assert.ok(k.withText('Cancel form'), 'the footer is unchanged')
+  })
+
+  it('still guards closing when it has its own header', async () => {
+    const { k, element, closes, askedToDiscard } = await setup({ dirty: true })
+    await k.render(element({ size: 'full', header: k.h('div', null, 'Asha Mehta') })); await k.tick()
+    await k.press('Escape'); await k.tick()
+    assert.equal(askedToDiscard(), true)
+    assert.equal(closes(), 0, 'nothing is closed until the person answers')
+    await k.click(k.withText('Discard changes')!); await k.tick()
+    assert.equal(closes(), 1)
+  })
+
   it('links the description to the dialog only when there is one', async () => {
     const withText = await setup()
     assert.ok(withText.k.one('[role="dialog"]')?.getAttribute('aria-describedby'))

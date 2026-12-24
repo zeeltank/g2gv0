@@ -962,10 +962,11 @@ export const accountService = {
    * payslips pointing at a type row that does not exist vanished for HR, and a
    * document the employee deleted stayed on the HR screen for ever.
    */
-  employeeDocuments: (context: LaravelContext, employeeId: number) =>
+  employeeDocuments: (context: LaravelContext, employeeId: number, kind?: 'files' | 'certificates' | 'all') =>
     apiClient.get<AccountDocumentsResponse>(
       `/employees-management/${employeeId}/documents`,
-      params(context),
+      // `kind` narrows the list: `files` leaves out the certificates (they have their own tab), `certificates` is only those, `all` (the server's default) is everything. A server that does not know it ignores it.
+      { ...params(context), ...(kind ? { kind } : {}) },
     ),
 
   /** File a document FOR an employee. Recorded as filed by the HR user. */
