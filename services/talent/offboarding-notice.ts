@@ -11,8 +11,8 @@ import { apiClient } from '@/services/core'
 import { withLaravelParams, type LaravelContext } from '@/lib/laravel-context'
 import type { OffbResponse } from './offboarding'
 
-/** Where the notice period came from: the group whose rule applied, or the product's own 30 days. */
-export type NoticeSource = 'organisation' | 'department' | 'category' | 'employee' | 'default'
+/** Where the notice period came from: the group whose rule applied (a grade is one of them, since 24 Dec 2026), or the product's own 30 days. */
+export type NoticeSource = 'organisation' | 'department' | 'grade' | 'category' | 'employee' | 'default'
 
 export interface NoticeDefault {
   notice_days: number
@@ -27,7 +27,7 @@ export interface NoticeDefaultRequest {
   noticeDate: string
 }
 
-const SOURCES: readonly NoticeSource[] = ['organisation', 'department', 'category', 'employee', 'default']
+const SOURCES: readonly NoticeSource[] = ['organisation', 'department', 'grade', 'category', 'employee', 'default']
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 export async function getNoticeDefault(context: LaravelContext, request: NoticeDefaultRequest): Promise<NoticeDefault> {

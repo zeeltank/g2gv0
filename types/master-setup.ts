@@ -7,8 +7,11 @@
 
 export type AreaStatus = 'not_set_up' | 'scheduled' | 'customised'
 
-/** Who a rule is written for. Names are the server's. */
-export type ScopeType = 'organisation' | 'department' | 'category' | 'employee'
+/**
+ * Who a rule is written for. Names are the server's. `grade` is offered by Probation and notice only (the owner's answer of 24 Dec 2026: only probation and notice differ by grade):
+ * a rule for the people of one step of the organisation's own list of grades. For one person the order is employee, department, grade, category, organisation.
+ */
+export type ScopeType = 'organisation' | 'department' | 'grade' | 'category' | 'employee'
 
 export interface ScopeRef {
   scope_type: ScopeType
@@ -98,6 +101,10 @@ export interface AreaPickers {
   category_field: boolean
   /** Won and lost stages only: the active stages of the shared stage list, in the board's order (`value` is what a deal stores, `label` what people read). The other areas send none. */
   stages?: Array<{ value: string; label: string }>
+  /** Probation and notice only: the organisation's grades in the order its list writes them (`code` is what a rule stores and is never shown, `label` is the grade as people read it, "G2"). The other areas send none. */
+  grades?: Array<{ code: string; label: string }>
+  /** Probation and notice only: whether the organisation has written a list of grades at all. False means there is nothing to pick yet, and the screen says to write the list first. The other areas send none. */
+  grade_list?: boolean
 }
 
 export interface LeaveTypeRules {
@@ -480,7 +487,7 @@ export interface ImpactResult {
   applies_to: string
 }
 
-export type ResolveSource = 'employee' | 'department' | 'category' | 'organisation' | 'none'
+export type ResolveSource = 'employee' | 'department' | 'grade' | 'category' | 'organisation' | 'none'
 
 export interface ResolveResult {
   source: ResolveSource

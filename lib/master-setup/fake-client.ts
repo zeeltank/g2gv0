@@ -9,6 +9,7 @@
 import { PlatformApiError, type MasterSetupClient } from '@/services/platform/master-setup'
 import type {
   AreaDetail,
+  AreaPickers,
   AreaSummary,
   AreasResponse,
   HistoryEntry,
@@ -209,6 +210,13 @@ export function historyFixture(): HistoryEntry[] {
   ]
 }
 
+/** The organisation's list of grades as the server sends it in `pickers.grades`: the order the list is written in, `code` what a rule stores, `label` the grade as people read it. */
+export const GRADES: NonNullable<AreaPickers['grades']> = [
+  { code: 'g1', label: 'G1' },
+  { code: 'g2', label: 'G2' },
+  { code: 'g3', label: 'G3' },
+]
+
 export const PEOPLE: PersonHit[] = [
   { id: 41, name: 'Priya Shah', department: 'Sales' },
   { id: 42, name: 'Priyanka Rao', department: 'Support' },
@@ -270,6 +278,7 @@ export function createFakeClient(handlers: Handlers = {}) {
 
       if (scope.scope_type === 'organisation') return { people: 124, names: ['Anita Joshi', 'Ravi Menon'], total_people: 124, applies_to: 'everyone' }
       if (scope.scope_type === 'department') return String(scope.scope_id) === '5' ? { people: 12, names: ['Priya Shah'], total_people: 12, applies_to: 'the Sales department' } : { people: 8, names: ['Dev Patel'], total_people: 8, applies_to: 'the Support department' }
+      if (scope.scope_type === 'grade') return { people: 6, names: ['Asha Patel'], total_people: 6, applies_to: `grade ${GRADES.find((grade) => grade.code === String(scope.scope_id))?.label ?? scope.scope_id}` }
 
       return { people: 3, names: ['Meera Iyer'], total_people: 3, applies_to: scope.scope_type === 'category' ? 'Contract staff' : 'Priya Shah' }
     },
