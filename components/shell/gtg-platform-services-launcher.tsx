@@ -104,6 +104,11 @@ const AGENTIC_SCREENS = [
  * A fifth row, Competency Relationships (Self-Evolving KG phase 2), reuses this same
  * capability tile — its own write action is gated server-side by the dedicated
  * `/ai/knowledge-graph-competency-relationships,edit` right, not by this panel.
+ *
+ * A sixth row, Findings (Graph Reasoning), is the browser-reachable Finding contract
+ * (VALIDATED_FACT/HYPOTHESIS/PREDICTION over `/api/ai/v1/findings/retrieve` and its
+ * graph.patterns/graph.root-cause/graph.risk-indicators presets) — read-only, riding
+ * the same `knowledge-graph,view` right the rest of this tile's rows already carry.
  */
 const KNOWLEDGE_GRAPH_SCREENS = [
   { id: 'knowledge-graph.centralized', label: 'Knowledge Graph', href: '/ai/knowledge-graph' },
@@ -114,6 +119,11 @@ const KNOWLEDGE_GRAPH_SCREENS = [
     id: 'knowledge-graph.competency-relationships',
     label: 'Competency Relationships',
     href: '/ai/knowledge-graph-competency-relationships',
+  },
+  {
+    id: 'knowledge-graph.findings',
+    label: 'Findings (Graph Reasoning)',
+    href: '/ai/knowledge-graph-findings',
   },
 ] as const
 
