@@ -1,8 +1,9 @@
 'use client'
 
 import { useId, useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { cn } from '@/lib/utils'
 import { competencyLibrariesService, type ResponsibilityLevel as LibraryLevel } from '@/services/competency/libraries'
 import { Loading, PlainState } from '../profile/parts'
 import { readProblem, statusOf } from '../profile/shared'
@@ -20,15 +21,15 @@ export function LevelMeaning({ number }: { number: number }) {
   const panel = useId()
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 border-t border-border pt-3">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-2 rounded-md text-sm font-medium text-foreground outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-8 items-center gap-2 rounded-md text-sm font-medium text-foreground outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {open ? <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" /> : <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />}
+        <ChevronRight aria-hidden="true" className={cn('size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-90')} />
         What this level means
       </button>
       <div id={panel}>{open && <MeaningBody number={number} />}</div>
@@ -53,7 +54,7 @@ function MeaningBody({ number }: { number: number }) {
   if (!meaning || (!meaning.phrase && !meaning.essence && meaning.groups.length === 0)) return <PlainState>The library has no description for this level yet.</PlainState>
 
   return (
-    <div className="space-y-4 border-l border-border pl-4">
+    <div className="animate-in fade-in-0 slide-in-from-top-1 space-y-4 rounded-lg bg-muted/40 p-3 duration-200 motion-reduce:animate-none sm:p-4">
       {(meaning.phrase || meaning.essence) && (
         <div className="space-y-1">
           {meaning.phrase && <p className="text-sm font-medium text-foreground">{meaning.phrase}</p>}

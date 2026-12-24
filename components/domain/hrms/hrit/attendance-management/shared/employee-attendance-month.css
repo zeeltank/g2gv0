@@ -73,12 +73,22 @@
 /*
  * The date number is drawn by the tile, not by FullCalendar.
  *
- * Leaving fc-daygrid-day-top in place would stack FullCalendar's number above
- * the tile and halve the height available to it - and the tile needs to put the
- * number inside its own fill so it is legible against every status colour.
+ * `dayCellContent` is rendered by FullCalendar INSIDE `.fc-daygrid-day-top > a.fc-daygrid-day-number`
+ * (current v6 releases; older ones put it beside them). So the wrapper must not be hidden - hiding it
+ * hid every tile and left the month blank - it must instead be invisible as a box: no padding, no
+ * link styling, filling the cell, so the tile paints edge to edge and carries the date itself.
  */
 .mea-employee-month .fc-daygrid-day-top {
-  display: none;
+  display: block;
+  flex-direction: row;
+}
+
+.mea-employee-month .fc-daygrid-day-number {
+  display: block;
+  width: 100%;
+  padding: 0;
+  float: none;
+  position: static;
 }
 
 .mea-employee-month .fc-daygrid-day-harness,

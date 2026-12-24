@@ -59,7 +59,7 @@ export function ResponsibilityForm({ item, levels, onSave, onCancel }: {
   }
 
   return (
-    <form onSubmit={(event) => { void submit(event) }} noValidate aria-label={item ? 'Change responsibility' : 'Add responsibility'} className="flex flex-wrap gap-4 border-y border-border py-4">
+    <form onSubmit={(event) => { void submit(event) }} noValidate aria-label={item ? 'Change responsibility' : 'Add responsibility'} className="flex flex-wrap gap-4 rounded-lg border border-border bg-muted/30 p-4">
       <div className="min-w-[14rem] flex-1">
         <Field label="Level" required error={problems.level}>
           {(control) => (

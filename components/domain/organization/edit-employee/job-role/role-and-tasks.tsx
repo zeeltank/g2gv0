@@ -2,7 +2,6 @@
 
 import { useId, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -13,32 +12,37 @@ import { cn } from '@/lib/utils'
 import type { Employee } from '@/types/employee'
 import type { ReferenceData } from '@/services/organization/employee-directory'
 import type { EmployeeProfileFullResponse, RoleTaskRow } from '@/services/organization/employee-profile-service'
-import { taskReadinessService, type TaskReadinessCounts, type TaskReadinessRow, type TaskReadinessState } from '@/services/competency/task-readiness'
-import { Loading, PlainState, SectionHead } from '../profile/parts'
+import { taskReadinessService, type TaskReadinessRow, type TaskReadinessState } from '@/services/competency/task-readiness'
+import { Loading, PlainState } from '../profile/parts'
 import { NOT_ON_THIS_SERVER, sentenceOf, statusOf } from '../profile/shared'
 import { useLoaded, type Loaded } from '../profile/use-loaded'
+import { Figure, Fold, InfoTip, ShareBar } from './cards'
 import {
+  COUNT_HELP,
   NO_ROLE,
   READINESS_HINT,
   READINESS_LABEL,
-  READINESS_ORDER,
   RESPONSIBILITIES_SHOWN,
   TASK_SEARCH_ABOVE,
   competencyLine,
   groupTasks,
-  notClearedIn,
+  mappedPercent,
   partlyMeasured,
   responsibilityLines,
   roleOf,
+  roleSummary,
   searchGroups,
-  taskCount,
+  taskStats,
   unreliableWord,
+  type RoleSummary,
+  type RoleView,
   type TaskGroup,
+  type TaskStats,
 } from './role-model'
 
 export const READINESS_REFUSED = "You do not have access to this person's task readiness."
 
-type Readiness = { byTask: Map<number, TaskReadinessRow>; counts: TaskReadinessCounts | null; note: string | null }
+type Readiness = { byTask: Map<number, TaskReadinessRow>; note: string | null }
 
 const CHIP: Record<TaskReadinessState, 'success' | 'error' | 'default' | 'inactive'> = {
   cleared: 'success',
@@ -56,8 +60,9 @@ function readinessProblem(cause: unknown): string {
 }
 
 /**
- * The role and its work: the role's name, what the role is responsible for, and the tasks it covers, grouped by critical work function. Each task says whether this person is
- * cleared for it, and which competencies decide that; the verdicts are the server's (task-map/readiness) and are not worked out here.
+ * The role and its work, from the top down: the job role (its name, department and four numbers), the role's own responsibilities, then each critical work function as a card
+ * with its tasks inside. Everything is closed until a person opens it. Each task says whether this person is cleared for it and which competencies decide that; the verdicts
+ * are the server's (task-map/readiness) and are not worked out here, only counted, from the tasks that are listed.
  */
 export function RoleAndTasks({ employee, profileData, referenceData }: {
   employee: Employee
@@ -73,33 +78,28 @@ export function RoleAndTasks({ employee, profileData, referenceData }: {
     const response = await taskReadinessService.forEmployee(context, Number(employee.id))
     return {
       byTask: new Map((response.data?.tasks ?? []).map((row) => [row.user_jobrole_task_id, row])),
-      counts: response.counts ?? null,
       note: response.note ?? null,
     }
   })
 
-  const head = <SectionHead title="Role and tasks" purpose="What this person’s role is responsible for, and the work it covers." />
-
-  if (!role.hasRole) return <div className="space-y-4">{head}<PlainState>{NO_ROLE}</PlainState></div>
-  if (profileData === null) return <div className="space-y-4">{head}<Loading>Loading the job role…</Loading></div>
+  if (!role.hasRole) return <PlainState>{NO_ROLE}</PlainState>
+  if (profileData === null) return <Loading>Loading the job role…</Loading>
 
   const lines = responsibilityLines(profileData.usersJobroleComponent?.responsibilities)
   const groups = groupTasks(profileData.jobroleTasks)
-  const total = taskCount(groups)
   const verdicts = readiness.status === 'ready' ? readiness.value : null
+  const summary = roleSummary(groups, lines, verdicts?.byTask)
 
   const libraryLink = resolveAccessLink(CAPABILITY_LIBRARY_ACCESS_LINK) === CAPABILITY_LIBRARY_ACCESS_LINK ? CAPABILITY_LIBRARY_ACCESS_LINK : null
   const tasksLink = resolveAccessLink(TASK_MY_TASKS_ACCESS_LINK) === TASK_MY_TASKS_ACCESS_LINK ? TASK_MY_TASKS_ACCESS_LINK : null
 
   return (
-    <div className="space-y-6">
-      {head}
-
-      <p className="text-base font-medium text-foreground">{[role.name || 'Job role', role.department].filter(Boolean).join(' · ')}</p>
+    <div className="space-y-5">
+      <RoleCard role={role} summary={summary} readiness={readiness} />
 
       {lines.length > 0 && <RoleResponsibilities lines={lines} />}
 
-      {total === 0 ? (
+      {summary.tasks === 0 ? (
         <div className="space-y-3">
           <PlainState>This role has no tasks yet.</PlainState>
           {(libraryLink || tasksLink) && (
@@ -110,62 +110,135 @@ export function RoleAndTasks({ employee, profileData, referenceData }: {
           )}
         </div>
       ) : (
-        <TaskList groups={groups} total={total} verdicts={verdicts} readinessState={readiness} />
+        <WorkFunctions groups={groups} byTask={verdicts?.byTask ?? null} />
       )}
     </div>
   )
 }
 
-/** The role's own responsibilities: the first five, and the rest behind "Show all". They say what the ROLE is for; they are not tied to any function below. */
-function RoleResponsibilities({ lines }: { lines: string[] }) {
-  const [all, setAll] = useState(false)
-  const shown = all ? lines : lines.slice(0, RESPONSIBILITIES_SHOWN)
-  const hidden = lines.length - shown.length
+/** The top of the tree: the job role, with the four numbers that describe it. The words behind the numbers are in the info button, not on the card. */
+function RoleCard({ role, summary, readiness }: { role: RoleView; summary: RoleSummary; readiness: Loaded<Readiness | null> }) {
+  const note = readiness.status === 'ready' ? readiness.value?.note ?? null : null
 
   return (
-    <section aria-labelledby="role-responsibilities" className="space-y-3">
-      <h4 id="role-responsibilities" className="text-sm font-medium text-foreground">Responsibilities of the role</h4>
-      <ul className="space-y-1 text-sm text-foreground">
+    <section aria-label="Job role" className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground">Job role</p>
+          <h3 className="break-words text-lg font-medium text-foreground">{role.name || 'Job role'}</h3>
+          {role.department && <p className="break-words text-sm text-muted-foreground">{role.department}</p>}
+        </div>
+        <InfoTip label="How these numbers are counted" className="-mr-1.5 -mt-1.5">
+          <ul className="space-y-1.5">
+            <li>{COUNT_HELP.functions}</li>
+            <li>{COUNT_HELP.tasks}</li>
+            <li>{COUNT_HELP.responsibilities}</li>
+            <li>{COUNT_HELP.mapped}</li>
+          </ul>
+          {note && <p className="text-muted-foreground">{note}</p>}
+        </InfoTip>
+      </div>
+
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Figure label="Critical work functions" value={summary.functions} />
+        <Figure label="Tasks" value={summary.tasks} />
+        <Figure label="Responsibilities" value={summary.responsibilities} />
+        <MappedFigure stats={summary.stats} readiness={readiness} />
+      </dl>
+    </section>
+  )
+}
+
+/** "Mapped to competencies": how many of the listed tasks have a competency attached, and how the mapped ones stand. Every number here counts the same tasks as "Tasks". */
+function MappedFigure({ stats, readiness }: { stats: TaskStats | null; readiness: Loaded<Readiness | null> }) {
+  if (!stats) {
+    return (
+      <Figure label="Mapped to competencies" value="–" className="col-span-2 lg:col-span-1">
+        <p role="status">{readiness.status === 'failed' ? readinessProblem(readiness.cause) : readiness.status === 'loading' ? 'Checking the tasks against the role’s targets…' : 'Task readiness is not available.'}</p>
+      </Figure>
+    )
+  }
+
+  const parts: Array<{ key: string; text: string; warn?: boolean }> = [
+    { key: 'cleared', text: `${stats.cleared} cleared` },
+    { key: 'not_cleared', text: `${stats.notCleared} not cleared`, warn: stats.notCleared > 0 },
+    { key: 'unknown', text: `${stats.notAssessed} not assessed` },
+    { key: 'unmapped', text: `${stats.notMapped} not mapped` },
+  ]
+
+  return (
+    <Figure
+      label="Mapped to competencies"
+      value={<>{stats.mapped} <span className="text-sm font-normal text-muted-foreground">of {stats.total}</span></>}
+      className="col-span-2 lg:col-span-1"
+    >
+      <div className="space-y-2">
+        <ShareBar percent={mappedPercent(stats)} />
+        <ul className="flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+          {parts.map((part) => <li key={part.key} className={cn(part.warn && 'text-destructive')}>{part.text}</li>)}
+        </ul>
+      </div>
+    </Figure>
+  )
+}
+
+/** The role's own responsibilities, in one closed card: the first five, and the rest behind "Show all". They say what the ROLE is for; they are not tied to any function below. */
+function RoleResponsibilities({ lines }: { lines: string[] }) {
+  const [open, setOpen] = useState(false)
+  const [all, setAll] = useState(false)
+  const shown = all ? lines : lines.slice(0, RESPONSIBILITIES_SHOWN)
+
+  return (
+    <Fold title="Responsibilities of the role" summary={`${lines.length} ${lines.length === 1 ? 'responsibility' : 'responsibilities'}`} open={open} onOpenChange={setOpen}>
+      <ol className="space-y-2 text-sm text-foreground">
         {shown.map((line, index) => (
           <li key={`${index}-${line}`} className="flex gap-3">
             <span aria-hidden="true" className="w-5 shrink-0 text-right tabular-nums text-muted-foreground">{index + 1}</span>
             <span className="min-w-0 break-words">{line}</span>
           </li>
         ))}
-      </ul>
-      {(hidden > 0 || all) && lines.length > RESPONSIBILITIES_SHOWN && (
-        <Button type="button" variant="ghost" size="sm" aria-expanded={all} onClick={() => setAll((value) => !value)}>
+      </ol>
+      {lines.length > RESPONSIBILITIES_SHOWN && (
+        <Button type="button" variant="ghost" size="sm" className="mt-2 -ml-2" aria-expanded={all} onClick={() => setAll((value) => !value)}>
           {all ? 'Show fewer' : `Show all ${lines.length}`}
         </Button>
       )}
-    </section>
+    </Fold>
   )
 }
 
-function TaskList({ groups, total, verdicts, readinessState }: {
-  groups: TaskGroup[]
-  total: number
-  verdicts: Readiness | null
-  readinessState: Loaded<Readiness | null>
-}) {
+/** The critical work functions, one closed card each, with their tasks inside. A search box for a role with many tasks, and one button to open or close every card. */
+function WorkFunctions({ groups, byTask }: { groups: TaskGroup[]; byTask: ReadonlyMap<number, TaskReadinessRow> | null }) {
   const [query, setQuery] = useState('')
-  // Only what a person has opened or closed themselves is kept; every other group follows the rule "the first one is open".
-  const [toggled, setToggled] = useState<Record<string, boolean>>({})
+  // Only the cards a person has opened are kept; every card starts closed.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const searching = query.trim() !== ''
   const shown = useMemo(() => searchGroups(groups, query), [groups, query])
-  const first = groups[0]?.name
   const idBase = useId()
 
-  const isOpen = (name: string) => searching || (name in toggled ? toggled[name] : name === first)
-  const byTask = verdicts?.byTask
+  const isOpen = (name: string) => searching || opened.has(name)
+  const everyOpen = shown.length > 0 && shown.every((group) => isOpen(group.name))
+  const total = groups.reduce((sum, group) => sum + group.tasks.length, 0)
+
+  const set = (name: string, open: boolean) => setOpened((previous) => {
+    const next = new Set(previous)
+    if (open) next.add(name)
+    else next.delete(name)
+    return next
+  })
 
   return (
-    <section aria-labelledby={`${idBase}-tasks`} className="space-y-4">
-      <h4 id={`${idBase}-tasks`} className="text-sm font-medium text-foreground">
-        Tasks <span className="font-normal tabular-nums text-muted-foreground">{total}</span>
-      </h4>
-
-      <ReadinessSummary state={readinessState} total={total} />
+    <section aria-labelledby={`${idBase}-functions`} className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h4 id={`${idBase}-functions`} className="text-sm font-medium text-foreground">
+          Critical work functions <span className="ml-1 font-normal tabular-nums text-muted-foreground">{groups.length}</span>
+        </h4>
+        {shown.length > 1 && !searching && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => setOpened(everyOpen ? new Set() : new Set(shown.map((group) => group.name)))}>
+            {everyOpen ? 'Close all' : 'Open all'}
+          </Button>
+        )}
+      </div>
 
       {total > TASK_SEARCH_ABOVE && (
         <Input
@@ -183,71 +256,59 @@ function TaskList({ groups, total, verdicts, readinessState }: {
       {shown.length === 0 ? (
         <PlainState>No task matches that search.</PlainState>
       ) : (
-        <div className="divide-y divide-border border-y border-border">
-          {shown.map((group, index) => {
-            const open = isOpen(group.name)
-            const behind = notClearedIn(group, byTask)
-            const panel = `${idBase}-group-${index}`
-            return (
-              <div key={group.name}>
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  aria-controls={panel}
-                  onClick={() => setToggled((previous) => ({ ...previous, [group.name]: !open }))}
-                  className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 py-3 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {open ? <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
-                  <span className="min-w-0 flex-1 text-sm font-medium text-foreground">{group.name}</span>
-                  {behind > 0 && <span className="text-xs tabular-nums text-destructive">{behind} not cleared</span>}
-                  <span className="text-xs tabular-nums text-muted-foreground">{group.tasks.length} {group.tasks.length === 1 ? 'task' : 'tasks'}</span>
-                </button>
-                {open && (
-                  <ul id={panel} className="mb-3 ml-2 space-y-3 border-l border-border pl-4">
-                    {group.tasks.map((task) => <TaskItem key={task.id} task={task} row={byTask?.get(task.id)} />)}
-                  </ul>
-                )}
-              </div>
-            )
-          })}
-        </div>
+        <ul className="space-y-3">
+          {shown.map((group) => <li key={group.name}><FunctionCard group={group} byTask={byTask} open={isOpen(group.name)} onOpenChange={(open) => set(group.name, open)} /></li>)}
+        </ul>
       )}
     </section>
   )
 }
 
-/** How many tasks are cleared, not cleared, not assessed and not mapped; or the one sentence about why that is not shown. */
-function ReadinessSummary({ state, total }: { state: Loaded<Readiness | null>; total: number }) {
-  if (state.status === 'loading') return <p role="status" className="text-sm text-muted-foreground">Checking the tasks against the role’s targets…</p>
-  if (state.status === 'failed') return <p role="status" className="text-sm text-muted-foreground">{readinessProblem(state.cause)}</p>
-  const verdicts = state.value
-  if (!verdicts?.counts) return verdicts?.note ? <p className="text-sm text-muted-foreground">{verdicts.note}</p> : null
-  const { counts, note } = verdicts
+/** One critical work function: its name, how many tasks it holds, and how many of them are mapped to competencies. Its tasks are inside, once it is opened. */
+function FunctionCard({ group, byTask, open, onOpenChange }: {
+  group: TaskGroup
+  byTask: ReadonlyMap<number, TaskReadinessRow> | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const stats = taskStats(group.tasks, byTask)
+  const count = group.tasks.length
 
   return (
-    <div className="space-y-2">
-      <dl className="flex flex-wrap gap-x-6 gap-y-2">
-        {READINESS_ORDER.map((key) => (
-          <div key={key} className="flex items-baseline gap-2">
-            <dd className="order-first text-base font-medium tabular-nums text-foreground">{counts[key]}</dd>
-            <dt className="text-sm text-muted-foreground">{READINESS_LABEL[key]}</dt>
-          </div>
-        ))}
-      </dl>
-      {counts.not_cleared > 0 && (
-        <p className="text-sm text-destructive">Not cleared for {counts.not_cleared} of {counts.total || total} tasks: a competency each one needs is measured below the role’s target.</p>
+    <Fold
+      title={group.name}
+      summary={(
+        <span className="tabular-nums">
+          {stats && stats.notCleared > 0 && <><span className="text-destructive">{stats.notCleared} not cleared</span>{' · '}</>}
+          {count} {count === 1 ? 'task' : 'tasks'}
+        </span>
       )}
-      {note && <p className="text-sm text-muted-foreground">{note}</p>}
-    </div>
+      below={stats && (
+        <span className="block space-y-1">
+          <ShareBar percent={mappedPercent(stats)} />
+          <span className="block text-xs tabular-nums text-muted-foreground">{stats.mapped} of {stats.total} mapped to competencies</span>
+        </span>
+      )}
+      open={open}
+      onOpenChange={onOpenChange}
+    >
+      <ul className="divide-y divide-border">
+        {group.tasks.map((task) => <TaskItem key={task.id} task={task} row={byTask?.get(task.id)} loaded={byTask !== null} />)}
+      </ul>
+    </Fold>
   )
 }
 
-function TaskItem({ task, row }: { task: RoleTaskRow; row: TaskReadinessRow | undefined }) {
+/** One task. With the server's verdicts in hand a task it sent no row for is "Not mapped", the same way the numbers above count it. */
+function TaskItem({ task, row, loaded }: { task: RoleTaskRow; row: TaskReadinessRow | undefined; loaded: boolean }) {
+  const state: TaskReadinessState | null = row ? row.state : loaded ? 'unmapped' : null
+
   return (
-    <li className="space-y-1">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="min-w-0 break-words text-sm text-foreground">{task.task}</span>
-        {row && <StatusBadge variant={CHIP[row.state]} size="sm" label={READINESS_LABEL[row.state]} title={READINESS_HINT[row.state]} />}
+    <li className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="min-w-0 flex-1 break-words text-sm text-foreground">{task.task}</span>
+        {' '}
+        {state && <StatusBadge variant={CHIP[state]} size="sm" label={READINESS_LABEL[state]} title={READINESS_HINT[state]} />}
       </div>
       {row && row.competencies.length > 0 && (
         <ul className="space-y-1">

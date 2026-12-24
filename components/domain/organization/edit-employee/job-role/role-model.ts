@@ -139,6 +139,51 @@ export function notClearedIn(group: TaskGroup, readiness: ReadonlyMap<number, Ta
 }
 
 /**
+ * What the job role card counts, in one unit: the tasks that are listed under the role's critical work functions. A task is "mapped" when the server holds a readiness row for it
+ * that is not "unmapped"; a task the server sent no row for is counted as not mapped. So `mapped + notMapped` is always `total`, and `cleared + notCleared + notAssessed` is always
+ * `mapped`. The server's own `counts` block is deliberately not used: it counts every task of the role's standard, which can be a larger set than the tasks listed, and the two
+ * numbers then contradict each other on screen.
+ */
+export type TaskStats = { total: number; mapped: number; notMapped: number; cleared: number; notCleared: number; notAssessed: number }
+
+type Verdicts = ReadonlyMap<number, { state: TaskReadinessState }>
+
+/** The counts for these tasks, or null while the server's verdicts are not known (still loading, refused, or not on this server). */
+export function taskStats(tasks: ReadonlyArray<{ id: number }>, verdicts: Verdicts | null | undefined): TaskStats | null {
+  if (!verdicts) return null
+  let cleared = 0
+  let notCleared = 0
+  let notAssessed = 0
+  for (const task of tasks) {
+    const state = verdicts.get(task.id)?.state
+    if (state === 'cleared') cleared += 1
+    else if (state === 'not_cleared') notCleared += 1
+    else if (state === 'unknown') notAssessed += 1
+  }
+  const mapped = cleared + notCleared + notAssessed
+  return { total: tasks.length, mapped, notMapped: tasks.length - mapped, cleared, notCleared, notAssessed }
+}
+
+/** How much of the tasks is mapped, as a whole percentage from 0 to 100 (0 for no tasks). */
+export const mappedPercent = (stats: Pick<TaskStats, 'total' | 'mapped'>): number => (stats.total === 0 ? 0 : Math.round((stats.mapped / stats.total) * 100))
+
+export type RoleSummary = { functions: number; tasks: number; responsibilities: number; stats: TaskStats | null }
+
+/** The four numbers at the top of the job role card, all worked out from the same listed tasks. */
+export function roleSummary(groups: ReadonlyArray<TaskGroup>, responsibilities: ReadonlyArray<string>, verdicts: Verdicts | null | undefined): RoleSummary {
+  const tasks = groups.flatMap((group) => group.tasks)
+  return { functions: groups.length, tasks: tasks.length, responsibilities: responsibilities.length, stats: taskStats(tasks, verdicts) }
+}
+
+/** What each number on the job role card counts, one short sentence each (shown in the tooltip, not on the card). */
+export const COUNT_HELP: Record<'functions' | 'tasks' | 'responsibilities' | 'mapped', string> = {
+  functions: 'Critical work functions: the main areas of work the role covers.',
+  tasks: 'Tasks: every task listed under those functions.',
+  responsibilities: 'Responsibilities: what the role is accountable for. They are not linked to tasks.',
+  mapped: 'Mapped to competencies: tasks with at least one competency attached. Mapped and not mapped always add up to the tasks.',
+}
+
+/**
  * The line under a task for one competency it needs: the level the person has and the level the role asks for. A level that is not measured reads "Not assessed", never 0, and a
  * level between two whole levels is written with one decimal (the way the rest of the product writes it, lib/competency/level-display).
  */
@@ -176,6 +221,15 @@ export function levelOptions(levels: ReadonlyArray<{ number: number; name: strin
     { value: '', label: 'Not set' },
     ...numbers.map((number) => ({ value: String(number), label: named.get(number) ? `Level ${number} · ${named.get(number)}` : `Level ${number}` })),
   ]
+}
+
+export type LevelCard = { number: number; name: string }
+
+/** The levels the cards show: the server's own list when it sent one, else 1 to 7, each with its name ('' when it has none). */
+export function levelCards(levels: ReadonlyArray<{ number: number; name: string }> | null | undefined): LevelCard[] {
+  const named = new Map((levels ?? []).map((level) => [level.number, text(level.name)]))
+  const numbers = (levels ?? []).length > 0 ? Array.from(new Set((levels ?? []).map((level) => level.number))).sort((a, b) => a - b) : [...LEVEL_NUMBERS]
+  return numbers.map((number) => ({ number, name: named.get(number) ?? '' }))
 }
 
 /** The level a picker's value stands for: a whole number from 1 to 7, or null for "Not set". */

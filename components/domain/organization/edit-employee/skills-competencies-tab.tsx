@@ -1,52 +1,34 @@
 'use client'
 
 /**
- * The Skills and competencies tab of the employee drawer (Organisation Management, 23 Dec 2026; docs/organization-management/CONTRACT.md, section 7).
+ * The Capability tab of the employee drawer (Organisation Management; docs/organization-management/CONTRACT.md, section 7). It was "Skills and competencies" with an inner tab for
+ * each; it is now one screen with no inner tabs: key figures, the level reached against the target, how the ratings changed over time, and the competencies. The Skills part is gone
+ * (24 Dec 2026, owner). The file keeps its name and export so the drawer's shell and its tests still find it.
  *
- * Two parts, one inner tab each: "Competencies" (how the person measures up against what the role requires, from the one competency answer of the server) and "Skills" (what the
- * role needs and the level the person has reached in each). Each part reads what it needs when it is opened; the drawer's body is the only thing that scrolls.
+ * It reads what it needs when it is opened; the drawer's body is the only thing that scrolls.
  */
-import { useState } from 'react'
-import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/page-tabs'
 import type { Employee } from '@/types/employee'
 import type { EmployeeProfileFullResponse } from '@/services/organization/employee-profile-service'
 import { CompetenciesSection } from './competencies/competencies-section'
 import { roleOf } from './job-role/role-model'
-import { SkillsTab } from './skills-tab'
 
 export type SkillsCompetenciesTabProps = {
   employee: Employee
+  /** Only used to know whether the person has a job role. */
   profileData: EmployeeProfileFullResponse | null
   /** HR (admin or hr): isHrAdmin(role). */
   canEdit: boolean
   /** isHrAdmin(role): links to the Library editors. */
   canEditDefinition: boolean
   onNotice: (message: string) => void
-  onProfileChanged: () => Promise<void>
+  /** Kept so the shell's props do not change; nothing on this tab changes the profile any more. */
+  onProfileChanged?: () => Promise<void>
 }
 
-const PARTS: readonly PageTab[] = [
-  { id: 'competencies', label: 'Competencies' },
-  { id: 'skills', label: 'Skills' },
-]
-
-export function SkillsCompetenciesTab({ employee, profileData, canEdit, canEditDefinition, onNotice, onProfileChanged }: SkillsCompetenciesTabProps) {
-  const [part, setPart] = useState('competencies')
+export function SkillsCompetenciesTab({ employee, profileData, canEdit, canEditDefinition, onNotice }: SkillsCompetenciesTabProps) {
   const { hasRole } = roleOf(employee, profileData, null)
 
-  return (
-    <div className="space-y-6">
-      <PageTabs tabs={PARTS} active={part} onChange={setPart} label="Skills and competencies sections" idPrefix="skills" />
-
-      <TabPanel id="competencies" active={part} idPrefix="skills">
-        <CompetenciesSection key={String(employee.id)} employee={employee} hasRole={hasRole} canEdit={canEdit} canEditDefinition={canEditDefinition} onNotice={onNotice} />
-      </TabPanel>
-
-      <TabPanel id="skills" active={part} idPrefix="skills">
-        <SkillsTab key={String(employee.id)} employee={employee} profileData={profileData} hasRole={hasRole} canEdit={canEdit} onNotice={onNotice} onProfileChanged={onProfileChanged} />
-      </TabPanel>
-    </div>
-  )
+  return <CompetenciesSection key={String(employee.id)} employee={employee} hasRole={hasRole} canEdit={canEdit} canEditDefinition={canEditDefinition} onNotice={onNotice} />
 }
 
 export default SkillsCompetenciesTab

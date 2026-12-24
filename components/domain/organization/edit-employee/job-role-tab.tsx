@@ -3,9 +3,10 @@
 /**
  * The Job role tab of the employee drawer (Organisation Management, 23 Dec 2026; docs/organization-management/CONTRACT.md, section 7).
  *
- * Two parts, one inner tab each: "Role and tasks" (the role, what it is responsible for, and its tasks with this person's readiness) and "Level of responsibility" (where this
- * person's work sits on the seven-level scale, and the responsibilities written down for them). Each part reads what it needs when it is opened; the drawer's body is the only
- * thing that scrolls.
+ * Two parts, one inner tab each: "Role and tasks" (a job role card with four numbers, the role's responsibilities, and one card for each critical work function with its tasks and
+ * this person's readiness) and "Level of responsibility" (the current level with a seven-step meter, the seven levels, and the responsibilities written down for the person). Both
+ * are drawn from the same few cards (job-role/cards.tsx) and every fold starts closed. Each part reads what it needs when it is opened; the drawer's body is the only thing that
+ * scrolls.
  */
 import { useState } from 'react'
 import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/page-tabs'
@@ -35,7 +36,7 @@ export function JobRoleTab({ employee, profileData, referenceData, canEdit, onNo
   const [part, setPart] = useState('role')
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageTabs tabs={PARTS} active={part} onChange={setPart} label="Job role sections" idPrefix="job-role" />
 
       <TabPanel id="role" active={part} idPrefix="job-role">

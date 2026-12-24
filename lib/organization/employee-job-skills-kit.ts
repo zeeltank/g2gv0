@@ -100,3 +100,19 @@ export async function press(k: Kit, name: string): Promise<void> {
   await k.click(found)
   await settle(k, 8)
 }
+
+/** The fold (a card that opens) whose title starts with this: the button that opens and closes it. */
+export const foldNamed = (k: Kit, title: string): HTMLButtonElement | undefined =>
+  k.all('button[aria-expanded]').find((candidate) => textOf(candidate).startsWith(title)) as HTMLButtonElement | undefined
+
+/** Opens the fold of this title, and says so if it was not drawn or was already open. */
+export async function openFold(k: Kit, title: string): Promise<void> {
+  const fold = foldNamed(k, title)
+  assert.ok(fold, `the fold "${title}" is drawn`)
+  assert.equal(fold.getAttribute('aria-expanded'), 'false', `the fold "${title}" starts closed`)
+  await k.click(fold)
+  await settle(k, 8)
+}
+
+/** The radio of one level in the level picker. */
+export const levelRadio = (k: Kit, number: number): HTMLInputElement | null => k.one(`input[type="radio"][value="${number}"]`) as HTMLInputElement | null

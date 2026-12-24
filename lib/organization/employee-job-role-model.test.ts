@@ -6,13 +6,18 @@ import {
   cleanText,
   competencyLine,
   groupTasks,
+  COUNT_HELP,
+  levelCards,
   levelOfChoice,
   levelOptions,
+  mappedPercent,
   meaningOf,
   partlyMeasured,
   responsibilityLines,
   roleOf,
+  roleSummary,
   searchGroups,
+  taskStats,
 } from '../../components/domain/organization/edit-employee/job-role/role-model'
 import {
   changeLine,
@@ -101,6 +106,55 @@ describe('the tasks of a role', () => {
   })
 })
 
+describe('the numbers on the job role card', () => {
+  const tasks = [
+    { id: 1, critical_work_function: 'Teaching', task: 'Plan a lesson' },
+    { id: 2, critical_work_function: 'Teaching', task: 'Mark a test' },
+    { id: 3, critical_work_function: 'Records', task: 'Write a report' },
+    { id: 4, critical_work_function: 'Records', task: 'File the register' },
+    { id: 5, critical_work_function: null, task: 'Attend assembly' },
+  ]
+  const verdicts = new Map([[1, { state: 'cleared' as const }], [2, { state: 'not_cleared' as const }], [3, { state: 'unknown' as const }], [4, { state: 'unmapped' as const }], [99, { state: 'cleared' as const }]])
+
+  it('counts the listed tasks only: mapped and not mapped add up to the tasks, and the states add up to the mapped ones', () => {
+    const stats = taskStats(tasks, verdicts)
+    assert.deepEqual(stats, { total: 5, mapped: 3, notMapped: 2, cleared: 1, notCleared: 1, notAssessed: 1 })
+    assert.equal(stats!.mapped + stats!.notMapped, stats!.total)
+    assert.equal(stats!.cleared + stats!.notCleared + stats!.notAssessed, stats!.mapped)
+  })
+
+  it('counts a task the server sent no row for as not mapped, and a row for a task that is not listed is not counted', () => {
+    assert.deepEqual(taskStats(tasks.slice(0, 1), new Map()), { total: 1, mapped: 0, notMapped: 1, cleared: 0, notCleared: 0, notAssessed: 0 })
+    assert.equal(taskStats(tasks, verdicts)!.cleared, 1, 'the row for task 99 is ignored')
+  })
+
+  it('has no counts while the server’s verdicts are not known, rather than counting everything as not mapped', () => {
+    assert.equal(taskStats(tasks, null), null)
+    assert.equal(taskStats(tasks, undefined), null)
+  })
+
+  it('gives the share of tasks mapped as a whole percentage, and 0 for no tasks', () => {
+    assert.equal(mappedPercent({ total: 5, mapped: 3 }), 60)
+    assert.equal(mappedPercent({ total: 3, mapped: 1 }), 33)
+    assert.equal(mappedPercent({ total: 0, mapped: 0 }), 0)
+  })
+
+  it('summarises the role from the same groups: functions, tasks (the sum of the groups), responsibilities and the counts', () => {
+    const groups = groupTasks(tasks)
+    const summary = roleSummary(groups, ['a', 'b'], verdicts)
+    assert.equal(summary.functions, 3)
+    assert.equal(summary.tasks, groups.reduce((sum, group) => sum + group.tasks.length, 0))
+    assert.equal(summary.tasks, summary.stats!.total)
+    assert.equal(summary.responsibilities, 2)
+    assert.equal(roleSummary(groups, [], null).stats, null)
+  })
+
+  it('explains each number in one short sentence, kept for the tooltip', () => {
+    assert.deepEqual(Object.keys(COUNT_HELP), ['functions', 'tasks', 'responsibilities', 'mapped'])
+    for (const sentence of Object.values(COUNT_HELP)) assert.ok(sentence.split(' ').length <= 20, sentence)
+  })
+})
+
 describe('readiness in words', () => {
   it('writes a level that is not measured as "Not assessed", never as 0, and keeps the decimal of a level between two', () => {
     assert.equal(competencyLine({ level: null, required: 3 }), 'Not assessed, target 3')
@@ -122,6 +176,12 @@ describe('the level of responsibility picker', () => {
   it('offers "Not set" and each level with its name, and the numbers alone when the server sent no names', () => {
     assert.deepEqual(levelOptions(LEVELS), [{ value: '', label: 'Not set' }, { value: '1', label: 'Level 1 · Follow' }, { value: '2', label: 'Level 2 · Assist' }, { value: '3', label: 'Level 3 · Apply' }])
     assert.deepEqual(levelOptions([]).map((option) => option.value), ['', '1', '2', '3', '4', '5', '6', '7'])
+  })
+
+  it('offers the cards the server’s own levels, or 1 to 7 when it sent none', () => {
+    assert.deepEqual(levelCards(LEVELS), [{ number: 1, name: 'Follow' }, { number: 2, name: 'Assist' }, { number: 3, name: 'Apply' }])
+    assert.deepEqual(levelCards([]).map((card) => card.number), [1, 2, 3, 4, 5, 6, 7])
+    assert.deepEqual(levelCards(null).map((card) => card.name), ['', '', '', '', '', '', ''])
   })
 
   it('turns a choice into the number the server takes: 1 to 7, or null to clear, never a row id', () => {

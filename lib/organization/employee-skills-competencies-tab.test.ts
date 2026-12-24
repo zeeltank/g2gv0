@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, it } from 'node:test'
 import { disposeAll } from '../scaffolds/dom-test-kit'
 import { screenKit, type Call, type Responder } from '../leads/screen-kit'
 import { settle, textOf, typeInto } from '../fields/dom-helpers'
 import { DIRECTORY_PATH, PERSON } from './employee-drawer-kit'
-import { buttonLabelled, buttonNamed, menuWith, openInner, press, roleProfile, seedMenu } from './employee-job-skills-kit'
+import { buttonLabelled, buttonNamed, menuWith, press, roleProfile, seedMenu } from './employee-job-skills-kit'
 import type { Employee } from '../../types/employee'
 import type { EmployeeProfileFullResponse } from '../../services/organization/employee-profile-service'
 
 /**
- * The Skills and competencies tab as a person meets it: the real tab in a fake browser, only the network replaced. It proves where the headline comes from, what is said when
- * item ratings are HR's alone, what a rating or a level sends, and that the old wording is gone.
+ * The Capability tab (it was Skills and competencies) as a person meets it: the real tab in a fake browser, only the network replaced. It proves where the headline comes from, what is said when
+ * item ratings are HR's alone, what a rating sends, the four key figures and two charts and the sentence that stands in for a chart with nothing to draw, and that the Skills part and the old wording are gone.
  */
 
 let active: { restore: () => void } | null = null
@@ -48,11 +48,12 @@ async function mount(respond: Responder, over: Mount = {}) {
   return { ...screen, notices, reloads: () => reloads }
 }
 
-const panel = (k: Awaited<ReturnType<typeof mount>>['k']) => textOf(k.one('[role="tabpanel"]:not([hidden])'))
+/** The whole tab: it is one screen now, with no inner panels. */
+const panel = (k: Awaited<ReturnType<typeof mount>>['k']) => textOf(k.w.document.body)
 
 /* ── Competencies ───────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
-describe('Skills and competencies: Competencies', () => {
+describe('Capability: competencies', () => {
   const row = (id: number, name: string, over: Record<string, unknown> = {}) => ({
     competency_id: id, competency_name: name, competency_code: null, required_proficiency: 3, is_mandatory: false, measured_level: 3, state: 'met', gap: null, coverage: 1, ...over,
   })
@@ -296,88 +297,128 @@ describe('Skills and competencies: Competencies', () => {
   })
 })
 
-/* ── Skills ─────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+/* ── Capability: one screen, key figures, two charts ────────────────────────────────────────────────────────────────────── */
 
-describe('Skills and competencies: Skills', () => {
-  const quiet: Responder = (call) => (is(call, '/competency/gap') ? envelope({ user_id: 7, jobrole_id: 5, competencies: [], mandatory_below_required: [], coverage: { competencies_required: 0, competencies_unmeasured: 0 } }) : undefined)
+describe('Capability: key figures and charts', () => {
+  const row = (id: number, name: string, over: Record<string, unknown> = {}) => ({
+    competency_id: id, competency_name: name, competency_code: null, required_proficiency: 3, is_mandatory: false, measured_level: 3, state: 'met', gap: null, coverage: 1, ...over,
+  })
 
-  async function openSkills(respond: Responder, over: Mount = {}) {
-    const screen = await mount(respond, over)
-    await openInner(screen.k, 'Skills')
-    return screen
+  /** Four competencies: met, short (2.8 against 3), not assessed, and a mandatory one at 1 against 3. */
+  const GAP = {
+    user_id: 7, jobrole_id: 5,
+    competencies: [
+      row(1, 'Lesson design'),
+      row(2, 'Assessment', { state: 'gap', measured_level: 2.8, gap: 0.2, coverage: 0.4 }),
+      row(3, 'Classroom safety', { state: 'unmeasured', measured_level: null, coverage: 0 }),
+      row(4, 'Child protection', { state: 'gap', measured_level: 1, gap: 2, is_mandatory: true }),
+    ],
+    mandatory_below_required: [{ competency_id: 4, competency_name: 'Child protection', kasba_item_id: 44, kasba_type: 'knowledge', item_label: 'Reporting duty', rating: 1, required: 3 }],
+    coverage: { competencies_required: 4, competencies_unmeasured: 1 },
   }
 
-  const radio = (k: Awaited<ReturnType<typeof mount>>['k'], skill: string, level: number) => k.one(`input[aria-label="Rate ${skill} ${level}"]`) as HTMLInputElement | null
+  const change = (id: number, competency_id: number, over: Record<string, unknown>) => ({
+    id, kasba_item_id: id, kasba_type: 'skill', item_label: 'Marking criteria', competency_id, competency_name: '', course_id: null, course_title: null, old_rating: 2, new_rating: 3, source: 'manual',
+    source_ref_id: null, assessor_name: null, note: null, changed_at: '2026-12-10 09:00:00', ...over,
+  })
 
-  it('lists the role’s skills, what each needs and what the person has, then a skill they were rated in that the role does not list', async () => {
-    const screen = await openSkills(quiet)
+  /** November: one level raised. December: one raised and one first rating. One more with no date. */
+  const HISTORY = [
+    change(1, 2, {}),
+    change(2, 2, { old_rating: null, new_rating: 2, changed_at: '2026-12-02 09:00:00' }),
+    change(3, 1, { old_rating: 4, new_rating: 5, changed_at: '2026-11-01 09:00:00' }),
+    change(4, 2, { old_rating: null, new_rating: 1, changed_at: '' }),
+  ]
+
+  const quiet = (history: unknown): Responder => (call) => {
+    if (is(call, '/competency/gap')) return envelope(GAP)
+    if (call.method === 'GET' && is(call, '/competency/kasba-rating')) return { status: 1, data: { user_id: 7, jobrole_id: 5, items: [], rated: 0, total: 0 }, empty_is_expected: false, empty_reason: null, rating_range: { min: 1, max: 5 } }
+    if (is(call, '/competency/capability-progress')) return history
+    return undefined
+  }
+  const answer = (rows: unknown[]) => envelope({ user: { id: 7, name: 'Meera Shah' }, competencies: [], history: rows, overall_score: 92, overall_score_items: [], overall_score_history: [], is_self: false })
+
+  const cardOf = (k: Awaited<ReturnType<typeof mount>>['k'], label: string) => k.all('ul[aria-label="Capability at a glance"] li').find((entry) => textOf(entry).startsWith(label))
+
+  it('is one screen with no inner tabs and no Skills part, and says Capability', async () => {
+    const screen = await mount(quiet(answer(HISTORY)))
     const text = panel(screen.k)
 
-    assert.match(text, /Classroom management Teaching · Needed: level 3/)
-    assert.match(text, /Assessment design Teaching · Needed: level 4/)
-    assert.match(text, /Public speaking Communication · Not listed for this role/)
-    assert.equal(radio(screen.k, 'Classroom management', 2)?.checked, true, 'the saved level is the person’s own')
-    assert.equal(radio(screen.k, 'Assessment design', 1)?.checked, false)
-    assert.match(text, /Not rated/, 'a skill with no level reads as not rated')
-    assert.match(text, /Working Knowledge/, 'the word for level 2')
+    assert.equal(screen.k.all('[role="tab"]').length, 0, 'no inner tabs')
+    assert.ok(screen.k.one('h3'), 'a title')
+    assert.equal(textOf(screen.k.one('h3')), 'Capability')
+    assert.doesNotMatch(text, /\bSkills\b/)
+    assert.equal(screen.calls.filter((call) => call.method === 'PUT').length, 0, 'nothing here saves a skill level')
+    assert.equal(screen.calls.filter((call) => /\/skills\//.test(call.path)).length, 0)
   })
 
-  it('saves a chosen level at once with the level alone in the request, then tells the shell', async () => {
-    const screen = await openSkills((call) => (call.method === 'PUT' && /\/skills\/by-skill\/22$/.test(call.path) ? envelope({ matrix_id: 1, skill_id: 22, title: 'Assessment design' }) : quiet(call)))
-    await screen.k.click(radio(screen.k, 'Assessment design', 4)!)
-    await settle(screen.k, 8)
+  it('shows four key figures counted from the competency answer and the history, each with a hint button', async () => {
+    const screen = await mount(quiet(answer(HISTORY)))
 
-    const put = screen.calls.find((call) => call.method === 'PUT')
-    assert.equal(put?.path.endsWith('/competency/employee-profiles/7/skills/by-skill/22'), true)
-    assert.deepEqual(put?.body, { skill_level: 4 }, 'exactly the level, nothing about knowledge, ability, attitude or behaviour')
-    assert.equal(put?.query.has('token') ?? true, false, 'no token in the address of the save')
-    assert.match(panel(screen.k), /Saved/)
-    assert.equal(radio(screen.k, 'Assessment design', 4)?.checked, true)
-    assert.equal(screen.reloads(), 1)
-    assert.ok(screen.notices.includes('Level saved for Assessment design'))
+    assert.equal(screen.k.all('ul[aria-label="Capability at a glance"] > li').length, 4)
+    assert.match(textOf(cardOf(screen.k, 'Assessed')), /Assessed\s*3\s*of 4 competencies/, 'the one competency nobody rated is not counted')
+    assert.match(textOf(cardOf(screen.k, 'Meeting target')), /Meeting target\s*1\s*of 4 competencies/)
+    assert.match(textOf(cardOf(screen.k, 'Below target')), /Below target\s*2\s*1 mandatory/, 'a short competency and the mandatory one, as the chips say')
+    assert.match(textOf(cardOf(screen.k, 'Changes recorded')), /Changes recorded\s*4\s*rating changes on record/)
+    for (const label of ['Assessed', 'Meeting target', 'Below target', 'Changes recorded']) assert.ok(buttonLabelled(screen.k, `About ${label}`), `a hint button for ${label}`)
   })
 
-  it('shows the server’s refusal beside the skill, in one sentence, and goes back to the saved level', async () => {
-    const screen = await openSkills((call) => (call.method === 'PUT' ? refused(422, 'The skill level must be at most 5.') : quiet(call)))
-    await screen.k.click(radio(screen.k, 'Classroom management', 5)!)
-    await settle(screen.k, 8)
+  it('opens a one-sentence hint from its button and closes it with Escape', async () => {
+    const screen = await mount(quiet(answer(HISTORY)))
+    assert.equal(screen.k.all('[role="tooltip"]').length, 0)
 
-    assert.match(panel(screen.k), /The skill level must be at most 5\./)
-    assert.equal(radio(screen.k, 'Classroom management', 2)?.checked, true)
-    assert.equal(screen.reloads(), 0)
+    await screen.k.click(buttonLabelled(screen.k, 'About Meeting target')!)
+    await settle(screen.k, 3)
+    assert.match(textOf(screen.k.one('[role="tooltip"]')), /Competencies whose level has reached the level the role asks for\./)
+
+    await screen.k.press('Escape', buttonLabelled(screen.k, 'About Meeting target')!)
+    await settle(screen.k, 3)
+    assert.equal(screen.k.all('[role="tooltip"]').length, 0)
   })
 
-  it('says a person who may not change skills may not, in the product’s words', async () => {
-    const screen = await openSkills((call) => (call.method === 'PUT' ? refused(403, 'This action is unauthorized.') : quiet(call)))
-    await screen.k.click(radio(screen.k, 'Classroom management', 3)!)
-    await settle(screen.k, 8)
-    assert.match(panel(screen.k), /You are not allowed to change this person's skills\./)
+  it('draws the level against target for each competency as printed, mandatory and largest gaps first, and says a competency nobody rated is not assessed', async () => {
+    const screen = await mount(quiet(answer(HISTORY)))
+    const figure = screen.k.one('figure[aria-label="Level reached against target, by competency"]')
+    assert.ok(figure, 'the first chart')
+    const lines = Array.from(figure!.querySelectorAll('ul')[0].children).map((entry) => textOf(entry))
+
+    assert.deepEqual(lines.map((line) => line.replace(/\s+/g, ' ')), [
+      'Child protection Level 1 · Target 3',
+      'Assessment Level 2.8 · Target 3',
+      'Lesson design Level 3 · Target 3',
+      'Classroom safety Not assessed · Target 3',
+    ])
+    assert.match(textOf(figure), /Child protection: level 1, target 3\. Assessment: level 2\.8, target 3\./, 'the same figures as one sentence for a screen reader')
+    assert.equal(figure!.querySelectorAll('[aria-hidden="true"]').length >= 4, true, 'the drawing is hidden from assistive technology')
   })
 
-  it('has no confirmations, no Yes or No, no tick list and no Save bar', async () => {
-    const screen = await openSkills(quiet)
-    const text = panel(screen.k)
-    assert.doesNotMatch(text, /\bYes\b|\bNo\b|proficient|Lvl|Required Skills|Jobrole Skill/)
-    assert.equal(screen.k.all('input[type="checkbox"]').length, 0)
-    assert.equal(buttonNamed(screen.k, 'Save'), undefined)
-    assert.equal(buttonNamed(screen.k, 'Save Changes'), undefined)
+  it('draws the rating changes by month, with a real table behind it, and counts what has no date', async () => {
+    const screen = await mount(quiet(answer(HISTORY)))
+    const figure = screen.k.one('figure[aria-label="Rating changes by month"]')
+    assert.ok(figure, 'the second chart')
+    const text = textOf(figure)
+
+    assert.match(text, /3 rating changes from Nov 2026 to Dec 2026, 2 raised, 0 lowered, 1 first rating\./)
+    const rows = Array.from(figure!.querySelectorAll('tbody tr')).map((entry) => Array.from(entry.children).map((cell) => textOf(cell)))
+    assert.deepEqual(rows, [['Nov 2026', '1', '0', '0'], ['Dec 2026', '1', '1', '0']], 'raised, first rating, lowered, per month')
+    assert.match(text, /1 change has no date and is not on the chart\./)
+    assert.doesNotMatch(panel(screen.k), /92/, 'the 0 to 100 score is still not shown')
   })
 
-  it('shows levels as plain words, with no control, for a viewer who may not edit', async () => {
-    const screen = await openSkills(quiet, { canEdit: false })
-    assert.equal(screen.k.all('input[type="radio"]').length, 0)
-    assert.match(panel(screen.k), /Level 2 · Working Knowledge/)
-    assert.match(panel(screen.k), /Not rated/)
+  it('says one sentence in place of the second chart when no change is on record, and still draws the first', async () => {
+    const screen = await mount(quiet(answer([])))
+    assert.match(panel(screen.k), /No rating changes have been recorded yet\./)
+    assert.equal(screen.k.one('figure[aria-label="Rating changes by month"]'), null, 'no empty chart is drawn')
+    assert.ok(screen.k.one('figure[aria-label="Level reached against target, by competency"]'))
+    assert.match(textOf(cardOf(screen.k, 'Changes recorded')), /Changes recorded\s*0\s*rating changes on record/)
   })
 
-  it('says a role with no skills has none, and a person with no role has no role, before anything else', async () => {
-    const none = await openSkills(quiet, { profileData: roleProfile({ jobroleSkills: [], userRatedSkills: [] }) })
-    assert.match(panel(none.k), /No skills are listed for this role yet\./)
-    await disposeAll()
-    active?.restore()
-
-    const norole = await openSkills(quiet, { employee: { ...PERSON, jobRole: '', jobrole_id: null }, profileData: roleProfile({ data: {}, usersJobroleComponent: null }) })
-    assert.match(panel(norole.k), /No job role is assigned yet\. Choose one in Profile, Work\./)
+  it('says the history is not available, and keeps the figures and the first chart, when only the history is refused', async () => {
+    const screen = await mount(quiet(refused(403, 'This action is unauthorized.')))
+    assert.match(panel(screen.k), /You do not have access to this person's history\./)
+    assert.equal(screen.k.one('figure[aria-label="Rating changes by month"]'), null)
+    assert.match(textOf(cardOf(screen.k, 'Changes recorded')), /Changes recorded\s*—\s*history not available/)
+    assert.match(textOf(cardOf(screen.k, 'Meeting target')), /1\s*of 4/)
   })
 })
 
@@ -390,7 +431,7 @@ describe('the tabs’ own source', () => {
     return statSync(path).isDirectory() ? walk(path) : [path]
   })
   const mine = [
-    join(root, 'job-role-tab.tsx'), join(root, 'skills-competencies-tab.tsx'), join(root, 'skills-tab.tsx'),
+    join(root, 'job-role-tab.tsx'), join(root, 'skills-competencies-tab.tsx'),
     ...walk(join(root, 'job-role')), ...walk(join(root, 'competencies')),
   ]
 
@@ -414,5 +455,19 @@ describe('the tabs’ own source', () => {
       const source = readFileSync(file, 'utf8')
       assert.doesNotMatch(source, /gradient|\buppercase\b|tracking-wide|transition-all|text-\[\d+px\]/, file)
     }
+  })
+
+  it('has no Skills part left, and draws the two charts with colours from tokens only and no motion for a person who asked for less', () => {
+    assert.equal(existsSync(join(root, 'skills-tab.tsx')), false, 'the Skills inner tab file is gone')
+    const tab = readFileSync(join(root, 'skills-competencies-tab.tsx'), 'utf8')
+    assert.doesNotMatch(tab, /PageTabs|SkillsTab|skills-tab/, 'no inner tabs')
+
+    for (const name of ['level-bars-chart.tsx', 'change-trend-chart.tsx', 'capability-kpis.tsx']) {
+      const source = readFileSync(join(root, 'competencies', name), 'utf8')
+      assert.match(source, /useCalm\(\)/, `${name} reads the reduced-motion setting`)
+      assert.doesNotMatch(source, /#[0-9a-fA-F]{6}\b|\b(?:rgb|rgba|hsl|hsla|oklch)\(/, `${name} has a raw colour`)
+    }
+    assert.match(readFileSync(join(root, 'competencies/change-trend-chart.tsx'), 'utf8'), /isAnimationActive=\{!calm\}/, 'the columns stop animating when motion is reduced')
+    assert.match(readFileSync(join(root, 'competencies/level-bars-chart.tsx'), 'utf8'), /calm \? \{ duration: 0 \}/, 'the bars stop animating when motion is reduced')
   })
 })
