@@ -24,7 +24,7 @@ import {
 } from '@/lib/task/edit-form-guards'
 import { dependencyFailureSentence, LINK_RETRY_HINT, linkFailureSentence, type SaveOutcome } from '@/lib/task/project-link'
 import { ONGOING_DATES_TEXT, taskControls } from '@/lib/task/ongoing-display'
-import { DEFAULT_PRIORITY, priorityChoices } from '@/lib/task/priority-choices'
+import { DEFAULT_PRIORITY, priorityChoices, priorityKeyForWord } from '@/lib/task/priority-choices'
 import { noteText } from '@/lib/task/sla-default'
 import { cn } from '@/lib/utils'
 import { taskService } from '@/services/task'
@@ -311,7 +311,7 @@ export function CreateTaskModal({
   const [priorityPick, setPriority] = useState<string>(DEFAULT_PRIORITY)
   const offered = priorityChoices(priorityOptions)
   const priorityChoiceList = priorityOptions === null && priorityPick !== '' && !offered.some((choice) => choice.name === priorityPick)
-    ? [...offered, { name: priorityPick, color: null, hours: null, system: false }]
+    ? [...offered, { name: priorityPick, label: priorityPick, color: null, hours: null, system: false }]
     : offered
   const priority = priorityChoiceList.some((choice) => choice.name === priorityPick) ? priorityPick : DEFAULT_PRIORITY
   const [repeatDays, setRepeatDays] = useState('1'); const [dueDate, setDueDate] = useState('')
@@ -1368,7 +1368,8 @@ export function CreateTaskModal({
       setDueDate(generated.repeat_until_date ?? dueDate)
       setObservation(generated.observation_point ?? observation)
       setKra(generated.kras ?? kra); setKpa(generated.kpis ?? kpa)
-      setPriority(generated.task_type ?? priority)
+      // An AI-made word is taken only when it is one of the organisation's priorities, by its key or by its own word; what is held (and sent) is always the key.
+      setPriority(priorityKeyForWord(generated.task_type, priorityOptions) ?? generated.task_type ?? priority)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to generate task details.') }
     finally { setGenerating(false) }
   }
@@ -1387,6 +1388,7 @@ export function CreateTaskModal({
         observers={observers}
         defaultObserverId={observerId}
         onCancel={() => setMode('form')}
+        priorities={priorityChoiceList}
       />
     ) : mode === 'csv' ? (
       <BulkCsvPanel

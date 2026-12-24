@@ -188,11 +188,11 @@ export const SORT_LABELS: Record<ExtensionQueueSort, string> = {
  * "status Pending, department Finance". Names come from the option lists the
  * screen already holds; an id with no known name is shown as itself.
  */
-export function describeFilters(filters: ExtensionFilters, names: { department: (id: string) => string; requester: (id: string) => string; decider: (id: string) => string }): string[] {
+export function describeFilters(filters: ExtensionFilters, names: { department: (id: string) => string; requester: (id: string) => string; decider: (id: string) => string; /** The word to print for a priority key; without it the key is printed as it is. */ priority?: (key: string) => string }): string[] {
   const parts: string[] = []
   if (filters.status.length) parts.push(`status ${filters.status.map((status) => STATUS_LABELS[status]).join(' or ')}`)
   if (filters.q.trim()) parts.push(`search "${filters.q.trim()}"`)
-  if (filters.priority) parts.push(`priority ${filters.priority}`)
+  if (filters.priority) parts.push(`priority ${names.priority ? names.priority(filters.priority) : filters.priority}`)
   if (filters.departmentId) parts.push(`department ${names.department(filters.departmentId)}`)
   if (filters.requesterId) parts.push(`requester ${names.requester(filters.requesterId)}`)
   if (filters.decidedBy) parts.push(`decided by ${names.decider(filters.decidedBy)}`)

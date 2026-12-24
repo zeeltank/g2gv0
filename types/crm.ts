@@ -1758,6 +1758,14 @@ export interface CrmTicket {
   slaResponseHours: number | null
   /** Sales & Marketing gap-closure, Wave 6: set once by the hourly sweep the moment this ticket's SLA breaches unanswered - never cleared, never guessed. */
   slaEscalatedAt: string | null
+  /**
+   * Master Setup B9 (24 Dec 2026): the time to FINISH the ticket, a different number of hours for each priority, counted on the same clock as the reply time. Visible only (a badge and a "finish by" line):
+   * nobody is told. All three are optional on purpose: a back end that is not updated yet sends none of them, and a missing status is read as `no_target`, which prints nothing about the finish time.
+   * `no_target` = the priority has no finish hours; `within` = open and not yet past its time; `met` = closed on or before it; `breached` = past its time (open) or closed after it.
+   */
+  slaResolutionDueAt?: string | null
+  slaResolutionStatus?: 'no_target' | 'within' | 'met' | 'breached'
+  slaResolutionHours?: number | null
   assignedTo: string | null
   assignedToName: string | null
   createdAt: string | null
@@ -1769,7 +1777,7 @@ export type CrmTicketPayload = Partial<
     CrmTicket,
     'id' | 'legacyId' | 'ticketNo' | 'organizationName' | 'contactName' | 'productName'
     | 'assetName' | 'serviceContractNo' | 'assignedToName' | 'firstResponseAt' | 'slaDueAt' | 'slaStatus' | 'slaResponseHours'
-    | 'slaEscalatedAt' | 'createdAt' | 'updatedAt'
+    | 'slaEscalatedAt' | 'slaResolutionDueAt' | 'slaResolutionStatus' | 'slaResolutionHours' | 'createdAt' | 'updatedAt'
   >
 >
 
@@ -1779,6 +1787,8 @@ export interface CrmSlaPolicy {
   id: string
   priority: string
   responseHours: number
+  /** Master Setup B9: hours to FINISH a ticket of this priority; null (or missing, from a back end that is not updated yet) = this priority has no finish time. */
+  resolutionHours?: number | null
   /** Sales & Marketing gap-closure, Wave 6: who, besides the ticket's own assignee, gets told on breach. */
   escalateToUserId: string | null
   escalateToName: string | null

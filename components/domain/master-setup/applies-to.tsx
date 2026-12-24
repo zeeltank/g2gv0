@@ -3,11 +3,12 @@
 /**
  * Master setup: who a rule applies to.
  *
- * The header says it in one chip ("Applies to: Everyone (124)"), and the chip opens a drawer that lists every group that has a rule of its own: everyone, a department, a category
- * of staff, one person. From there a person edits one group's rule, adds an exception (a department, a category when the organisation keeps one, or one person), or ends one. A
- * new exception is only a draft until the rule is saved: the form shows it, and the save bar asks "Change for all" or "Only for".
+ * The header says it in one chip ("Applies to: Everyone (124)"), and the chip opens a drawer that lists every group that has a rule of its own: everyone, a department, a grade, a
+ * category of staff, one person. From there a person edits one group's rule, adds an exception (a department, a grade when the organisation has written its list of grades and the
+ * area gives that level, a category when the organisation keeps one, or one person), or ends one. A new exception is only a draft until the rule is saved: the form shows it, and the
+ * save bar asks "Change for all" or "Only for".
  *
- * The groups, the departments, the categories and the people all come from the server. Nothing here is a list of its own.
+ * The groups, the departments, the grades, the categories and the people all come from the server. Nothing here is a list of its own.
  */
 
 import { useState, type ReactNode } from 'react'
@@ -129,17 +130,19 @@ function LevelRow({ client, areaKey, level, today, editing, canEdit, onEdit, onE
   )
 }
 
-type Kind = Extract<ScopeType, 'department' | 'category' | 'employee'>
+type Kind = Extract<ScopeType, 'department' | 'grade' | 'category' | 'employee'>
 
 /**
  * The kinds of exception this area can take: a kind is offered only when the area itself lists that level of the organisation (an area that is only ever one rule for everyone, like
- * Capability scale, lists none and offers no exception), and a department or category only when there is one to pick.
+ * Capability scale, lists none and offers no exception), and a department, a grade or a category only when there is one to pick. The kinds are in the order the rules win in: a
+ * department, then a grade, then a category, then one person (a person's own rule wins over all of them, and is listed last because it is the narrowest).
  */
 function exceptionKinds(detail: AreaDetail): Array<{ value: Kind; label: string }> {
   const { pickers, scopes } = detail
 
   return [
     ...(scopes.includes('department') && pickers.departments.length > 0 ? [{ value: 'department' as const, label: COPY.kindDepartment }] : []),
+    ...(scopes.includes('grade') && (pickers.grades?.length ?? 0) > 0 ? [{ value: 'grade' as const, label: COPY.kindGrade }] : []),
     ...(scopes.includes('category') && pickers.category_field && pickers.categories.length > 0 ? [{ value: 'category' as const, label: COPY.kindCategory }] : []),
     ...(scopes.includes('employee') ? [{ value: 'employee' as const, label: COPY.kindPerson }] : []),
   ]
@@ -148,18 +151,27 @@ function exceptionKinds(detail: AreaDetail): Array<{ value: Kind; label: string 
 function AddException({ client, detail, onAdd }: { client: MasterSetupClient; detail: AreaDetail; onAdd: (target: EditTarget) => void }) {
   const { pickers, levels } = detail
   const takenDepartments = takenIds(levels, 'department')
+  const takenGrades = takenIds(levels, 'grade')
   const takenCategories = takenIds(levels, 'category')
   const departments = pickers.departments.filter((department) => !takenDepartments.has(String(department.id)))
+  const grades = (pickers.grades ?? []).filter((grade) => !takenGrades.has(grade.code))
   const categories = pickers.category_field ? pickers.categories.filter((category) => !takenCategories.has(category.value)) : []
 
   const kinds = exceptionKinds(detail)
+  // The area gives the grade level but the organisation has not written its list of grades: there is nothing to pick, and the screen says where the list is made.
+  const gradeListMissing = detail.scopes.includes('grade') && pickers.grade_list === false
 
   const [kind, setKind] = useState<Kind>(kinds[0].value)
   const [picked, setPicked] = useState('')
   const [person, setPerson] = useState<PersonHit | null>(null)
   const current = kinds.some((candidate) => candidate.value === kind) ? kind : kinds[0].value
 
-  const options = current === 'department' ? departments.map((department) => ({ value: String(department.id), label: department.name })) : categories.map((category) => ({ value: category.value, label: category.label }))
+  const options =
+    current === 'department'
+      ? departments.map((department) => ({ value: String(department.id), label: department.name }))
+      : current === 'grade'
+        ? grades.map((grade) => ({ value: grade.code, label: grade.label }))
+        : categories.map((category) => ({ value: category.value, label: category.label }))
   const ready = current === 'employee' ? person !== null : picked !== '' && options.some((option) => option.value === picked)
 
   const add = () => {
@@ -170,6 +182,9 @@ function AddException({ client, detail, onAdd }: { client: MasterSetupClient; de
     } else if (current === 'department') {
       const department = departments.find((candidate) => String(candidate.id) === picked)
       if (department) onAdd({ scope: { scope_type: 'department', scope_id: department.id }, who: COPY.departmentWho(department.name), isNew: true })
+    } else if (current === 'grade') {
+      const grade = grades.find((candidate) => candidate.code === picked)
+      if (grade) onAdd({ scope: { scope_type: 'grade', scope_id: grade.code }, who: COPY.gradeWho(grade.label), isNew: true })
     } else {
       const category = categories.find((candidate) => candidate.value === picked)
       if (category) onAdd({ scope: { scope_type: 'category', scope_id: category.value }, who: category.label, isNew: true })
@@ -196,10 +211,10 @@ function AddException({ client, detail, onAdd }: { client: MasterSetupClient; de
       {current === 'employee' ? (
         <PersonPicker client={client} label={COPY.pickPerson} person={person} onPick={setPerson} />
       ) : options.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{COPY.noMoreDepartments}</p>
+        <p className="text-sm text-muted-foreground">{current === 'grade' ? COPY.noMoreGrades : COPY.noMoreDepartments}</p>
       ) : (
         <ChoiceSelect
-          label={current === 'department' ? COPY.pickDepartment : COPY.pickCategory}
+          label={current === 'department' ? COPY.pickDepartment : current === 'grade' ? COPY.pickGrade : COPY.pickCategory}
           value={picked}
           options={[{ value: '', label: COPY.choose }, ...options]}
           onValue={setPicked}
@@ -209,6 +224,8 @@ function AddException({ client, detail, onAdd }: { client: MasterSetupClient; de
       <Button type="button" variant="outline" className="h-10 sm:h-8" disabled={!ready} onClick={add}>
         {COPY.addExceptionButton}
       </Button>
+
+      {gradeListMissing && <p className="text-sm text-muted-foreground">{COPY.noGradeList}</p>}
     </div>
   )
 }

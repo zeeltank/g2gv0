@@ -975,9 +975,15 @@ export const crmService = {
   getSlaPolicies: (context: LaravelContext) =>
     apiClient.get<CrmSlaPoliciesResponse>('/crm/sla-policies', baseParams(context)),
 
-  /** Create-or-update, keyed by priority - the backend upserts, so the caller never needs to know whether one already exists. */
-  saveSlaPolicy: (context: LaravelContext, priority: string, responseHours: number) =>
-    apiClient.post<{ status: number; message: string; data: CrmSlaPolicy }>('/crm/sla-policies', { priority, responseHours, ...baseParams(context) }),
+  /**
+   * Create-or-update, keyed by priority - the backend upserts, so the caller never needs to know whether one already exists.
+   * `resolutionHours` is the time to FINISH a ticket of this priority (Master Setup B9) and is sent ONLY when it is given: left out, the finish time already saved is not touched
+   * (so every three-argument call sends exactly what it always did); `null` clears it; a number saves it.
+   */
+  saveSlaPolicy: (context: LaravelContext, priority: string, responseHours: number, resolutionHours?: number | null) =>
+    apiClient.post<{ status: number; message: string; data: CrmSlaPolicy }>('/crm/sla-policies', {
+      priority, responseHours, ...(resolutionHours !== undefined ? { resolutionHours } : {}), ...baseParams(context),
+    }),
 
   deleteSlaPolicy: (context: LaravelContext, id: string) =>
     apiClient.delete<{ status: number; message: string }>(`/crm/sla-policies/${id}`, baseParams(context)),

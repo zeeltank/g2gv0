@@ -4,6 +4,7 @@ import { Filter, LayoutGrid, List } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+import { optionLabel } from '@/lib/task/priority-choices'
 import type { TaskPriorityOption, WorkspaceQuick, WorkspaceSort } from '@/types/task-management'
 
 /**
@@ -126,7 +127,7 @@ export function FilterPopover({ filters, priorities, users, onChange }: {
           <select id="dash-priority" className={FIELD} value={filters.priority} onChange={(event) => onChange({ ...filters, priority: event.target.value })}>
             <option value="">Any priority</option>
             {priorities.filter((option) => option.active).sort((a, b) => a.sort_order - b.sort_order).map((option) => (
-              <option key={option.id ?? option.name} value={option.name}>{option.name}</option>
+              <option key={option.id ?? option.name} value={option.name}>{optionLabel(option)}</option>
             ))}
           </select>
         </div>

@@ -7,8 +7,11 @@
 
 export type AreaStatus = 'not_set_up' | 'scheduled' | 'customised'
 
-/** Who a rule is written for. Names are the server's. */
-export type ScopeType = 'organisation' | 'department' | 'category' | 'employee'
+/**
+ * Who a rule is written for. Names are the server's. `grade` is offered by Probation and notice only (the owner's answer of 24 Dec 2026: only probation and notice differ by grade):
+ * a rule for the people of one step of the organisation's own list of grades. For one person the order is employee, department, grade, category, organisation.
+ */
+export type ScopeType = 'organisation' | 'department' | 'grade' | 'category' | 'employee'
 
 export interface ScopeRef {
   scope_type: ScopeType
@@ -98,6 +101,10 @@ export interface AreaPickers {
   category_field: boolean
   /** Won and lost stages only: the active stages of the shared stage list, in the board's order (`value` is what a deal stores, `label` what people read). The other areas send none. */
   stages?: Array<{ value: string; label: string }>
+  /** Probation and notice only: the organisation's grades in the order its list writes them (`code` is what a rule stores and is never shown, `label` is the grade as people read it, "G2"). The other areas send none. */
+  grades?: Array<{ code: string; label: string }>
+  /** Probation and notice only: whether the organisation has written a list of grades at all. False means there is nothing to pick yet, and the screen says to write the list first. The other areas send none. */
+  grade_list?: boolean
 }
 
 export interface LeaveTypeRules {
@@ -142,12 +149,13 @@ export type TaskSlaLevel = 'urgent' | 'high' | 'medium' | 'low'
 /**
  * "Task priorities and deadlines" (`task.priority_sla`): the working day (`work_start`, `work_end`, both `HH:MM`) and, for each level, how many working hours a task of that
  * level is meant to take (`sla_hours`, 1 to 720, or null for "no automatic due time"). `tickets_working_hours` is there only when it is true: the response time of a support ticket
- * is counted in these working hours (a no is not stored, so a rule saved before the switch existed has none). Nothing else is stored.
+ * is counted in these working hours (a no is not stored, so a rule saved before the switch existed has none). A level may also carry `label`, the organisation's own word for it ("P1" for
+ * Urgent): 1 to 30 characters, there only when one was chosen, and never the stored word, which stays the key (`urgent` is always "Urgent" in a task). Nothing else is stored.
  */
 export interface TaskSlaPayload {
   work_start: string
   work_end: string
-  levels: Record<TaskSlaLevel, { sla_hours: number | null }>
+  levels: Record<TaskSlaLevel, { sla_hours: number | null; label?: string }>
   tickets_working_hours?: boolean
 }
 
@@ -396,6 +404,22 @@ export interface DesignationGradesPayload {
   grades: Array<{ code?: string; grade: string; designation: string | null }>
 }
 
+/**
+ * "Keeping time of documents" (`documents.retention`): how many days after a document was added to the library it is marked for a person to look at (`keep_days`, a whole number from 30 to 36500, or
+ * null for no keeping time, when no document is marked). Every key is always sent and nothing else is stored. Nothing is deleted and nobody is told.
+ */
+export interface DocumentRetentionPayload {
+  keep_days: number | null
+}
+
+/** One worked example of the keeping time as the server sends it: a document added on `added` is kept until `keep_until` and marked from `marked_from` (each a plain day), and `sentence` says it whole. */
+export interface PreviewRetentionExample {
+  added: string
+  keep_until: string
+  marked_from: string
+  sentence: string
+}
+
 export interface PolicyPreset {
   key: string
   label: string
@@ -463,7 +487,7 @@ export interface ImpactResult {
   applies_to: string
 }
 
-export type ResolveSource = 'employee' | 'department' | 'category' | 'organisation' | 'none'
+export type ResolveSource = 'employee' | 'department' | 'grade' | 'category' | 'organisation' | 'none'
 
 export interface ResolveResult {
   source: ResolveSource
@@ -559,6 +583,8 @@ export interface PreviewResult {
     notes?: string[]
     /** Designations and grades only: the grades Mobility will offer under the rule on screen, in order (`{code, grade, designation}`: the code is the server's and is never shown). */
     steps?: GradeStepApi[]
+    /** Keeping time of documents only: the number of days the rule on screen comes to (null for no keeping time). Its `examples` are `PreviewRetentionExample[]`, read as plain data. */
+    keep_days?: number | null
   }
 }
 

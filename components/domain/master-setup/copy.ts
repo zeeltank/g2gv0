@@ -24,8 +24,17 @@ export function joinWords(items: readonly string[]): string {
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
 
-/** "a" or "an" before a word: "an Urgent task", "a High task". */
-const article = (word: string) => (/^[aeiou]/i.test(word.trim()) ? 'an' : 'a')
+/**
+ * "a" or "an" before a word, by how it is SPOKEN: "an Urgent task", "a High task". A word is read by its first letter (a, e, i, o, u); a letter and digits such as "P1" is read by the NAME of
+ * its letter, so "S1", "F1", "M1", "L1", "N1", "R1", "X1" (and "A1", "E1", "H1", "I1", "O1") take "an" and every other letter ("P1", "B2", "U1") takes "a". The server writes its own sentences by the same rule.
+ */
+const article = (word: string) => {
+  const trimmed = word.trim()
+  const first = trimmed.charAt(0).toLowerCase()
+  const spoken = /^\p{L}\d+$/u.test(trimmed) ? 'aefhilmnorsx' : 'aeiou'
+
+  return first !== '' && spoken.includes(first) ? 'an' : 'a'
+}
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
 /** What a change to leave rules leaves alone; the bar and the confirm say it in these words. */
@@ -296,16 +305,22 @@ export const COPY = {
   addException: 'Add an exception',
   exceptionKind: 'Make an exception for',
   kindDepartment: 'A department',
+  kindGrade: 'A grade',
   kindCategory: 'A category',
   kindPerson: 'One person',
   departmentWho: (name: string) => `the ${name} department`,
+  // The same words the server uses for a saved rule ("grade G2"), so a rule that is only a draft reads the same as the rule that is saved.
+  gradeWho: (grade: string) => `grade ${grade}`,
   pickDepartment: 'Department',
+  pickGrade: 'Grade',
   pickCategory: 'Category',
   pickPerson: 'Person',
   choose: 'Choose',
   addExceptionButton: 'Add exception',
   needEveryoneFirst: 'Save the rule for everyone first. Then you can add exceptions.',
   noMoreDepartments: 'Every department already has an exception.',
+  noMoreGrades: 'Every grade already has an exception.',
+  noGradeList: 'To make an exception for a grade, first write the list of grades under Designations and grades.',
   draftLevel: 'Not saved yet',
   removeDraft: 'Remove',
   draftAdded: (who: string) => `The form now shows a rule for ${who}. It is not saved yet.`,
@@ -360,6 +375,11 @@ export const COPY = {
   taskSlaFinishGroup: 'Time to finish',
   taskSlaFinishHint: 'Counted in working hours. Weekly offs and holidays come from the Holiday calendar.',
   taskSlaLevel: { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low' } as Record<'urgent' | 'high' | 'medium' | 'low', string>,
+  // ... the word each priority goes by: optional, the same for the whole organisation, and only what people read (the stored word is not changed)
+  taskSlaWordsGroup: 'Words for the priorities',
+  taskSlaWordsHint: (max: number) => `Give a priority a word of your own, up to ${max} characters. Leave a box empty to keep the standard word.`,
+  taskSlaWordsNote: 'Reports, exports and answers use these words too. The stored word is not changed.',
+  taskSlaWordLabel: (standard: string) => `Word for ${standard}`,
   taskSlaHoursLabel: (level: string) => `Working hours to finish ${article(level)} ${level} task`,
   taskSlaNoDue: 'No automatic due time',
   taskSlaUnit: 'working hours',
@@ -371,10 +391,10 @@ export const COPY = {
   taskSlaExampleFor: (person: string, level: string, made: string, due: string) => `${capitalised(article(level))} ${level} task made for ${person} on ${made} is due on ${due}.`,
   // ... and the one switch for tickets: the same working hours count the time a ticket may wait for its first reply
   taskSlaTicketsGroup: 'Ticket response time',
-  taskSlaTicketsHint: 'How the time a ticket may wait for its first reply is counted. Tickets already made are counted the new way too.',
+  taskSlaTicketsHint: 'How the time a ticket may wait for its first reply, and the time it may take to finish, are counted. Tickets already made are counted the new way too.',
   taskSlaTicketsRow: 'Response time',
   taskSlaTicketsSwitch: 'Count support ticket response time in working hours only',
-  taskSlaTicketsHelp: 'Weekly offs and holidays are skipped, as for tasks.',
+  taskSlaTicketsHelp: 'Weekly offs and holidays are skipped, as for tasks. It covers the reply time and the finish time.',
   taskSlaTicketExample: (hours: number | string, made: string, due: string) => `A support ticket with a ${hours}-hour response made on ${made} is due on ${due}.`,
 
   // Capability scale and scoring: how a test score becomes a level from 1 to 5
@@ -594,6 +614,18 @@ export const COPY = {
   gradesNothingToSet: 'Nothing can be set here yet.',
   gradesSaveNote: "Nobody's grade changes. Grades are offered where internal jobs and promotions are set up.",
   gradesListTitle: 'Grades people will choose from',
+
+  // Keeping time of documents: how many days a document is kept before it is marked for a person to look at
+  retentionGroup: 'Keeping time of documents',
+  retentionLabel: 'Mark a document for review this many days after it was added',
+  retentionEmpty: 'No keeping time',
+  retentionUnit: (count: number) => plural(count, 'day', 'days'),
+  retentionHint: (min: number, max: number) => `Leave empty for no keeping time. Use a whole number from ${min} to ${max}.`,
+  retentionNote: 'Nothing is deleted and nobody is told. A marked document just shows a note so a person can decide.',
+  retentionNothingSaved: 'Nothing is saved yet. Until you save, no keeping time is set and no document is marked.',
+  retentionUseThisValue: 'Use this value',
+  retentionNothingToSet: 'Nothing can be set here yet.',
+  retentionSaveNote: 'No document is deleted and nobody is told.',
 
   // Leaving with unsaved rules
   leaveTitle: 'Leave without saving?',

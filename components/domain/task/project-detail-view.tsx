@@ -48,6 +48,7 @@ import { BacklogBoard } from './backlog-board'
 import { CreateTaskModal } from './create-task-modal'
 import { MemberPicker } from './member-picker'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
+import { PriorityLabelsGate } from './priority-labels'
 import { TaskSourceChip } from './task-source-chip'
 import { WorkstreamListPane } from './workstream-list-pane'
 import { WorkstreamStage } from './workstream-stage'
@@ -417,14 +418,16 @@ export function ProjectDetailView({
           slab and four stat Cards — five bordered surfaces and ~450px that
           held not one interactive control. Every field the slab showed is in
           the Details disclosure, reachable from every tab. */}
-      <ProjectCommandBar
-        project={project}
-        workstreamCount={workstreams.length}
-        riskLoad={riskLoad}
-        onBack={onBack}
-        onDelete={onDeleted ? () => setDeleteOpen(true) : undefined}
-        compact={timelineTab}
-      />
+      <PriorityLabelsGate>
+        <ProjectCommandBar
+          project={project}
+          workstreamCount={workstreams.length}
+          riskLoad={riskLoad}
+          onBack={onBack}
+          onDelete={onDeleted ? () => setDeleteOpen(true) : undefined}
+          compact={timelineTab}
+        />
+      </PriorityLabelsGate>
 
       {/* ── tabs ────────────────────────────────────────────────────
           NOT sticky — the root is now a bounded flex column, so the bar is

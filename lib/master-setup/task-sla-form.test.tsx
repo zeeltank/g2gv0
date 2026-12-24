@@ -643,7 +643,7 @@ describe('task priorities and deadlines: words and names', () => {
 
 // ── The switch for support tickets ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const TICKETS_SETTING = setting('tickets_working_hours', { type: 'flag', default: false, label: 'Count support ticket response time in working hours only', help: 'Weekly offs and holidays are skipped, as for tasks.' })
+const TICKETS_SETTING = setting('tickets_working_hours', { type: 'flag', default: false, label: 'Count support ticket response time in working hours only', help: 'Weekly offs and holidays are skipped, as for tasks. It covers the reply time and the finish time.' })
 const WITH_TICKETS: AreaSetting[] = [...SETTINGS, TICKETS_SETTING]
 
 /** A rule that holds a yes for support tickets: the server stores the key only when it is a yes. */
@@ -693,7 +693,7 @@ describe('task priorities and deadlines: the support ticket switch', () => {
     assert.match(textOf(row), /Weekly offs and holidays are skipped, as for tasks\./)
     const described = box.getAttribute('aria-describedby')!.split(' ').map((id) => textOf(e.k.one(`[id="${id}"]`))).join(' ')
     assert.match(described, /Weekly offs and holidays are skipped, as for tasks\./, 'read with the switch')
-    assert.match(e.text(), /How the time a ticket may wait for its first reply is counted\. Tickets already made are counted the new way too\./)
+    assert.match(e.text(), /How the time a ticket may wait for its first reply, and the time it may take to finish, are counted\. Tickets already made are counted the new way too\./)
   })
 
   it('is not drawn when the server does not list it, and then nothing about tickets is sent', async () => {
@@ -907,5 +907,260 @@ describe('task priorities and deadlines: the support ticket switch', () => {
     await flip(refused)
     await refused.press('Save')
     check(refused, 'a refused save')
+  })
+})
+
+// ── The words of the four priorities ──────────────────────────────────────────────────────────────────────
+
+const WORD_SETTINGS: AreaSetting[] = ORDER.map((level) => setting(`levels.${level}.label`, { type: 'text', unit: 'characters', min: 1, max: 30, default: NAMES[level], label: `Word for ${NAMES[level]}` }))
+const WITH_WORDS: AreaSetting[] = [...SETTINGS, ...WORD_SETTINGS]
+
+/** A rule that holds words: the server stores a word only when one was really chosen. */
+const SAVED_WORDS = { ...SAVED, levels: { ...SAVED.levels, urgent: { sla_hours: 4, label: 'P1' }, low: { sla_hours: null, label: 'Whenever' } } } as unknown as Rule
+
+/** The word a level has under a payload, and the "a" or "an" the server picks from how the word is said: "An S1", "A P1". */
+const wordIn = (value: Rule, level: (typeof ORDER)[number]) => (value.levels[level] as { label?: string }).label ?? NAMES[level]
+const articleOf = (word: string) => (/^[A-Za-z]\d+$/.test(word) ? ('aefhilmnorsx'.includes(word[0].toLowerCase()) ? 'An' : 'A') : (/^[aeiou]/i.test(word) ? 'An' : 'A'))
+
+/** What the server answers for a payload with words: the sentences and the examples say the organisation's word, never the stored one. */
+function previewWithWords(request: PreviewRequest): PreviewResult {
+  const value = request.payload as unknown as Rule
+  const full = previewOf(request)
+
+  return {
+    ...full,
+    sentences: ruleSentences(value).map((line) => {
+      const level = ORDER.find((candidate) => line.key === `levels.${candidate}`)
+      if (!level) return line
+      const word = wordIn(value, level)
+      const hours = value.levels[level].sla_hours
+
+      return { ...line, label: word, sentence: hours === null ? `${articleOf(word)} ${word} task gets no automatic due time.` : `${articleOf(word)} ${word} task is due ${hours} working ${hours === 1 ? 'hour' : 'hours'} after it is made.` }
+    }),
+    person: { ...full.person, examples: ORDER.flatMap((level) => {
+      const hours = value.levels[level].sla_hours
+
+      return hours === null ? [] : [{ level, name: wordIn(value, level), sla_hours: hours, made: MADE, due: DUE[hours] ?? '2026-12-30 10:00' }]
+    }) },
+  } as unknown as PreviewResult
+}
+
+const openWithWords = (value: Rule | null = SAVED, over: Partial<AreaDetail> = {}, more: Parameters<typeof openArea>[0] = {}) =>
+  open(detailOf(value, { settings: WITH_WORDS, ...over }), { ...more, handlers: { previewPolicy: async (_key, body) => previewWithWords(body), ...more.handlers } })
+
+const word = (e: Opened, level: (typeof ORDER)[number]) => e.field(`levels.${level}.label`) as HTMLInputElement
+const typeWord = async (e: Opened, level: (typeof ORDER)[number], text: string) => {
+  await typeInto(e.k, word(e, level), text)
+  await e.quiet(150)
+}
+
+describe('task priorities and deadlines: the words of the four priorities', () => {
+  afterEach(disposeAll)
+
+  it('draws a third group with one box for each priority, Urgent first, each showing its standard word', async () => {
+    const e = await openWithWords()
+    assert.deepEqual(groups(e), ['Working hours', 'Time to finish', 'Words for the priorities'])
+
+    const boxes = Array.from(e.root().querySelectorAll('input[data-field$=".label"]')) as HTMLInputElement[]
+    assert.deepEqual(boxes.map((box) => box.getAttribute('data-field')), ORDER.map((level) => `levels.${level}.label`))
+    assert.deepEqual(boxes.map((box) => box.placeholder), ['Urgent', 'High', 'Medium', 'Low'], 'an empty box keeps the standard word, which the box shows')
+    assert.deepEqual(boxes.map((box) => box.value), ['', '', '', ''])
+    assert.deepEqual(boxes.map((box) => box.getAttribute('aria-label')), ['Word for Urgent', 'Word for High', 'Word for Medium', 'Word for Low'])
+    assert.deepEqual(boxes.map((box) => box.maxLength), [30, 30, 30, 30])
+    assert.ok(boxes.every((box) => box.type === 'text'))
+    assert.match(textOf(boxes[0].closest('.grid')), /^Urgent/)
+  })
+
+  it('says in plain words that the word is used everywhere and that the stored word is not changed', async () => {
+    const e = await openWithWords()
+    assert.match(e.text(), /Give a priority a word of your own, up to 30 characters\. Leave a box empty to keep the standard word\./)
+    assert.match(e.text(), /Reports, exports and answers use these words too\. The stored word is not changed\./)
+  })
+
+  it('has a name, a forty-four pixel target on a phone and a visible group heading', async () => {
+    const e = await openWithWords()
+    for (const level of ORDER) {
+      assert.ok((word(e, level).getAttribute('aria-label') ?? '').trim() !== '')
+      assert.match(word(e, level).className, /(^|\s)h-11(\s|$)/, 'a thumb can reach it')
+    }
+    const section = Array.from(e.root().querySelectorAll('section')).find((candidate) => textOf(candidate.querySelector('h3')) === 'Words for the priorities')
+    assert.ok(section?.getAttribute('aria-labelledby'), 'the group is named by its heading')
+  })
+
+  it('opens with the words a saved rule holds, and the other boxes empty', async () => {
+    const e = await openWithWords(SAVED_WORDS)
+    assert.deepEqual(ORDER.map((level) => word(e, level).value), ['P1', '', '', 'Whenever'])
+    assert.equal(e.save().disabled, true, 'nothing has changed')
+  })
+
+  it('names each priority in the hours rows by its word, with the right a or an', async () => {
+    const e = await openWithWords(SAVED_WORDS)
+    assert.deepEqual(ORDER.map((level) => hours(e, level).getAttribute('aria-label')), [
+      'Working hours to finish a P1 task',
+      'Working hours to finish a High task',
+      'Working hours to finish a Medium task',
+      'Working hours to finish a Whenever task',
+    ])
+    assert.match(textOf(hours(e, 'urgent').closest('.grid')), /^P1 /)
+
+    await typeWord(e, 'high', 'S1')
+    assert.equal(hours(e, 'high').getAttribute('aria-label'), 'Working hours to finish an S1 task', 'S1 is said "es one"')
+    assert.match(textOf(hours(e, 'high').closest('.grid')), /^S1 /)
+
+    await typeWord(e, 'high', '')
+    assert.equal(hours(e, 'high').getAttribute('aria-label'), 'Working hours to finish a High task', 'an empty box is the standard word again')
+  })
+
+  it('saves a word beside the hours, and sends the stored key of the level, never a word in its place', async () => {
+    const e = await openWithWords()
+    await typeWord(e, 'urgent', '  P1 ')
+    assert.equal(e.save().disabled, false)
+    await e.press('Save')
+
+    assert.equal(saves(e).length, 1)
+    assert.deepEqual(sentChange(e).payload, { ...SAVED, levels: { ...SAVED.levels, urgent: { sla_hours: 4, label: 'P1' } } })
+    assert.deepEqual(Object.keys((sentChange(e).payload as Rule).levels), ['urgent', 'high', 'medium', 'low'], 'the four keys are still the standard ones')
+    assert.equal(word(e, 'urgent').value.trim(), 'P1', 'the form does not flip back to the standard word')
+  })
+
+  it('sends nothing for an empty box or for the standard word, and takes a saved word back when the box is emptied', async () => {
+    const e = await openWithWords()
+    await typeWord(e, 'high', 'High')
+    assert.equal(e.save().disabled, true, 'typing the standard word is no change')
+    await disposeAll()
+
+    const back = await openWithWords(SAVED_WORDS)
+    await typeWord(back, 'urgent', '')
+    await back.press('Save')
+    assert.deepEqual((sentChange(back).payload as Rule).levels.urgent, { sla_hours: 4 }, 'no word is sent: the standard word is back')
+    assert.deepEqual((sentChange(back).payload as Rule).levels.low, { sla_hours: null, label: 'Whenever' }, 'the other word is as it was')
+  })
+
+  it('asks the server what the rule says with the word in it, and shows the server’s own sentence and example', async () => {
+    const e = await openWithWords()
+    await typeWord(e, 'urgent', 'P1')
+    await typeWord(e, 'high', 'S1')
+
+    const asked = lastAsked(e) as unknown as Rule
+    assert.deepEqual(asked.levels.urgent, { sla_hours: 4, label: 'P1' })
+    assert.deepEqual(asked.levels.high, { sla_hours: 8, label: 'S1' })
+
+    const text = textOf(panel(e))
+    assert.match(text, /A P1 task is due 4 working hours after it is made\./)
+    assert.match(text, /An S1 task is due 8 working hours after it is made\./)
+    assert.match(text, /A P1 task made on Mon 21 Dec at 4:00 PM is due on Tue 22 Dec at 11:00 AM\./)
+    assert.match(text, /An S1 task made on Mon 21 Dec at 4:00 PM is due on Tue 22 Dec at 3:00 PM\./)
+    assert.doesNotMatch(text, /An Urgent task|A High task made/, 'the stored words are not in the preview once a level is renamed')
+  })
+
+  it('puts the server’s refusal of a word under that word’s box, keeps Save off, and not under the hours', async () => {
+    const e = await openWithWords(SAVED, {}, {
+      handlers: {
+        previewPolicy: async (_key, body) => {
+          const levels = (body.payload as unknown as Rule).levels as Record<string, { label?: string }>
+          if (levels.high.label === 'P1') throw refusal({ 'levels.high.label': 'Two priorities cannot have the same word.' })
+          return previewWithWords(body)
+        },
+      },
+    })
+    await typeWord(e, 'urgent', 'P1')
+    await typeWord(e, 'high', 'P1')
+
+    const row = word(e, 'high').closest('.grid') as HTMLElement
+    assert.match(textOf(row), /Two priorities cannot have the same word\./)
+    assert.equal(word(e, 'high').getAttribute('aria-invalid'), 'true')
+    const described = word(e, 'high').getAttribute('aria-describedby')!.split(' ').map((id) => textOf(e.k.one(`[id="${id}"]`))).join(' ')
+    assert.match(described, /Two priorities cannot have the same word\./, 'read with the box')
+    assert.equal(word(e, 'urgent').getAttribute('aria-invalid'), null, 'not under the other word')
+    assert.equal(hours(e, 'high').getAttribute('aria-invalid'), null, 'and not under the hours')
+    assert.equal(e.save().disabled, true)
+
+    await typeWord(e, 'high', 'P2')
+    assert.doesNotMatch(e.text(), /Two priorities cannot have the same word\./)
+    assert.equal(e.save().disabled, false)
+  })
+
+  it('puts a refused save’s sentence next to the word’s box and moves focus to it', async () => {
+    const e = await openWithWords(SAVED, {}, { handlers: { saveChange: () => { throw refusal({ 'levels.urgent.label': 'High is the standard word of another priority. Choose a different word.' }) } } })
+    await typeWord(e, 'urgent', 'High')
+    await e.press('Save')
+
+    assert.match(textOf(word(e, 'urgent').closest('.grid')), /High is the standard word of another priority\. Choose a different word\./)
+    assert.equal(word(e, 'urgent').getAttribute('aria-invalid'), 'true')
+    assert.ok(e.doc().activeElement === word(e, 'urgent'), 'focus is on the box the server named')
+    assert.equal(word(e, 'urgent').value, 'High', 'what was typed is kept')
+  })
+
+  it('shows every sentence the server can refuse a word with, next to its box', async () => {
+    for (const sentence of [
+      'Enter the word as text, 1 to 30 characters.',
+      'Use at most 30 characters.',
+      'Do not use < or > in a word.',
+      'A priority of your own is already called this. Choose a different word.',
+      'The words for priorities are the same for the whole organisation. Set them in the rule for everyone, not for one department, category or person.',
+    ]) {
+      const e = await openWithWords(SAVED, {}, { handlers: { saveChange: () => { throw refusal({ 'levels.medium.label': sentence }) } } })
+      await typeWord(e, 'medium', 'Normal')
+      await e.press('Save')
+      assert.ok(textOf(word(e, 'medium').closest('.grid')).includes(sentence), sentence)
+      await disposeAll()
+    }
+  })
+
+  it('is not drawn when the server does not list it, and then no word is sent', async () => {
+    const e = await open()
+    assert.equal(e.k.all('input[data-field$=".label"]').length, 0)
+    assert.deepEqual(groups(e), ['Working hours', 'Time to finish'])
+    assert.doesNotMatch(e.text(), /Words for the priorities|stored word/)
+    assert.deepEqual(ORDER.map((level) => hours(e, level).getAttribute('aria-label')), [
+      'Working hours to finish an Urgent task', 'Working hours to finish a High task', 'Working hours to finish a Medium task', 'Working hours to finish a Low task',
+    ])
+  })
+
+  it('is the only thing on the screen when it is the only thing the server lists', async () => {
+    const e = await openWithWords(SAVED, { settings: [WORD_SETTINGS[0]] })
+    assert.deepEqual(groups(e), ['Words for the priorities'])
+    assert.doesNotMatch(e.text(), /Nothing can be set here yet\./)
+    assert.deepEqual(e.k.all('input[data-field$=".label"]').map((box) => box.getAttribute('data-field')), ['levels.urgent.label'])
+
+    await typeWord(e, 'urgent', 'P1')
+    await e.press('Save')
+    assert.deepEqual(sentChange(e).payload, { levels: { urgent: { label: 'P1' } } })
+  })
+
+  it('lets a person who may only look see the words and change nothing', async () => {
+    const e = await openWithWords(SAVED_WORDS, { can_edit: false })
+    for (const level of ORDER) assert.equal(word(e, level).disabled, true)
+    assert.equal(word(e, 'urgent').value, 'P1')
+  })
+
+  it('starts from the standard words, and "Use these values" saves the rule with no word in it', async () => {
+    const e = await openWithWords(null)
+    assert.deepEqual(ORDER.map((level) => word(e, level).value), ['', '', '', ''])
+    await e.press('Use these values')
+    await e.press('Save')
+
+    assert.deepEqual(Object.values((sentChange(e).payload as Rule).levels).filter((level) => 'label' in level), [])
+  })
+
+  it('holds none of the maker’s vocabulary in any state a person can reach', async () => {
+    const DATABASE_WORDS = /leave_types|user_id|scope_id|scope_type|sub_institute|sla_hours|work_start|work_end|\btbl[a-z_]*|\b[a-z]+(?:_[a-z]+)+\b|\[object|undefined|NaN/
+    const check = (e: Opened, where: string) => {
+      const parts = readableParts(e.doc().body)
+      assert.ok(parts.join(' ').length > 40, `${where}: there is something to read`)
+
+      for (const part of parts) {
+        assert.deepEqual(bannedIn(part), [], `${where}: "${part.slice(0, 120)}"`)
+        assert.doesNotMatch(part, DATABASE_WORDS, `${where}: "${part.slice(0, 120)}" has a database word`)
+      }
+    }
+
+    check(await openWithWords(), 'words, none chosen')
+    await disposeAll()
+    check(await openWithWords(SAVED_WORDS), 'words chosen')
+    await disposeAll()
+    check(await openWithWords(null), 'nothing saved yet')
+    await disposeAll()
+    check(await openWithWords(SAVED_WORDS, {}, { phone: true }), 'a phone')
   })
 })

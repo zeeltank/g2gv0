@@ -12,6 +12,7 @@ import { getLaravelContext } from '@/lib/laravel-context'
 import { taskService } from '@/services/task'
 import { toDateOnly } from '@/lib/date-only'
 import { organizationFields, organizationOf, type OrganizationChoice } from '@/lib/task/project-organization'
+import { priorityChoicesFrom } from '@/lib/task/priority-choices'
 import type { ProjectOptions, ProjectPayload, ProjectRecord, ProjectStatus } from '@/types/task-management'
 import { MemberPicker } from './member-picker'
 import { PriorityBadge } from './priority-badge'
@@ -46,6 +47,12 @@ export function CreateProjectModal({ isOpen, onClose, options, project, onSaved 
   // organizations list answered (a person without CRM rights must never change the connection by saving the project).
   const [organization, setOrganization] = useState<OrganizationChoice | null>(null)
   const organizations = useOrganizationPicker(isOpen)
+  // The priorities the organisation offers (Urgent first, its own words, any of its own), read from the server's list. A button shows the word and holds the KEY; a project that already
+  // holds a priority the list no longer offers keeps it as a choice, so opening it does not change it.
+  const offeredPriorities = priorityChoicesFrom(options)
+  const priorityButtons = form.priority === '' || offeredPriorities.some((choice) => choice.name === form.priority)
+    ? offeredPriorities
+    : [...offeredPriorities, { name: form.priority, label: form.priority, color: null, hours: null, system: false }]
 
   // Seeded during render, keyed on open + which project is being edited:
   // re-opening (or switching projects) re-seeds, while the user's in-progress
@@ -158,7 +165,7 @@ export function CreateProjectModal({ isOpen, onClose, options, project, onSaved 
           </div>}
 
           {step === 3 && <div className="space-y-5">
-            <Field label="Strategic Priority"><div className="grid grid-cols-3 gap-3">{(['High','Medium','Low'] as const).map((priority) => <Button type="button" variant="ghost" key={priority} onClick={() => set('priority', priority)} className={cn('rounded-xl border-2 px-4 py-3 text-sm font-bold', form.priority === priority ? 'border-primary bg-primary/10 text-primary shadow-sm' : 'border-transparent bg-background/50 text-muted-foreground hover:bg-muted')}><PriorityBadge priority={priority} /></Button>)}</div></Field>
+            <Field label="Strategic Priority"><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{priorityButtons.map((choice) => <Button type="button" variant="ghost" key={choice.name} aria-pressed={form.priority === choice.name} onClick={() => set('priority', choice.name)} className={cn('min-h-11 rounded-xl border-2 px-4 py-3 text-sm font-bold', form.priority === choice.name ? 'border-primary bg-primary/10 text-primary shadow-sm' : 'border-transparent bg-background/50 text-muted-foreground hover:bg-muted')}><PriorityBadge priority={choice.name} label={choice.label} /></Button>)}</div></Field>
             {/* toDateOnly() FORMATS FROM LOCAL PARTS. The previous
                 `value?.toISOString().slice(0, 10)` converted a local-midnight
                 Date to UTC first, so picking 2 January in IST stored

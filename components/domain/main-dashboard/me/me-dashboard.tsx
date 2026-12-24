@@ -54,6 +54,7 @@ import { cn } from '@/lib/utils'
 import type { MeCapabilityAxis } from '@/types/me-dashboard'
 import { engineStateLabel } from '@/lib/competency/engine-state'
 import { formatDueDay, meOngoingCount, myTasksOngoingHref } from '@/lib/task/ongoing-display'
+import { priorityColourKey } from '@/lib/task/priority-choices'
 
 const token = (name: string) => `var(${name})`
 
@@ -92,12 +93,18 @@ const STATUS_COLOR: Record<string, string> = {
   other: colors.teal,
 }
 
+/**
+ * Priority -> colour, keyed on the lower-cased KEY the server sends with each bar (the stored word), never on the label: a level the organisation has renamed keeps its colour. A bar with no
+ * key ("Unset") and a key nobody knows are the muted track colour.
+ */
 const PRIORITY_COLOR: Record<string, string> = {
-  High: colors.red,
-  Medium: colors.yellow,
-  Low: colors.green,
-  Unset: colors.track,
+  urgent: colors.indigo,
+  high: colors.red,
+  medium: colors.yellow,
+  low: colors.green,
 }
+
+const priorityColor = (slice: { key?: string; label: string }) => PRIORITY_COLOR[priorityColourKey(slice)] ?? colors.track
 
 /** execution_mode -> colour, ordered person-only through fully-automated. */
 const MODE_COLOR: Record<string, string> = {
@@ -646,11 +653,11 @@ export function MeDashboard() {
                 <BarChart data={tasks.priority_breakdown} layout="vertical" margin={{ left: 8, right: 16 }}>
                   <CartesianGrid stroke={colors.grid} horizontal={false} />
                   <XAxis type="number" tick={{ fontSize: 11, fill: colors.axis }} axisLine={false} tickLine={false} allowDecimals={false} />
-                  <YAxis type="category" dataKey="label" width={64} tick={{ fontSize: 11, fill: colors.axis }} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="label" width={88} tick={{ fontSize: 11, fill: colors.axis }} axisLine={false} tickLine={false} />
                   <Tooltip cursor={{ fill: colors.cursor }} />
                   <Bar dataKey="value" name="Tasks" radius={[0, 4, 4, 0]}>
                     {tasks.priority_breakdown.map((slice) => (
-                      <Cell key={slice.label} fill={PRIORITY_COLOR[slice.label] ?? colors.track} />
+                      <Cell key={slice.key ?? slice.label} fill={priorityColor(slice)} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -681,7 +688,7 @@ export function MeDashboard() {
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium text-foreground">{t.title}</p>
                     <p className="text-[11px] text-muted-foreground tabular-nums">
-                      {formatDueDay(t.due)} · {t.status}
+                      {formatDueDay(t.due)} · {t.status}{t.priority ? ` · ${t.priority_label || t.priority}` : ''}
                     </p>
                   </div>
                   {t.overdue && (

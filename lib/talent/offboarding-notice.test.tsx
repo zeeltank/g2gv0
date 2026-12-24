@@ -62,7 +62,7 @@ describe('the call', () => {
   })
 
   it('reads every place the notice period can come from', async () => {
-    for (const source of ['organisation', 'department', 'category', 'employee', 'default'] as const) {
+    for (const source of ['organisation', 'department', 'grade', 'category', 'employee', 'default'] as const) {
       answer = () => reply({ notice_days: 30, last_working_day: '2027-03-31', source })
       assert.equal((await getNoticeDefault(CONTEXT, { userId: 1, noticeDate: '2027-03-01' })).source, source)
     }

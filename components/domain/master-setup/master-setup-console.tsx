@@ -17,6 +17,7 @@ import { credentialRemindersKind } from './credential-reminders-form'
 import { dealOutcomesKind } from './deal-outcomes-form'
 import { designationGradesKind } from './designation-grades-form'
 import { documentNumbersKind } from './document-numbers-form'
+import { documentRetentionKind } from './document-retention-form'
 import { hiringStagesKind } from './hiring-stages-form'
 import { leavePolicyKind } from './leave-policy-form'
 import { lossReasonsKind } from './loss-reasons-form'
@@ -51,6 +52,7 @@ const OPENERS: Readonly<Record<string, Opener>> = {
   'crm.loss_reasons': opener(lossReasonsKind),
   'crm.deal_outcomes': opener(dealOutcomesKind),
   'org.grades': opener(designationGradesKind),
+  'documents.retention': opener(documentRetentionKind),
 }
 
 export interface MasterSetupConsoleProps {

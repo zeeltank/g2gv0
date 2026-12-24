@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  STANDARD_WORDS,
   TASK_SLA_LEVELS,
   TICKETS_KEY,
+  WORD_MAX,
   acceptDefaults,
   anyLevelListed,
+  anyWordListed,
+  chosenWord,
   cleanDraft,
   clockOf,
   clockText,
   dayText,
+  levelWord,
   listedSettings,
   readDraft,
   readExamples,
@@ -17,8 +22,11 @@ import {
   sameDraft,
   withHours,
   withTickets,
+  withWord,
   withWorkEnd,
   withWorkStart,
+  wordLevels,
+  wordPath,
   workDefault,
 } from './task-sla'
 import type { AreaSetting, PreviewResult } from '@/types/master-setup'
@@ -265,7 +273,7 @@ describe('reading the worked examples', () => {
 
 // ── The switch for support tickets ────────────────────────────────────────────────────────────────────────────────────────────
 
-const TICKETS_SETTING = setting('tickets_working_hours', { type: 'flag', default: false, label: 'Count support ticket response time in working hours only', help: 'Weekly offs and holidays are skipped, as for tasks.' })
+const TICKETS_SETTING = setting('tickets_working_hours', { type: 'flag', default: false, label: 'Count support ticket response time in working hours only', help: 'Weekly offs and holidays are skipped, as for tasks. It covers the reply time and the finish time.' })
 const WITH_TICKETS: AreaSetting[] = [...SETTINGS, TICKETS_SETTING]
 
 describe('the switch for support tickets: what the server lists', () => {
@@ -406,5 +414,138 @@ describe('the switch for support tickets: reading the worked example', () => {
   it('never works out a time itself: the due time is only ever what the server sent', () => {
     // Four hours from 16:00 would be 20:00 on a plain clock; the server's answer is the one that is read.
     assert.deepEqual(readTicketExample(result({ ticket: TICKET }))?.due, { day: '2027-01-05', time: '11:00' })
+  })
+})
+
+// ── The words of the four levels ───────────────────────────────────────────────────────
+
+const WORD_SETTINGS: AreaSetting[] = (['urgent', 'high', 'medium', 'low'] as const).map((level) =>
+  setting(`levels.${level}.label`, { type: 'text', unit: 'characters', min: 1, max: 30, default: level.charAt(0).toUpperCase() + level.slice(1) }),
+)
+const WITH_WORDS: AreaSetting[] = [...SETTINGS, ...WORD_SETTINGS]
+
+describe('the words of the four levels: what the server lists', () => {
+  it('are listed only when the server lists them, and an older server is exactly the one it always was', () => {
+    assert.deepEqual(listedSettings(WITH_WORDS), { start: true, end: true, levels: { urgent: true, high: true, medium: true, low: true }, labels: { urgent: true, high: true, medium: true, low: true } })
+    assert.deepEqual(listedSettings(SETTINGS), { start: true, end: true, levels: { urgent: true, high: true, medium: true, low: true } }, 'no member at all, not a false one')
+    assert.equal(anyWordListed(listedSettings(WITH_WORDS)), true)
+    assert.equal(anyWordListed(listedSettings(SETTINGS)), false)
+  })
+
+  it('can be listed one by one, and a word box is not an hours box', () => {
+    const only = listedSettings([WORD_SETTINGS[0], WORD_SETTINGS[3]])
+    assert.deepEqual(only.labels, { urgent: true, high: false, medium: false, low: true })
+    assert.deepEqual(wordLevels(only), ['urgent', 'low'])
+    assert.equal(anyLevelListed(only), false, 'a word is not a level’s hours')
+    assert.equal(anyWordListed(only), true)
+  })
+
+  it('have a path each, the one the server’s sentences come back under', () => {
+    assert.deepEqual(TASK_SLA_LEVELS.map(wordPath), ['levels.urgent.label', 'levels.high.label', 'levels.medium.label', 'levels.low.label'])
+    assert.deepEqual({ ...STANDARD_WORDS }, { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low' })
+  })
+})
+
+describe('the words of the four levels: reading a rule', () => {
+  it('start empty in a new rule, with the standard word and the longest length from the server', () => {
+    const draft = readDraft(null, WITH_WORDS)
+    assert.deepEqual(draft.words, { typed: { urgent: '', high: '', medium: '', low: '' }, standard: { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low' }, max: 30 })
+    assert.equal(draft.fromDefaults, true)
+  })
+
+  it('read the words a saved rule holds, and nothing for a level without one', () => {
+    const draft = readDraft({ ...SAVED, levels: { ...SAVED.levels, urgent: { sla_hours: 4, label: 'P1' }, low: { sla_hours: null, label: ' Whenever ' } } }, WITH_WORDS)
+    assert.deepEqual(draft.words?.typed, { urgent: 'P1', high: '', medium: '', low: 'Whenever' })
+    assert.deepEqual(draft.levels, { urgent: 4, high: 8, medium: 24, low: null }, 'the hours are read as before')
+  })
+
+  it('read hand-edited nonsense as no word', () => {
+    for (const odd of [4, true, null, ['P1'], {}, '', '   ']) {
+      const draft = readDraft({ ...SAVED, levels: { ...SAVED.levels, urgent: { sla_hours: 4, label: odd } } }, WITH_WORDS)
+      assert.equal(draft.words?.typed.urgent, '', JSON.stringify(odd))
+    }
+    assert.equal(readDraft({ levels: 'many' }, WITH_WORDS).words?.typed.urgent, '')
+    assert.equal(readDraft({ levels: { urgent: 'x' } }, WITH_WORDS).words?.typed.urgent, '')
+  })
+
+  it('take the standard word and the length from the server when it gives them', () => {
+    const settings = [...SETTINGS, setting('levels.urgent.label', { type: 'text', max: 12, default: 'Critical' }), setting('levels.high.label', { type: 'text', max: 20 })]
+    const draft = readDraft(null, settings)
+    assert.equal(draft.words?.standard.urgent, 'Critical')
+    assert.equal(draft.words?.standard.high, 'High', 'no default from the server: the owner’s standard word')
+    assert.equal(draft.words?.max, 12, 'the smallest length the server gives for the boxes it lists')
+    assert.equal(WORD_MAX, 30)
+  })
+
+  it('are not there at all for a server that lists no word box', () => {
+    assert.equal('words' in readDraft(SAVED, SETTINGS), false)
+    assert.equal('words' in readDraft(null, SETTINGS), false)
+    assert.equal('labels' in readDraft(SAVED, SETTINGS).listed, false)
+  })
+})
+
+describe('the words of the four levels: what is sent', () => {
+  it('sends a word beside the hours of its level, trimmed, and nothing for an empty box', () => {
+    const draft = withWord(withWord(readDraft(SAVED, WITH_WORDS), 'urgent', '  P1 '), 'low', '')
+    assert.deepEqual(cleanDraft(draft), { ...SAVED, levels: { urgent: { sla_hours: 4, label: 'P1' }, high: { sla_hours: 8 }, medium: { sla_hours: 24 }, low: { sla_hours: null } } })
+    assert.deepEqual(Object.keys((cleanDraft(draft) as { levels: Record<string, object> }).levels), ['urgent', 'high', 'medium', 'low'])
+  })
+
+  it('does not send the level’s own standard word: it is no word at all', () => {
+    const draft = withWord(readDraft(SAVED, WITH_WORDS), 'urgent', 'Urgent')
+    assert.deepEqual(cleanDraft(draft), SAVED)
+    assert.equal(chosenWord(draft, 'urgent'), null)
+    assert.equal(chosenWord(withWord(draft, 'urgent', 'urgent'), 'urgent'), 'urgent', 'another capital is another word, as the server reads it')
+  })
+
+  it('sends what a rule with no words always sent, so an organisation that never names a level is never touched', () => {
+    assert.deepEqual(cleanDraft(readDraft(SAVED, WITH_WORDS)), SAVED)
+    assert.deepEqual(cleanDraft(readDraft(null, WITH_WORDS)), cleanDraft(readDraft(null, SETTINGS)))
+  })
+
+  it('sends a word of a level whose hours the server does not list, and only the word', () => {
+    const settings = [WORD_SETTINGS[0]]
+    assert.deepEqual(cleanDraft(withWord(readDraft(SAVED, settings), 'urgent', 'P1')), { levels: { urgent: { label: 'P1' } } })
+    assert.deepEqual(cleanDraft(readDraft(SAVED, settings)), {})
+  })
+
+  it('sends no word for a box the server does not list', () => {
+    const draft = withWord(readDraft(SAVED, [...SETTINGS, WORD_SETTINGS[0]]), 'high', 'P2')
+    assert.equal(chosenWord(draft, 'high'), null)
+    assert.deepEqual(cleanDraft(draft), SAVED)
+  })
+
+  it('changes nothing for a server that lists no word box', () => {
+    const draft = readDraft(SAVED, SETTINGS)
+    assert.ok(withWord(draft, 'urgent', 'P1') === draft)
+  })
+
+  it('is a change when a word is typed, and not when it is the one that was saved', () => {
+    const saved = readDraft({ ...SAVED, levels: { ...SAVED.levels, urgent: { sla_hours: 4, label: 'P1' } } }, WITH_WORDS)
+    assert.equal(sameDraft(saved, withWord(saved, 'urgent', 'P1')), true)
+    assert.equal(sameDraft(saved, withWord(saved, 'urgent', ' P1 ')), true, 'spaces round a word are not a change')
+    assert.equal(sameDraft(saved, withWord(saved, 'urgent', 'P0')), false)
+    assert.equal(sameDraft(saved, withWord(saved, 'urgent', '')), false, 'taking a word back is a change')
+    assert.equal(sameDraft(saved, withWord(saved, 'high', 'High')), true, 'typing the standard word is no change')
+  })
+
+  it('leaves the draft it came from untouched, and ends the starting form', () => {
+    const start = readDraft(null, WITH_WORDS)
+    const changed = withWord(start, 'urgent', 'P1')
+    assert.equal(start.words?.typed.urgent, '')
+    assert.equal(changed.fromDefaults, false)
+  })
+})
+
+describe('the word on screen for a level', () => {
+  it('is the word that is chosen, else the standard word', () => {
+    const draft = withWord(readDraft(SAVED, WITH_WORDS), 'urgent', ' P1 ')
+    assert.equal(levelWord(draft, 'urgent'), 'P1')
+    assert.equal(levelWord(draft, 'high'), 'High')
+    assert.equal(levelWord(withWord(draft, 'urgent', ''), 'urgent'), 'Urgent')
+  })
+
+  it('is the standard word for a server that lists no word box', () => {
+    for (const level of TASK_SLA_LEVELS) assert.equal(levelWord(readDraft(SAVED, SETTINGS), level), STANDARD_WORDS[level])
   })
 })
