@@ -66,3 +66,51 @@ export function managerForEmployee(option: { manager_id?: string | number | null
   const id = option?.manager_id
   return id === null || id === undefined || id === '' ? '' : String(id)
 }
+
+/* ------------------------------------------------------------------ *
+ * A withdrawn exit (D3, finish run of 24 Dec 2026)
+ *
+ * HR's "Withdraw this exit" no longer deletes the case: it becomes `Withdrawn`, stays in HR's lists and under its own filter, and nothing more can be done on it. The employee's own
+ * withdrawal ("cancelled" in My exit) reads as the same word in HR's lists. The server refuses every write on a withdrawn exit with the sentence below.
+ * ------------------------------------------------------------------ */
+
+export const WITHDRAWN_STATUS = 'Withdrawn'
+
+/** The one plain sentence a withdrawn exit says, and the words the server refuses a write on it with. */
+export const WITHDRAWN_SENTENCE = 'This exit was withdrawn.'
+
+/** What the page says after HR withdrew an exit. */
+export const WITHDRAWN_DONE = 'The exit was withdrawn.'
+
+/** The longest note the server takes with a withdrawal. */
+export const WITHDRAW_NOTE_MAX = 500
+
+/** Is this status the Withdrawn one? HR's centre is told `Withdrawn` for both kinds; `cancelled` (the employee's own spelling) is read the same way, in case an older answer sends it. */
+export function isWithdrawnStatus(status: string | null | undefined): boolean {
+  const word = (status ?? '').trim().toLowerCase()
+  return word === 'withdrawn' || word === 'cancelled'
+}
+
+/** The word a status is shown as: `Withdrawn` for either spelling of it, every other status as the server wrote it. */
+export function statusWord(status: string): string {
+  return isWithdrawnStatus(status) ? WITHDRAWN_STATUS : status
+}
+
+/** Who withdrew the exit and when, as one plain line; null when the answer says neither. The note HR typed is not part of it (it is shown on its own). */
+export function withdrawalLine(withdrawal: { by?: string | null; by_employee?: boolean; on?: string | null } | null | undefined): string | null {
+  if (!withdrawal) return null
+  const when = (withdrawal.on ?? '').trim()
+  const by = withdrawal.by_employee ? 'the employee' : (withdrawal.by ?? '').trim()
+  if (by !== '') return `Withdrawn by ${by}${when !== '' ? ` on ${when}` : ''}.`
+  return when !== '' ? `Withdrawn on ${when}.` : null
+}
+
+/** The note box of the confirmation: at most 500 characters, as the server takes; null when it is fine (an empty note is fine: it is optional). */
+export function withdrawNoteError(note: string): string | null {
+  return note.trim().length > WITHDRAW_NOTE_MAX ? `The note must not be longer than ${WITHDRAW_NOTE_MAX} characters.` : null
+}
+
+/** The server's own sentence for a refused write (a withdrawn exit says "This exit was withdrawn."), else the screen's fallback. */
+export function serverSentence(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message.trim() !== '' ? error.message : fallback
+}

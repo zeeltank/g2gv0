@@ -78,12 +78,13 @@ import {
 } from '@/hooks/use-onboarding'
 import {
   ALL,
-  Initials,
   PaginationBar,
   ResultBanner,
   TableMessageRow,
   TableSkeleton,
+  TaskOwnerCell,
   activeFilter,
+  taskOwnerOf,
   taskStatusVariant,
 } from './onboarding-shared'
 import {
@@ -449,7 +450,7 @@ export function OnboardingManagementCenter() {
       task.title,
       task.category_label ?? '',
       task.due_date_label ?? '',
-      task.owner_name ?? '',
+      taskOwnerOf(task).name,
       task.status_label ?? '',
     ])
 
@@ -881,10 +882,7 @@ export function OnboardingManagementCenter() {
                                     {task.due_date_label ?? '—'}
                                   </TableCell>
                                   <TableCell className="py-3">
-                                    <div className="flex items-center gap-2">
-                                      <Initials value={task.owner_initials} />
-                                      <span className="text-sm text-foreground">{task.owner_name ?? 'Unassigned'}</span>
-                                    </div>
+                                    <TaskOwnerCell task={task} />
                                   </TableCell>
                                   <TableCell className="py-3">
                                     <StatusBadge variant={taskStatusVariant(task.status)} size="sm">
@@ -1142,6 +1140,7 @@ export function OnboardingManagementCenter() {
                           <WorkstreamPanel
                             panel={wsPanel}
                             data={wsData}
+                            libraryPolicies={options?.policies}
                             journeyId={effectiveJourneyId}
                             saving={mutations.saving}
                             onIssueAsset={(id, payload) => report(mutations.issueAsset(id, payload))}

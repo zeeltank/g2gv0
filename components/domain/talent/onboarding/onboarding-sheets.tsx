@@ -51,13 +51,16 @@ import { WorkLocationField } from './work-location-field'
 import {
   ALL,
   Initials,
+  NO_OWNER_YET,
   PaginationBar,
+  TASK_MANAGEMENT_LINE,
   TableMessageRow,
   TableSkeleton,
   confirmationVariant,
   documentStatusVariant,
   journeyStageVariant,
   journeyStatusVariant,
+  taskOwnerOf,
 } from './onboarding-shared'
 import type {
   DocumentPayload,
@@ -155,11 +158,15 @@ export function TaskSheet({
     }
   }
 
-  // Owners are people plus the free-text team owners the API already knows about.
-  const ownerOptions = React.useMemo(
-    () => withAll(options?.owners?.length ? options.owners : options?.employees ?? [], 'Unassigned'),
-    [options],
-  )
+  // Owners are people plus the free-text team owners the API already knows about. The first choice is "No owner yet" (it was "Unassigned"): the same words the task list uses (D1).
+  // The task's own owner is always among the choices, even when the list was read before somebody became its owner, so the picker never shows an empty box for a task that has one.
+  const ownerOptions = React.useMemo(() => {
+    const list = withAll(options?.owners?.length ? options.owners : options?.employees ?? [], NO_OWNER_YET)
+    if (task?.owner_id && !list.some((option) => option.value === String(task.owner_id))) {
+      list.push({ value: String(task.owner_id), label: taskOwnerOf(task).name })
+    }
+    return list
+  }, [options, task])
 
   const submit = () => {
     if (!form.title.trim()) {
@@ -247,6 +254,8 @@ export function TaskSheet({
               options={ownerOptions}
               onChange={(value) => setForm((state) => ({ ...state, owner: value }))}
             />
+            {/* The one quiet line of a task that is also in Task Management (D1). No link: the address of a single task is not known here. */}
+            {task?.task_id ? <p className="text-xs text-muted-foreground">{TASK_MANAGEMENT_LINE}</p> : null}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -457,7 +466,8 @@ export function JourneySheet({
             candidate_phone: journey.candidate_phone ?? '',
             employee_id: journey.employee_id ? String(journey.employee_id) : ALL,
             position: journey.position ?? '',
-            location: journey.location ?? '',
+            // The journey's own text, not the centre `location` shows first (D16): a save must not write the centre's name into it. An older back end sends no `location_text`.
+            location: (journey.location_text !== undefined ? journey.location_text : journey.location) ?? '',
             department_id: journey.department_id ? String(journey.department_id) : ALL,
             manager_id: journey.manager_id ? String(journey.manager_id) : ALL,
             buddy_id: journey.buddy_id ? String(journey.buddy_id) : ALL,

@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { SearchInput } from '@/components/ui/search-input'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { EmployeeHireTerms } from '@/components/domain/organization/employee-hire-terms'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -293,6 +294,19 @@ export default function SalaryStructurePage() {
           </div>
         </CardContent>
       </Card>
+
+      {/*
+        What the person was hired on (the CTC of the accepted offer, the reference for the pay heads below). Only while ONE employee is chosen in the filter: the grid is for many
+        people, so there is no call per row. Read only, HR only; it draws nothing when there is nothing to say.
+      */}
+      {employeeId !== '' && (
+        <EmployeeHireTerms
+          employeeId={employeeId}
+          name={employeeSelectOptions.find((option) => option.value === employeeId)?.label}
+          framed
+          onSalaryPage
+        />
+      )}
 
       {/*
         Q10 / F-174. Structures that reference a pay head this grid cannot show.

@@ -227,6 +227,22 @@ export type MobilityFilterOptions = {
   job_types: MobilityOption[]
   /** Only when the organisation has saved a ladder of grades: each grade with its designation, in order. Absent otherwise (an older server never sends it). */
   grade_ladder?: MobilityGradeStep[]
+  /**
+   * D5, for the people who may read the succession slate only (an older server, or anybody else, never sends the two keys): the job roles to offer in "Add successor". ONLY the roles
+   * marked critical once at least one is marked, otherwise every role (the same list as `jobroles`).
+   */
+  critical_jobroles?: MobilityOption[]
+  /** True once at least one role of the organisation is marked critical (so `critical_jobroles` is a narrowing, not the whole list). */
+  critical_roles_flagged?: boolean
+}
+
+/** The answer of `PUT /mobility/jobroles/{id}/critical`. */
+export interface MobilityCriticalRoleResult {
+  id: number
+  jobrole: string
+  is_critical: boolean
+  /** Whether any role of the organisation is marked critical now. */
+  critical_roles_flagged: boolean
 }
 
 export const mobilityService = {
@@ -244,6 +260,16 @@ export const mobilityService = {
    */
   getFilters() {
     return apiClient.get<{ status: number; data: MobilityFilterOptions }>('/mobility/filters', contextParams())
+  },
+  /**
+   * HR marks one job role as critical for succession, or takes the mark away (D5). 200 `{status:1, message, data}`; 404 "Job role not found"; 503 "Critical roles are not available on this
+   * host yet." (before the server's migration): the client throws an Error with the server's own sentence for each, which the screen shows as it is.
+   */
+  setCriticalRole(jobroleId: number, isCritical: boolean) {
+    return apiClient.put<{ status: number; message?: string; data: MobilityCriticalRoleResult }>(
+      `/mobility/jobroles/${jobroleId}/critical`,
+      { ...contextParams(), is_critical: isCritical },
+    )
   },
 
 

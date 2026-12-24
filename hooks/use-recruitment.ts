@@ -9,11 +9,41 @@ import {
   UNKNOWN, buildPeopleById, parseIdList, personDisplayName, resolvePerson, type PeopleById,
 } from '@/components/domain/talent/recruitment/recruitment-format'
 import { normalisePriority } from '@/lib/recruitment-vocabulary'
-import type { CandidateKanbanApi, InterviewApi, JobApplicationApi, JobPostingApi, RequisitionApi, TalentOfferApi } from '@/types/recruitment'
+import type { CandidateKanbanApi, CandidateKanbanResponse, InterviewApi, JobApplicationApi, JobPostingApi, RequisitionApi, TalentOfferApi } from '@/types/recruitment'
 import type { TeamOverviewApi } from '@/types/recruitment'
 
 /** One shared empty lookup, so the "nobody loaded yet" value is the same object on every render. */
 const NO_PEOPLE: PeopleById = {}
+
+/**
+ * What the candidate list says about consent (finish run D7, 24 Dec 2026). READ ONLY: nothing here writes, defaults or assumes a consent.
+ *
+ * `known` is true when the server answers for consent at all: its answer carries the `summary`, or a row carries `consent_status`. A server that does not know it yet leaves both out,
+ * `known` is false, and the screen draws no Consent filter and no line about it. `notRecorded` is the number of PEOPLE with no consent on file when the summary has that figure (a
+ * candidate with three applications counts once, which is what "216 legacy candidates" means); else the number of rows the summary counts; else the rows that say so themselves.
+ */
+export interface ConsentFacts {
+  known: boolean
+  notRecorded: number
+}
+
+const NO_CONSENT_FACTS: ConsentFacts = { known: false, notRecorded: 0 }
+
+function countOf(value: unknown): number | null {
+  const count = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN
+  return Number.isFinite(count) && count >= 0 ? Math.floor(count) : null
+}
+
+export function readConsent(answer: Pick<CandidateKanbanResponse, 'data' | 'summary'> | null | undefined): ConsentFacts {
+  const rows = Array.isArray(answer?.data) ? answer.data : []
+  const summary = answer?.summary && typeof answer.summary === 'object' ? answer.summary : null
+  const rowsSay = rows.some((row) => row?.consent_status === 'recorded' || row?.consent_status === 'not_recorded')
+  if (!summary && !rowsSay) return NO_CONSENT_FACTS
+  const notRecorded = countOf(summary?.consent_not_recorded_people)
+    ?? countOf(summary?.consent_not_recorded_count)
+    ?? rows.filter((row) => row?.consent_status === 'not_recorded').length
+  return { known: true, notRecorded }
+}
 
 /**
  * What an application row says about who is assigned to it and what it is tagged with (hp_erp Docs/talent-management/BULK-ACTIONS-CONTRACT.md).
@@ -158,6 +188,8 @@ function mapKanbanCandidate(application: CandidateRow, stages: readonly HiringSt
     recruiterId: application.assignment?.recruiterId ?? null,
     recruiterName: application.assignment?.recruiterName ?? null,
     tags: application.assignment?.tags ?? [],
+    // Only what the server said: a row it said nothing about (or one that came only from the application list) stays null, and is never taken for "recorded".
+    consentStatus: application.consent_status === 'recorded' || application.consent_status === 'not_recorded' ? application.consent_status : null,
   }
 }
 
@@ -207,6 +239,7 @@ export function mapInterview(row: InterviewApi, jobs: Map<string, JobPostingApi>
     location: row.location?.trim() || '—',
     status: status === 'completed' ? 'Completed' : status === 'cancelled' ? 'Cancelled' : 'Scheduled',
     round: Number.isFinite(round) && round > 0 ? round : null,
+    cancelReason: status === 'cancelled' ? row.cancel_reason?.trim() || null : null,
   }
 }
 
@@ -367,6 +400,8 @@ export function useRecruitment() {
         stageCounts,
         /** The word each stage is shown with: the organisation's own (Master setup > Hiring stages), or the default word where the server gave none. */
         stageLabels: stageLabelsOf(hiringStages),
+        /** What the candidate list says about consent (read only); `known` false for a server that does not answer for it. */
+        consent: readConsent(kanbanResult),
       }
     },
   })
@@ -385,6 +420,7 @@ export function useRecruitment() {
     funnel: [] as Array<{ name: string; value: number }>,
     stageCounts: { Applied: 0, Screened: 0, Assessment: 0, Interview: 0, Offer: 0, Hired: 0 },
     stageLabels: DEFAULT_STAGE_LABELS,
+    consent: NO_CONSENT_FACTS,
   }
 
   const moveCandidate = async (candidateId: string, stage: Candidate['stage']) => {

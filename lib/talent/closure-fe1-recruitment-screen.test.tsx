@@ -51,13 +51,15 @@ describe('the interview calendar', () => {
 })
 
 describe('the Interviews tab', () => {
-  it('filters by Scheduled and Completed only: the server can never store a Cancelled interview, so a filter for it would always be empty', async () => {
+  // Changed on 24 Dec 2026 (finish run D2, FE-3a): until then the server could never store a Cancelled interview, so a filter for it would always have been empty ("Scheduled and
+  // Completed only"). HR can now cancel one (POST /interview-schedules/{id}/cancel), so the word is offered. Nothing else about the list changed.
+  it('filters by Scheduled, Completed and Cancelled: the three statuses the server can now store', async () => {
     const opened = await open()
     const tab = opened.k.all('[role="tab"]').find((node) => opened.ui.textOf(node) === 'Interviews')
     assert.ok(tab, 'the Interviews tab is drawn')
     await opened.k.click(tab)
     await opened.k.tick(60)
 
-    assert.deepEqual(await opened.ui.optionsOf('Filter by status'), ['All statuses', 'Scheduled', 'Completed'])
+    assert.deepEqual(await opened.ui.optionsOf('Filter by status'), ['All statuses', 'Scheduled', 'Completed', 'Cancelled'])
   })
 })

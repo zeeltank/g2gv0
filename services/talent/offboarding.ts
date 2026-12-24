@@ -63,6 +63,17 @@ export interface ActivityLogItem {
   actor: string
 }
 
+/**
+ * Who withdrew an exit and when (D3), for a case whose status is `Withdrawn`; null on every other. HR's own withdrawal names the person (`by`) and, in the case itself, the note HR typed
+ * (`note`); the employee's own withdrawal has `by_employee: true`. `on` is the day, as the server writes it ("24 Dec 2026").
+ */
+export interface ExitWithdrawal {
+  by?: string
+  by_employee: boolean
+  on?: string
+  note?: string
+}
+
 export interface ExitCase {
   id: string
   caseId: string
@@ -82,7 +93,10 @@ export interface ExitCase {
   location: string
   exitReason: string
   exitType: 'voluntary' | 'involuntary'
-  status: 'Resignation Submitted' | 'Notice Period' | 'Clearance' | 'Exit Interview' | 'Awaiting F&F' | 'Closed'
+  /** `Withdrawn` is HR's "Withdraw this exit" and the employee's own withdrawal alike: the case stays in HR's lists and nothing more can be done on it (D3). */
+  status: 'Resignation Submitted' | 'Notice Period' | 'Clearance' | 'Exit Interview' | 'Awaiting F&F' | 'Closed' | 'Withdrawn'
+  /** Present on a withdrawn case only (null otherwise); absent on a server that does not send it yet. */
+  withdrawal?: ExitWithdrawal | null
   owner: string
   updatedOn: string
   noticeDate?: string | null
@@ -295,7 +309,15 @@ export const offboardingService = {
     })
   },
 
-  withdrawCase(context: LaravelContext, id: string) {
-    return apiClient.delete<OffbResponse<{ id: number }>>(`/offboarding/cases/${id}`, params(context))
+  /**
+   * HR's "Withdraw this exit" (D3). The route and the verb are the ones this call always used (DELETE), but nothing is deleted any more: the case becomes `Withdrawn` and stays in the list.
+   * The optional note (500 characters at most) travels in the body, not in the address: an address ends up in logs, and the note is HR's own words.
+   */
+  withdrawCase(context: LaravelContext, id: string, note?: string) {
+    const text = (note ?? '').trim()
+    if (text === '') {
+      return apiClient.delete<OffbResponse<{ id: number; status?: string }>>(`/offboarding/cases/${id}`, params(context))
+    }
+    return apiClient.deleteWithBody<OffbResponse<{ id: number; status?: string }>>(`/offboarding/cases/${id}`, { ...params(context), note: text })
   }
 }

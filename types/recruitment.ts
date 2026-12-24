@@ -8,6 +8,21 @@ export interface TalentItemResponse<T> {
   success?: boolean
 }
 
+/**
+ * One step of the organisation's ladder of grades and designations (Master setup > Designations and grades), as the posting list hands it over: `code` is the server's own name for
+ * the step and never changes once saved; `grade` is the word of the grade; `designation` is the step's designation, or null when the step has none (that step can only be a grade).
+ */
+export interface GradeLadderStep {
+  code: string
+  grade: string
+  designation: string | null
+}
+
+/** GET /job-postings: the rows, and beside them the caller's own ladder, which is EMPTY until the organisation saves one (and absent from a server that does not know it yet). */
+export interface JobPostingListResponse extends TalentListResponse<JobPostingApi> {
+  grade_ladder?: GradeLadderStep[]
+}
+
 export interface JobPostingApi {
   /** On-site, Hybrid or Remote. Null means not stated, never On-site. */
   work_mode?: string | null
@@ -40,6 +55,14 @@ export interface JobPostingApi {
   status: string
   /** A tbluser id, nullable: who the hire will report to. Sent as hiring_manager_id on write. */
   hiring_manager_id?: number | string | null
+  /**
+   * The grade and the designation the hire is for (finish run D4, 24 Dec 2026). The two ids are CODES of steps of the organisation's ladder, strings and never numbers, null when the
+   * posting states none; the two names are the words of those steps in the caller's own ladder, null when there is no code or the ladder no longer has that step.
+   */
+  designation_id?: string | null
+  grade_id?: string | null
+  designation_name?: string | null
+  grade_name?: string | null
   created_at?: string | null
   updated_at?: string | null
   created_by?: LaravelId | null
@@ -111,12 +134,29 @@ export interface CandidateKanbanApi extends JobApplicationApi {
   offer_status?: string | null
   offer_salary?: string | number | null
   joining_date?: string | null
+  /**
+   * Whether the candidate's consent to keep their details is on file (finish run D7, 24 Dec 2026): 'recorded' or 'not_recorded'. READ ONLY: this screen never writes, defaults or
+   * assumes a consent. Absent from a server that does not know it yet, which is how the screen knows to leave the Consent filter out.
+   */
+  consent_status?: 'recorded' | 'not_recorded' | null
+}
+
+/**
+ * The figures GET /candidate adds beside its rows (finish run D7). They count EVERY row of the list, before any filter, so they do not move when the Consent filter is switched.
+ * The rows are per APPLICATION; `consent_not_recorded_people` is the per-PERSON figure (a candidate with three applications counts once), and may be absent.
+ */
+export interface CandidateConsentSummaryApi {
+  total: number
+  consent_not_recorded_count: number
+  consent_recorded_count: number
+  consent_not_recorded_people?: number
 }
 
 export interface CandidateKanbanResponse {
   success: boolean
   message?: string
   data: CandidateKanbanApi[]
+  summary?: CandidateConsentSummaryApi
   stage_counts: Record<RecruitmentKanbanStage, number>
   total: number
   filters?: {
@@ -145,6 +185,21 @@ export interface InterviewApi {
   first_name?: string | null
   last_name?: string | null
   additional_notes?: string | null
+  /** Set on an interview HR cancelled (finish run D2): the status reads Cancelled, and these say why, by whom and when. Absent from a server that has not been given the columns. */
+  cancel_reason?: string | null
+  cancelled_by?: LaravelId | null
+  cancelled_at?: string | null
+}
+
+/** What POST /interview-schedules/{id}/cancel answers: the candidate goes back to Shortlisted only when this was their only interview on the calendar. */
+export interface InterviewCancelResultApi {
+  id: LaravelId
+  status: string
+  cancel_reason: string | null
+  cancelled_at: string | null
+  candidate_id: LaravelId
+  candidate_status: string | null
+  candidate_moved_back: boolean
 }
 
 /**

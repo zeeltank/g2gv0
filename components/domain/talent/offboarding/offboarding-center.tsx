@@ -61,6 +61,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
 import { useNoticeDefault } from '@/hooks/use-notice-default'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { offboardingService } from '@/services/talent/offboarding'
@@ -74,9 +75,17 @@ import { MyExit } from './my-exit'
 import {
   blankExitCaseForm,
   DEFAULT_NOTICE_DAYS,
+  isWithdrawnStatus,
   lastDayError,
   managerForEmployee,
+  serverSentence,
   validateExitCaseForm,
+  withdrawalLine,
+  withdrawNoteError,
+  WITHDRAW_NOTE_MAX,
+  WITHDRAWN_DONE,
+  WITHDRAWN_SENTENCE,
+  WITHDRAWN_STATUS,
   type ExitCaseForm,
 } from './offboarding-form'
 import {
@@ -150,6 +159,11 @@ export function OffboardingManagementCenter() {
   const [extendOpen, setExtendOpen] = useState(false)
   const [assignOpen, setAssignOpen] = useState(false)
   const [withdrawOpen, setWithdrawOpen] = useState(false)
+  // The optional note HR writes with a withdrawal, and the server's sentence when it refuses one (shown IN the dialog, which stays open).
+  const [withdrawNote, setWithdrawNote] = useState('')
+  const [withdrawError, setWithdrawError] = useState<string | null>(null)
+  // The dialog is opened from a button of the page, not from a trigger: focus goes back to that button through hooks/use-return-focus.ts.
+  const withdrawFocus = useReturnFocus()
   const [submitting, setSubmitting] = useState(false)
   
   // Forms states
@@ -343,6 +357,9 @@ export function OffboardingManagementCenter() {
   }
 
   const getStatusVariant = (status: string) => {
+    // A withdrawn exit is over, not a failure: the neutral grey badge, never the red one.
+    if (isWithdrawnStatus(status)) return 'inactive'
+
     switch (status) {
       case 'Resignation Submitted': return 'default'
       case 'Notice Period': return 'primary'
@@ -353,6 +370,9 @@ export function OffboardingManagementCenter() {
       default: return 'default'
     }
   }
+
+  // The open case is a withdrawn one (HR's or the employee's): it can be read and nothing else (D3). The server refuses every write on it with "This exit was withdrawn.".
+  const withdrawn = isWithdrawnStatus(activeCaseDetails?.status)
 
   // Action handlers
   const handleCreateCase = async (e: React.FormEvent) => {
@@ -428,9 +448,9 @@ export function OffboardingManagementCenter() {
       showBanner('success', 'Handover manager reassigned successfully')
       setAssignOpen(false)
       bumpRefresh()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showBanner('error', 'Failed to assign handover manager')
+      showBanner('error', serverSentence(err, 'Failed to assign handover manager'))
     } finally {
       setSubmitting(false)
     }
@@ -441,14 +461,22 @@ export function OffboardingManagementCenter() {
     
     setSubmitting(true)
     try {
-      await offboardingService.withdrawCase(context, activeCaseId)
-      showBanner('success', 'Resignation case withdrawn and closed')
+      const tooLong = withdrawNoteError(withdrawNote)
+      if (tooLong) {
+        setWithdrawError(tooLong)
+        return
+      }
+      setWithdrawError(null)
+      await offboardingService.withdrawCase(context, activeCaseId, withdrawNote)
+      // The case is not removed any more (D3): it stays in the list as Withdrawn, and the drawer stays open on it, which now says so.
+      showBanner('success', WITHDRAWN_DONE)
       setWithdrawOpen(false)
-      setActiveCaseId(null)
+      setWithdrawNote('')
       bumpRefresh()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showBanner('error', 'Failed to withdraw case')
+      // The server's own sentence, inside the dialog (a banner behind the overlay is where nobody is looking): "This exit was withdrawn.", "A closed exit cannot be withdrawn.", ...
+      setWithdrawError(serverSentence(err, 'The exit could not be withdrawn.'))
     } finally {
       setSubmitting(false)
     }
@@ -471,9 +499,9 @@ export function OffboardingManagementCenter() {
       await offboardingService.updateStatus(context, activeCaseId, newStatus)
       showBanner('success', `Case moved to ${newStatus}`)
       bumpRefresh()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showBanner('error', `Failed to transition status to ${newStatus}`)
+      showBanner('error', serverSentence(err, `Failed to transition status to ${newStatus}`))
     }
   }
 
@@ -490,9 +518,9 @@ export function OffboardingManagementCenter() {
       await offboardingService.decideClearance(context, activeCaseId, decision)
       showBanner('success', decision === 'approve' ? 'Closure approved' : 'Closure rejected')
       bumpRefresh()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showBanner('error', 'Failed to record the closure decision')
+      showBanner('error', serverSentence(err, 'Failed to record the closure decision'))
     }
   }
 
@@ -505,9 +533,9 @@ export function OffboardingManagementCenter() {
       await offboardingService.updateClearance(context, activeCaseId, updatedTasks)
       showBanner('success', 'Clearance checklist updated')
       bumpRefresh()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showBanner('error', 'Failed to update clearance checklist')
+      showBanner('error', serverSentence(err, 'Failed to update clearance checklist'))
     }
   }
 
@@ -548,9 +576,9 @@ export function OffboardingManagementCenter() {
       await offboardingService.updateDocuments(context, activeCaseId, updatedDocs)
       showBanner('success', 'Document status updated')
       bumpRefresh()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showBanner('error', 'Failed to update documents')
+      showBanner('error', serverSentence(err, 'Failed to update documents'))
     }
   }
 
@@ -598,9 +626,9 @@ export function OffboardingManagementCenter() {
       })
       showBanner('success', 'Exit interview details saved')
       bumpRefresh()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showBanner('error', 'Failed to save exit interview details')
+      showBanner('error', serverSentence(err, 'Failed to save exit interview details'))
     }
   }
 
@@ -611,9 +639,9 @@ export function OffboardingManagementCenter() {
       await offboardingService.addComment(context, activeCaseId, newComment)
       setNewComment('')
       bumpRefresh()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showBanner('error', 'Failed to add comment')
+      showBanner('error', serverSentence(err, 'Failed to add comment'))
     }
   }
 
@@ -993,7 +1021,9 @@ export function OffboardingManagementCenter() {
                 { label: 'Clearance', key: 'Clearance' },
                 { label: 'Exit Interview', key: 'Exit Interview' },
                 { label: 'Awaiting F&F', key: 'Awaiting F&F' },
-                { label: 'Closed', key: 'Closed' }
+                { label: 'Closed', key: 'Closed' },
+                // HR's own withdrawals and the employee's: the filter value the server lists both kinds under (D3).
+                { label: 'Withdrawn', key: WITHDRAWN_STATUS }
               ].map((tab) => (
                 <button
                   key={tab.key}
@@ -1168,17 +1198,29 @@ export function OffboardingManagementCenter() {
           </div>
         )}
 
-        {activeMainTab === 'Exit Cases' && viewLayout === 'kanban' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4 overflow-x-auto pb-4">
-            {[
-              { title: 'Resignation Submitted', status: 'Resignation Submitted' },
-              { title: 'Notice Period', status: 'Notice Period' },
-              { title: 'Clearance', status: 'Clearance' },
-              { title: 'Exit Interview', status: 'Exit Interview' },
-              { title: 'Awaiting F&F', status: 'Awaiting F&F' },
-              { title: 'Closed', status: 'Closed' }
-            ].map(col => {
-              const colCases = cases.filter(c => c.status === col.status)
+        {activeMainTab === 'Exit Cases' && viewLayout === 'kanban' && (() => {
+          /*
+           * A withdrawn exit does not vanish from the board (D3): it has its own last column, "Withdrawn", beside Closed (it is not Closed: nobody left). The column appears only while the
+           * list holds a withdrawn case or the Withdrawn filter is on, so an organisation with none sees the board it always had. Seven columns need a width of their own to stay readable.
+           */
+          const columns = [
+            { title: 'Resignation Submitted', status: 'Resignation Submitted' },
+            { title: 'Notice Period', status: 'Notice Period' },
+            { title: 'Clearance', status: 'Clearance' },
+            { title: 'Exit Interview', status: 'Exit Interview' },
+            { title: 'Awaiting F&F', status: 'Awaiting F&F' },
+            { title: 'Closed', status: 'Closed' },
+            ...(statusFilter === WITHDRAWN_STATUS || cases.some(c => isWithdrawnStatus(c.status))
+              ? [{ title: 'Withdrawn', status: WITHDRAWN_STATUS }]
+              : []),
+          ]
+          return (
+          <div className={cn(
+            "grid grid-cols-1 md:grid-cols-3 gap-4 overflow-x-auto pb-4",
+            columns.length > 6 ? "xl:grid-cols-[repeat(7,minmax(200px,1fr))]" : "xl:grid-cols-6"
+          )}>
+            {columns.map(col => {
+              const colCases = cases.filter(c => col.status === WITHDRAWN_STATUS ? isWithdrawnStatus(c.status) : c.status === col.status)
               return (
                 <div key={col.title} className="flex flex-col gap-3 min-w-[200px] bg-muted/20 p-3 rounded-lg border border-border/50">
                   <div className="flex items-center justify-between border-b pb-2">
@@ -1232,7 +1274,8 @@ export function OffboardingManagementCenter() {
               )
             })}
           </div>
-        )}
+          )
+        })()}
 
         {/* HISTORY — THE THIRD VIEW TOGGLE, WHICH USED TO BLANK THE PAGE.
             `viewLayout` is typed 'list' | 'kanban' | 'history' and the History
@@ -1647,12 +1690,26 @@ export function OffboardingManagementCenter() {
                 </div>
               </div>
 
+              {/* A withdrawn exit says so once, on every tab, in one plain sentence (D3). Who withdrew it and when, and the note HR typed, follow in quieter words. */}
+              {withdrawn && (
+                <div role="status" className="border-b border-border bg-muted/30 px-6 py-3">
+                  <p className="text-sm font-semibold text-foreground">{WITHDRAWN_SENTENCE}</p>
+                  {withdrawalLine(activeCaseDetails.withdrawal) && (
+                    <p className="text-xs text-muted-foreground">{withdrawalLine(activeCaseDetails.withdrawal)}</p>
+                  )}
+                  {activeCaseDetails.withdrawal?.note && (
+                    <p className="text-xs text-muted-foreground">Note: {activeCaseDetails.withdrawal.note}</p>
+                  )}
+                </div>
+              )}
+
               {/* Drawer Tab Content */}
               <div className="flex-1 flex overflow-hidden bg-background">
                 {activeTopTab === 'overview' && (
                   <div className="flex-1 flex w-full">
                     <div className="flex-1 overflow-y-auto p-6 custom-scrollbar flex flex-col gap-6">
-                      {/* Stepper Progress */}
+                      {/* Stepper Progress (a withdrawn exit is not on the way anywhere: no stepper, the sentence above says what it is) */}
+                      {!withdrawn && (
                       <div className="pb-6 border-b border-border">
                         <div className="flex items-start justify-between relative max-w-2xl mx-auto mt-2">
                           <div className="absolute top-3.5 left-4 right-4 h-[2px] bg-border z-0">
@@ -1697,6 +1754,7 @@ export function OffboardingManagementCenter() {
                           ))}
                         </div>
                       </div>
+                      )}
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {/* Left Column: Exit Details & Owner & Approvals */}
@@ -1740,6 +1798,7 @@ export function OffboardingManagementCenter() {
                               <button
                                 className="text-muted-foreground hover:text-foreground"
                                 title="Reassign the approving manager"
+                                disabled={withdrawn}
                                 onClick={() => {
                                   setAssigneeId(activeCaseDetails.employee.manager_id ?? '')
                                   setAssignOpen(true)
@@ -1893,6 +1952,10 @@ export function OffboardingManagementCenter() {
                           <FileText className="size-4 text-muted-foreground" /> View Resignation
                         </Button>
 
+                        {/* Everything that changes the case is left out of a withdrawn one (D3); reading it (this file, the tabs) stays. */}
+                        {!withdrawn && (
+                        <>
+
                         <Button 
                           variant="outline" 
                           className="w-full justify-start text-[11px] h-10 gap-3 font-medium bg-card border-border hover:bg-muted/10 shadow-sm"
@@ -1908,6 +1971,8 @@ export function OffboardingManagementCenter() {
                         >
                           <Users className="size-4 text-muted-foreground" /> Assign Handover
                         </Button>
+                        </>
+                        )}
 
                         {/*
                           * "Update Clearance" and "View Clearance Status" were
@@ -1937,6 +2002,9 @@ export function OffboardingManagementCenter() {
                         >
                           <Calendar className="size-4 text-muted-foreground" /> Exit Interview
                         </Button>
+
+                        {!withdrawn && (
+                        <>
 
                         <Button 
                           variant="outline" 
@@ -1997,17 +2065,26 @@ export function OffboardingManagementCenter() {
                             <CheckCircle2 className="size-4 text-muted-foreground" /> Close exit case
                           </Button>
                         )}
+                        </>
+                        )}
                       </div>
                       
+                      {!withdrawn && (
                       <div className="mt-auto pt-4">
-                        <Button 
-                          variant="outline" 
+                        <Button
+                          variant="outline"
                           className="w-full justify-start text-[11px] h-10 gap-3 font-semibold text-foreground border-destructive/30 hover:border-destructive bg-card"
-                          onClick={() => setWithdrawOpen(true)}
+                          onClick={(event) => {
+                            withdrawFocus.remember(event.currentTarget)
+                            setWithdrawNote('')
+                            setWithdrawError(null)
+                            setWithdrawOpen(true)
+                          }}
                         >
-                          <Trash2 className="size-4 text-destructive" /> Withdraw resignation
+                          <UserX className="size-4 text-destructive" /> Withdraw this exit
                         </Button>
                       </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -2033,8 +2110,9 @@ export function OffboardingManagementCenter() {
                               <button
                                 key={st}
                                 onClick={() => handleClearanceToggle(task.id, st)}
+                                disabled={withdrawn}
                                 className={cn(
-                                  "px-2.5 py-1 rounded text-[10px] font-bold border transition-colors cursor-pointer",
+                                  "px-2.5 py-1 rounded text-[10px] font-bold border transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60",
                                   task.status === st
                                     ? st === 'Cleared' ? 'bg-success/20 text-success-foreground border-success/40'
                                       : st === 'Pending' ? 'bg-warning/20 text-warning-foreground border-warning/40'
@@ -2087,12 +2165,12 @@ export function OffboardingManagementCenter() {
                                   View
                                 </Button>
                               )}
-                              {doc.status !== 'Verified' && (
+                              {!withdrawn && doc.status !== 'Verified' && (
                                 <Button size="xs" variant="outline" onClick={() => setUploadingDocId(doc.id)}>
                                   {doc.fileUrl ? 'Replace' : 'Upload File'}
                                 </Button>
                               )}
-                              {doc.status === 'Submitted' && (
+                              {!withdrawn && doc.status === 'Submitted' && (
                                 <>
                                   <Button size="xs" className="bg-success text-success-foreground hover:bg-success/90" onClick={() => handleDocStatusUpdate(doc.id, 'Verified')}>
                                     Verify
@@ -2118,6 +2196,7 @@ export function OffboardingManagementCenter() {
                       <Checkbox 
                         id="interview-done" 
                         checked={interviewForm.done}
+                        disabled={withdrawn}
                         onCheckedChange={(checked) => setInterviewForm(prev => ({ ...prev, done: !!checked }))}
                       />
                       <label htmlFor="interview-done" className="text-xs font-semibold text-foreground cursor-pointer select-none">
@@ -2129,6 +2208,7 @@ export function OffboardingManagementCenter() {
                       <label className={FIELD_LABEL}>Interview date</label>
                       <DatePicker
                         value={interviewForm.date || undefined}
+                        disabled={withdrawn}
                         onChange={(value) => setInterviewForm(prev => ({ ...prev, date: toIsoDate(value) }))}
                       />
                     </div>
@@ -2138,12 +2218,13 @@ export function OffboardingManagementCenter() {
                       <Textarea 
                         placeholder="Compile key insights, reason for exit, handover checklist confirmation, feedback on culture, salary, management..."
                         value={interviewForm.notes}
+                        disabled={withdrawn}
                         onChange={(e) => setInterviewForm(prev => ({ ...prev, notes: e.target.value }))}
                         className="min-h-[140px] text-xs"
                       />
                     </div>
 
-                    <Button type="submit" className="mt-2 w-full sm:w-auto">
+                    <Button type="submit" className="mt-2 w-full sm:w-auto" disabled={withdrawn}>
                       Save Exit Interview File
                     </Button>
                   </form>
@@ -2202,9 +2283,10 @@ export function OffboardingManagementCenter() {
                         placeholder="Type a comment or instruction..." 
                         value={newComment}
                         onChange={(e) => setNewComment(e.target.value)}
+                        disabled={withdrawn}
                         className="flex-1"
                       />
-                      <Button type="submit" size="icon" className="shrink-0">
+                      <Button type="submit" size="icon" className="shrink-0" disabled={withdrawn}>
                         <Send className="size-4" />
                       </Button>
                     </form>
@@ -2395,16 +2477,37 @@ export function OffboardingManagementCenter() {
         </DialogContent>
       </Dialog>
 
-      {/* 4. Withdraw Resignation Confirmation Dialog */}
+      {/* 4. Withdraw this exit: the confirmation (D3). Nothing is deleted: the case stays in the list as Withdrawn and cannot be changed afterwards. */}
       <Dialog open={withdrawOpen} onOpenChange={setWithdrawOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md" onCloseAutoFocus={withdrawFocus.onCloseAutoFocus}>
           <DialogHeader>
-            <DialogTitle>Withdraw this resignation?</DialogTitle>
-            <DialogDescription>The exit case is removed from the list, with its clearance and documents. This cannot be undone from this screen.</DialogDescription>
+            <DialogTitle>Withdraw this exit?</DialogTitle>
+            <DialogDescription>
+              The case stays in the list as Withdrawn. Nothing on it can be changed afterwards, and its clearance steps stay as they are.
+            </DialogDescription>
           </DialogHeader>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="withdraw-note" className={FIELD_LABEL}>Note (optional)</label>
+            <Textarea
+              id="withdraw-note"
+              value={withdrawNote}
+              maxLength={WITHDRAW_NOTE_MAX}
+              onChange={(e) => {
+                setWithdrawNote(e.target.value)
+                setWithdrawError(null)
+              }}
+              className="min-h-[80px] text-xs"
+            />
+            <p className="text-[11px] text-muted-foreground">{withdrawNote.length} of {WITHDRAW_NOTE_MAX} characters. The note is kept with the case.</p>
+          </div>
+          {withdrawError && (
+            <p role="alert" className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
+              {withdrawError}
+            </p>
+          )}
           <DialogFooter className="mt-4">
             <Button variant="outline" onClick={() => setWithdrawOpen(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleWithdrawCase}>Withdraw resignation</Button>
+            <Button variant="destructive" onClick={handleWithdrawCase} disabled={submitting}>Withdraw this exit</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

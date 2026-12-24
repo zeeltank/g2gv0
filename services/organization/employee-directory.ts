@@ -233,6 +233,35 @@ export type BulkCenterResponse = {
   }
 }
 
+/**
+ * What a person was hired on, for HR: `GET /employees-management/{id}/hire-terms` (talent finish run, 24 Dec 2026, decision D6). Administrator, hr_manager and hr_executive only: any
+ * other role is refused with a 403, and a person who is not in the caller's organisation is a 404.
+ *
+ * Written once, when the offer was accepted. `ctc: null` means the person was not hired through an offer. The CTC is salary data: `amount` is a number only when the offer said ONE
+ * plain number (rupees per year); anything else ("12 LPA", "negotiable") comes with `amount: null` and the offer's own words in `text`, and is never turned into a figure.
+ * `salary_structure.exists` false means payroll holds no pay heads for the person yet. Nothing here writes into payroll.
+ */
+export type HireTermsCtc = {
+  amount: number | null
+  text: string | null
+  /** 'INR' today. */
+  currency: string | null
+  /** 'year' today. */
+  period: string | null
+  /** The day the offer's start date gave, "YYYY-MM-DD". */
+  effective_from: string | null
+  offer_id: number | null
+}
+
+export type EmployeeHireTerms = {
+  employee_id: number
+  employment_type: string | null
+  designation: string | null
+  grade: string | null
+  ctc: HireTermsCtc | null
+  salary_structure: { exists: boolean; latest_year: number | null }
+}
+
 type StatusResponse = { status?: number | string; status_code?: number | string; message?: string }
 
 /**
@@ -360,6 +389,16 @@ export const employeeDirectoryService = {
       `/employees-management/${id}/transfers`,
       baseParams(context),
     ),
+
+  /**
+   * HR only, read only: what the person was hired on (employment type, designation, grade, the CTC of the offer).
+   *
+   * No query string on purpose: the Authorization header that apiClient adds is the credential, and the server takes the organisation from the token, so neither the token nor
+   * the organisation rides in a URL that is about somebody's pay. A 403 (not HR) or a 404 (not in this organisation) rejects with an ApiError; the panel that calls it treats
+   * every failure as "nothing to show".
+   */
+  hireTerms: (id: number | string) =>
+    apiClient.get<{ status: number; message?: string; data: EmployeeHireTerms }>(`/employees-management/${id}/hire-terms`),
 
   bulkCenter: (context: LaravelContext, userIds: number[], locationId: number | null) =>
     ensureSuccess(

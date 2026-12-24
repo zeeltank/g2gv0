@@ -70,6 +70,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import { DatePicker } from '@/components/ui/date-picker'
 import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
 import { useOrgReference } from '../onboarding/org-reference'
@@ -92,6 +93,7 @@ import {
 } from '@/services/talent/mobility'
 import { MobilityJobMatchExplain } from './mobility-job-match-explain'
 import { MobilitySuccessionExplain } from './mobility-succession-explain'
+import { CriticalRolesDialog } from './critical-roles-dialog'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
 import { MyInternalJobs } from './my-internal-jobs'
 
@@ -188,6 +190,9 @@ export function MobilityManagementCenter() {
   const [isEditJobOpen, setIsEditJobOpen] = useState(false)
   const [isApplyJobOpen, setIsApplyJobOpen] = useState(false)
   const [isNominateSuccessorOpen, setIsNominateSuccessorOpen] = useState(false)
+  // "Critical roles" (D5): the list of roles HR marks critical for succession. Opened from a button, so focus goes back to it by hand (hooks/use-return-focus.ts).
+  const [isCriticalRolesOpen, setIsCriticalRolesOpen] = useState(false)
+  const criticalRolesFocus = useReturnFocus()
   /*
    * Which nomination the dialog is editing, or null to create a new one.
    *
@@ -321,6 +326,15 @@ export function MobilityManagementCenter() {
   const [formError, setFormError] = useState<string | null>(null)
 
   const roleOptions = filters?.jobroles ?? []
+  /*
+   * "Add successor" offers the roles marked critical (D5): the server sends `critical_jobroles` (only the marked roles once one is marked, every role otherwise) to the people who may read the
+   * succession slate, and nothing to anybody else, so the screen falls back to the whole list. Only this select reads it: Record Transfer, Record Promotion and the internal jobs keep every role.
+   * A nomination that is being edited keeps its role as it is: the picker is locked and must still show a role whose mark has been taken away since.
+   */
+  const successionRoleOptions = editingSuccessionId ? roleOptions : (filters?.critical_jobroles ?? roleOptions)
+  const onlyCriticalRolesOffered = !editingSuccessionId && filters?.critical_roles_flagged === true
+  // The "Critical roles" action: only where the server sent the flag (the people who may read the slate), and with working switches only for the people who may write it (the same tier as above).
+  const canSeeCriticalRoles = typeof filters?.critical_roles_flagged === 'boolean'
   // The successor picker: everyone except the people who already hold the chosen critical role (the server refuses them too, contract C3), and the sentence that says why somebody is
   // missing. A nomination that is being edited keeps its person as it is: the picker is locked and must still show them.
   const successorPeople = editingSuccessionId ? (filters?.employees ?? []) : successorChoices(filters?.employees ?? [], successorForm.critical_jobrole_id)
@@ -2360,6 +2374,23 @@ export function MobilityManagementCenter() {
           </Card>
         )}
 
+        {/* Critical roles (D5): which roles the "Add successor" list offers. Only for the people the server told (the two keys of the filters). */}
+        {activeTab === 'Succession Plans' && canSeeCriticalRoles && (
+          <div className="mb-3 flex items-center justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={(event) => {
+                criticalRolesFocus.remember(event.currentTarget)
+                setIsCriticalRolesOpen(true)
+              }}
+            >
+              Critical roles
+            </Button>
+          </div>
+        )}
+
         {/* Succession Plans Tab List */}
         {activeTab === 'Succession Plans' && (
           <Card className="shadow-sm border">
@@ -2883,10 +2914,11 @@ export function MobilityManagementCenter() {
                   // Somebody who holds the newly chosen role cannot be its successor, so a person picked for the old role is not carried over to it.
                   successor_user_id: successorChoices(filters?.employees ?? [], val).some((person) => person.value === successorForm.successor_user_id) ? successorForm.successor_user_id : '',
                 })}
-                options={filters?.jobroles || []}
+                options={successionRoleOptions}
                 placeholder="Select Critical Role"
                 disabled={Boolean(editingSuccessionId)}
               />
+              {onlyCriticalRolesOffered && <p className="text-[11px] text-muted-foreground">Only roles marked critical are offered.</p>}
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -2958,6 +2990,16 @@ export function MobilityManagementCenter() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* MODAL: Critical roles (D5) */}
+      <CriticalRolesDialog
+        open={isCriticalRolesOpen}
+        onOpenChange={setIsCriticalRolesOpen}
+        onCloseAutoFocus={criticalRolesFocus.onCloseAutoFocus}
+        filters={filters}
+        canEdit={canApplyOnBehalf}
+        onChanged={loadFiltersAndOverview}
+      />
 
       {/* MODAL: Record Transfer */}
       <Dialog

@@ -31,7 +31,7 @@ import type { Candidate, CandidateStage } from './recruitment-data'
 import { canProgressCandidate, PIPELINE_STAGES } from './recruitment-data'
 import { recruitmentService } from '@/services/talent'
 import type { FeedbackApi, InterviewApi, TalentOfferApi } from '@/types/recruitment'
-import { formatAmount, formatDay } from './recruitment-format'
+import { formatAmount, formatDay, interviewBadgeVariant, interviewWhen, isCancellableInterview, isCancelledInterview } from './recruitment-format'
 import { useCandidateScreeningResult } from '@/hooks/use-recruitment'
 import { ResumeReviewBlock } from './resume-review-block'
 import { CandidateAssessmentBlock } from './candidate-assessment-block'
@@ -47,6 +47,12 @@ interface CandidateDetailPanelProps {
   onCreateOffer?: (candidate: Candidate) => void
   /** Every interview of the organisation; this panel lists the ones for its own candidate. */
   interviewRecords?: InterviewApi[]
+  /**
+   * Given only to the people who may cancel an interview (the same ones who may schedule one). With it, a scheduled interview gets a "Cancel interview" button and a cancelled one shows
+   * the reason it was cancelled; without it the panel offers neither. The screen owns the dialog and what happens after it, so the panel hands the choice up with the button that was
+   * pressed (the dialog gives focus back to it).
+   */
+  onCancelInterview?: (record: InterviewApi, opener?: Element | null) => void
   /**
    * The stage was changed in the panel. The screen owns what that means (Offer and
    * Hired are not places a card can be put, and a refused move has to be shown), so
@@ -75,7 +81,7 @@ const timelineIconMap: Record<string, React.ElementType> = {
   email: Mail,
 }
 
-export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSaved, onSchedule, onCreateOffer, interviewRecords = [], onMoveStage }: CandidateDetailPanelProps) {
+export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSaved, onSchedule, onCreateOffer, interviewRecords = [], onCancelInterview, onMoveStage }: CandidateDetailPanelProps) {
   const [activeTab, setActiveTab] = useState<'timeline' | 'interviews' | 'assessments' | 'offer' | 'notes'>(() =>
     candidate?.stage === 'Screened' ? 'assessments' : 'timeline',
   )
@@ -320,10 +326,27 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
                 {myInterviews.map((record) => (
                   <li key={String(record.id)} className="flex items-start justify-between gap-3 rounded-lg border border-border/60 p-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-foreground">{record.round_no ? `Round ${record.round_no}` : 'Interview'} · {formatDay(record.interview_date)}{record.time ? `, ${record.time}` : ''}</p>
+                      <p className={cn('text-sm font-medium text-foreground', isCancelledInterview(record.status) && 'text-muted-foreground')}>{record.round_no ? `Round ${record.round_no}` : 'Interview'} · {formatDay(record.interview_date)}{record.time ? `, ${record.time}` : ''}</p>
                       <p className="truncate text-xs text-muted-foreground">{record.location?.trim() || 'No location entered'}</p>
+                      {/* Why it was called off, for the people who may call one off. */}
+                      {onCancelInterview && isCancelledInterview(record.status) && record.cancel_reason?.trim() && (
+                        <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground">Reason: {record.cancel_reason.trim()}</p>
+                      )}
+                      {onCancelInterview && isCancellableInterview(record.status) && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="mt-2"
+                          aria-label={`Cancel interview: ${interviewWhen(record)}`}
+                          onClick={(event) => onCancelInterview(record, event.currentTarget)}
+                        >
+                          Cancel interview
+                        </Button>
+                      )}
                     </div>
-                    <StatusBadge variant={record.status?.toLowerCase() === 'completed' ? 'active' : record.status?.toLowerCase() === 'cancelled' ? 'error' : 'processing'} size="sm">{record.status || 'Scheduled'}</StatusBadge>
+                    {/* Cancelled is neutral grey, not red: nothing went wrong, the interview was called off. It keeps its row. */}
+                    <StatusBadge variant={interviewBadgeVariant(record.status)} size="sm">{isCancelledInterview(record.status) ? 'Cancelled' : record.status || 'Scheduled'}</StatusBadge>
                   </li>
                 ))}
               </ul>

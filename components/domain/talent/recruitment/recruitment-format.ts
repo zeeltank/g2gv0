@@ -142,3 +142,60 @@ export function startOnboardingHref(onboardingPath: string | null | undefined, o
   if (!path || path === '/dashboard') return null
   return `${path}?offerId=${encodeURIComponent(String(offerId))}`
 }
+
+/* ------------------------------------------------------------------ *
+ * Interviews: what a status means on screen (finish run D2, 24 Dec 2026)
+ * ------------------------------------------------------------------ */
+
+/** The statuses the server stores for an interview that is still on the calendar (compared lower-case): `active` is the older word the edits still accept for Scheduled. */
+const ON_THE_CALENDAR = ['scheduled', 'active']
+
+/** An interview HR called off: it keeps its row, and is never counted or drawn as scheduled or upcoming. */
+export function isCancelledInterview(status: string | null | undefined): boolean {
+  return (status ?? '').trim().toLowerCase() === 'cancelled'
+}
+
+/**
+ * Whether "Cancel interview" is offered for an interview with this stored status: only one that is still on the calendar. Whether it has started is the server's to say (it refuses one
+ * that has, with its own sentence, and the dialog shows it): the screen does not guess at the server's clock.
+ */
+export function isCancellableInterview(status: string | null | undefined): boolean {
+  return ON_THE_CALENDAR.includes((status ?? '').trim().toLowerCase())
+}
+
+/** The badge colour of an interview: Completed is green, Cancelled is neutral grey (nothing went wrong, it was called off, so not red), anything else is still scheduled. */
+export function interviewBadgeVariant(status: string | null | undefined): 'active' | 'inactive' | 'processing' {
+  const key = (status ?? '').trim().toLowerCase()
+  if (key === 'completed') return 'active'
+  if (key === 'cancelled') return 'inactive'
+  return 'processing'
+}
+
+/** "Round 2, 30 Dec 2026, 10:00" for one interview, in words: which of a candidate's interviews it is. */
+export function interviewWhen(row: { round_no?: number | string | null; interview_date?: string | null; time?: string | null }): string {
+  const round = Number(row.round_no)
+  const day = formatDay(row.interview_date)
+  return [Number.isFinite(round) && round > 0 ? `Round ${round}` : 'Interview', day === UNKNOWN ? '' : day, row.time?.trim() ?? ''].filter(Boolean).join(', ')
+}
+
+/* ------------------------------------------------------------------ *
+ * Candidates: the Consent filter (finish run D7, 24 Dec 2026). READ ONLY.
+ * ------------------------------------------------------------------ */
+
+/** What the Consent box can be: nothing chosen, or one of the two states the server names. */
+export type ConsentChoice = '' | 'not_recorded' | 'recorded'
+
+/**
+ * Whether a row stays in the list for the chosen consent state. A row the server did not call 'recorded' reads as NOT recorded: the screen never assumes a consent is on file, the same
+ * rule the server itself keeps for a candidate it has no consent for.
+ */
+export function matchesConsent(choice: ConsentChoice, status: 'recorded' | 'not_recorded' | null | undefined): boolean {
+  if (choice === '') return true
+  return choice === 'recorded' ? status === 'recorded' : status !== 'recorded'
+}
+
+/** The one line above the list: how many people have no consent recorded. Nothing at all for none. */
+export function consentNotRecordedLine(count: number | null | undefined): string | null {
+  if (!count || !Number.isFinite(count) || count < 1) return null
+  return count === 1 ? '1 person has no consent recorded.' : `${formatAmount(count)} people have no consent recorded.`
+}
