@@ -12,6 +12,18 @@
  *   - the server's sentences land where they belong (beside the rating, beside the comments, at the top), what was typed is kept, and a 403 turns the sheet into a read-only view;
  *   - closing with something unsaved asks first; focus returns to the button that opened the sheet on Escape, Cancel and after a save;
  *   - after a save: a notice, the list asked again behind the sheet without being blanked, and the row shows what the server stored.
+ *
+ * "Send to my manager" (23 Dec 2026 evening, track FE-D of hp_erp docs/talent-management/SEND-TO-MANAGER-AND-TEAM-SCOPE-CONTRACT.md). The stand-in server now also has
+ * POST /performance/reviews/{id}/send-to-manager, with the answers of the contract (200, 200 with already_sent, 422 nothing saved, 403, 404). Pinned:
+ *   - the footer has Cancel, Save (quiet) and Send to my manager (the main action) and the buttons may wrap on a phone;
+ *   - Send is on exactly when the form holds a rating or comments, the comments are within 5,000 characters and nothing is on its way;
+ *   - pressing it asks first (the product's question, in the words of the contract; Cancel and Escape keep the sheet and every word and give focus back);
+ *   - confirming with nothing unsaved sends one POST with no body; with unsaved words it is PUT, then POST, in that order, and a refused PUT sends no POST;
+ *   - while it is on its way the sheet says Sending… and is locked, also during the save that comes first;
+ *   - after it: a notice, a closed sheet, the row patched at once to what the server says, the list asked again, focus on the review's heading; already_sent is a success too;
+ *   - a refused send is said at the top in the server's words, every word is kept, the words that were saved stay saved, and focus is back on Send;
+ *   - the row's pill reads "Saved, not sent to your manager yet" for a review the server marks open that holds a rating or comments;
+ *   - the service posts with NO body and the token in the header only, and the hook returns { send, sending }.
  */
 /* eslint-disable @typescript-eslint/no-require-imports -- the components come in through `require`, see lib/talent/my-test-kit.ts */
 import assert from 'node:assert/strict'
@@ -37,6 +49,7 @@ import {
   COMMENTS_TOO_LONG,
   SAVED_NOTICE,
   SELF_COMMENTS_MAX,
+  SENT_NOTICE,
   canSelfReview,
   commentsAreTooLong,
   countWords,
@@ -44,13 +57,16 @@ import {
   formatCount,
   hasChanges,
   hasSavedSelfReview,
+  hasSomethingToSend,
   isClosedBy,
   normalComments,
   payloadOf,
   pointsOf,
   ratingChoices,
+  reviewPillWords,
   savedRatingWords,
   selfReviewButtonWords,
+  sentPatch,
   sentencesOf,
 } from './my-self-review'
 
@@ -152,6 +168,56 @@ describe('what counts as a change, and what is sent', () => {
   })
 })
 
+describe('what there is to send, and where the review stands on its row', () => {
+  it('has something to send when a rating is chosen or comments are typed, and nothing otherwise', () => {
+    assert.equal(hasSomethingToSend({ rating: '4', comments: '' }), true, 'a rating alone')
+    assert.equal(hasSomethingToSend({ rating: '', comments: 'Led the audit' }), true, 'comments alone')
+    assert.equal(hasSomethingToSend({ rating: '3.4', comments: '  ' }), true, 'a rating that is not a whole point is a rating')
+    assert.equal(hasSomethingToSend({ rating: '0', comments: '' }), true, 'a rating of 0 is a rating')
+    assert.equal(hasSomethingToSend({ rating: '', comments: '' }), false)
+    assert.equal(hasSomethingToSend({ rating: '', comments: ' \r\n \n  ' }), false, 'spaces and empty lines are not comments')
+    assert.equal(hasSomethingToSend({ rating: 'abc', comments: '' }), false, 'what is not a number is not a rating')
+  })
+
+  it('reads "Saved, not sent to your manager yet" for a review the server marks open that holds a rating or comments, and what it always read otherwise', () => {
+    const words = (over: Record<string, unknown> = {}) => reviewPillWords({ stage: 'self_review', can_self_review: true, self_rating: null, self_comments: null, ...over } as never)
+    assert.equal(words().label, 'Waiting for your self-review', 'nothing saved')
+    assert.equal(words({ self_rating: 4 }).label, 'Saved, not sent to your manager yet')
+    assert.equal(words({ self_comments: 'Led the audit' }).label, 'Saved, not sent to your manager yet')
+    assert.equal(words({ self_rating: 0 }).label, 'Saved, not sent to your manager yet', 'a rating of 0 is a rating')
+    assert.equal(words({ self_comments: '  \n ' }).label, 'Waiting for your self-review', 'spaces are not comments')
+    assert.equal(words({ self_rating: 4 }).tone, 'pending', 'it still waits for the person')
+    assert.equal(words().tone, 'primary', 'and the old words keep their old colour')
+
+    // The server's word is the switch: an older server sends no flag, and then nothing about the review changes, whatever is saved.
+    assert.equal(words({ can_self_review: undefined, self_rating: 4, self_comments: 'x' }).label, 'Waiting for your self-review')
+    assert.equal(words({ can_self_review: false, self_rating: 4 }).label, 'Waiting for your self-review')
+    assert.equal(words({ can_self_review: null, self_comments: 'x' }).label, 'Waiting for your self-review')
+
+    // Once the review has left the self-review stage the stage words are what they are today.
+    assert.equal(words({ stage: 'manager_review', can_self_review: false, self_rating: 4 }).label, 'With your manager')
+    assert.equal(words({ stage: 'calibration', can_self_review: false, self_rating: 4 }).label, 'Being reviewed')
+    assert.equal(words({ stage: 'final_review', can_self_review: false }).label, 'Final review')
+    assert.equal(words({ stage: 'completed', can_self_review: false, self_rating: 4 }).label, 'Completed')
+  })
+
+  it('patches the row after a send with the stage the server answered with, and no more self-review for the person, and nothing else', () => {
+    assert.deepEqual(sentPatch({ stage: 'manager_review' }), { stage: 'manager_review', can_self_review: false })
+    for (const stage of ['calibration', 'final_review', 'completed'] as const) {
+      assert.deepEqual(sentPatch({ stage }), { stage, can_self_review: false }, `a review that had moved on to ${stage} already`)
+    }
+    for (const odd of [undefined, null, {}, { stage: 'self_review' }, { stage: 'nonsense' }, { stage: 7 }]) {
+      assert.deepEqual(sentPatch(odd as never), { stage: 'manager_review', can_self_review: false }, `${JSON.stringify(odd)}: the stage a send leads to`)
+    }
+    assert.deepEqual(Object.keys(sentPatch({ stage: 'manager_review', self_rating: 5, self_comments: 'x' } as never)).sort(), ['can_self_review', 'stage'], 'nothing else of the answer is taken')
+  })
+
+  it('says what it says after a save and after a send', () => {
+    assert.equal(SAVED_NOTICE, 'Saved. Press Send to my manager when it is ready.')
+    assert.equal(SENT_NOTICE, 'Sent. Your manager can read your self-review now.')
+  })
+})
+
 describe('the 5,000 characters', () => {
   it('is the number the server takes, written with a comma, in the sentence and in the count', () => {
     assert.equal(SELF_COMMENTS_MAX, 5000)
@@ -211,6 +277,12 @@ const PERFORMANCE_ROW = '/module/talent-management/performance-reviews-and-appra
 const COMPENSATION_ROW = '/module/talent-management/compensation'
 const CLOSED = 'Your self-review is closed: your manager has your review now.'
 const REFUSAL_5 = 'A rating on this cycle is from 0 to 5.'
+// The words of the new route, as the contract (SEND-TO-MANAGER-AND-TEAM-SCOPE-CONTRACT.md) gives them.
+const NOT_YOURS = 'Only the person a review is about can send it to their manager.'
+const NOTHING_SAVED = 'Write your rating or your comments first, then send them to your manager.'
+const SENT_MESSAGE = 'Your self-review has been sent to your manager.'
+const ALREADY_SENT = 'Your self-review had already been sent to your manager.'
+const SEND_ROUTE = 'POST /performance/reviews/301/send-to-manager'
 
 type Row = Record<string, unknown> & { id: number; stage: string; rating_scale?: number; self_rating: number | null; self_comments: string | null }
 
@@ -263,6 +335,10 @@ interface World {
  * A stand-in for the Performance controller, as far as the self-review goes: the list of the person's own reviews, and PUT /performance/reviews/{id} with the rules of the
  * contract (403 once the review is past the self-review stage, 422 with a sentence for a rating outside the scale or comments over 5,000). It keeps what it was given, so
  * the list asked for again afterwards shows it.
+ *
+ * POST /performance/reviews/{id}/send-to-manager answers as the contract's table does, in its order: 404 when there is no such review, 403 when the review is not the
+ * caller's, 200 with `already_sent` (and nothing written) once the review is past the self-review stage, 422 when no rating and no comments are saved, otherwise 200 with the
+ * row now at the manager's stage.
  */
 function selfReviewServer(world: World = {}) {
   const state = { reviews: (world.reviews ?? [review()]).map((row) => ({ ...row })) }
@@ -275,6 +351,17 @@ function selfReviewServer(world: World = {}) {
     }
     if (key === 'GET /performance/reviews') return performanceList(state.reviews.map((row) => ({ ...row })))
     if (key === 'GET /performance/goals' || key === 'GET /performance/appraisals') return performanceList([])
+
+    const send = /^POST \/performance\/reviews\/(\d+)\/send-to-manager$/.exec(key)
+    if (send) {
+      const target = state.reviews.find((candidate) => candidate.id === Number(send[1]))
+      if (!target) return refused(404, 'Review not found')
+      if (Number((target.employee as { id: unknown }).id) !== ME) return refused(403, NOT_YOURS)
+      if (target.stage !== 'self_review') return { status: 200, body: { status: 1, message: ALREADY_SENT, already_sent: true, data: { ...target } } }
+      if (target.self_rating === null && String(target.self_comments ?? '').trim() === '') return { status: 422, body: { status: 0, message: NOTHING_SAVED, data: null } }
+      Object.assign(target, { stage: 'manager_review', stage_label: 'Manager Review', status: 'in_progress', status_label: 'In Progress', can_self_review: false })
+      return { status: 200, body: { status: 1, message: SENT_MESSAGE, data: { ...target } } }
+    }
 
     const put = /^PUT \/performance\/reviews\/(\d+)$/.exec(key)
     if (!put) return null
@@ -327,6 +414,14 @@ const comments = (t: Opened) => labelled(t, 'Your comments') as HTMLTextAreaElem
 const ratingTrigger = (t: Opened) => t.k.all('button[role="combobox"]').find((candidate) => candidate.getAttribute('aria-label') === 'Your rating') as HTMLElement
 const rowOf = (t: Opened, cycle: string) => t.k.all('li').find((item) => item.querySelector('h3')?.textContent === cycle) as HTMLElement
 const puts = (t: Opened, id = 301) => callsTo(t, 'PUT', `/performance/reviews/${id}`)
+const posts = (t: Opened, id = 301) => callsTo(t, 'POST', `/performance/reviews/${id}/send-to-manager`)
+/** Everything the page wrote, in the order it was asked: "PUT /performance/reviews/301". */
+const writes = (t: Opened) => t.server.log.filter((call) => call.method !== 'GET').map((call) => `${call.method} ${call.path.replace(/^.*\/api/, '')}`)
+const classList = (node: Element | null | undefined) => (node?.getAttribute('class') ?? '').split(/\s+/)
+const sendInSheet = (t: Opened) => inSheet(t, 'Send to my manager')
+/** The row of buttons at the foot of the sheet (the one with the rule above it). */
+const footerOf = (t: Opened) => Array.from(sheetOf(t)!.querySelectorAll('div')).find((node) => classList(node).includes('border-t')) as HTMLElement | undefined
+const alertsOf = (t: Opened) => t.k.all('[role="dialog"] [role="alert"]').map((node) => textOf(node))
 
 /** Presses "Write your self-review" (or Edit) the way a keyboard user does: focus on the button, then the press. */
 async function openSheet(t: Opened, name = 'Write your self-review', focusFirst = true) {
@@ -427,7 +522,7 @@ describe('opening the sheet', () => {
     const sheet = sheetOf(t)!
     const text = textOf(sheet)
     assert.ok(text.includes('Your self-review'), text)
-    assert.ok(text.includes('Rate your own work for Annual review 2026. Your manager reads it when your review moves on to them.'), text)
+    assert.ok(text.includes('Rate your own work for Annual review 2026. You can save it as you go; your manager reads it only after you send it.'), text)
 
     for (const name of ['Your rating', 'Your comments']) {
       const label = t.k.all('[role="dialog"] label').find((candidate) => textOf(candidate) === name) as HTMLLabelElement | undefined
@@ -642,7 +737,7 @@ describe('after a save', () => {
     absent(sheetOf(t), 'the sheet closed')
     const notice = t.k.all('[role="status"]').find((node) => textOf(node) === SAVED_NOTICE)
     assert.ok(notice, 'a notice says it')
-    assert.equal(SAVED_NOTICE, 'Saved. Your manager will read it when your review moves on to them.')
+    assert.equal(SAVED_NOTICE, 'Saved. Press Send to my manager when it is ready.')
 
     const after = callsTo(t, 'GET', '/performance/reviews')
     assert.equal(after.length, asked + 1, 'the list was asked again')
@@ -1210,6 +1305,30 @@ describe('on a phone', () => {
     for (const child of children) assert.ok(classesOf(child).includes('min-w-0'), 'each child may shrink below its content')
   })
 
+  it('lets the three buttons wrap onto another line, and gives none of them (nor the row) a width of its own, so nothing is wider than the screen', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    const footer = footerOf(t)!
+    assert.ok(classList(footer).includes('flex-wrap'), 'the buttons break into lines when the screen is narrow')
+    assert.ok(classList(footer).includes('justify-end'), 'and the main action stays at the end')
+    const buttons = Array.from(footer.querySelectorAll('button'))
+    assert.equal(buttons.length, 3)
+    for (const node of [footer, ...buttons]) {
+      assert.ok(!classList(node).some((name) => /^(?:min-|max-)?w-/.test(name)), `${textOf(node) || 'the row'} has no width of its own`)
+    }
+    assert.ok(buttons.every((button) => classList(button).includes('whitespace-nowrap')), 'each button keeps its words on one line, so a wrap is between buttons')
+  })
+
+  it('asks its question in a box that is never wider than the screen, with buttons that fill the width on a phone', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    await typeInto(t, comments(t), 'Led the audit.')
+    await press(t, 'Send to my manager')
+    const asking = questionOf(t)!
+    assert.ok(classList(asking).includes('w-[calc(100%-2rem)]') && classList(asking).includes('max-w-lg'), 'the product\'s question leaves a margin on each side')
+    for (const name of ['Cancel', 'Send to my manager']) assert.ok(classList(inQuestion(t, name)).includes('w-full'), `${name} fills the width on a phone`)
+  })
+
   it('and so is the read-only sheet', async () => {
     const t = await mountReviews()
     await openSheet(t)
@@ -1220,6 +1339,697 @@ describe('on a phone', () => {
     assert.ok(dl)
     assert.ok((dl.getAttribute('class') ?? '').split(/\s+/).includes('grid-cols-1') && (dl.getAttribute('class') ?? '').split(/\s+/).includes('min-w-0'))
     for (const child of Array.from(dl.children)) assert.ok((child.getAttribute('class') ?? '').split(/\s+/).includes('min-w-0'))
+  })
+})
+
+/* ------------------------------------------------------------------ *
+ * Send to my manager
+ * ------------------------------------------------------------------ */
+
+/** Presses Send to my manager in the sheet and then in the question that follows, the way a person does. */
+async function sendIt(t: Opened, wait = 200) {
+  await press(t, 'Send to my manager')
+  assert.ok(questionOf(t), 'the question is asked first')
+  await press(t, 'Send to my manager', wait)
+}
+
+describe('the footer of the sheet', () => {
+  it('has Cancel, Save and Send to my manager, in that order: Send is the main action and Save is the quiet one', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    const buttons = Array.from(footerOf(t)!.querySelectorAll('button'))
+    assert.deepEqual(buttons.map((button) => textOf(button)), ['Cancel', 'Save', 'Send to my manager'])
+    const [cancel, save, send] = buttons.map((button) => classList(button))
+    assert.ok(send.includes('bg-primary'), 'Send is the filled button')
+    assert.ok(save.includes('bg-secondary') && !save.includes('bg-primary'), 'Save is the quiet one')
+    assert.ok(cancel.includes('border-input') && !cancel.includes('bg-primary') && !cancel.includes('bg-secondary'), 'Cancel is as it was')
+    assert.ok(buttons.every((button) => button.getAttribute('type') === 'button'), 'none of them submits a form')
+    assert.equal(buttons[2].getAttribute('aria-haspopup'), 'dialog', 'Send says that it opens a question')
+  })
+
+  it('says what the sheet is for in the words of the contract, also for a review whose cycle has no name', async () => {
+    const t = await mountReviews({ reviews: [review({ cycle: null })] })
+    await openSheet(t)
+    assert.ok(textOf(sheetOf(t)).includes('Rate your own work for this review. You can save it as you go; your manager reads it only after you send it.'), textOf(sheetOf(t)))
+  })
+})
+
+describe('Send to my manager: when it can be pressed', () => {
+  const off = (t: Opened) => sendInSheet(t)!.hasAttribute('disabled')
+
+  it('is off with nothing to send, on with comments alone, and off again when the comments go', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    assert.equal(off(t), true, 'nothing chosen and nothing typed')
+    await typeInto(t, comments(t), '   \n  ')
+    assert.equal(off(t), true, 'spaces are not comments')
+    await typeInto(t, comments(t), 'Led the audit.')
+    assert.equal(off(t), false, 'comments alone are enough')
+    await typeInto(t, comments(t), '')
+    assert.equal(off(t), true, 'and it is off again when they are taken away')
+  })
+
+  it('is on with a rating alone', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    assert.equal(off(t), true)
+    await chooseRating(t, '4')
+    assert.equal(off(t), false)
+    assert.equal(comments(t).value, '', 'with no comments at all')
+  })
+
+  it('is on at once for words that are already saved, while Save is off because nothing changed', async () => {
+    const t = await mountReviews({ reviews: [review({ self_rating: 4, self_comments: 'Led the audit' })] })
+    await openSheet(t, 'Edit your self-review')
+    assert.equal(off(t), false)
+    assert.equal(inSheet(t, 'Save')?.hasAttribute('disabled'), true)
+  })
+
+  it('is off over 5,000 characters of comments, however good the rating, and on again at exactly 5,000', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    await chooseRating(t, '4')
+    await typeInto(t, comments(t), 'x'.repeat(5001))
+    assert.equal(off(t), true, 'one character too many')
+    await typeInto(t, comments(t), 'x'.repeat(5000))
+    assert.equal(off(t), false, 'exactly the limit')
+  })
+
+  it('is off while the words are being saved, and on again when the save did not go through', async () => {
+    const t = await mountReviews({ on: { 'PUT /performance/reviews/301': () => refused(500, 'The database is busy.') } })
+    await openSheet(t)
+    await chooseRating(t, '4')
+    assert.equal(off(t), false)
+    const release = t.server.hold((call) => call.method === 'PUT')
+    await t.k.click(inSheet(t, 'Save')!)
+    await t.k.tick(30)
+    assert.ok(inSheet(t, 'Saving…'), 'it is saving')
+    assert.equal(off(t), true, 'Send waits for the save')
+    release()
+    await t.k.tick(120)
+    assert.equal(off(t), false, 'and it is on again when the save did not go through')
+  })
+})
+
+describe('the question before sending', () => {
+  it('asks first, in the product\'s own question, in the words of the contract, and sends nothing yet', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    await chooseRating(t, '4')
+    await typeInto(t, comments(t), 'Led the audit.')
+    const before = t.server.log.length
+    await press(t, 'Send to my manager')
+
+    const asking = questionOf(t)
+    assert.ok(asking, 'the question is asked')
+    const words = textOf(asking)
+    assert.ok(words.includes('Send your self-review to your manager?'), words)
+    assert.ok(words.includes('Your manager can read it as soon as you send it, and you can no longer change it.'), words)
+    assert.deepEqual(Array.from(asking.querySelectorAll('button')).map((button) => textOf(button)), ['Cancel', 'Send to my manager'])
+    const confirm = inQuestion(t, 'Send to my manager')!
+    assert.ok(classList(confirm).includes('bg-primary') && !classList(confirm).includes('bg-destructive'), 'nothing is destroyed, so the button is not red')
+    assert.equal(t.server.log.length, before, 'asking sends nothing')
+    assert.ok(sheetOf(t), 'and the sheet is still behind the question')
+    assert.equal(comments(t).value, 'Led the audit.')
+  })
+
+  it('Cancel on the question keeps the sheet and every word, sends nothing, and gives focus back to the button that asked (also for a press that does not focus it)', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    await chooseRating(t, '4')
+    await typeInto(t, comments(t), 'Words I have not sent')
+    const send = sendInSheet(t)!
+    await t.k.click(send)
+    await t.k.tick(80)
+    assert.ok(questionOf(t))
+    await press(t, 'Cancel')
+    absent(questionOf(t), 'the question closed')
+    assert.ok(sheetOf(t), 'the sheet is kept')
+    assert.equal(comments(t).value, 'Words I have not sent')
+    assert.equal(textOf(ratingTrigger(t)), '4')
+    assert.deepEqual(writes(t), [], 'and nothing was sent')
+    assert.ok(hasFocus(t, send), 'focus is back on the button that asked')
+  })
+
+  it('Escape closes only the question: the sheet stays, nothing is sent, and focus is back on Send', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    await typeInto(t, comments(t), 'Words I have not sent')
+    const send = sendInSheet(t)!
+    send.focus()
+    await t.k.click(send)
+    await t.k.tick(80)
+    assert.ok(questionOf(t))
+    await t.k.press('Escape', questionOf(t)!)
+    await t.k.tick(80)
+    absent(questionOf(t), 'the question closed')
+    assert.ok(sheetOf(t), 'and the sheet is still open')
+    assert.equal(comments(t).value, 'Words I have not sent')
+    assert.deepEqual(writes(t), [])
+    assert.ok(hasFocus(t, send))
+  })
+
+  it('is not "Discard your changes?": that question is only about closing the sheet', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    await typeInto(t, comments(t), 'Unsaved')
+    await press(t, 'Send to my manager')
+    const words = textOf(questionOf(t))
+    assert.ok(!words.includes('Discard'), words)
+    await press(t, 'Cancel')
+    await press(t, 'Cancel')
+    assert.ok(textOf(questionOf(t)).includes('Discard your changes?'), 'Cancel of the sheet still asks that')
+  })
+})
+
+describe('confirming', () => {
+  it('with nothing unsaved sends only the new request: one POST to that review with no body, and no PUT', async () => {
+    const t = await mountReviews({ reviews: [review({ self_rating: 4, self_comments: 'Led the audit' })] })
+    await openSheet(t, 'Edit your self-review')
+    await sendIt(t)
+    assert.deepEqual(writes(t), ['POST /performance/reviews/301/send-to-manager'])
+    const sent = posts(t)[0]
+    assert.equal(sent.body, undefined, 'no body: nothing about a person or an organisation travels')
+    assert.equal(Array.from(sent.query.keys()).length, 0, 'and nothing in the address either')
+    assert.equal(sent.headers.Authorization, 'Bearer test-token', 'who is sending is said by the token')
+    assert.ok(sent.path.endsWith('/performance/reviews/301/send-to-manager'))
+    assert.equal(t.backend.state.reviews[0].stage, 'manager_review')
+  })
+
+  it('with unsaved changes saves first, with the same PUT as Save, and sends only after the save is answered: PUT, then POST', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    await chooseRating(t, '4')
+    await typeInto(t, comments(t), 'Led the audit and the year end close.')
+    const releasePut = t.server.hold((call) => call.method === 'PUT')
+    await press(t, 'Send to my manager')
+    await press(t, 'Send to my manager', 40)
+    assert.deepEqual(writes(t), ['PUT /performance/reviews/301'], 'the words go first, and the review waits for the answer')
+    assert.equal(posts(t).length, 0)
+
+    releasePut()
+    await t.k.tick(200)
+    assert.deepEqual(writes(t), ['PUT /performance/reviews/301', 'POST /performance/reviews/301/send-to-manager'], 'then the review')
+    assert.deepEqual(puts(t)[0].body, { self_rating: 4, self_comments: 'Led the audit and the year end close.' }, 'the same two fields as Save, and nothing else')
+    assert.equal(posts(t)[0].body, undefined)
+    assert.equal(t.backend.state.reviews[0].stage, 'manager_review')
+    assert.equal(t.backend.state.reviews[0].self_comments, 'Led the audit and the year end close.')
+  })
+
+  it('a refused save sends no review at all: the sentence is beside its box, every word is kept, and the button is back on', async () => {
+    const t = await mountReviews({ reviews: [review({ self_rating: 6, self_comments: 'Old words' })] })
+    await openSheet(t, 'Edit your self-review')
+    await typeInto(t, comments(t), 'My careful new words')
+    await sendIt(t)
+
+    assert.deepEqual(writes(t), ['PUT /performance/reviews/301'], 'the save was tried, and nothing went to the manager')
+    assert.equal(posts(t).length, 0)
+    const field = labelled(t, 'Your rating')!.parentElement!
+    assert.deepEqual(Array.from(field.querySelectorAll('[role="alert"]')).map((node) => textOf(node)), [REFUSAL_5], 'beside the rating, in the server\'s words')
+    assert.equal(alertsOf(t).length, 1, 'and nowhere else')
+    assert.ok(sheetOf(t), 'the sheet stays')
+    assert.equal(comments(t).value, 'My careful new words', 'nothing typed is lost')
+    assert.equal(textOf(ratingTrigger(t)), '6')
+    assert.equal(sendInSheet(t)?.hasAttribute('disabled'), false, 'it can be tried again')
+    assert.equal(inSheet(t, 'Save')?.hasAttribute('disabled'), false)
+    absent(inSheet(t, 'Sending…'))
+    assert.equal(t.backend.state.reviews[0].stage, 'self_review')
+    assert.equal(t.backend.state.reviews[0].self_comments, 'Old words')
+  })
+
+  it('a self-review the manager has taken (403 on the save) turns the sheet read only, asks the list again, and sends nothing', async () => {
+    const t = await mountReviews({ reviews: [review({ self_rating: 4, self_comments: 'Words saved earlier' })] })
+    const asked = callsTo(t, 'GET', '/performance/reviews').length
+    await openSheet(t, 'Edit your self-review')
+    await typeInto(t, comments(t), 'Words typed too late')
+    t.backend.moveOn(301)
+    await sendIt(t)
+
+    assert.equal(posts(t).length, 0)
+    assert.deepEqual(alertsOf(t), [CLOSED])
+    assert.deepEqual(Array.from(footerOf(t)!.querySelectorAll('button')).map((button) => textOf(button)), ['Close'], 'one button, and it is Close: a closed review cannot be sent')
+    assert.equal((labelled(t, 'What you wrote, which was not saved') as HTMLTextAreaElement | null)?.value, 'Words typed too late')
+    assert.equal(callsTo(t, 'GET', '/performance/reviews').length, asked + 1, 'the list was asked again')
+  })
+
+  it('a fault or a lost connection on the save is said at the top and sends nothing; the next press goes through both steps', async () => {
+    let failing: 'fault' | 'drop' | 'none' = 'fault'
+    const t = await mountReviews({
+      on: { 'PUT /performance/reviews/301': () => (failing === 'fault' ? refused(500, 'The database is busy.') : failing === 'drop' ? { status: 0, body: null, dropped: true } : null) },
+    })
+    await openSheet(t)
+    await chooseRating(t, '4')
+    await typeInto(t, comments(t), 'Words I have written')
+    await sendIt(t)
+    assert.deepEqual(alertsOf(t), ['The database is busy.'])
+    assert.equal(posts(t).length, 0)
+    assert.equal(comments(t).value, 'Words I have written')
+
+    failing = 'drop'
+    await sendIt(t)
+    assert.deepEqual(alertsOf(t), ['The server could not be reached. Check your connection and try again.'], 'the old sentence is gone, the new one is there')
+    assert.equal(posts(t).length, 0)
+
+    failing = 'none'
+    await sendIt(t, 250)
+    absent(sheetOf(t), 'the third try went through')
+    assert.deepEqual(writes(t), ['PUT /performance/reviews/301', 'PUT /performance/reviews/301', 'PUT /performance/reviews/301', 'POST /performance/reviews/301/send-to-manager'])
+    assert.equal(t.backend.state.reviews[0].stage, 'manager_review')
+  })
+})
+
+describe('while it is on its way to the manager', () => {
+  it('says Sending…, cannot be pressed twice, cannot be typed into, and does not close on Escape or on the corner button', async () => {
+    const t = await mountReviews({ reviews: [review({ self_rating: 4, self_comments: 'Led the audit' })] })
+    await openSheet(t, 'Edit your self-review')
+    const release = t.server.hold((call) => call.method === 'POST')
+    await sendIt(t, 40)
+
+    const sending = inSheet(t, 'Sending…')
+    assert.ok(sending, 'the button says so')
+    assert.equal(sending.hasAttribute('disabled'), true)
+    absent(sendInSheet(t))
+    assert.equal(inSheet(t, 'Cancel')?.hasAttribute('disabled'), true)
+    assert.equal(inSheet(t, 'Save')?.hasAttribute('disabled'), true)
+    assert.equal(comments(t).hasAttribute('readonly'), true, 'the words cannot change under the request')
+    assert.equal(ratingTrigger(t).hasAttribute('disabled'), true)
+    await t.k.click(sending)
+    await t.k.press('Escape', comments(t))
+    await t.k.click(inSheet(t, 'Close')!)
+    await t.k.tick(40)
+    assert.ok(sheetOf(t), 'the sheet stays until the answer comes')
+    absent(questionOf(t), 'and nothing is asked')
+    assert.equal(posts(t).length, 1, 'one request')
+
+    release()
+    await t.k.tick(200)
+    absent(sheetOf(t), 'the answer closed it')
+    assert.equal(posts(t).length, 1)
+  })
+
+  it('says Sending… from the moment it is confirmed, also while the words are saved first, and the save does not say Saving… beside it', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    await chooseRating(t, '4')
+    await typeInto(t, comments(t), 'Words')
+    const releasePut = t.server.hold((call) => call.method === 'PUT')
+    await sendIt(t, 40)
+
+    assert.ok(inSheet(t, 'Sending…'), 'the person asked to send, so that is what the button says')
+    absent(inSheet(t, 'Saving…'), 'and the save that comes first is not a second activity')
+    assert.equal(inSheet(t, 'Save')?.hasAttribute('disabled'), true)
+    assert.equal(inSheet(t, 'Cancel')?.hasAttribute('disabled'), true)
+    assert.equal(comments(t).hasAttribute('readonly'), true)
+    await t.k.press('Escape', comments(t))
+    await t.k.tick(40)
+    assert.ok(sheetOf(t), 'Escape does not close the sheet during the save either')
+    absent(questionOf(t))
+
+    const releasePost = t.server.hold((call) => call.method === 'POST')
+    releasePut()
+    await t.k.tick(60)
+    assert.equal(posts(t).length, 1, 'the review is on its way now')
+    assert.ok(inSheet(t, 'Sending…'), 'still sending between the two requests')
+    assert.equal(comments(t).hasAttribute('readonly'), true, 'and still locked')
+    releasePost()
+    await t.k.tick(200)
+    absent(sheetOf(t))
+  })
+})
+
+describe('Save while the review is on its way', () => {
+  // Save is also off when nothing is unsaved, which is the usual case. It is the send itself that must keep it off when the server stored the words a little differently from what was
+  // typed (a server that keeps ratings in halves turns 3.4 into 3.5), so that the sheet still counts them as changed while the review is on its way.
+  it('stays off, also when the server stored the words a little differently from what was typed', async () => {
+    const t = await mountReviews({
+      reviews: [review({ self_rating: 3.4, self_comments: 'Kept the books' })],
+      keep: (words) => ({ ...words, self_rating: words.self_rating === null ? null : Math.round(words.self_rating * 2) / 2 }),
+    })
+    await openSheet(t, 'Edit your self-review')
+    await typeInto(t, comments(t), 'Kept the books, and the close')
+    assert.equal(inSheet(t, 'Save')?.hasAttribute('disabled'), false, 'before the send: something is unsaved')
+    const release = t.server.hold((call) => call.method === 'POST')
+    await sendIt(t, 80)
+
+    assert.deepEqual(writes(t), ['PUT /performance/reviews/301', 'POST /performance/reviews/301/send-to-manager'])
+    assert.equal(t.backend.state.reviews[0].self_rating, 3.5, 'the server stored it a little differently')
+    assert.ok(inSheet(t, 'Sending…'), 'the review is on its way')
+    assert.equal(inSheet(t, 'Save')?.hasAttribute('disabled'), true, 'and Save stays off while it is')
+    assert.equal(inSheet(t, 'Cancel')?.hasAttribute('disabled'), true)
+    release()
+    await t.k.tick(200)
+    absent(sheetOf(t), 'the answer closed the sheet')
+  })
+})
+
+describe('a second press on the question', () => {
+  // A real browser keeps the question on the page for a moment while it fades out, and its button can be pressed again (a double click). The fake page removes it at once, so two
+  // presses are delivered in the same moment, before the page has drawn again: both reach the button of the first press.
+  it('sends nothing more: only the first press of a double click starts a send', async () => {
+    const t = await mountReviews({ reviews: [review({ self_rating: 4, self_comments: 'Led the audit' })] })
+    await openSheet(t, 'Edit your self-review')
+    await press(t, 'Send to my manager')
+    const confirm = inQuestion(t, 'Send to my manager')!
+    const release = t.server.hold((call) => call.method === 'POST')
+    await t.k.act(async () => {
+      for (let count = 0; count < 2; count += 1) confirm.dispatchEvent(new t.k.w.MouseEvent('click', { bubbles: true, cancelable: true }))
+    })
+    await t.k.tick(30)
+    assert.equal(posts(t).length, 1, 'one request, however many presses')
+    assert.ok(inSheet(t, 'Sending…'), 'and the review is on its way')
+    release()
+    await t.k.tick(120)
+    assert.equal(posts(t).length, 1, 'and the answer does not start another')
+    assert.deepEqual(writes(t), ['POST /performance/reviews/301/send-to-manager'])
+  })
+})
+
+describe('after it is sent', () => {
+  it('closes the sheet, says Sent. in a plain notice, patches the row at once, asks the list again, and puts focus on the review\'s heading', async () => {
+    const t = await mountReviews()
+    const asked = callsTo(t, 'GET', '/performance/reviews').length
+    const opener = await openSheet(t)
+    await chooseRating(t, '4')
+    await typeInto(t, comments(t), 'Led the audit.')
+    const release = t.server.hold((call) => call.method === 'GET' && call.path.endsWith('/performance/reviews'))
+    await sendIt(t)
+
+    absent(sheetOf(t), 'the sheet closed')
+    absent(questionOf(t))
+    assert.ok(t.k.all('[role="status"]').some((node) => textOf(node) === SENT_NOTICE), 'a plain notice says it')
+    assert.ok(!pageText(t).includes(SAVED_NOTICE), 'and it is not the one for a save')
+
+    // The list is still on its way: what the row says now is the patch.
+    const row = rowOf(t, 'Annual review 2026')
+    const text = textOf(row)
+    assert.ok(text.includes('With your manager'), text)
+    assert.ok(!text.includes('Saved, not sent') && !text.includes('Waiting for your self-review'), text)
+    assert.ok(text.includes('Your rating 4.0') && text.includes('Your comments: Led the audit.'), `read only, with what was sent: ${text}`)
+    assert.equal(row.querySelectorAll('button').length, 0, 'and no button: the review is the manager\'s now')
+    assert.equal(t.k.all('[aria-busy="true"]').filter((node) => node.textContent?.includes('Loading your reviews')).length, 0, 'the list is not blanked while it is asked again')
+    assert.ok(!opener.isConnected, 'the button that opened the sheet is gone')
+    const heading = t.k.one('h3[data-review-heading="301"]')
+    assert.ok(heading, 'the review is still there')
+    assert.ok(hasFocus(t, heading), 'focus is on its heading, a real place')
+
+    release()
+    await t.k.tick(120)
+    const after = callsTo(t, 'GET', '/performance/reviews')
+    assert.equal(after.length, asked + 1, 'the list was asked again, once')
+    assert.equal(after[after.length - 1].query.get('user_id_filter'), String(ME), 'for this person only')
+    const later = textOf(rowOf(t, 'Annual review 2026'))
+    assert.ok(later.includes('With your manager') && later.includes('Led the audit.'), later)
+    assert.equal(rowOf(t, 'Annual review 2026').querySelectorAll('button').length, 0)
+    assert.ok(hasFocus(t, t.k.one('h3[data-review-heading="301"]')), 'and focus stays on the heading')
+  })
+
+  it('treats a 200 that says it had been sent already as a success too: the same notice, a closed sheet, and the row says where the review stands now', async () => {
+    const t = await mountReviews({ reviews: [review({ self_rating: 4, self_comments: 'Led the audit' })] })
+    await openSheet(t, 'Edit your self-review')
+    // The review moved on to calibration while this page was open; this page does not know yet.
+    Object.assign(t.backend.state.reviews[0], { stage: 'calibration', stage_label: 'Calibration', can_self_review: false })
+    const release = t.server.hold((call) => call.method === 'GET' && call.path.endsWith('/performance/reviews'))
+    await sendIt(t)
+
+    assert.equal(posts(t).length, 1)
+    assert.deepEqual(writes(t), ['POST /performance/reviews/301/send-to-manager'])
+    absent(sheetOf(t), 'the sheet closed')
+    assert.ok(t.k.all('[role="status"]').some((node) => textOf(node) === SENT_NOTICE), 'the same notice')
+    assert.equal(t.k.all('[role="alert"]').length, 0, 'and no complaint')
+    const text = textOf(rowOf(t, 'Annual review 2026'))
+    assert.ok(text.includes('Being reviewed') && !text.includes('With your manager'), `the stage the server says, not a guess: ${text}`)
+    assert.equal(t.backend.state.reviews[0].stage, 'calibration', 'and nothing was written')
+    release()
+    await t.k.tick(120)
+  })
+
+  it('shows what was sent to the person who opens the review again: read only, no button, and nothing to write', async () => {
+    const t = await mountReviews({ reviews: [review({ self_rating: 3, self_comments: 'Kept the books' })] })
+    await openSheet(t, 'Edit your self-review')
+    await sendIt(t, 250)
+    absent(buttonNamed(t, /self-review/i))
+    absent(buttonNamed(t, 'Send to my manager'))
+    const text = textOf(rowOf(t, 'Annual review 2026'))
+    assert.ok(text.includes('With your manager') && text.includes('Your rating 3.0') && text.includes('Kept the books'), text)
+  })
+})
+
+describe('when the send does not go through', () => {
+  it('a 422 is said at the top in the server\'s words, every word is kept, the button is back on, and nothing closes', async () => {
+    const t = await mountReviews({
+      reviews: [review({ self_rating: 4, self_comments: 'Led the audit' })],
+      on: { [SEND_ROUTE]: () => ({ status: 422, body: { status: 0, message: NOTHING_SAVED, data: null } }) },
+    })
+    await openSheet(t, 'Edit your self-review')
+    const asked = callsTo(t, 'GET', '/performance/reviews').length
+    await sendIt(t)
+
+    const alerts = t.k.all('[role="dialog"] [role="alert"]')
+    assert.deepEqual(alerts.map((node) => textOf(node)), [NOTHING_SAVED])
+    assert.ok(alerts[0].parentElement === labelled(t, 'Your rating')!.parentElement!.parentElement, 'at the top of the body, not inside a field')
+    assert.ok(sheetOf(t), 'the sheet stays')
+    assert.equal(comments(t).value, 'Led the audit')
+    assert.equal(textOf(ratingTrigger(t)), '4')
+    assert.equal(sendInSheet(t)?.hasAttribute('disabled'), false, 'it can be pressed again')
+    absent(inSheet(t, 'Sending…'))
+    assert.ok(!pageText(t).includes(SENT_NOTICE), 'no notice for a send that did not happen')
+    assert.equal(callsTo(t, 'GET', '/performance/reviews').length, asked, 'and the list is not asked again for it')
+  })
+
+  it('says every other kind of failure at the top too, never as a read-only sheet, and a later press can go through', async () => {
+    const answers: Record<string, Reply> = {
+      fault: refused(500, 'The database is busy.'),
+      drop: { status: 0, body: null, dropped: true },
+      stranger: refused(403, NOT_YOURS),
+      gone: refused(404, 'Review not found'),
+      refusedWith200: { status: 200, body: { status: 0, message: 'The server did not take it.' } },
+    }
+    let failing = 'fault'
+    const t = await mountReviews({
+      reviews: [review({ self_rating: 4, self_comments: 'Led the audit' })],
+      on: { [SEND_ROUTE]: () => answers[failing] ?? null },
+    })
+    await openSheet(t, 'Edit your self-review')
+    const sentences: Array<[string, string]> = [
+      ['fault', 'The database is busy.'],
+      ['drop', 'The server could not be reached. Check your connection and try again.'],
+      ['stranger', NOT_YOURS],
+      ['gone', 'Review not found'],
+      ['refusedWith200', 'The server did not take it.'],
+    ]
+    for (const [kind, sentence] of sentences) {
+      failing = kind
+      await sendIt(t)
+      assert.deepEqual(alertsOf(t), [sentence], kind)
+      assert.ok(sheetOf(t) && sendInSheet(t) && comments(t), `${kind}: the form is still there, not a read-only view`)
+      assert.equal(comments(t).value, 'Led the audit', `${kind}: nothing typed is lost`)
+    }
+    assert.equal(posts(t).length, 5)
+
+    failing = 'none'
+    await sendIt(t, 250)
+    absent(sheetOf(t), 'the next press went through')
+    assert.equal(posts(t).length, 6)
+  })
+
+  it('puts focus back on Send to my manager, even when the browser dropped it while the button was off', async () => {
+    const t = await mountReviews({
+      reviews: [review({ self_rating: 4, self_comments: 'Led the audit' })],
+      on: { [SEND_ROUTE]: () => refused(500, 'The database is busy.') },
+    })
+    await openSheet(t, 'Edit your self-review')
+    const release = t.server.hold((call) => call.method === 'POST')
+    await sendIt(t, 40)
+    t.k.w.document.body.focus() // a browser cannot focus a button that is off, and the pressed button went with the question: focus is on the page
+    assert.ok(hasFocus(t, t.k.w.document.body))
+    release()
+    await t.k.tick(200)
+    assert.deepEqual(alertsOf(t), ['The database is busy.'])
+    assert.ok(hasFocus(t, sendInSheet(t)), 'focus is back on the button the person pressed, so they can try again')
+  })
+
+  it('keeps the words that were saved first: the row says so, Save is off, Cancel asks nothing, and the next press sends only the review', async () => {
+    let failing = true
+    const t = await mountReviews({ on: { [SEND_ROUTE]: () => (failing ? refused(500, 'The database is busy.') : null) } })
+    await openSheet(t)
+    await chooseRating(t, '4')
+    await typeInto(t, comments(t), 'Led the audit.')
+    await sendIt(t)
+
+    assert.deepEqual(writes(t), ['PUT /performance/reviews/301', 'POST /performance/reviews/301/send-to-manager'])
+    assert.deepEqual(alertsOf(t), ['The database is busy.'])
+    assert.equal(t.backend.state.reviews[0].self_comments, 'Led the audit.', 'the words reached the server')
+    const row = textOf(rowOf(t, 'Annual review 2026'))
+    assert.ok(row.includes('Saved, not sent to your manager yet') && row.includes('Your rating 4.0') && row.includes('Led the audit.'), row)
+    assert.equal(inSheet(t, 'Save')?.hasAttribute('disabled'), true, 'nothing is unsaved any more')
+    assert.equal(sendInSheet(t)?.hasAttribute('disabled'), false)
+
+    failing = false
+    await sendIt(t, 250)
+    assert.deepEqual(writes(t), ['PUT /performance/reviews/301', 'POST /performance/reviews/301/send-to-manager', 'POST /performance/reviews/301/send-to-manager'], 'the second press sends only the review')
+    absent(sheetOf(t))
+    assert.equal(t.backend.state.reviews[0].stage, 'manager_review')
+  })
+
+  it('closes with Cancel at once after that, because the words are saved and there is nothing to discard', async () => {
+    const t = await mountReviews({ on: { [SEND_ROUTE]: () => refused(500, 'The database is busy.') } })
+    await openSheet(t)
+    await typeInto(t, comments(t), 'Led the audit.')
+    await sendIt(t)
+    await press(t, 'Cancel')
+    absent(questionOf(t), 'nothing to discard')
+    absent(sheetOf(t))
+    const row = textOf(rowOf(t, 'Annual review 2026'))
+    assert.ok(row.includes('Saved, not sent to your manager yet') && row.includes('Led the audit.'), row)
+    assert.ok(buttonNamed(t, 'Edit your self-review'), 'and the button says Edit now')
+  })
+})
+
+describe('the words on the row of a review', () => {
+  const WORLD: World = {
+    reviews: [
+      review({ id: 301, cycle: 'Cycle one' }),
+      review({ id: 302, cycle: 'Cycle two', self_rating: 4 }),
+      review({ id: 303, cycle: 'Cycle three', self_comments: 'Led the audit' }),
+      review({ id: 304, cycle: 'Cycle four', stage: 'manager_review', stage_label: 'Manager Review', can_self_review: false, self_rating: 3, self_comments: 'Kept the books' }),
+      review({ id: 305, cycle: 'Cycle five', rating_scale: undefined, can_self_review: undefined, self_rating: 4, self_comments: 'Old server' }),
+    ],
+  }
+
+  it('read "Waiting for your self-review" with nothing saved, "Saved, not sent to your manager yet" with a rating or comments saved, and "With your manager" after', async () => {
+    const t = await mountReviews(WORLD)
+    const says = (cycle: string, words: string) => textOf(rowOf(t, cycle)).includes(words)
+    assert.ok(says('Cycle one', 'Waiting for your self-review') && !says('Cycle one', 'Saved, not sent'), 'nothing saved')
+    assert.ok(says('Cycle two', 'Saved, not sent to your manager yet') && !says('Cycle two', 'Waiting for your self-review'), 'a rating is saved')
+    assert.ok(says('Cycle three', 'Saved, not sent to your manager yet') && !says('Cycle three', 'Waiting for your self-review'), 'comments are saved')
+    assert.ok(says('Cycle four', 'With your manager') && !says('Cycle four', 'Saved, not sent'), 'the manager has it')
+    assert.ok(says('Cycle five', 'Waiting for your self-review') && !says('Cycle five', 'Saved, not sent'), 'an older server sends no flag: the words are what they were')
+  })
+
+  it('change to "Saved, not sent to your manager yet" as soon as a save is taken, before the list is back', async () => {
+    const t = await mountReviews()
+    assert.ok(textOf(rowOf(t, 'Annual review 2026')).includes('Waiting for your self-review'))
+    await openSheet(t)
+    await chooseRating(t, '3')
+    const release = t.server.hold((call) => call.method === 'GET' && call.path.endsWith('/performance/reviews'))
+    await press(t, 'Save', 120)
+    const text = textOf(rowOf(t, 'Annual review 2026'))
+    assert.ok(text.includes('Saved, not sent to your manager yet') && !text.includes('Waiting for your self-review'), text)
+    release()
+    await t.k.tick(120)
+    assert.ok(textOf(rowOf(t, 'Annual review 2026')).includes('Saved, not sent to your manager yet'), 'and the list says the same')
+  })
+})
+
+describe('what the screen shows of ids and design while a review is sent', () => {
+  it('shows no id of anything in the sheet, in the question or while it sends, and keeps to the design rules', async () => {
+    const t = await mountReviews()
+    await openSheet(t)
+    await chooseRating(t, '4')
+    await typeInto(t, comments(t), 'Led the audit.')
+    const idOf = /\b(?:301|28|63|9)\b/
+    await press(t, 'Send to my manager')
+    assert.ok(!idOf.test(textOf(questionOf(t))), textOf(questionOf(t)))
+    assert.ok(!idOf.test(textOf(sheetOf(t))), textOf(sheetOf(t)))
+    const classes = t.k.all('[role="dialog"] [class], [role="alertdialog"] [class]').map((node) => node.getAttribute('class') ?? '').join(' ')
+    assert.doesNotMatch(classes, /\buppercase\b|tracking-(?:wide|wider|widest)|font-mono|font-bold|font-extrabold|font-black|bg-gradient|gradient-to|italic/)
+
+    const release = t.server.hold((call) => call.method === 'PUT')
+    await press(t, 'Send to my manager', 40)
+    assert.ok(inSheet(t, 'Sending…'))
+    assert.ok(!idOf.test(textOf(sheetOf(t))), textOf(sheetOf(t)))
+    release()
+    await t.k.tick(250)
+  })
+})
+
+describe('the hook that sends', () => {
+  /** A small page that holds `useSendSelfReview` and writes down what it says: the flag, and the last result as text. Two buttons: review 301 and a review that does not exist. */
+  function senderPage() {
+    const React = require('react') as typeof import('react')
+    const { useSendSelfReview } = require('../../hooks/use-my-performance') as typeof import('../../hooks/use-my-performance')
+    return function SenderPage() {
+      const { send, sending } = useSendSelfReview()
+      const [result, setResult] = React.useState<unknown>(null)
+      const go = (id: number) => () => {
+        void send(id).then(setResult)
+      }
+      return React.createElement(
+        'div',
+        null,
+        React.createElement('button', { type: 'button', id: 'go', onClick: go(301) }, 'go'),
+        React.createElement('button', { type: 'button', id: 'go-missing', onClick: go(999) }, 'go missing'),
+        React.createElement('p', { id: 'sending' }, String(sending)),
+        React.createElement('p', { id: 'result' }, JSON.stringify(result)),
+      )
+    }
+  }
+  const mountSender = async (world: World = {}) => {
+    const backend = selfReviewServer(world)
+    const t = await mountScreen(senderPage, { answer: backend.answer })
+    return { ...t, backend }
+  }
+  const sendingFlag = (t: Awaited<ReturnType<typeof mountSender>>) => textOf(t.k.one('#sending'))
+  const resultOf = (t: Awaited<ReturnType<typeof mountSender>>) => JSON.parse(textOf(t.k.one('#result')) || 'null') as Record<string, unknown> | null
+
+  it('gives { send, sending }: sending is on while the request is on its way, and the result is the row as it stands now', async () => {
+    const t = await mountSender({ reviews: [review({ self_rating: 4, self_comments: 'Led the audit' })] })
+    assert.equal(sendingFlag(t), 'false')
+    assert.equal(resultOf(t), null)
+    const release = t.server.hold((call) => call.method === 'POST')
+    await t.k.click(t.k.one('#go')!)
+    await t.k.tick(30)
+    assert.equal(sendingFlag(t), 'true', 'on its way')
+    release()
+    await t.k.tick(60)
+    assert.equal(sendingFlag(t), 'false', 'answered')
+    assert.deepEqual(resultOf(t), { ok: true, sent: { stage: 'manager_review', can_self_review: false } })
+    assert.equal(callsTo(t, 'POST', '/performance/reviews/301/send-to-manager').length, 1)
+  })
+
+  it('gives the same result for a review that had been sent already, with the stage the server says', async () => {
+    const t = await mountSender({ reviews: [review({ stage: 'final_review', can_self_review: false, self_rating: 4 })] })
+    await t.k.click(t.k.one('#go')!)
+    await t.k.tick(60)
+    assert.deepEqual(resultOf(t), { ok: true, sent: { stage: 'final_review', can_self_review: false } })
+  })
+
+  it('says why it did not go through, in the server\'s own words, as the save does', async () => {
+    const t = await mountSender({ reviews: [review()] })
+    await t.k.click(t.k.one('#go')!)
+    await t.k.tick(60)
+    assert.deepEqual(resultOf(t), { ok: false, failure: { kind: 'rule', message: NOTHING_SAVED, fields: {} } }, 'nothing saved: 422')
+    assert.equal(sendingFlag(t), 'false')
+
+    await t.k.click(t.k.one('#go-missing')!)
+    await t.k.tick(60)
+    assert.deepEqual(resultOf(t), { ok: false, failure: { kind: 'missing', message: 'Review not found', fields: {} } }, 'no such review: 404')
+  })
+
+  it('says it in words for a fault, a lost connection and an answer that is a 200 and a no', async () => {
+    let failing = 'fault'
+    const answers: Record<string, Reply> = {
+      fault: { status: 500, body: { message: 'The database is busy.' } },
+      noWords: { status: 500, body: '<html>Server Error</html>' },
+      drop: { status: 0, body: null, dropped: true },
+      no: { status: 200, body: { status: 0, message: 'The server did not take it.' } },
+      noMessage: { status: 200, body: { status: 0 } },
+    }
+    const t = await mountSender({ reviews: [review({ self_rating: 4 })], on: { [SEND_ROUTE]: () => answers[failing] ?? null } })
+    const expected: Array<[string, { kind: string; message: string }]> = [
+      ['fault', { kind: 'fault', message: 'The database is busy.' }],
+      ['noWords', { kind: 'fault', message: 'Your self-review could not be sent. Please try again.' }],
+      ['drop', { kind: 'network', message: 'The server could not be reached. Check your connection and try again.' }],
+      ['no', { kind: 'fault', message: 'The server did not take it.' }],
+      ['noMessage', { kind: 'fault', message: 'The server did not accept the request. Please try again.' }],
+    ]
+    for (const [kind, failure] of expected) {
+      failing = kind
+      await t.k.click(t.k.one('#go')!)
+      await t.k.tick(60)
+      assert.deepEqual(resultOf(t), { ok: false, failure: { ...failure, fields: {} } }, kind)
+      assert.equal(sendingFlag(t), 'false', kind)
+    }
   })
 })
 
@@ -1269,6 +2079,34 @@ describe('the service', () => {
       assert.equal(seen[0].search, '')
       assert.deepEqual(seen[0].body, { self_rating: 4, self_comments: 'x' })
       assert.equal(seen[0].headers.Authorization, 'Bearer test-token')
+    } finally {
+      globalThis.fetch = original
+      w.localStorage.clear()
+    }
+  })
+
+  it('posts to the send route with NO body, nothing in the address, and the token in the header only', async () => {
+    const { performanceService } = require('../../services/talent/performance') as typeof import('../../services/talent/performance')
+    const { w } = require('../scaffolds/dom-test-kit') as typeof import('../scaffolds/dom-test-kit')
+    w.localStorage.setItem('userData', JSON.stringify({ token: 'test-token', sub_institute_id: 6, user_id: 28, user_profile_id: 4, syear: 2026 }))
+    const seen: Array<{ method: string; path: string; search: string; body: unknown; headers: Record<string, string> }> = []
+    const original = globalThis.fetch
+    globalThis.fetch = (async (input: unknown, init?: { method?: string; body?: string; headers?: Record<string, string> }) => {
+      const url = new URL(String(input), 'http://test.local')
+      seen.push({ method: init?.method ?? 'GET', path: url.pathname, search: url.search, body: init?.body ? JSON.parse(init.body) : undefined, headers: init?.headers ?? {} })
+      return new Response(JSON.stringify({ status: 1, message: ALREADY_SENT, already_sent: true, data: { id: 301, stage: 'manager_review' } }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }) as typeof fetch
+    try {
+      const answer = await performanceService.sendSelfReviewToManager(301)
+      assert.equal(seen.length, 1)
+      assert.equal(seen[0].method, 'POST')
+      assert.ok(seen[0].path.endsWith('/performance/reviews/301/send-to-manager'), seen[0].path)
+      assert.equal(seen[0].search, '', 'nothing about a person or an organisation in the address')
+      assert.equal(seen[0].body, undefined, 'and nothing in a body: there is no body')
+      assert.equal(seen[0].headers.Authorization, 'Bearer test-token', 'who is sending is said by the token')
+      assert.deepEqual(Object.keys(seen[0].headers).filter((name) => /user|institute|org/i.test(name)), [], 'no header names a person or an organisation either')
+      assert.equal(answer.already_sent, true, 'the answer is handed on as it came')
+      assert.equal(answer.data.stage, 'manager_review')
     } finally {
       globalThis.fetch = original
       w.localStorage.clear()

@@ -274,7 +274,7 @@ describe('the screens really use it (a wiring read)', () => {
   })
 
   it('the Employee Profile marks the level a person HAS REACHED as "now", never the nearest one', () => {
-    const src = read('components/domain/organization/edit-employee/competency-assessment-tab.tsx')
+    const src = read('components/domain/organization/edit-employee/competencies/level-descriptors.tsx')
     assert.match(src, /const at = levelBand\(row\.measured_level\)/)
     assert.doesNotMatch(src, /Math\.round\(row\.measured_level\)/)
   })

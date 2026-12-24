@@ -190,6 +190,23 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     phase: 1,
   },
   {
+    id: 'platform.help-guide',
+    slug: 'help-guide',
+    name: 'Help guide',
+    section: 'services',
+    icon: 'LifeBuoy',
+    purpose: 'Find a short guide for any screen, read it without leaving the page, and open the screen it is about.',
+    whyCentral:
+      'A guide kept inside each module would be written, filed and found a different way in every one. One place means one search box, one set of rights, and one document to update when a screen changes.',
+    todayInG2g:
+      'Guides are PDF documents in the Document Library, placed on a module or a screen. /platform-services/help-guide lists them by module with search and a reader; the strip above every module opens the same guides for the screen in use (/api/platform/help-guides). A guide is filed once and shows everywhere it is placed, and an update to the document shows at once. Platform guides are kept once and read by every organisation; an organisation can add its own.',
+    toBuild: [],
+    status: 'live',
+    destination: { kind: 'own-route', href: '/platform-services/help-guide' },
+    decentralizedModules: DECENTRALIZED_MODULES,
+    phase: 3,
+  },
+  {
     id: 'platform.event-bus',
     slug: 'event-bus',
     name: 'Activity feed',

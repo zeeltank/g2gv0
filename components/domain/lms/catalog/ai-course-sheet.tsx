@@ -29,6 +29,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/utils'
 import { useAiCourse } from '@/hooks/use-ai-course'
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
+import { proficiencyOptions, proficiencyToSend } from '@/lib/lms/proficiency-options'
 import type { AiOutline } from '@/services/lms'
 import type { CatalogFilterOptions } from '@/services/lms'
 
@@ -66,18 +68,10 @@ interface FormState {
   scope_mode: 'competency' | 'kasba'
   competency_ids: string[]
   kasba_item_ids: string[]
+  /** The level the course is aimed at, '1' to '5' (lib/lms/proficiency-options.ts), or '' for none. The word the generator is given is looked up when the request is made. */
   proficiency: string
   slide_count: string
 }
-
-const PROFICIENCY_LEVELS = [
-  { value: '', label: 'Not specified' },
-  { value: 'Awareness', label: 'Awareness — aware of it, not yet able' },
-  { value: 'Basic', label: 'Basic — has the foundations' },
-  { value: 'Intermediate', label: 'Intermediate — dependable on routine work' },
-  { value: 'Advanced', label: 'Advanced — solid working command' },
-  { value: 'Expert', label: 'Expert — near-complete mastery' },
-]
 
 const EMPTY_FORM: FormState = {
   course_title: '',
@@ -230,6 +224,9 @@ export function AiCourseSheet({
   const ai = useAiCourse(open)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [publishDepartment, setPublishDepartment] = useState('')
+  // the five levels in the organisation's own words (the default set until it rewords a level on the Levels screen)
+  const levelNames = useProficiencyNames()
+  const proficiencyChoices = useMemo(() => proficiencyOptions(levelNames), [levelNames])
 
   useEffect(() => {
     if (open) return
@@ -419,7 +416,7 @@ export function AiCourseSheet({
         form.scope_mode === 'competency' ? form.competency_ids.map(Number).filter(Boolean) : [],
       kasba_item_ids:
         form.scope_mode === 'kasba' ? form.kasba_item_ids.map(Number).filter(Boolean) : [],
-      proficiency: form.proficiency || undefined,
+      proficiency: proficiencyToSend(levelNames, form.proficiency),
       slide_count: Number(form.slide_count) || 10,
     })
 
@@ -619,12 +616,13 @@ export function AiCourseSheet({
                   <Label htmlFor="ai-proficiency">Target proficiency</Label>
                   {/* Was free text, so "Intermediate", "intermediate" and "mid"
                       all reached the model as different things. These are the
-                      same five bands the competency module rates against. */}
+                      same five levels the competency module rates against, in the
+                      organisation's own words for them (lib/lms/proficiency-options.ts). */}
                   <Select
                     id="ai-proficiency"
                     value={form.proficiency}
                     onChange={(value) => setField('proficiency', value)}
-                    options={PROFICIENCY_LEVELS}
+                    options={proficiencyChoices}
                   />
                 </div>
               </div>

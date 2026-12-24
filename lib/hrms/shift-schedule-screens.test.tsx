@@ -4,7 +4,8 @@ import path from 'node:path'
 import { afterEach, describe, it } from 'node:test'
 import { disposeAll } from '../scaffolds/dom-test-kit'
 import { screenKit, type Call } from '../leads/screen-kit'
-import { settle, textOf } from '../fields/dom-helpers'
+import { settle, textOf, typeInto } from '../fields/dom-helpers'
+import { byLabel, PERSON, press, profileHarness, savesOf } from '../organization/employee-drawer-kit'
 import { SHIFTS_TAB_HREF, weekOf, MON_TO_FRI } from './shift-schedule'
 
 /**
@@ -166,6 +167,8 @@ describe('the assign dialog', () => {
 })
 
 describe('Edit Employee, Attendance', () => {
+  // The drawer's Profile saves what changed and nothing else, and its Attendance tab shows what the person is on and offers the one way to change it. These were the guarantees of
+  // the old "Attendance" sub-section button and its Save; they hold in the merged tab (this block was keyed to those and is retargeted on purpose).
   const COLUMNS = {
     monday: 1, tuesday: 1, wednesday: 1, thursday: 1, friday: 1, saturday: 1, sunday: 0,
     monday_in_date: '09:00:00', monday_out_date: '18:00:00', tuesday_in_date: '09:00:00', tuesday_out_date: '18:00:00',
@@ -173,78 +176,91 @@ describe('Edit Employee, Attendance', () => {
     friday_in_date: '09:00:00', friday_out_date: '18:00:00', saturday_in_date: '09:00:00', saturday_out_date: '14:00:00',
     sunday_in_date: null, sunday_out_date: null,
   }
+  const WEEKLESS = { monday: 0, tuesday: 0, wednesday: 0, thursday: 0, friday: 0, saturday: 0, sunday: 0, shift_id: null, shift_name: null }
 
-  async function openTab(employee: Record<string, unknown>, onChangeSchedule?: () => void) {
-    const screen = await screenKit({
-      pathname: '/module/organizational-management/user-management/employee-directory',
-      respond: (call) => (call.path.includes('/field-settings/resolve/tbluser/edit')
-        ? { success: true, message: 'ok', data: { entity: 'tbluser', surface: 'edit', can_manage: false, fields: [] } }
-        : undefined),
-    })
-    const { PersonalInfoTab } = await import('../../components/domain/organization/edit-employee/personal-info-tab')
-    const saved: Array<Record<string, unknown>> = []
+  const respond = (call: Call) => {
+    if (call.path.includes('/field-settings/resolve/tbluser/edit')) {
+      return { success: true, message: 'ok', data: { entity: 'tbluser', surface: 'edit', can_manage: false, fields: [] } }
+    }
+    // The month is refused, so the tab draws its sentence and not a calendar (the calendar library is not what this block is about).
+    if (call.path.endsWith('/employee-attendance-monthly-report')) return { status: 0, message: 'You may only view your own attendance.', __status: 403 }
+    if (call.path.endsWith('/shifts/assign')) {
+      return { status: 1, message: 'ok', data: { employees: 1, employees_touched: 0, total_would_change: 0, employees_left_alone: 0, employees_left_alone_list: [], per_weekday: [] } }
+    }
+    return undefined
+  }
+
+  async function openProfile(employee: Record<string, unknown>) {
+    const screen = await screenKit({ pathname: '/module/organizational-management/user-management/employee-directory', respond })
+    const Harness = await profileHarness()
+    await screen.mount(screen.k.h(Harness, { employee: { ...PERSON, shift_id: 4, shift_name: 'General', ...employee }, canEdit: true }), 80)
+    return screen
+  }
+
+  async function openAttendance(employee: Record<string, unknown>, props: Record<string, unknown> = {}) {
+    const screen = await screenKit({ pathname: '/module/organizational-management/user-management/employee-directory', respond })
+    const { AttendanceTab } = await import('../../components/domain/organization/edit-employee/attendance-tab')
     await screen.mount(
-      screen.k.h(PersonalInfoTab, {
-        employee: { id: 7, full_name: 'Meera Shah', first_name: 'Meera', last_name: 'Shah', email: 'meera@example.test', status: 'Active', user_profile_id: 3, department_id: 1, shift_id: 4, shift_name: 'General', ...employee },
-        departments: [], jobRoles: [], userProfiles: [{ id: 3, name: 'HR Manager' }], employeesList: [], locations: [],
-        onSave: async (data: Record<string, unknown>) => { saved.push(data) },
-        onChangeSchedule,
+      screen.k.h(AttendanceTab, {
+        employee: { ...PERSON, shift_id: 4, shift_name: 'General', ...employee },
+        canEdit: true, referenceData: null, detailsLoaded: true, onScheduleChanged: () => undefined, onRetry: () => undefined, ...props,
       }),
       80,
     )
-    return { screen, saved }
-  }
-
-  const press = async (screen: Awaited<ReturnType<typeof openTab>>['screen'], name: string) => {
-    const found = screen.k.all('button').find((candidate) => textOf(candidate) === name)
-    assert.ok(found, `the button "${name}" is drawn`)
-    await screen.k.click(found)
     await settle(screen.k, 8)
+    return screen
   }
 
   it('does not send the week or the shift when somebody saves a change of phone number', async () => {
-    const { screen, saved } = await openTab(COLUMNS)
-    await press(screen, 'Save Changes')
+    const screen = await openProfile(COLUMNS)
+    await typeInto(screen.k, byLabel(screen.k, 'Mobile number') as Element, '9123456789')
+    await press(screen.k, 'Save')
 
+    const saved = savesOf(screen.calls)
     assert.equal(saved.length, 1)
-    assert.equal('schedule' in saved[0], false, 'the roster is not rewritten by an unrelated save')
-    assert.equal('shift_id' in saved[0], false, 'and neither is the shift')
+    const body = saved[0].body as Record<string, unknown>
+    assert.deepEqual(body, { mobile: '9123456789' })
+    assert.equal('schedule' in body, false, 'the roster is not rewritten by an unrelated save')
+    assert.equal('shift_id' in body, false, 'and neither is the shift')
   })
 
   it('shows what the person is on and offers one way to change it', async () => {
-    let opened = 0
-    const { screen } = await openTab(COLUMNS, () => { opened += 1 })
-    const part = screen.k.all('button').find((candidate) => textOf(candidate) === 'Attendance')
-    assert.ok(part)
-    await screen.k.click(part)
-    await settle(screen.k, 6)
+    const screen = await openAttendance(COLUMNS)
 
     const text = screen.k.bodyText()
     assert.match(text, /Own hours|General/)
     assert.match(text, /Mon–Fri 09:00–18:00 · Sat 09:00–14:00/, 'the half-day Saturday is in the line')
-    const change = screen.k.all('button').find((candidate) => textOf(candidate) === 'Change schedule')
-    assert.ok(change, 'Change schedule is drawn')
-    await screen.k.click(change)
-    assert.equal(opened, 1)
+    const changes = screen.k.all('button').filter((candidate) => textOf(candidate) === 'Change schedule')
+    assert.equal(changes.length, 1, 'one way to change it, not two')
+
+    await screen.k.click(changes[0])
+    await settle(screen.k, 8, 20)
+    assert.equal(screen.k.all('[role="dialog"]').length, 1, 'it opened the schedule dialog, once')
+    assert.match(screen.k.bodyText(), /Change Meera Shah’s schedule/)
+  })
+
+  it('offers no way to change it to a person who may not', async () => {
+    const screen = await openAttendance(COLUMNS, { canEdit: false })
+    assert.match(screen.k.bodyText(), /Mon–Fri 09:00–18:00/)
+    assert.equal(screen.k.all('button').some((candidate) => textOf(candidate) === 'Change schedule'), false)
   })
 
   it('does not claim "not set" for a drawer whose profile never loaded', async () => {
-    const { screen } = await openTab({})
-    const part = screen.k.all('button').find((candidate) => textOf(candidate) === 'Attendance')
-    assert.ok(part)
-    await screen.k.click(part)
-    await settle(screen.k, 6)
+    const screen = await openAttendance({ monday: undefined, shift_name: null })
 
     assert.doesNotMatch(screen.k.bodyText(), /Schedule not set/)
     assert.match(screen.k.bodyText(), /could not be read/)
   })
 
+  it('says nothing about the schedule, and not that it is "not set", while the profile is still being read', async () => {
+    const screen = await openAttendance({ monday: undefined, shift_name: null }, { detailsLoaded: false })
+
+    assert.doesNotMatch(screen.k.bodyText(), /Schedule not set|could not be read/)
+    assert.match(screen.k.bodyText(), /Loading the schedule/)
+  })
+
   it('says "Schedule not set" for a person who really has no week', async () => {
-    const { screen } = await openTab({ monday: 0, tuesday: 0, wednesday: 0, thursday: 0, friday: 0, saturday: 0, sunday: 0, shift_id: null, shift_name: null })
-    const part = screen.k.all('button').find((candidate) => textOf(candidate) === 'Attendance')
-    assert.ok(part)
-    await screen.k.click(part)
-    await settle(screen.k, 6)
+    const screen = await openAttendance(WEEKLESS)
 
     assert.match(screen.k.bodyText(), /Schedule not set/)
   })

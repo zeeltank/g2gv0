@@ -640,3 +640,272 @@ describe('task priorities and deadlines: words and names', () => {
     }
   })
 })
+
+// ── The switch for support tickets ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const TICKETS_SETTING = setting('tickets_working_hours', { type: 'flag', default: false, label: 'Count support ticket response time in working hours only', help: 'Weekly offs and holidays are skipped, as for tasks.' })
+const WITH_TICKETS: AreaSetting[] = [...SETTINGS, TICKETS_SETTING]
+
+/** A rule that holds a yes for support tickets: the server stores the key only when it is a yes. */
+const SAVED_ON = { ...SAVED, tickets_working_hours: true } as Rule
+
+/**
+ * The ticket example the fake server answers, from a table (as for the tasks: no clock is written here): a ticket made on Monday 21 Dec at 4:00 PM with an example response of 4 hours is
+ * due that evening on a plain clock and on Tuesday 22 Dec at 11:00 AM in working hours.
+ */
+const TICKET_PLAIN = { working_hours: false, response_hours: 4, made: MADE, due: '2026-12-21 20:00' }
+const TICKET_WORKING = { working_hours: true, response_hours: 4, made: MADE, due: '2026-12-22 11:00' }
+
+function previewWithTicket(request: PreviewRequest): PreviewResult {
+  const full = previewOf(request)
+  const on = (request.payload as Record<string, unknown>).tickets_working_hours === true
+
+  return { ...full, person: { ...full.person, ticket: on ? TICKET_WORKING : TICKET_PLAIN } } as unknown as PreviewResult
+}
+
+/** The area as a server that has the switch lists it. */
+const openWithSwitch = (value: Rule | null = SAVED, over: Partial<AreaDetail> = {}, more: Parameters<typeof openArea>[0] = {}) =>
+  open(detailOf(value, { settings: WITH_TICKETS, ...over }), { ...more, handlers: { previewPolicy: async (_key, body) => previewWithTicket(body), ...more.handlers } })
+
+const ticketSwitch = (e: Opened) => e.field('tickets_working_hours') as HTMLInputElement
+const flip = async (e: Opened) => {
+  await e.k.click(ticketSwitch(e))
+  await e.quiet(100)
+}
+const lastAsked = (e: Opened) => (e.fake.callsTo('previewPolicy').at(-1)!.args[1] as PreviewRequest).payload as Record<string, unknown>
+
+describe('task priorities and deadlines: the support ticket switch', () => {
+  afterEach(disposeAll)
+
+  it('draws a third group with one switch, off, named and explained in plain words', async () => {
+    const e = await openWithSwitch()
+    assert.deepEqual(groups(e), ['Working hours', 'Time to finish', 'Ticket response time'])
+
+    const box = ticketSwitch(e)
+    assert.equal(box.type, 'checkbox')
+    assert.equal(box.getAttribute('role'), 'switch')
+    assert.equal(box.checked, false, 'off until it is turned on')
+    assert.equal(box.getAttribute('aria-label'), 'Count support ticket response time in working hours only')
+    assert.equal(textOf(box.closest('label')), 'Count support ticket response time in working hours only', 'the words are beside the switch')
+
+    const row = box.closest('.grid') as HTMLElement
+    assert.match(textOf(row), /^Response time/)
+    assert.match(textOf(row), /Weekly offs and holidays are skipped, as for tasks\./)
+    const described = box.getAttribute('aria-describedby')!.split(' ').map((id) => textOf(e.k.one(`[id="${id}"]`))).join(' ')
+    assert.match(described, /Weekly offs and holidays are skipped, as for tasks\./, 'read with the switch')
+    assert.match(e.text(), /How the time a ticket may wait for its first reply is counted\. Tickets already made are counted the new way too\./)
+  })
+
+  it('is not drawn when the server does not list it, and then nothing about tickets is sent', async () => {
+    const e = await open()
+    assert.equal(e.k.all('[data-field="tickets_working_hours"]').length, 0)
+    assert.deepEqual(groups(e), ['Working hours', 'Time to finish'])
+    assert.doesNotMatch(e.text(), /ticket/i)
+
+    await e.typeDays('levels.urgent.sla_hours', '2')
+    await e.quiet(100)
+    await e.press('Save')
+    assert.deepEqual(sentChange(e).payload, rule(2, 8, 24, null), 'no key about tickets')
+    assert.equal('tickets_working_hours' in (lastAsked(e)), false)
+  })
+
+  it('is the only thing on the screen when it is the only thing the server lists', async () => {
+    const e = await openWithSwitch(SAVED, { settings: [TICKETS_SETTING] })
+    assert.deepEqual(groups(e), ['Ticket response time'])
+    assert.doesNotMatch(e.text(), /Nothing can be set here yet\./)
+
+    await flip(e)
+    await e.press('Save')
+    assert.deepEqual(sentChange(e).payload, { tickets_working_hours: true })
+  })
+
+  it('turns on, and is saved as a yes with the rest of the rule as it was', async () => {
+    const e = await openWithSwitch()
+    assert.equal(e.save().disabled, true, 'nothing has changed yet')
+
+    await flip(e)
+    assert.equal(ticketSwitch(e).checked, true)
+    assert.equal(e.save().disabled, false)
+    await e.press('Save')
+
+    assert.equal(saves(e).length, 1)
+    assert.deepEqual(saves(e)[0].args[1], { scope_type: 'organisation', scope_id: 0, state: 'set', payload: { ...SAVED, tickets_working_hours: true }, effective_from: TODAY })
+  })
+
+  it('opens on for a saved yes, and turning it off is sent as a no (the server stores nothing for a no)', async () => {
+    const e = await openWithSwitch(SAVED_ON)
+    assert.equal(ticketSwitch(e).checked, true)
+    assert.equal(e.save().disabled, true, 'the same as what is saved')
+
+    await flip(e)
+    assert.equal(ticketSwitch(e).checked, false)
+    assert.equal(e.save().disabled, false)
+    await e.press('Save')
+    assert.deepEqual(sentChange(e).payload, { ...SAVED, tickets_working_hours: false })
+  })
+
+  it('opens off for a rule that was saved before the switch existed', async () => {
+    const e = await openWithSwitch(SAVED)
+    assert.equal(ticketSwitch(e).checked, false)
+    assert.equal(e.save().disabled, true, 'the missing key and an off switch are the same rule')
+  })
+
+  it('does not move the hours, and typing hours does not move the switch', async () => {
+    const e = await openWithSwitch(SAVED_ON)
+    await e.typeDays('levels.low.sla_hours', '48')
+    await e.quiet(100)
+    assert.equal(ticketSwitch(e).checked, true)
+    await flip(e)
+    assert.deepEqual(ORDER.map((level) => hours(e, level).value), ['4', '8', '24', '48'])
+    await e.press('Save')
+    assert.deepEqual(sentChange(e).payload, { ...rule(4, 8, 24, 48), tickets_working_hours: false })
+  })
+
+  it('shows one more example in "What this does", worked out by the server for the switch as it stands', async () => {
+    const e = await openWithSwitch()
+    assert.match(textOf(panel(e)), /A support ticket with a 4-hour response made on Mon 21 Dec at 4:00 PM is due on Mon 21 Dec at 8:00 PM\./, 'off: the plain clock')
+    assert.equal(lastAsked(e).tickets_working_hours, false, 'the server is asked with the switch as it is on screen')
+
+    await flip(e)
+    await e.quiet(150)
+    const text = textOf(panel(e))
+    assert.match(text, /A support ticket with a 4-hour response made on Mon 21 Dec at 4:00 PM is due on Tue 22 Dec at 11:00 AM\./, 'on: the server\'s working-hours moment')
+    assert.doesNotMatch(text, /due on Mon 21 Dec at 8:00 PM/)
+    assert.equal(lastAsked(e).tickets_working_hours, true)
+    assert.match(text, /An Urgent task made on Mon 21 Dec at 4:00 PM is due on Tue 22 Dec at 11:00 AM\./, 'the task examples are still there')
+  })
+
+  it('never works the ticket\'s due time out itself: it shows the time the server sent', async () => {
+    const e = await openWithSwitch(SAVED, {}, {
+      handlers: { previewPolicy: async (_key, body) => ({ ...previewOf(body), person: { ...previewOf(body).person, ticket: { ...TICKET_WORKING, response_hours: 2.5, due: '2026-12-28 09:30' } } }) as unknown as PreviewResult },
+    })
+    assert.match(textOf(panel(e)), /A support ticket with a 2\.5-hour response made on Mon 21 Dec at 4:00 PM is due on Mon 28 Dec at 9:30 AM\./)
+  })
+
+  it('shows the ticket example even when no priority has hours, and none when the server sent none', async () => {
+    const noHours = await openWithSwitch(rule(null, null, null, null))
+    const text = textOf(panel(noHours))
+    assert.doesNotMatch(text, /task made on/)
+    assert.match(text, /A support ticket with a 4-hour response made on Mon 21 Dec at 4:00 PM/)
+    await disposeAll()
+
+    const older = await openWithSwitch(SAVED, {}, { handlers: { previewPolicy: async (_key, body) => previewOf(body) } })
+    assert.doesNotMatch(textOf(panel(older)), /support ticket with a/)
+    assert.match(textOf(panel(older)), /An Urgent task made on/)
+  })
+
+  it('puts the server\'s sentence under the switch as it is turned, and keeps Save off until it is fixed', async () => {
+    const e = await openWithSwitch(SAVED, {}, {
+      handlers: {
+        previewPolicy: async (_key, body) => {
+          if ((body.payload as Record<string, unknown>).tickets_working_hours === true) throw refusal({ tickets_working_hours: 'Choose yes or no.' })
+
+          return previewWithTicket(body)
+        },
+      },
+    })
+    await flip(e)
+    await e.quiet(150)
+
+    const row = ticketSwitch(e).closest('.grid') as HTMLElement
+    assert.match(textOf(row), /Choose yes or no\./)
+    assert.equal(ticketSwitch(e).getAttribute('aria-invalid'), 'true')
+    const described = ticketSwitch(e).getAttribute('aria-describedby')!.split(' ').map((id) => textOf(e.k.one(`[id="${id}"]`))).join(' ')
+    assert.match(described, /Choose yes or no\./, 'read with the switch')
+    assert.equal(hours(e, 'urgent').getAttribute('aria-invalid'), null, 'and not under the hours')
+    assert.equal(e.save().disabled, true)
+
+    await flip(e)
+    await e.quiet(150)
+    assert.doesNotMatch(e.text(), /Choose yes or no\./)
+    assert.equal(ticketSwitch(e).getAttribute('aria-invalid'), null)
+  })
+
+  it('puts a refused save\'s sentence next to the switch, lists it above, and moves focus to the switch', async () => {
+    const e = await openWithSwitch(SAVED, {}, { handlers: { saveChange: () => { throw refusal({ tickets_working_hours: 'Choose yes or no.' }) } } })
+    await flip(e)
+    await e.press('Save')
+
+    assert.match(textOf(ticketSwitch(e).closest('.grid')), /Choose yes or no\./)
+    assert.equal(ticketSwitch(e).getAttribute('aria-invalid'), 'true')
+    assert.ok(e.doc().activeElement === ticketSwitch(e), 'focus is on the switch the server named')
+    assert.match(textOf(e.k.one('[role="alert"]')), /This could not be saved Choose yes or no\./)
+    assert.equal(ticketSwitch(e).checked, true, 'what was chosen is kept')
+  })
+
+  it('lets a person who may only look see the switch as it is and change nothing', async () => {
+    const e = await openWithSwitch(SAVED_ON, { can_edit: false })
+    assert.equal(ticketSwitch(e).disabled, true)
+    assert.equal(ticketSwitch(e).checked, true)
+    assert.ok(bar(e) === null, 'no bar to save with')
+  })
+
+  it('lets an organisation save its first rule with the switch as one more choice', async () => {
+    const e = await openWithSwitch(null)
+    assert.equal(ticketSwitch(e).checked, false)
+    assert.equal(e.save().disabled, true, 'nothing has been chosen')
+
+    await flip(e)
+    assert.doesNotMatch(e.text(), /Nothing is saved yet/, 'turning the switch on is a choice, as typing hours is')
+    assert.equal(e.save().disabled, false)
+    await e.press('Save')
+    assert.deepEqual(saves(e)[0].args[1], { scope_type: 'organisation', scope_id: 0, state: 'set', payload: { ...rule(null, null, null, null), tickets_working_hours: true }, effective_from: TODAY })
+  })
+
+  it('edits a department\'s rule with the switch as that rule holds it', async () => {
+    const base = detailOf(SAVED, { settings: WITH_TICKETS })
+    const detail: AreaDetail = {
+      ...base,
+      levels: [...base.levels, levelOf({ scope_type: 'department', scope_id: 5, applies_to: 'the Sales department' }, { ...rule(2, 6, 12, 48, '10:00', '19:00'), tickets_working_hours: true } as Rule)],
+    }
+    const e = await open(detail, { handlers: { previewPolicy: async (_key, body) => previewWithTicket(body) } })
+    await e.k.click(e.root().querySelector('[data-applies-chip]') as HTMLElement)
+    await e.quiet()
+    await e.press('Edit the rule for the Sales department', dialog(e)!)
+    await e.quiet()
+    assert.equal(ticketSwitch(e).checked, true, 'the department\'s own rule says yes')
+
+    await flip(e)
+    await e.press('Save')
+    assert.deepEqual(saves(e)[0].args[1], { scope_type: 'department', scope_id: 5, state: 'set', payload: { ...rule(2, 6, 12, 48, '10:00', '19:00'), tickets_working_hours: false }, effective_from: TODAY })
+  })
+
+  it('asks first on a phone, in the same words', async () => {
+    const e = await openWithSwitch(SAVED, {}, { phone: true })
+    await flip(e)
+    await e.press('Save')
+    assert.equal(saves(e).length, 0, 'asked first')
+    assert.match(textOf(alertDialog(e)), /Save these rules\? 124 people, from 21 Dec\. Tasks already made are not changed\./)
+    await e.press('Save', alertDialog(e)!)
+    assert.equal(saves(e).length, 1)
+    assert.equal((sentChange(e).payload as Record<string, unknown>).tickets_working_hours, true)
+  })
+
+  it('holds none of the maker\'s vocabulary in any state a person can reach, and names its switch', async () => {
+    const DATABASE_WORDS = /leave_types|user_id|scope_id|scope_type|sub_institute|sla_hours|work_start|work_end|tickets_working_hours|\btbl[a-z_]*|\b[a-z]+(?:_[a-z]+)+\b|\[object|undefined|NaN/
+    const check = (e: Opened, where: string) => {
+      const parts = readableParts(e.doc().body)
+      assert.ok(parts.join(' ').length > 40, `${where}: there is something to read`)
+
+      for (const part of parts) {
+        assert.deepEqual(bannedIn(part), [], `${where}: "${part.slice(0, 120)}"`)
+        assert.doesNotMatch(part, DATABASE_WORDS, `${where}: "${part.slice(0, 120)}" has a database word`)
+      }
+      assert.ok((ticketSwitch(e).getAttribute('aria-label') ?? '').trim() !== '', `${where}: the switch has a name`)
+    }
+
+    check(await openWithSwitch(), 'off')
+    await disposeAll()
+    check(await openWithSwitch(SAVED_ON), 'on')
+    await disposeAll()
+    check(await openWithSwitch(null), 'nothing saved yet')
+    await disposeAll()
+    check(await openWithSwitch(SAVED, {}, { phone: true }), 'a phone')
+    await disposeAll()
+
+    const refused = await openWithSwitch(SAVED, {}, { handlers: { saveChange: () => { throw refusal({ tickets_working_hours: 'Choose yes or no.' }) } } })
+    await flip(refused)
+    await refused.press('Save')
+    check(refused, 'a refused save')
+  })
+})

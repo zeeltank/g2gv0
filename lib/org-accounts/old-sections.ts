@@ -16,9 +16,13 @@ export interface OldAccount360 {
 /** The stages of a CRM opportunity that are over. GTM deals carry no such stage here: their own `closed_at` is what the open count in "why now" uses. */
 const CLOSED_CRM_STAGES: readonly string[] = ['Closed Won', 'Closed Lost']
 
-/** The deals worth looking at now: a CRM opportunity not closed won or lost, and every GTM deal the 360 lists (a closed one is told apart by its stage). */
+/**
+ * The deals worth looking at now: a CRM opportunity not closed won or lost, and every GTM deal the 360 lists (a closed one is told apart by its stage). An organisation that chose its own won and
+ * lost stages (Master Setup > Won and lost stages) has the server say on each CRM line whether it is closed (`closed`), and that answer is taken as it is; a line that says nothing is judged by
+ * `Closed Won` and `Closed Lost`, exactly as before.
+ */
 export function openDealLines(deals: readonly OrgDealLine[]): OrgDealLine[] {
-  return deals.filter((deal) => deal.source !== 'crm' || !CLOSED_CRM_STAGES.includes(deal.stage ?? ''))
+  return deals.filter((deal) => deal.source !== 'crm' || !(typeof deal.closed === 'boolean' ? deal.closed : CLOSED_CRM_STAGES.includes(deal.stage ?? '')))
 }
 
 /** "70%" for a confidence of 0.7, or null when none is recorded. */

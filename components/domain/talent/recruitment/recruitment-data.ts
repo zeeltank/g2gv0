@@ -1,3 +1,6 @@
+import { DEFAULT_WORDS, type HiringStageEntry } from '@/lib/master-setup/hiring-stages'
+import type { HiringStageKey } from '@/types/master-setup'
+
 export type CandidateStage = 'Applied' | 'Screened' | 'Assessment' | 'Interview' | 'Offer' | 'Hired' | 'Rejected'
 export type RequisitionStatus = 'Open' | 'Pending' | 'Closed'
 export type JobStatus = 'Open' | 'Closed'
@@ -98,15 +101,83 @@ export interface Offer {
   approval?: { pending: boolean; step_name: string | null; approver_role: string | null; step: number | null; of: number | null } | null
 }
 
+/**
+ * The columns of the board, in their fixed order. The label of each is the DEFAULT word (the owner's seven, from Master setup > Hiring stages): the organisation's own words come from
+ * the server and override these (`stageLabelsOf` and `pipelineStagesWith` below), and a server that does not answer leaves exactly these on screen.
+ */
 export const PIPELINE_STAGES: { id: CandidateStage; label: string; color: string }[] = [
-  { id: 'Applied', label: 'Applied', color: 'bg-muted-foreground/20' },
-  { id: 'Screened', label: 'Screened', color: 'bg-primary/20' },
-  { id: 'Assessment', label: 'Assessment', color: 'bg-warning/20' },
-  { id: 'Interview', label: 'Interview', color: 'bg-primary/30' },
-  { id: 'Offer', label: 'Offer', color: 'bg-success/20' },
-  { id: 'Hired', label: 'Hired', color: 'bg-success/30' },
+  { id: 'Applied', label: DEFAULT_WORDS.applied, color: 'bg-muted-foreground/20' },
+  { id: 'Screened', label: DEFAULT_WORDS.screened, color: 'bg-primary/20' },
+  { id: 'Assessment', label: DEFAULT_WORDS.assessment, color: 'bg-warning/20' },
+  { id: 'Interview', label: DEFAULT_WORDS.interview, color: 'bg-primary/30' },
+  { id: 'Offer', label: DEFAULT_WORDS.offer, color: 'bg-success/20' },
+  { id: 'Hired', label: DEFAULT_WORDS.hired, color: 'bg-success/30' },
 ]
 
 export function canProgressCandidate(candidate: Pick<Candidate, 'stage'>) {
   return candidate.stage !== 'Offer' && candidate.stage !== 'Hired'
+}
+
+/**
+ * The stages this screen names (`Applied`, `Screened`, ...) and the key the server gives each one (`applied`, `screened`, ...). The stages, their order and what each one means are
+ * fixed; only the WORD on a column, a badge or a count is the organisation's.
+ */
+export const STAGE_KEY_OF: Readonly<Record<CandidateStage, HiringStageKey>> = {
+  Applied: 'applied',
+  Screened: 'screened',
+  Assessment: 'assessment',
+  Interview: 'interview',
+  Offer: 'offer',
+  Hired: 'hired',
+  Rejected: 'rejected',
+}
+
+export const STAGE_OF_KEY: Readonly<Record<HiringStageKey, CandidateStage>> = {
+  applied: 'Applied',
+  screened: 'Screened',
+  assessment: 'Assessment',
+  interview: 'Interview',
+  offer: 'Offer',
+  hired: 'Hired',
+  rejected: 'Rejected',
+}
+
+/** The word each stage is shown with. */
+export type StageLabels = Readonly<Record<CandidateStage, string>>
+
+/** The words in use until the server says otherwise: the owner's seven. A call that fails leaves exactly these on screen. */
+export const DEFAULT_STAGE_LABELS: StageLabels = {
+  Applied: DEFAULT_WORDS.applied,
+  Screened: DEFAULT_WORDS.screened,
+  Assessment: DEFAULT_WORDS.assessment,
+  Interview: DEFAULT_WORDS.interview,
+  Offer: DEFAULT_WORDS.offer,
+  Hired: DEFAULT_WORDS.hired,
+  Rejected: DEFAULT_WORDS.rejected,
+}
+
+/** The word of each stage from the server's list; a stage the list gives no word for, or no list at all, keeps its default word. With every word at its default it is `DEFAULT_STAGE_LABELS` itself. */
+export function stageLabelsOf(entries: readonly HiringStageEntry[] | null | undefined): StageLabels {
+  if (!entries) return DEFAULT_STAGE_LABELS
+
+  const words: Record<CandidateStage, string> = { ...DEFAULT_STAGE_LABELS }
+
+  for (const entry of entries) words[STAGE_OF_KEY[entry.key]] = entry.label
+
+  return (Object.keys(words) as CandidateStage[]).every((stage) => words[stage] === DEFAULT_STAGE_LABELS[stage]) ? DEFAULT_STAGE_LABELS : words
+}
+
+/** `PIPELINE_STAGES` with the organisation's words on its columns. With the default words it is `PIPELINE_STAGES` itself. */
+export function pipelineStagesWith(labels: StageLabels = DEFAULT_STAGE_LABELS): typeof PIPELINE_STAGES {
+  return labels === DEFAULT_STAGE_LABELS ? PIPELINE_STAGES : PIPELINE_STAGES.map((stage) => ({ ...stage, label: labels[stage.id] }))
+}
+
+/** The line under "Applications": today's wording while the first stage keeps its standard word, else the count by the organisation's own word ("5 in New"). */
+export function newlyAppliedLine(count: number, labels: StageLabels): string {
+  return labels.Applied === DEFAULT_STAGE_LABELS.Applied ? `${count} newly applied` : `${count} in ${labels.Applied}`
+}
+
+/** The line under "In Pipeline": today's wording while the interview stage keeps its standard word, else the count by the organisation's own word ("2 in Meeting"). */
+export function interviewingLine(count: number, labels: StageLabels): string {
+  return labels.Interview === DEFAULT_STAGE_LABELS.Interview ? `${count} interviewing` : `${count} in ${labels.Interview}`
 }

@@ -5,11 +5,14 @@
  * (task-evidence-links-view.tsx has the rules and the words). Mounted in edit mode, where the task exists.
  */
 
+import { useProficiencyNames } from '@/hooks/use-proficiency-names'
 import { useTaskCompetencyLinks } from '@/hooks/use-task-competency-links'
 import { TaskEvidenceLinksView } from './task-evidence-links-view'
 
 export function TaskEvidenceLinksPanel({ taskId }: { taskId: number | null }) {
   const state = useTaskCompetencyLinks(taskId)
+  // the level words are the organisation's own (the default set until it rewords a level on the Levels screen)
+  const levelNames = useProficiencyNames()
 
   if (!taskId) {
     return <p className="text-xs text-muted-foreground">Save the task first, then open it to choose what finishing it shows.</p>
@@ -31,6 +34,7 @@ export function TaskEvidenceLinksPanel({ taskId }: { taskId: number | null }) {
       onSave={() => void state.save()}
       onUndo={state.undo}
       onReload={state.reload}
+      levelNames={levelNames}
     />
   )
 }

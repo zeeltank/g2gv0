@@ -90,16 +90,18 @@ describe('Organization Information custom fields', () => {
 
     await waitFor(screen.k, () => screen.k.all('label').some((label) => textOf(label).startsWith(NOTE.label)), 'the organisation custom field')
 
-    const draft = screen.k.all('button').find((button) => textOf(button) === 'Save Draft')
-    assert.ok(draft, 'Save Draft is drawn')
-    await screen.k.click(draft)
+    // The panel has one Save. It had two ("Save Draft" and "Save & Publish") that ran the same function; nothing was ever kept as a draft.
+    const save = screen.k.all('button').find((button) => textOf(button) === 'Save')
+    assert.ok(save, 'Save is drawn')
+    assert.equal(screen.k.all('button').filter((button) => /^Save\b/.test(textOf(button))).length, 1, 'and it is the only Save')
+    await screen.k.click(save)
     assert.equal(saved.length, 0, 'an empty required answer blocks the profile host save')
     assert.match(screen.k.bodyText(), /This field is required\./)
 
     const field = screen.k.all('input').find((input) => input.getAttribute('aria-required') === 'true')
     assert.ok(field, 'the custom input is drawn')
     await typeInto(screen.k, field, 'Statutory note')
-    await screen.k.click(draft)
+    await screen.k.click(save)
     await waitFor(screen.k, () => saved.length === 1, 'the profile save callback')
     assert.deepEqual(saved[0]?.customFields, { '51': 'Statutory note' })
   })

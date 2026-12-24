@@ -37,6 +37,8 @@ export interface TaskEvidenceLinksViewProps {
   onSave: () => void
   onUndo: () => void
   onReload: () => void
+  /** The five levels in the organisation's own words (`useProficiencyNames`); the default set when not given. */
+  levelNames?: Record<number, string>
 }
 
 const nameOf = (item: { name: string | null; code: string | null }) => item.name || item.code || 'A competency'
@@ -64,7 +66,7 @@ export function TaskEvidenceLinksView(props: TaskEvidenceLinksViewProps) {
 
   return (
     <div className="flex flex-col gap-3" data-testid="task-evidence-links">
-      <p className="text-xs text-muted-foreground">{ruleSentence(view.rule)}</p>
+      <p className="text-xs text-muted-foreground">{ruleSentence(view.rule, props.levelNames)}</p>
 
       {draft.length === 0 ? (
         <p className="text-xs text-muted-foreground">{emptySentence(canEdit)}</p>
@@ -87,7 +89,7 @@ export function TaskEvidenceLinksView(props: TaskEvidenceLinksViewProps) {
                         type="button"
                         role="radio"
                         aria-checked={on}
-                        title={levelWord(level)}
+                        title={levelWord(level, props.levelNames)}
                         onClick={() => props.onLevel(link.competency_id, level)}
                         className={cn(
                           'h-7 min-w-8 rounded-md border px-2 text-xs font-semibold',
@@ -108,7 +110,7 @@ export function TaskEvidenceLinksView(props: TaskEvidenceLinksViewProps) {
                   </button>
                 </div>
               ) : (
-                <span className="ml-auto text-xs text-muted-foreground">{levelWord(link.level)}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{levelWord(link.level, props.levelNames)}</span>
               )}
             </li>
           ))}

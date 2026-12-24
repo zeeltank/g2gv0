@@ -11,10 +11,15 @@
  *   - Nothing is required. A rating alone or comments alone is a self-review. The only thing the form itself refuses is more than 5,000 characters of comments.
  *   - What is sent is exactly `self_rating` and `self_comments`: never a manager's, overall or potential rating, never a status or a draft flag, never a person or an
  *     organisation. Who is writing is the bearer token's business, not the body's.
+ *   - Saving and sending are two things. Save keeps the words for the person; "Send to my manager" is what hands the review over. It is on when the form holds a rating or
+ *     some comments (`hasSomethingToSend`), and what the row says in between is "Saved, not sent to your manager yet" (`reviewPillWords`): only for a review the server marks
+ *     open to the person (`can_self_review`), so an older server's rows read as they always did. The send itself sends no body; after it the row is patched with the stage the
+ *     server answered with and no more self-review (`sentPatch`).
  */
 
 import { ratingText, scaleOf } from '@/lib/master-setup/rating-scale'
-import type { PerfReview, SelfReviewPayload } from '@/services/talent/performance'
+import { reviewStageWords, type MyWords } from '@/lib/talent/my-format'
+import type { PerfReview, ReviewStage, SelfReviewPayload } from '@/services/talent/performance'
 import type { MyTalentFailure } from '@/types/my-talent'
 
 export type { SelfReviewPayload }
@@ -22,8 +27,14 @@ export type { SelfReviewPayload }
 /** The most characters of comments the server takes (`max:5000`). */
 export const SELF_COMMENTS_MAX = 5000
 
-/** What the screen says once the server has taken a self-review. */
-export const SAVED_NOTICE = 'Saved. Your manager will read it when your review moves on to them.'
+/** What the screen says once the server has taken a self-review that the person saved. */
+export const SAVED_NOTICE = 'Saved. Press Send to my manager when it is ready.'
+
+/** What the screen says once the server has taken the self-review to the manager (and when it had taken it already). */
+export const SENT_NOTICE = 'Sent. Your manager can read your self-review now.'
+
+/** What a review's status pill says while its words are saved and the manager does not have them yet. */
+export const SAVED_NOT_SENT = 'Saved, not sent to your manager yet'
 
 /** "5,000" for 5000: a count written the same way in every browser. */
 export function formatCount(value: number): string {
@@ -70,6 +81,16 @@ export function hasSavedSelfReview(review: Pick<PerfReview, 'self_rating' | 'sel
 
 export function selfReviewButtonWords(review: Pick<PerfReview, 'self_rating' | 'self_comments'>): string {
   return hasSavedSelfReview(review) ? 'Edit your self-review' : 'Write your self-review'
+}
+
+/**
+ * What the status pill of a review row says. A review the server marks open to its person (`can_self_review`) that already holds a rating or comments is saved but not sent:
+ * the manager cannot read it yet, and the pill says so. Every other review says what its stage says (reviewStageWords), exactly as before: nothing saved, a review the manager
+ * has, and every row of an older server that sends no flag.
+ */
+export function reviewPillWords(review: Pick<PerfReview, 'stage' | 'can_self_review' | 'self_rating' | 'self_comments'>): MyWords {
+  if (canSelfReview(review) && hasSavedSelfReview(review)) return { label: SAVED_NOT_SENT, tone: 'pending' }
+  return reviewStageWords(review.stage)
 }
 
 /* ------------------------------------------------------------------ *
@@ -145,6 +166,33 @@ export function hasChanges(draft: SelfReviewDraft, saved: Pick<PerfReview, 'self
 export function payloadOf(draft: SelfReviewDraft): SelfReviewPayload {
   const comments = normalComments(draft.comments)
   return { self_rating: ratingOf(draft.rating), self_comments: comments === '' ? null : comments }
+}
+
+/** True when the form holds a rating or some comments: the one thing "Send to my manager" needs from the form (the length of the comments is checked on its own). */
+export function hasSomethingToSend(draft: SelfReviewDraft): boolean {
+  return ratingOf(draft.rating) !== null || normalComments(draft.comments) !== ''
+}
+
+/* ------------------------------------------------------------------ *
+ * After it is sent
+ * ------------------------------------------------------------------ */
+
+/** What the row of a review says once the server has taken it to the manager: its stage, and that the person may not write on it any more. */
+export interface SentReview {
+  stage: ReviewStage
+  can_self_review: false
+}
+
+/** The stages a review can be at once it has left the self-review stage (a review that had moved on already answers with the stage it is at). */
+const PAST_SELF_REVIEW: readonly ReviewStage[] = ['manager_review', 'calibration', 'final_review', 'completed']
+
+/**
+ * The patch for the row of a review the server answered a send for. The stage is the one the server says; anything that is not a stage after the self-review one (nothing,
+ * junk, or "self_review" itself) is "manager_review", where a send leads. Nothing else of the answer is taken: the list asked again behind the row says the rest.
+ */
+export function sentPatch(row: Partial<Pick<PerfReview, 'stage'>> | null | undefined): SentReview {
+  const stage = PAST_SELF_REVIEW.find((candidate) => candidate === row?.stage)
+  return { stage: stage ?? 'manager_review', can_self_review: false }
 }
 
 /* ------------------------------------------------------------------ *
