@@ -3,13 +3,13 @@
 import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
 import { FormLayout } from '@/components/shared/scaffolds/form-layout'
 import { Loading, PlainState, Questions, SaveRow, SectionHead } from './parts'
-import { sectionOfPlace } from './profile-model'
+import { isEmergencyQuestion, sectionOfPlace } from './profile-model'
 import type { ProfileDraft } from './use-profile-draft'
 
 /** The organisation's own questions that were placed nowhere in particular (Platform Services, Field settings). Answers are saved with the rest of the Profile. */
 export function MoreSection({ draft }: { draft: ProfileDraft }) {
   const { custom } = draft
-  const placedHere = custom.fields.some((field) => sectionOfPlace(field.section) === 'more')
+  const placedHere = custom.fields.some((field) => sectionOfPlace(field.section) === 'more' && !isEmergencyQuestion(field))
 
   return (
     <FormLayout onSubmit={() => { void draft.save() }}>

@@ -1,8 +1,9 @@
 'use client'
 
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Info } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import {
   categoryLabel,
@@ -64,13 +65,32 @@ export function ScheduleSummary({
       </div>
 
       {differences.length > 0 && (
-        <p className="flex items-start gap-1.5 text-xs text-foreground">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
-          <span>
-            Hours differ from the shift on{' '}
-            {differences.map((entry) => `${WEEKDAY_SHORT[entry.weekday]} (${entry.own}, shift ${entry.shift})`).join(', ')}.
-          </span>
-        </p>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Hours differ from the shift on ${differences.length} ${differences.length === 1 ? 'day' : 'days'}. Show which`}
+              className="inline-flex w-fit items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <AlertTriangle className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
+              Hours differ
+              <Info className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-72 p-3">
+            <p className="text-xs font-medium text-foreground">Hours differ from the shift</p>
+            <ul className="mt-2 flex flex-col gap-1 text-xs text-muted-foreground">
+              {differences.map((entry) => (
+                <li key={entry.weekday} className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium text-foreground">{WEEKDAY_SHORT[entry.weekday]}</span>
+                  <span className="tabular-nums">
+                    {entry.own} <span aria-hidden="true">·</span> shift {entry.shift}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </PopoverContent>
+        </Popover>
       )}
 
       {onChange && (

@@ -100,7 +100,7 @@ describe('the drawer’s tabs', () => {
     const s = await open()
     const names = s.k.all('[role="tab"]').map((tab) => textOf(tab))
 
-    assert.deepEqual(names, ['Profile', 'Attendance', 'Documents', 'Job role', 'Skills and competencies', 'Certificates', 'History'])
+    assert.deepEqual(names, ['Profile', 'Attendance', 'Documents', 'Job role', 'Capability', 'Certificates', 'History'])
     assert.deepEqual(s.tabs.map((tab) => tab.id), ['profile', 'attendance', 'documents', 'job-role', 'skills', 'certificates', 'history'], 'the ids the other tab files are mounted by')
     assert.equal(s.k.all('[role="tablist"]').length, 1)
     assert.equal(textOf(s.k.one('[role="tab"][aria-selected="true"]')), 'Profile')

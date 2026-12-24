@@ -38,7 +38,7 @@ export const DRAWER_TABS = [
   { id: 'attendance', label: 'Attendance' },
   { id: 'documents', label: 'Documents' },
   { id: 'job-role', label: 'Job role' },
-  { id: 'skills', label: 'Skills and competencies' },
+  { id: 'skills', label: 'Capability' },
   { id: 'certificates', label: 'Certificates' },
   { id: 'history', label: 'History' },
 ] as const

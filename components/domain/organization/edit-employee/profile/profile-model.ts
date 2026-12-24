@@ -59,6 +59,13 @@ const SECTION_OF_PLACE: Record<string, SectionId> = {
   additional: 'more',
 }
 
+/**
+ * An organisation's own "emergency contact" question. The Emergency contacts section holds the real, structured list (name, relationship, number), so the loose question is not asked a second
+ * time under More details. Only one that is not required is hidden: a required question that nobody can see would make every save fail. Its stored answers are left alone.
+ */
+export const isEmergencyQuestion = (field: { label: string; key: string; required: boolean }): boolean =>
+  !field.required && /emergenc/i.test(`${field.label} ${field.key}`)
+
 export const sectionOfPlace = (place: string | null | undefined): SectionId => SECTION_OF_PLACE[place ?? 'additional'] ?? 'more'
 
 /** M, F or O as the server stores it, from whatever the record holds; '' when none is recorded (and it stays that way until somebody chooses). */

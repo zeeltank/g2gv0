@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { cn } from '@/lib/utils'
-import { sectionOfPlace, type SectionId } from './profile-model'
+import { isEmergencyQuestion, sectionOfPlace, type SectionId } from './profile-model'
 import type { ProfileDraft } from './use-profile-draft'
 
 /**
@@ -70,7 +70,7 @@ export function Loading({ children, rows = 3 }: { children: string; rows?: numbe
 /** The organisation's own questions placed in one part of the Profile (nothing at all when there are none there). */
 export function Questions({ draft, section }: { draft: ProfileDraft; section: SectionId }) {
   const { custom } = draft
-  const fields = custom.fields.filter((field) => sectionOfPlace(field.section) === section)
+  const fields = custom.fields.filter((field) => sectionOfPlace(field.section) === section && !isEmergencyQuestion(field))
   if (fields.length === 0) return null
   return (
     <CustomFieldsSection

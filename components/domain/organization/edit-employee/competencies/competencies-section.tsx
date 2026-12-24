@@ -12,8 +12,14 @@ import { kasbaRatingService } from '@/services/competency/kasba-rating'
 import type { KasbaRatingItem } from '@/services/organization/employee-profile-service'
 import { Loading, PlainState, SectionHead } from '../profile/parts'
 import { readProblem, statusOf } from '../profile/shared'
+import { changesByMonth, kpisOf, levelBarsOf } from './capability-figures'
+import { CapabilityKpis } from './capability-kpis'
+import { ChangeTrendChart } from './change-trend-chart'
+import { ChartCard } from './chart-card'
 import { LEGEND, flaggedCompetencies, headlineOf, itemTitle, itemsByCompetency, noteToSend, rowStatusOf } from './competency-model'
 import { CompetencyRow } from './competency-row'
+import { HISTORY_REFUSED } from './how-it-changed'
+import { LevelBarsChart } from './level-bars-chart'
 import { StatusChip } from './status-chip'
 import { useCompetencyData } from './use-competency-data'
 import { NO_ROLE } from '../job-role/role-model'
@@ -21,8 +27,9 @@ import { NO_ROLE } from '../job-role/role-model'
 export const COMPETENCIES_REFUSED = "You do not have access to this person's competencies."
 
 /**
- * How this person measures up against what the role requires. The headline and every status come from the one competency answer of the server (/competency/gap); the items
- * behind each competency, and the history, are read beside it and can fail without taking the rows away.
+ * The Capability tab: how this person measures up against what the role requires, on one screen. Four key figures, two animated charts (the level reached against the target, and
+ * how the ratings changed over time), then the competencies themselves. The headline, every status and every figure come from the one competency answer of the server
+ * (/competency/gap); the items behind each competency, and the history, are read beside it and can fail without taking the rest away.
  */
 export function CompetenciesSection({ employee, hasRole, canEdit, canEditDefinition, onNotice }: {
   employee: Employee
@@ -62,7 +69,7 @@ export function CompetenciesSection({ employee, hasRole, canEdit, canEditDefinit
     data.reloadAll()
   }
 
-  const head = <SectionHead title="Competencies" purpose="How this person measures up against what the role requires." />
+  const head = <SectionHead title="Capability" purpose="How this person measures up against what the role requires." />
 
   if (!hasRole) return <div className="space-y-4">{head}<PlainState>{NO_ROLE}</PlainState></div>
   if (data.gap.status === 'loading') return <div className="space-y-4">{head}<Loading>Loading the competencies…</Loading></div>
@@ -87,9 +94,38 @@ export function CompetenciesSection({ employee, hasRole, canEdit, canEditDefinit
   const headline = headlineOf(gap)
   const items = itemsByCompetency(data.items.status === 'ready' ? data.items.value?.data?.items ?? [] : [])
 
+  const history = data.progress.status === 'ready' ? data.progress.value ?? [] : null
+  const kpis = kpisOf(gap, history, data.progress.status === 'loading' ? 'loading the history' : 'history not available')
+  const { bars, total } = levelBarsOf(gap)
+  const trend = changesByMonth(history)
+
+  let trendBody
+  if (data.progress.status === 'loading') {
+    trendBody = <Loading rows={2}>Loading the history…</Loading>
+  } else if (data.progress.status === 'failed') {
+    trendBody = <p className="text-sm text-muted-foreground">{statusOf(data.progress.cause) === 403 ? HISTORY_REFUSED : readProblem(data.progress.cause, 'The history could not be loaded.')}</p>
+  } else if (trend.months.length === 0) {
+    trendBody = <p className="text-sm text-muted-foreground">{(history ?? []).length === 0 ? 'No rating changes have been recorded yet.' : 'None of the recorded changes has a date, so there is nothing to draw over time.'}</p>
+  } else {
+    trendBody = <ChangeTrendChart trend={trend} />
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {head}
+
+      <CapabilityKpis kpis={kpis} />
+
+      <div className="space-y-4">
+        <ChartCard title="Level against target" description="The level reached in each competency, with the level the role asks for marked.">
+          <LevelBarsChart bars={bars} total={total} />
+        </ChartCard>
+        <ChartCard title="How ratings changed" description="Rating changes on record, by month.">
+          {trendBody}
+        </ChartCard>
+      </div>
+
+      <h4 className="text-sm font-medium text-foreground">Competencies</h4>
 
       <ul aria-label="What the labels mean" className="flex flex-wrap items-center gap-2">
         {LEGEND.map((status) => <li key={status}><StatusChip status={status} /></li>)}

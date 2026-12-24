@@ -20,6 +20,8 @@ import { useLoaded } from './profile/use-loaded'
 
 type Filed = { rows: AccountDocument[]; types: DocumentTypeChoices }
 
+const CERTIFICATE_TYPES = ['lms_certificate', 'competency_certificate']
+
 export const DOCUMENTS_REFUSED = "You do not have access to this person's documents."
 
 /** The problem with what was typed for a new document, or null. The title length is the server's own rule (3 to 191). */
@@ -52,7 +54,9 @@ export function DocumentsTab({ employee, canEdit, libraryHref, onNotice, onChang
 
   const { state, reload, refreshing } = useLoaded<Filed>(`documents-${employeeId}`, async () => {
     const response = await accountService.employeeDocuments(context, employeeId, 'files')
-    return { rows: response.data ?? [], types: response.document_types ?? { personnel: {}, organization: {} } }
+    // The certificates the Learning and Competency areas index in the Library have their own tab. A server that does not know `kind` yet sends them here too, so they are left out here as well.
+    const rows = (response.data ?? []).filter((row) => !CERTIFICATE_TYPES.includes(row.document_type ?? ''))
+    return { rows, types: response.document_types ?? { personnel: {}, organization: {} } }
   })
 
   const [adding, setAdding] = useState(false)
