@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { AiFieldAssistant } from '@/components/ai/AiFieldAssistant'
 import {
   Dialog,
   DialogContent,
@@ -384,9 +385,22 @@ export function DepartmentCreateWizard({
                 />
               </div>
               <div className="space-y-2">
-                <label htmlFor="wizard-description" className="text-sm font-medium text-foreground">
-                  Description <span className="font-normal text-muted-foreground">(optional)</span>
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="wizard-description" className="text-sm font-medium text-foreground">
+                    Description <span className="font-normal text-muted-foreground">(optional)</span>
+                  </label>
+                  <AiFieldAssistant
+                    value={description}
+                    onApply={setDescription}
+                    fieldType="description"
+                    label="Department description"
+                    module="organization"
+                    page="Create department"
+                    entityType="department"
+                    related={name.trim() ? { Department: name.trim() } : undefined}
+                    disabled={isSaving}
+                  />
+                </div>
                 <textarea
                   id="wizard-description"
                   value={description}

@@ -4,7 +4,7 @@ import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Loader2, Plus } from 'lucide-react'
+import { Loader2, Plus, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
@@ -18,6 +18,7 @@ import { outreachService, type OutreachApi } from '@/services/signals/outreach'
 import type { OutreachCompany, OutreachPerson } from '@/services/signals/outreach-types'
 import { useAssignableEmployees } from '@/components/domain/crm/lead-employees'
 import { AddCompanyDialog } from './add-company-dialog'
+import { ImportListDialog } from './import-list-dialog'
 import type { MessageChannel } from '@/components/domain/crm/bulk-send-message-dialog'
 import { OutreachBulkBar } from './outreach-bulk-bar'
 import { OutreachSendDialog, sendRefusal, type SendRequest } from './outreach-send'
@@ -62,6 +63,7 @@ export function OutreachCompanies({ service = outreachService, listState, action
   const [notice, setNotice] = useState<OutreachNotice | null>(null)
   const [busy, setBusy] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [writing, setWriting] = useState<OutreachPerson[] | null>(null)
   const [sending, setSending] = useState<SendRequest | null>(null)
 
@@ -149,10 +151,16 @@ export function OutreachCompanies({ service = outreachService, listState, action
   }
 
   const actions = (
-    <Button onClick={() => setAddOpen(true)}>
-      <Plus className="mr-1.5 size-4" aria-hidden="true" />
-      Add company
-    </Button>
+    <>
+      <Button variant="outline" onClick={() => setImportOpen(true)}>
+        <Upload className="mr-1.5 size-4" aria-hidden="true" />
+        Import list
+      </Button>
+      <Button onClick={() => setAddOpen(true)}>
+        <Plus className="mr-1.5 size-4" aria-hidden="true" />
+        Add company
+      </Button>
+    </>
   )
   const narrowed = state.search.trim() !== '' || state.chip !== 'all'
 
@@ -260,6 +268,18 @@ export function OutreachCompanies({ service = outreachService, listState, action
         service={service}
         onSaved={(company) => {
           setNotice({ tone: 'success', text: `${company.name} was added.`, href: outreachCompanyHref(company.id, 'people'), linkText: 'Add people to it' })
+          list.reload()
+        }}
+      />
+
+      <ImportListDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        service={service}
+        filters={filters}
+        facets={list.facets}
+        onImported={(summary) => {
+          setNotice({ tone: 'success', text: `Imported ${summary.companies_created} new ${summary.companies_created === 1 ? 'company' : 'companies'} and ${summary.people_created} new ${summary.people_created === 1 ? 'person' : 'people'}.` })
           list.reload()
         }}
       />

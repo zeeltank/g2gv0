@@ -1,6 +1,7 @@
 import { apiClient } from '@/services/core'
+import type { ImportScope } from '@/lib/signals/outreach-import-model'
 import type {
-  AssignBody, ConsentBody, ConvertToLeadResponse, FindContactsResponse, NewCompanyBody, NewPersonBody, OutreachCompany, OutreachCompanyDetail, OutreachListQuery,
+  AssignBody, ConsentBody, ConvertToLeadResponse, FindContactsResponse, ImportRowsResponse, NewCompanyBody, NewPersonBody, OutreachCompany, OutreachCompanyDetail, OutreachListQuery,
   OutreachListResponse, OutreachOneResponse, OutreachPerson, PersonMessage, UpdateCompanyBody, UpdatePersonBody, WriteMessagesBody, WriteMessagesResponse,
 } from './outreach-types'
 
@@ -27,6 +28,8 @@ export interface OutreachApi {
   /** One DRAFT per person. Nothing is submitted, approved or sent. */
   writeMessages(body: WriteMessagesBody): Promise<WriteMessagesResponse>
   personMessages(personId: number): Promise<{ status: number; data: PersonMessage[] }>
+  /** A customer list read from a file. `dryRun` shows what would be added and stores nothing. */
+  importRows(rows: Array<Record<string, string>>, dryRun: boolean, scope?: ImportScope): Promise<ImportRowsResponse>
 }
 
 const BASE = '/signals/outreach'
@@ -65,4 +68,5 @@ export const outreachService: OutreachApi = {
   convertToLead: (companyId, body) => apiClient.post(`${BASE}/companies/${id(companyId)}/convert-to-lead`, body ?? {}),
   writeMessages: (body) => apiClient.post(`${BASE}/message-drafts`, body),
   personMessages: (personId) => apiClient.get(`${BASE}/people/${id(personId)}/messages`),
+  importRows: (rows, dryRun, scope) => apiClient.post(`${BASE}/import`, { rows, dry_run: dryRun, ...(scope && Object.keys(scope).length > 0 ? { scope } : {}) }),
 }
