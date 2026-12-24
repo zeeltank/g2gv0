@@ -396,7 +396,7 @@ export function ResultBanner({
         'flex items-start justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm',
         result.ok
           ? 'border-success/30 bg-success/10 text-success'
-          : 'border-destructive/30 bg-destructive/10 text-destructive',
+          : 'border-destructive/30 bg-card text-foreground',
       )}
     >
       <span>{result.message}</span>

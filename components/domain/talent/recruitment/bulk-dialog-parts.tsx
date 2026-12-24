@@ -77,7 +77,7 @@ export function BulkRefusal({ title, sentence, onClose, onCloseAutoFocus }: { ti
         </Button>
       }
     >
-      <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+      <p role="alert" className="rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm text-foreground">
         {sentence}
       </p>
     </BulkDialogFrame>
@@ -116,7 +116,7 @@ export function failureSentence(failure: BulkFailure | null, options: { refused:
 export function FailureAlert({ sentence }: { sentence: string | null }) {
   if (!sentence) return null
   return (
-    <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+    <p role="alert" className="rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm text-foreground">
       {sentence}
     </p>
   )
@@ -126,7 +126,7 @@ export function FailureAlert({ sentence }: { sentence: string | null }) {
 export function LoadFailure({ failure, what, refused, onRetry }: { failure: BulkFailure; what: string; refused: string; onRetry: () => void }) {
   const denied = failure.kind === 'refused'
   return (
-    <div role="alert" className="flex flex-col items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+    <div role="alert" className="flex flex-col items-start gap-2 rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm text-foreground">
       <span>{denied ? refused : `${what} ${failure.message}`}</span>
       {!denied && (
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>

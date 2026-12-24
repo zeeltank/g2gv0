@@ -480,7 +480,7 @@ export function JobPostingForm({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-5">
-      {message && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{message}</div>}
+      {message && <div role="alert" className="rounded-lg border border-destructive/30 bg-card p-3 text-sm text-foreground">{message}</div>}
       <fieldset disabled={readOnly || saving} className="grid gap-4 sm:grid-cols-2">
         {field('department', 'Department', <Select id="jp-department" value={form.department} onChange={(value) => change('department', value)} placeholder={loadingDepartments ? 'Loading departments...' : 'Select department'} options={departments.map((item) => ({ label: item.department, value: item.id }))} />)}
         {fieldRequired('title', 'Job Title', <Select id="jp-title" value={form.title} onChange={(value) => change('title', value)} disabled={!form.department} placeholder={loadingRoles ? 'Loading job roles...' : 'Select job title'} options={roles.map((item) => ({ label: item.jobrole, value: item.id }))} />)}

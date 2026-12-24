@@ -198,7 +198,7 @@ function CandidateCalendar({
                     type="button"
                     onClick={() => candidate && onCandidateClick(candidate)}
                     disabled={!candidate}
-                    className={cn('w-full rounded border px-2 py-1 text-left text-[11px] transition-colors', record.status?.toLowerCase() === 'cancelled' ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-primary/20 bg-primary/5 text-foreground', candidate && 'hover:border-primary/50')}
+                    className={cn('w-full rounded border px-2 py-1 text-left text-[11px] transition-colors', record.status?.toLowerCase() === 'cancelled' ? 'border-destructive/30 bg-card text-foreground' : 'border-primary/20 bg-primary/5 text-foreground', candidate && 'hover:border-primary/50')}
                   >
                     <span className="block truncate font-semibold">{name}</span>
                     <span className="block truncate text-muted-foreground">{record.time || 'Time not set'} · {record.status || 'Scheduled'}</span>

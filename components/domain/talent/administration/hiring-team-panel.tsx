@@ -227,16 +227,16 @@ export function HiringTeamPanel() {
         </div>
 
         {loadError && (
-          <div className="flex items-start gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-3">
+          <div className="flex items-start gap-2 border-b border-destructive/30 bg-card px-4 py-3">
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <p className="text-xs text-destructive">{loadError}</p>
+            <p className="text-xs text-foreground">{loadError}</p>
           </div>
         )}
 
         {addedNotice && (
-          <div role="alert" className="flex items-start gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-3">
+          <div role="alert" className="flex items-start gap-2 border-b border-destructive/30 bg-card px-4 py-3">
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <p className="text-xs text-destructive">{addedNotice}</p>
+            <p className="text-xs text-foreground">{addedNotice}</p>
           </div>
         )}
 
@@ -451,9 +451,9 @@ function AddMemberDialog({
         </DialogHeader>
 
         {error && (
-          <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2">
+          <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-card px-3 py-2">
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <p className="text-xs text-destructive">{error}</p>
+            <p className="text-xs text-foreground">{error}</p>
           </div>
         )}
 

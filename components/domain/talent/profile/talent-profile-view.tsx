@@ -350,7 +350,7 @@ export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps)
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {screening.skill_gaps.map((g, i) => (
-                          <span key={`${g}-${i}`} className="rounded-full bg-destructive/10 px-2 py-1 text-[10px] font-semibold text-destructive">
+                          <span key={`${g}-${i}`} className="rounded-full border border-destructive/40 bg-card px-2 py-1 text-[10px] font-semibold text-foreground">
                             {g}
                           </span>
                         ))}

@@ -298,7 +298,7 @@ function EditorForm({
           )}
 
           {formError && (
-            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm text-foreground">
               {formError}
             </p>
           )}

@@ -234,7 +234,7 @@ export function CandidateApplicationForm({
       <div className="space-y-6">
         <p
           role={savedNotice.screening === 'failed' ? 'alert' : 'status'}
-          className={savedNotice.screening === 'failed' ? 'rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive' : 'rounded-lg border border-border bg-muted/30 p-3 text-sm text-foreground'}
+          className={savedNotice.screening === 'failed' ? 'rounded-lg border border-destructive/30 bg-card p-3 text-sm text-foreground' : 'rounded-lg border border-border bg-muted/30 p-3 text-sm text-foreground'}
         >
           {applicationNotice(savedNotice.text, savedNotice.screening)}
         </p>
@@ -247,7 +247,7 @@ export function CandidateApplicationForm({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-6">
-      {message && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{message}</div>}
+      {message && <div className="rounded-lg border border-destructive/30 bg-card p-3 text-sm text-foreground">{message}</div>}
       {field('job_id', 'Job Opening', <div className="space-y-2">
         <Select
           id="ca-job_id"

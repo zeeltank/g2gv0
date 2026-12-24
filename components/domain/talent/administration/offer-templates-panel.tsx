@@ -117,7 +117,7 @@ export function OfferTemplatesPanel() {
         )}
 
         {rows !== undefined && list.failure && (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/30 bg-card px-4 py-3 text-sm text-foreground">
             <span>The list could not be refreshed. {list.failure.message}</span>
             <Button variant="outline" size="sm" onClick={list.retry}>
               Retry

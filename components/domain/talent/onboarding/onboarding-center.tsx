@@ -60,6 +60,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
 import { EMPLOYEE_DIRECTORY_ACCESS_LINK, TALENT_RECRUITMENT_ACCESS_LINK } from '@/lib/gtg-navigation'
 import {
@@ -91,6 +92,8 @@ import {
   DocumentsSheet,
   JourneyListSheet,
   JourneySheet,
+  LinkEmployeeDialog,
+  LinkEmployeeStrip,
   NotesSheet,
   ProbationDecisionDialog,
   ProbationWindowDialog,
@@ -246,6 +249,9 @@ export function OnboardingManagementCenter() {
   const [editingTask, setEditingTask] = React.useState<OnbTask | null>(null)
   const [journeySheetOpen, setJourneySheetOpen] = React.useState(false)
   const [editingJourney, setEditingJourney] = React.useState<OnbJourney | null>(null)
+  // "Link employee": the small dialog that puts a journey with no employee record on one. Opened from a button, so focus is given back to it by hand (hooks/use-return-focus.ts).
+  const [linkOpen, setLinkOpen] = React.useState(false)
+  const linkFocus = useReturnFocus()
   const [offerDialogOpen, setOfferDialogOpen] = React.useState(false)
   const consumedOfferId = React.useRef<string | null>(null)
   // The id the address bar was last cleaned of, so the replace happens once per handoff.
@@ -591,13 +597,21 @@ export function OnboardingManagementCenter() {
         )}
 
         {optionsError && (
-          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3">
-            <span className="text-sm text-destructive">{optionsError}</span>
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card px-4 py-3">
+            <span className="text-sm text-foreground">{optionsError}</span>
             <Button variant="outline" size="sm" onClick={retryOptions}>
               Retry
             </Button>
           </div>
         )}
+
+        <LinkEmployeeStrip
+          journey={journey}
+          onLink={(event) => {
+            linkFocus.remember(event.currentTarget)
+            setLinkOpen(true)
+          }}
+        />
 
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
           <div className="flex flex-col gap-6 xl:col-span-9">
@@ -615,9 +629,9 @@ export function OnboardingManagementCenter() {
                 ))}
 
               {!kpisLoading && kpisError && (
-                <Card className="col-span-full border-destructive/30 bg-destructive/5 shadow-sm">
+                <Card className="col-span-full border-destructive/30 bg-card shadow-sm">
                   <CardContent className="flex items-center justify-between gap-3 p-4">
-                    <span className="text-sm text-destructive">{kpisError}</span>
+                    <span className="text-sm text-foreground">{kpisError}</span>
                     <Button variant="outline" size="sm" onClick={retryKpis}>
                       Retry
                     </Button>
@@ -1106,7 +1120,7 @@ export function OnboardingManagementCenter() {
                     <Card className="shadow-sm">
                       <CardContent className="p-4">
                         {wsError && (
-                          <p className="mb-3 flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                          <p className="mb-3 flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
                             {wsError}
                             <Button variant="outline" size="sm" onClick={retryWorkstreamData}>
                               Retry
@@ -1284,15 +1298,38 @@ export function OnboardingManagementCenter() {
         saving={mutations.saving}
         onClose={() => setJourneySheetOpen(false)}
         onSubmit={async (payload) => {
-          const outcome = await report(
+          // Not routed through report(): a refusal (422) belongs INSIDE the sheet, where the person is looking, not only in a banner behind the overlay.
+          const outcome = await (
             editingJourney
               ? mutations.updateJourney(editingJourney.id, payload)
-              : mutations.createJourney(payload),
+              : mutations.createJourney(payload)
           )
-          if (!outcome.ok) return
+          if (!outcome.ok) return outcome
+          setResult(outcome)
+          bumpRefresh()
           setJourneySheetOpen(false)
           // Land on the journey that was just created, so Add Task works next.
           if (!editingJourney && outcome.id) selectJourney(outcome.id)
+          return outcome
+        }}
+      />
+
+      <LinkEmployeeDialog
+        open={linkOpen}
+        journey={journey}
+        options={options}
+        saving={mutations.saving}
+        onClose={() => setLinkOpen(false)}
+        onCloseAutoFocus={linkFocus.onCloseAutoFocus}
+        onSubmit={async (employeeId) => {
+          if (!journey) return { ok: false, message: 'Choose a journey first.' }
+          // Not routed through report(): a refusal (422) belongs INSIDE the dialog, where the person is looking, not only in a banner behind the overlay.
+          const outcome = await mutations.updateJourney(journey.id, { employee_id: employeeId })
+          if (!outcome.ok) return outcome
+          setResult(outcome)
+          bumpRefresh()
+          setLinkOpen(false)
+          return outcome
         }}
       />
 
