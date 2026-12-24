@@ -1,0 +1,62 @@
+'use client'
+
+/**
+ * Client for the competency course autopilot — `/orchestration/competency-autopilot`.
+ *
+ * When an administrator switches it on, the Course Builder agent team prepares a DRAFT course for every competency that no
+ * course develops yet (a new competency is picked up on the next cycle). It never publishes.
+ */
+
+import { aiRequest } from './client'
+
+export interface AutopilotWaiting {
+  id: number
+  name: string
+  state: 'waiting' | 'failed' | 'partial' | string
+  attempts: number
+  reason: string | null
+  last: string | null
+}
+
+export interface AutopilotCreated {
+  competency_id: number
+  name: string
+  course_id: number
+  at: string | null
+}
+
+export interface AutopilotStatus {
+  enabled: boolean
+  department_id: number | null
+  batch: number
+  modules: number
+  lessons: number
+  questions: number
+  language: string
+  switched_on_at: string | null
+  last_run: { at: string; created: number; stopped: string | null; looked_at: number } | null
+  competencies: number
+  without_course: number
+  waiting: AutopilotWaiting[]
+  created: AutopilotCreated[]
+  departments: { id: number; label: string }[]
+  schedule: string
+}
+
+export interface AutopilotRun {
+  ran: boolean
+  reason?: string
+  created: { competency: string; course_id: number; title: string }[]
+  stopped?: string | null
+  looked_at?: number
+  without_course_left?: number
+}
+
+const BASE = '/orchestration/competency-autopilot'
+
+export const getAutopilot = () => aiRequest<AutopilotStatus>(BASE, 'GET')
+
+export const saveAutopilot = (input: Partial<Pick<AutopilotStatus, 'enabled' | 'department_id' | 'batch' | 'modules' | 'lessons' | 'questions' | 'language'>>) =>
+  aiRequest<AutopilotStatus>(BASE, 'POST', input)
+
+export const runAutopilotNow = () => aiRequest<AutopilotRun>(`${BASE}/run`, 'POST', {})
