@@ -137,8 +137,8 @@ export default function OfferResponsePage({ params }: { params: Promise<{ token:
               </h2>
               <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
                 {done === 'accepted'
-                  ? `Thank you${offer.candidate_name ? `, ${offer.candidate_name}` : ''}. The hiring team has been notified and will be in touch about your first day.`
-                  : 'Thank you for letting us know. The hiring team has been notified.'}
+                  ? `Thank you${offer.candidate_name ? `, ${offer.candidate_name}` : ''}. Your acceptance has been recorded. The hiring team will be in touch about your first day.`
+                  : 'Thank you for letting us know. Your answer has been recorded.'}
               </p>
             </section>
           ) : (

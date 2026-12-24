@@ -22,7 +22,7 @@ import {
   Info,
   ChevronDown,
   LayoutList,
-  Download,
+  Printer,
   ArrowUpCircle,
   Minus,
   ArrowRight,
@@ -75,6 +75,7 @@ import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-acces
 import { useOrgReference } from '../onboarding/org-reference'
 import { WorkLocationField } from '../onboarding/work-location-field'
 import { toIsoDate } from '../onboarding/date-value'
+import { heldBackSentence, successorChoices } from '@/lib/talent/succession-choices'
 import { ChoiceField, gradeChoices } from './mobility-fields'
 
 import {
@@ -320,6 +321,10 @@ export function MobilityManagementCenter() {
   const [formError, setFormError] = useState<string | null>(null)
 
   const roleOptions = filters?.jobroles ?? []
+  // The successor picker: everyone except the people who already hold the chosen critical role (the server refuses them too, contract C3), and the sentence that says why somebody is
+  // missing. A nomination that is being edited keeps its person as it is: the picker is locked and must still show them.
+  const successorPeople = editingSuccessionId ? (filters?.employees ?? []) : successorChoices(filters?.employees ?? [], successorForm.critical_jobrole_id)
+  const heldBackNote = heldBackSentence((filters?.employees?.length ?? 0) - successorPeople.length)
   // The grade drop-downs: the organisation's own ladder when it has saved one (each grade with its designation, and no "Add a new grade"), else the grades already typed on the jobs.
   const { options: gradeOptions, addLabel: addGradeLabel } = gradeChoices(filters)
 
@@ -637,6 +642,7 @@ export function MobilityManagementCenter() {
       status: 'Active'
     })
     setEditingSuccessionId(null)
+    setFormError(null)
   }
 
   // Open the dialog on an existing nomination rather than a blank one.
@@ -650,6 +656,7 @@ export function MobilityManagementCenter() {
     })
     setEditingSuccessionId(Number(item.id))
     setActionFeedback(null)
+    setFormError(null)
     setIsNominateSuccessorOpen(true)
   }
 
@@ -657,9 +664,11 @@ export function MobilityManagementCenter() {
   const handleNominateSuccessorSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setActionFeedback(null)
+    setFormError(null)
 
     if (!successorForm.critical_jobrole_id || !successorForm.successor_user_id) {
-      setActionFeedback({ kind: 'error', message: 'Choose both a critical role and the person succeeding into it.' })
+      // In the dialog, where the person is looking, not in the banner behind the overlay.
+      setFormError('Choose both a critical role and the person succeeding into it.')
       return
     }
 
@@ -687,14 +696,12 @@ export function MobilityManagementCenter() {
         })
       } else {
         // The else that was missing. A refused save now says so instead of
-        // leaving the dialog open and silent.
-        setActionFeedback({
-          kind: 'error',
-          message: (res as any)?.message || 'The nomination could not be saved.'
-        })
+        // leaving the dialog open and silent, and says it in the dialog.
+        setFormError((res as any)?.message || 'The nomination could not be saved.')
       }
     } catch (err: any) {
-      setActionFeedback({ kind: 'error', message: err?.message || 'Failed to save the nomination.' })
+      // A 422 (the person already holds the role, is not in the organisation, is already nominated) carries the server's own sentence in its message.
+      setFormError(err?.message || 'Failed to save the nomination.')
     }
   }
 
@@ -1047,7 +1054,7 @@ export function MobilityManagementCenter() {
           </div>
           <div className="flex items-center gap-2 relative">
             <Button variant="outline" className="flex items-center gap-2 h-9" onClick={() => window.print()}>
-              <Download className="size-4" /> Export
+              <Printer className="size-4" /> Print
             </Button>
             
             <div className="flex items-center">
@@ -1068,7 +1075,7 @@ export function MobilityManagementCenter() {
                   </button>
                   <button
                     className="w-full text-left rounded-md px-3 py-1.5 text-xs text-foreground hover:bg-accent transition"
-                    onClick={() => { setIsNominateSuccessorOpen(true); setIsSplitMenuOpen(false); }}
+                    onClick={() => { setFormError(null); setIsNominateSuccessorOpen(true); setIsSplitMenuOpen(false); }}
                   >
                     Nominate Successor
                   </button>
@@ -1620,9 +1627,6 @@ export function MobilityManagementCenter() {
                   <Card className="shadow-sm border-border/60">
                     <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
                       <CardTitle className="text-xs font-semibold">Talent Movement Summary</CardTitle>
-                      <div className="flex items-center gap-1 text-[10px] text-muted-foreground cursor-pointer">
-                        This Quarter <ChevronDown className="size-3" />
-                      </div>
                     </CardHeader>
                     <CardContent className="p-4 pt-4 flex items-center gap-6">
                       {/* THE RING IS NOW THE DATA.
@@ -1687,9 +1691,6 @@ export function MobilityManagementCenter() {
                   <Card className="shadow-sm border-border/60">
                     <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
                       <CardTitle className="text-xs font-semibold">Succession Coverage</CardTitle>
-                      <div className="flex items-center gap-1 text-[10px] text-muted-foreground cursor-pointer">
-                        All Critical Roles <ChevronDown className="size-3" />
-                      </div>
                     </CardHeader>
                     <CardContent className="p-4 pt-4 flex items-center gap-6">
                       {/* Same treatment as the movement card above. "No Successor"
@@ -1750,9 +1751,6 @@ export function MobilityManagementCenter() {
                   <Card className="shadow-sm border-border/60">
                     <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
                       <CardTitle className="text-xs font-semibold">Top Departments by Mobility</CardTitle>
-                      <div className="flex items-center gap-1 text-[10px] text-muted-foreground cursor-pointer">
-                        This Quarter <ChevronDown className="size-3" />
-                      </div>
                     </CardHeader>
                     <CardContent className="p-4 pt-3 flex flex-col justify-center gap-2.5 h-[120px]">
                       {overview.charts.top_departments.length ? overview.charts.top_departments.map((row) => (
@@ -2032,7 +2030,7 @@ export function MobilityManagementCenter() {
                         <Edit2 className="size-3.5 mr-1" /> Edit Job
                       </Button>
                       {selectedJob.status !== 'Closed' && (
-                        <Button variant="outline" size="sm" className="h-8 text-[11px] text-destructive hover:bg-destructive/10" onClick={() => handleCloseJob(selectedJob.id)}>
+                        <Button variant="outline" size="sm" className="h-8 border-destructive/40 text-[11px] text-foreground hover:border-destructive" onClick={() => handleCloseJob(selectedJob.id)}>
                           <PowerOff className="size-3.5 mr-1" /> Close Job
                         </Button>
                       )}
@@ -2634,7 +2632,7 @@ export function MobilityManagementCenter() {
               <Button type="submit">Create Vacancy</Button>
             </div>
             {formError && isCreateJobOpen && (
-              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <p role="alert" className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
                 {formError}
               </p>
             )}
@@ -2771,7 +2769,7 @@ export function MobilityManagementCenter() {
               <Button type="submit">Save Changes</Button>
             </div>
             {formError && isEditJobOpen && (
-              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <p role="alert" className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
                 {formError}
               </p>
             )}
@@ -2820,7 +2818,7 @@ export function MobilityManagementCenter() {
               />
             </div>
             {formError && (
-              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <p role="alert" className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
                 {formError}
               </p>
             )}
@@ -2879,7 +2877,12 @@ export function MobilityManagementCenter() {
               <Label>Select Critical Job Role</Label>
               <Select
                 value={successorForm.critical_jobrole_id}
-                onChange={(val: string) => setSuccessorForm({ ...successorForm, critical_jobrole_id: val })}
+                onChange={(val: string) => setSuccessorForm({
+                  ...successorForm,
+                  critical_jobrole_id: val,
+                  // Somebody who holds the newly chosen role cannot be its successor, so a person picked for the old role is not carried over to it.
+                  successor_user_id: successorChoices(filters?.employees ?? [], val).some((person) => person.value === successorForm.successor_user_id) ? successorForm.successor_user_id : '',
+                })}
                 options={filters?.jobroles || []}
                 placeholder="Select Critical Role"
                 disabled={Boolean(editingSuccessionId)}
@@ -2891,10 +2894,11 @@ export function MobilityManagementCenter() {
               <Select
                 value={successorForm.successor_user_id}
                 onChange={(val: string) => setSuccessorForm({ ...successorForm, successor_user_id: val })}
-                options={filters?.employees || []}
+                options={successorPeople}
                 placeholder="Select Successor"
                 disabled={Boolean(editingSuccessionId)}
               />
+              {heldBackNote && <p className="text-[11px] text-muted-foreground">{heldBackNote}</p>}
             </div>
 
             {/* Why those two are locked. The endpoint accepts readiness,
@@ -2942,6 +2946,11 @@ export function MobilityManagementCenter() {
               <Label htmlFor="emergency-successor" className="cursor-pointer">Mark as Emergency Successor (first contact backup)</Label>
             </div>
 
+            {formError && (
+              <p role="alert" className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
+                {formError}
+              </p>
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsNominateSuccessorOpen(false)}>Cancel</Button>
               <Button type="submit">{editingSuccessionId ? 'Save Changes' : 'Nominate'}</Button>
@@ -3039,7 +3048,7 @@ export function MobilityManagementCenter() {
             </div>
 
             {formError && (
-              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <p role="alert" className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
                 {formError}
               </p>
             )}
@@ -3143,7 +3152,7 @@ export function MobilityManagementCenter() {
             </div>
 
             {formError && (
-              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <p role="alert" className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
                 {formError}
               </p>
             )}

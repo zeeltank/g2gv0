@@ -10,34 +10,20 @@
  * posts it as the offered salary. A reviewer looking at the form sees a dash and
  * assumes it means "empty".
  *
- * The function is re-declared below rather than imported, because the source is
- * TSX and this runs under plain node with no build step. That is a real
- * duplication risk, so the copy is kept to the exact body of the original and
- * the test asserts the ORIGINAL's source still matches — see `sourceMatches`.
+ * It runs THE REAL FUNCTION. This file used to hold a copy of it, and the copy
+ * went stale (the real one seeds a plain number of whole rupees and counts the
+ * joining date in the viewer's own calendar), so its last check failed while the
+ * product was right. The source is TSX, so it needs the same loader the tests use:
  *
- *   node scripts/offer-defaults.test.mjs
+ *   node --import tsx scripts/offer-defaults.test.mjs
+ *
+ * The same behaviour is also pinned inside `npm test` by
+ * lib/talent-recruitment-contract.test.ts; this script is the quick one to run on
+ * its own.
  */
 
-import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-
-const SOURCE = 'components/domain/talent/recruitment/recruitment-action-drawer.tsx'
-
-// ── the copy under test ──────────────────────────────────────────────────────
-function buildOfferDefaults(candidate, jobs, today = new Date()) {
-  const matchingJob = candidate.jobId
-    ?? jobs.find((job) => job.title === candidate.jobOpening)?.id
-
-  const expected = candidate.expectedCtc
-  const salary = expected && expected !== '\u2014' ? expected : ''
-
-  return {
-    application_id: candidate.id,
-    job_id: matchingJob ? String(matchingJob) : '',
-    salary,
-    start_date: new Date(today.getTime() + 28 * 86_400_000).toISOString().slice(0, 10),
-  }
-}
+import { buildOfferDefaults } from '../components/domain/talent/recruitment/recruitment-action-drawer.tsx'
 
 const JOBS = [
   { id: '11', title: 'Cyber Risk Manager' },
@@ -58,15 +44,25 @@ const check = (label, fn) => {
 
 console.log('buildOfferDefaults\n')
 
-check('a stated expected salary is seeded', () => {
+check('it is the real function, not a copy', () => {
+  assert.equal(typeof buildOfferDefaults, 'function')
+})
+
+check('a stated expected salary is seeded as a plain number of rupees', () => {
   const out = buildOfferDefaults(
     { id: '5', jobId: '11', jobOpening: 'Cyber Risk Manager', expectedCtc: '12,00,000' }, JOBS)
-  assert.equal(out.salary, '12,00,000')
+  assert.equal(out.salary, '1200000')
+})
+
+check('a range or a sentence is not guessed at: it leaves the salary blank', () => {
+  const out = buildOfferDefaults(
+    { id: '5', jobId: '11', jobOpening: 'Cyber Risk Manager', expectedCtc: '₹80,000 - ₹100,000' }, JOBS)
+  assert.equal(out.salary, '', `seeded ${JSON.stringify(out.salary)} from a range`)
 })
 
 check("the em-dash sentinel leaves salary BLANK, not '—'", () => {
   const out = buildOfferDefaults(
-    { id: '5', jobId: '11', jobOpening: 'Cyber Risk Manager', expectedCtc: '\u2014' }, JOBS)
+    { id: '5', jobId: '11', jobOpening: 'Cyber Risk Manager', expectedCtc: '—' }, JOBS)
   assert.equal(out.salary, '', `seeded ${JSON.stringify(out.salary)} instead of empty`)
 })
 
@@ -92,8 +88,9 @@ check('an unmatched job leaves job_id blank rather than guessing', () => {
   assert.equal(out.job_id, '')
 })
 
-check('start_date is 28 days out, as plain YYYY-MM-DD', () => {
-  const out = buildOfferDefaults({ id: '5' }, JOBS, new Date('2026-01-01T00:00:00Z'))
+check('start_date is 28 days out, as plain YYYY-MM-DD in the viewer\'s own calendar', () => {
+  // Local noon, so the answer is the same in every time zone.
+  const out = buildOfferDefaults({ id: '5' }, JOBS, new Date(2026, 0, 1, 12, 0, 0))
   assert.equal(out.start_date, '2026-01-29')
   assert.match(out.start_date, /^\d{4}-\d{2}-\d{2}$/)
 })
@@ -102,22 +99,6 @@ check('reportmanager is NOT pre-filled', () => {
   const out = buildOfferDefaults({ id: '5', jobId: '11' }, JOBS)
   assert.equal(out.reportmanager, undefined,
     'the requisition raiser is not the reporting manager - see the function docblock')
-})
-
-/*
- * The copy above must not drift from the real implementation. Rather than
- * compare whole bodies (whitespace churn would make it useless), assert the
- * source still contains the two lines that carry the behaviour.
- */
-check('the real implementation still has the em-dash guard', () => {
-  const src = readFileSync(SOURCE, 'utf8')
-  assert.ok(src.includes('export function buildOfferDefaults'),
-    'buildOfferDefaults was renamed or inlined - this test is now testing nothing')
-  assert.ok(/expected !== '\\u2014'/.test(src) || /expected !== '—'/.test(src),
-    'the em-dash guard is gone from the real implementation')
-  assert.ok(!/reportmanager:/.test(src.slice(src.indexOf('export function buildOfferDefaults'),
-    src.indexOf('export function buildOfferDefaults') + 1800)),
-    'reportmanager is being pre-filled again')
 })
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`)

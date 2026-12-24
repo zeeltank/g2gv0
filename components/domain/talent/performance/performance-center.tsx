@@ -46,6 +46,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { DatePicker } from '@/components/ui/date-picker'
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
@@ -104,6 +105,8 @@ import { PerformanceSidebar, type SidebarTabId } from './performance-sidebar'
 import { NineBoxGrid } from './nine-box-grid'
 import { tabForPathname } from './performance-route'
 import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
+// A day the product DatePicker hands back, as the "YYYY-MM-DD" text the forms keep and send: the person's own calendar, never UTC.
+import { toIsoDate } from '../onboarding/date-value'
 import { PerformanceWorkflowsPanel } from './performance-workflows-panel'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
 import { MyPerformance } from './my-performance'
@@ -223,6 +226,27 @@ function activeFilters(state: Record<string, string | number>) {
 
 function withAll(options: Array<{ value: string; label: string }>, allLabel: string) {
   return [{ value: ALL, label: allLabel }, ...options]
+}
+
+/**
+ * What the calibration lock asks before it runs, in the words of what it does (PerformanceCalibrationController@lock): the session's ratings are frozen, and every
+ * review in it that has a calibrated rating moves on to Final Review. Without force the server refuses while anyone in the session has no calibrated rating; with it
+ * the session is locked anyway and those reviews are not moved.
+ */
+export function calibrationLockPrompt(force: boolean, sessionName?: string | null) {
+  const session = sessionName?.trim() || 'The session'
+  const effect = `${session} is locked: its ratings can no longer be changed, and every review in it that has a calibrated rating moves on to Final Review.`
+  return force
+    ? {
+      title: 'Force-lock this calibration session?',
+      description: `${effect} Some people in it have no calibrated rating yet; their reviews are not moved.`,
+      confirmLabel: 'Force lock session',
+    }
+    : {
+      title: 'Lock this calibration session?',
+      description: `${effect} It is refused while anyone in the session has no calibrated rating.`,
+      confirmLabel: 'Lock session',
+    }
 }
 
 /* ================================================================== *
@@ -695,8 +719,8 @@ export function PerformanceManagementCenter() {
         {result && <div className="mb-4"><ResultBanner result={result} onDismiss={() => setResult(null)} /></div>}
 
         {optionsError && (
-          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3">
-            <span className="text-sm text-destructive">{optionsError}</span>
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card px-4 py-3">
+            <span className="text-sm text-foreground">{optionsError}</span>
             <Button variant="outline" size="sm" onClick={retryOptions}>
               Retry
             </Button>
@@ -717,8 +741,8 @@ export function PerformanceManagementCenter() {
             ))}
 
           {!kpisLoading && kpisError && (
-            <div className="flex w-full items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3">
-              <span className="text-sm text-destructive">{kpisError}</span>
+            <div className="flex w-full items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card px-4 py-3">
+              <span className="text-sm text-foreground">{kpisError}</span>
               <Button variant="outline" size="sm" onClick={retryKpis}>
                 Retry
               </Button>
@@ -1259,7 +1283,10 @@ export function PerformanceManagementCenter() {
                 onFilterChange={(patch) => setCalibrationFilters((state) => ({ ...state, ...patch }))}
                 onCreate={(payload) => report(mutations.createCalibrationSession(payload))}
                 onUpdate={(id, payload) => report(mutations.updateCalibrationSession(id, payload))}
-                onLock={(id, force) => report(mutations.lockCalibrationSession(id, { force }))}
+                onLock={(id, force) => {
+                  const prompt = calibrationLockPrompt(force, calibrationState.sessions.find((session) => session.id === id)?.name)
+                  confirmThen(prompt.title, prompt.description, () => report(mutations.lockCalibrationSession(id, { force })), prompt.confirmLabel)
+                }}
                 onDelete={(id) => confirmThen(
                   'Delete this calibration session?',
                   'The session is removed. Ratings already calibrated in it keep their '
@@ -1586,7 +1613,7 @@ function ReviewRow({
   )
 }
 
-function BulkActionsBar({
+export function BulkActionsBar({
   selectedIds,
   managers,
   stages,
@@ -1679,12 +1706,11 @@ function BulkActionsBar({
       )}
 
       {action === 'set_due_date' && (
-        <Input
-          type="date"
+        <DatePicker
           className="w-[160px]"
-          value={dueDate}
-          onChange={(event) => setDueDate(event.target.value)}
-          aria-label="New due date"
+          placeholder="New due date"
+          value={dueDate || undefined}
+          onChange={(value) => setDueDate(toIsoDate(value))}
         />
       )}
 
@@ -1773,8 +1799,8 @@ function ReviewBoard({
 
   if (error) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3">
-        <span className="text-sm text-destructive">{error}</span>
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card px-4 py-3">
+        <span className="text-sm text-foreground">{error}</span>
         <Button variant="outline" size="sm" onClick={retry}>
           Retry
         </Button>
@@ -1896,8 +1922,8 @@ function CycleTimeline({
 
   if (error) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3">
-        <span className="text-sm text-destructive">{error}</span>
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card px-4 py-3">
+        <span className="text-sm text-foreground">{error}</span>
         <Button variant="outline" size="sm" onClick={retry}>
           Retry
         </Button>
@@ -2047,8 +2073,8 @@ function ActivityPanel({
       )}
 
       {!state.loading && state.error && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3">
-          <span className="text-sm text-destructive">{state.error}</span>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card px-4 py-3">
+          <span className="text-sm text-foreground">{state.error}</span>
           <Button variant="outline" size="sm" onClick={state.retry}>
             Retry
           </Button>
@@ -2596,7 +2622,7 @@ function MoreFiltersSheet({
   )
 }
 
-function CreateCycleDialog({
+export function CreateCycleDialog({
   open,
   cycleTypes,
   defaultPoints,
@@ -2715,39 +2741,33 @@ function CreateCycleDialog({
             />
           </div>
 
-          <LabelledInput
+          <LabelledDate
             label="Period start"
-            type="date"
             value={form.period_start}
             onChange={(value) => setForm((state) => ({ ...state, period_start: value }))}
           />
-          <LabelledInput
+          <LabelledDate
             label="Period end"
-            type="date"
             value={form.period_end}
             onChange={(value) => setForm((state) => ({ ...state, period_end: value }))}
           />
-          <LabelledInput
+          <LabelledDate
             label="Self review due"
-            type="date"
             value={form.self_review_due}
             onChange={(value) => setForm((state) => ({ ...state, self_review_due: value }))}
           />
-          <LabelledInput
+          <LabelledDate
             label="Manager review due"
-            type="date"
             value={form.manager_review_due}
             onChange={(value) => setForm((state) => ({ ...state, manager_review_due: value }))}
           />
-          <LabelledInput
+          <LabelledDate
             label="Calibration due"
-            type="date"
             value={form.calibration_due}
             onChange={(value) => setForm((state) => ({ ...state, calibration_due: value }))}
           />
-          <LabelledInput
+          <LabelledDate
             label="Final review due"
-            type="date"
             value={form.final_review_due}
             onChange={(value) => setForm((state) => ({ ...state, final_review_due: value }))}
           />
@@ -2790,7 +2810,7 @@ function CreateCycleDialog({
   )
 }
 
-function LaunchDialog({
+export function LaunchDialog({
   open,
   cycleName,
   departments,
@@ -2873,7 +2893,7 @@ function LaunchDialog({
 
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs font-semibold text-muted-foreground">Due date</Label>
-            <Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+            <DatePicker value={dueDate || undefined} onChange={(value) => setDueDate(toIsoDate(value))} />
             <span className="text-[10px] text-muted-foreground">
               Left blank, the cycle&apos;s self-review deadline is used.
             </span>
@@ -2971,6 +2991,16 @@ function Metric({ label, value }: { label: string; value: string | number }) {
     <div className="flex flex-col gap-0.5 rounded-lg border p-3">
       <span className="text-[10px] font-semibold text-muted-foreground">{label}</span>
       <span className="text-base font-bold text-foreground">{value}</span>
+    </div>
+  )
+}
+
+/** A labelled day, chosen with the product DatePicker. The value is the "YYYY-MM-DD" text the form keeps and sends, or '' when no day is chosen. */
+export function LabelledDate({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label className="text-xs font-semibold text-muted-foreground">{label}</Label>
+      <DatePicker value={value || undefined} onChange={(day) => onChange(toIsoDate(day))} />
     </div>
   )
 }

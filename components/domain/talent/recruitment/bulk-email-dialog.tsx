@@ -244,12 +244,12 @@ function EmailForm({ candidates, onClose, onCloseAutoFocus }: BulkDialogProps) {
           </p>
           {outcome.replayed && <p className="text-sm text-muted-foreground">{REPLAYED_SENTENCE}</p>}
           {stoppedSentence(outcome) && (
-            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm text-foreground">
               {stoppedSentence(outcome)}
             </p>
           )}
           {!outcome.logged && (
-            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm text-foreground">
               {NOT_LOGGED_SENTENCE}
             </p>
           )}
@@ -265,7 +265,7 @@ function EmailForm({ candidates, onClose, onCloseAutoFocus }: BulkDialogProps) {
       ) : (
         <>
           {mailOff && (
-            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm text-foreground">
               {MAIL_SWITCHED_OFF_SENTENCE} Your subject and message are kept below. Ask an administrator to switch e-mail on, then send again.
             </p>
           )}

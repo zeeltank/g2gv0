@@ -117,3 +117,28 @@ export function formatDay(value?: string | null): string {
     ? String(value)
     : new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
 }
+
+/** Where the automatic screening of a saved application stands: still running, done, or not run (it failed, or there was nothing to screen it against). */
+export type ScreeningState = 'running' | 'ran' | 'failed'
+
+/**
+ * What a saved application tells the person. The application IS saved whatever the screening does, so the first word is "Saved"; a screening that did not run is
+ * said in plain words instead of being left in the browser console, where nobody who works here would ever see it.
+ */
+export function applicationNotice(saved: string, screening: ScreeningState): string {
+  if (screening === 'failed') return 'Saved. The automatic screening did not run.'
+  if (screening === 'running') return `${saved} The application is being screened automatically.`
+  return saved
+}
+
+/**
+ * Where "Start onboarding" goes for an accepted offer: the Onboarding screen with the offer in the address, or null when this profile cannot open Onboarding.
+ *
+ * `resolveAccessLink` answers '/dashboard' for a menu row the profile does not have (use-sidebar-navigation.ts), so an HR profile without the Onboarding row would
+ * otherwise be sent to the dashboard with an offer id nobody reads. The item is left out instead of leading nowhere.
+ */
+export function startOnboardingHref(onboardingPath: string | null | undefined, offerId: string | number): string | null {
+  const path = (onboardingPath ?? '').trim()
+  if (!path || path === '/dashboard') return null
+  return `${path}?offerId=${encodeURIComponent(String(offerId))}`
+}

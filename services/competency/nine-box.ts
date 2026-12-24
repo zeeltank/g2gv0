@@ -25,6 +25,11 @@ export type NineBoxKey = string
 
 export interface NineBoxEmployee {
   user_id: number
+  /**
+   * The person's first and last name from the organisation's own user table, trimmed and single-spaced (contract C1). NULL when there is no usable name: never an empty string,
+   * never the id. A back end that does not send the key at all reads as NULL as well, which is why the key is optional here.
+   */
+  name?: string | null
   /** A manager's 1–5 rating. */
   performance: number
   /**

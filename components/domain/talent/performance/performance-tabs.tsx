@@ -15,6 +15,7 @@ import { MoreHorizontal, Plus, Search, Scale, Lock, Pencil, Check, X } from 'luc
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -28,6 +29,9 @@ import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-se
 import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { useCycleRatingScale } from '@/hooks/use-performance'
+import { SHARE_TOTAL, formatShare, sharesProblem, sharesTotal } from '@/lib/talent/calibration-shares'
+// A day the product DatePicker hands back, as the "YYYY-MM-DD" text the forms keep and send: the person's own calendar, never UTC.
+import { toIsoDate } from '../onboarding/date-value'
 import type {
   AppraisalPayload,
   BonusDecisionAction,
@@ -621,18 +625,16 @@ function GoalDialog({
           </Field>
 
           <Field label="Start date">
-            <Input
-              type="date"
-              value={form.start_date}
-              onChange={(event) => setForm((state) => ({ ...state, start_date: event.target.value }))}
+            <DatePicker
+              value={form.start_date || undefined}
+              onChange={(value) => setForm((state) => ({ ...state, start_date: toIsoDate(value) }))}
             />
           </Field>
 
           <Field label="Due date">
-            <Input
-              type="date"
-              value={form.due_date}
-              onChange={(event) => setForm((state) => ({ ...state, due_date: event.target.value }))}
+            <DatePicker
+              value={form.due_date || undefined}
+              onChange={(value) => setForm((state) => ({ ...state, due_date: toIsoDate(value) }))}
             />
           </Field>
 
@@ -1155,10 +1157,9 @@ function AppraisalDialog({
           </Field>
 
           <Field label="Effective date">
-            <Input
-              type="date"
-              value={form.effective_date}
-              onChange={(event) => setForm((state) => ({ ...state, effective_date: event.target.value }))}
+            <DatePicker
+              value={form.effective_date || undefined}
+              onChange={(value) => setForm((state) => ({ ...state, effective_date: toIsoDate(value) }))}
             />
           </Field>
 
@@ -1638,10 +1639,9 @@ function CompensationDialog({
           </Field>
 
           <Field label="Effective date">
-            <Input
-              type="date"
-              value={form.effective_date}
-              onChange={(event) => setForm((state) => ({ ...state, effective_date: event.target.value }))}
+            <DatePicker
+              value={form.effective_date || undefined}
+              onChange={(value) => setForm((state) => ({ ...state, effective_date: toIsoDate(value) }))}
             />
           </Field>
 
@@ -2117,10 +2117,9 @@ function BonusDialog({
           </Field>
 
           <Field label="Payout date">
-            <Input
-              type="date"
-              value={form.payout_date}
-              onChange={(event) => setForm((state) => ({ ...state, payout_date: event.target.value }))}
+            <DatePicker
+              value={form.payout_date || undefined}
+              onChange={(value) => setForm((state) => ({ ...state, payout_date: toIsoDate(value) }))}
             />
           </Field>
 
@@ -2170,8 +2169,8 @@ export interface CalibrationTabProps {
   options: PerfFilterOptions | null
   filters: { search: string; department_id: string; status: string; sort_by: string; sort_dir: 'asc' | 'desc'; page: number; per_page: number }
   onFilterChange: (patch: Partial<CalibrationTabProps['filters']>) => void
-  onCreate: (payload: CalibrationSessionPayload) => void
-  onUpdate: (id: number, payload: Partial<Omit<CalibrationSessionPayload, 'cycle_id' | 'attach_reviews'>>) => void
+  onCreate: (payload: CalibrationSessionPayload) => SaveResult
+  onUpdate: (id: number, payload: Partial<Omit<CalibrationSessionPayload, 'cycle_id' | 'attach_reviews'>>) => SaveResult
   onLock: (id: number, force: boolean) => void
   onDelete: (id: number) => void
   onCalibrate: (sessionId: number, reviewId: number, rating: number) => void
@@ -2410,13 +2409,15 @@ export function CalibrationTab({
         cycleId={cycleId}
         saving={saving}
         onClose={() => setDialogOpen(false)}
-        onSubmit={(payload) => {
+        onSubmit={async (payload) => {
+          let outcome: SaveOutcome
           if (editing) {
             const { cycle_id: _cycle, attach_reviews: _attach, ...rest } = payload
-            onUpdate(editing.id, rest)
+            outcome = await onUpdate(editing.id, rest)
           } else {
-            onCreate(payload)
+            outcome = await onCreate(payload)
           }
+          if (outcome && outcome.ok === false) return outcome
           setDialogOpen(false)
         }}
       />
@@ -2452,7 +2453,7 @@ function CalibrationSessionDialog({
   cycleId?: string
   saving: boolean
   onClose: () => void
-  onSubmit: (payload: CalibrationSessionPayload) => void
+  onSubmit: (payload: CalibrationSessionPayload) => SaveResult
 }) {
   const [form, setForm] = React.useState({
     name: '',
@@ -2492,7 +2493,11 @@ function CalibrationSessionDialog({
     })
   }
 
-  const submit = () => {
+  // The five shares as typed, band 5 first. The server refuses a target that does not add up to 100 or a share outside 0 to 100 (422): the same rule is read here, in its words.
+  const shareBoxes = [form.band5, form.band4, form.band3, form.band2, form.band1]
+  const shareTotal = sharesTotal(shareBoxes)
+
+  const submit = async () => {
     if (!form.name.trim()) {
       setValidationError('A session name is required.')
       return
@@ -2503,7 +2508,14 @@ function CalibrationSessionDialog({
       return
     }
 
-    onSubmit({
+    const sharesIssue = sharesProblem(shareBoxes)
+    if (sharesIssue) {
+      setValidationError(sharesIssue)
+      return
+    }
+
+    setValidationError(null)
+    const outcome = await onSubmit({
       name: form.name.trim(),
       cycle_id: Number(cycleId),
       department_id: form.department_id ? Number(form.department_id) : null,
@@ -2520,6 +2532,9 @@ function CalibrationSessionDialog({
       },
       attach_reviews: !session,
     })
+
+    // A refusal from the server (a 422 carries its own sentence) is shown here, where the person is looking, and the dialog stays open. A save that answers nothing is taken as done.
+    if (outcome && outcome.ok === false) setValidationError(outcome.message)
   }
 
   return (
@@ -2584,12 +2599,20 @@ function CalibrationSessionDialog({
                     type="number"
                     min={0}
                     max={100}
+                    aria-label={`Band ${5 - index} share (%)`}
                     value={form[band]}
-                    onChange={(event) => setForm((state) => ({ ...state, [band]: event.target.value }))}
+                    onChange={(event) => {
+                      // A sentence about the old numbers must not outlive them.
+                      setValidationError(null)
+                      setForm((state) => ({ ...state, [band]: event.target.value }))
+                    }}
                   />
                 </div>
               ))}
             </div>
+            <p className="mt-2 text-xs text-muted-foreground" aria-live="polite">
+              Total {formatShare(shareTotal)} of {SHARE_TOTAL}. The five shares must add up to {SHARE_TOTAL}.
+            </p>
           </div>
 
           <Field label="Notes" className="sm:col-span-2">

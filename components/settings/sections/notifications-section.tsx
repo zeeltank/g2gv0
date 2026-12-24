@@ -241,6 +241,23 @@ const EVENT_LABELS: Record<string, { label: string; blurb: string; group: string
     blurb: 'For people who keep the directory.',
     group: 'People and access',
   },
+  'employee.hired': {
+    label: 'A new hire accepts an offer',
+    blurb: 'You are their reporting manager, or the recruiter of the application.',
+    group: 'People and access',
+  },
+
+  // Performance reviews
+  'performance.self_review_sent': {
+    label: 'Somebody sends you their self-review',
+    blurb: 'You are the manager named on their review.',
+    group: 'Performance',
+  },
+  'performance.self_review_passed_on': {
+    label: 'A self-review is passed on to you',
+    blurb: 'HR or a department head moved it to your stage.',
+    group: 'Performance',
+  },
   'rights.changed': {
     label: 'Your access changes',
     blurb: 'Somebody changed what your role can reach.',
@@ -248,7 +265,7 @@ const EVENT_LABELS: Record<string, { label: string; blurb: string; group: string
   },
 }
 
-const GROUP_ORDER = ['Leave', 'Tasks', 'Learning', 'People and access', 'Other']
+const GROUP_ORDER = ['Leave', 'Tasks', 'Learning', 'People and access', 'Performance', 'Other']
 
 function groupEvents(events: string[]) {
   const buckets = new Map<string, { key: string; label: string; blurb: string }[]>()

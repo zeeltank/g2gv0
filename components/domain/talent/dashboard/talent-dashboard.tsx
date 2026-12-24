@@ -104,7 +104,7 @@ const TONE_TEXT: Record<TalentTone, string> = {
 }
 
 const TONE_BADGE: Record<TalentTone, string> = {
-  danger: 'bg-destructive/10 text-destructive hover:bg-destructive/20',
+  danger: 'border border-destructive/40 bg-card text-foreground hover:bg-muted',
   warning: 'bg-warning/10 text-warning hover:bg-warning/20',
   primary: 'bg-primary/10 text-primary hover:bg-primary/20',
   success: 'bg-success/10 text-success hover:bg-success/20',

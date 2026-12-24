@@ -82,7 +82,7 @@ type FormState = {
 
 const EMPTY_FORM: FormState = {
   first_name: '', middle_name: '', last_name: '', name_suffix: '',
-  email: '', mobile: '', gender: 'M', birthdate: '',
+  email: '', mobile: '', gender: '', birthdate: '',
   location_id: '', department_id: '', allocated_standards: '', user_profile_id: '', subject_ids: '',
   employee_no: '', joined_date: '', total_experience: '',
   address: '', address_2: '', city: '', state: '', pincode: '',
@@ -597,7 +597,7 @@ ${result.invite_link}${answers}`
                   ['Name', [form.first_name, form.middle_name, form.last_name, form.name_suffix].filter(Boolean).join(' ')],
                   ['Email', form.email],
                   ['Mobile', form.mobile],
-                  ['Gender', form.gender === 'F' ? 'Female' : form.gender === 'O' ? 'Other' : 'Male'],
+                  ['Gender', genderLabel(form.gender)],
                   ['Date of birth', form.birthdate],
                 ]}
               />
@@ -691,6 +691,17 @@ ${result.invite_link}${answers}`
       </SheetContent>
     </Sheet>
   )
+}
+
+/**
+ * The word the Review step prints for the gender field. Nothing chosen is "Not stated", never "Male": the sheet starts with no gender ticked, an empty one is left
+ * out of the request (the server stores nothing), and a person nobody asked must not be recorded as male.
+ */
+function genderLabel(value: string): string {
+  if (value === 'M') return 'Male'
+  if (value === 'F') return 'Female'
+  if (value === 'O') return 'Other'
+  return 'Not stated'
 }
 
 function ReviewBlock({ title, rows }: { title: string; rows: [string, string][] }) {
