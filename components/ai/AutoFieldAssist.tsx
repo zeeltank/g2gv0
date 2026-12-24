@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Puts the AI field assistant (the sparkle button) beside EVERY "Description" field in the app,
+ * Puts the AI field assistant (the sparkle button) beside EVERY written-text field in the app (description, instructions, notes, details...),
  * without editing each form.
  *
  * WHY IT IS DONE THIS WAY
@@ -12,9 +12,9 @@
  * element through React's own value setter, so controlled and uncontrolled fields both update.
  *
  * WHAT COUNTS AS A DESCRIPTION FIELD
- * A visible, editable <textarea> (or text <input>) whose label, id, name, placeholder or aria-label
- * says "description" / "summary" / "objective" / "purpose" / "overview". Nothing else: a chat box or a
- * comment box is not touched.
+ * EVERY visible, editable <textarea> (a textarea is written text by nature), plus a text <input> that says
+ * description / instruction / summary. Chat, search, prompt, e-mail, phone, URL, address, password, and code
+ * boxes (json, sql, html...) are never touched (see NOT). A module therefore cannot be "left out".
  *
  * WHAT THE MODEL IS TOLD
  * The label, the page, and the other filled text fields of the same form (e.g. the department name),
@@ -31,9 +31,10 @@ import { usePathname } from "next/navigation";
 
 import { AiFieldAssistant } from "@/components/ai/AiFieldAssistant";
 
-const MATCH = /descri|summary|objective|purpose|overview/i;
+// A chat or search box is a conversation, not a field of the form.
+const NOT = /chat|\bask\b|search|query|prompt|otp|captcha|password|e-?mail|phone|url|link|address|\b(json|sql|html|css|script|regex|xml|code|payload|webhook|headers?|curl|csv|token|secret|key)\b/i;
 const SKIP_PATHS = /^\/(login|signup|set-password|forgot-password)(\/|$)/;
-const MAX_RELATED = 6;
+const MAX_RELATED = 10;
 
 type Field = HTMLTextAreaElement | HTMLInputElement;
 
@@ -56,6 +57,14 @@ function labelOf(field: Field): string {
   return (field.getAttribute("aria-label") ?? "").trim();
 }
 
+/** Where the field lives: the open dialog's title if there is one, else the page heading, else the tab title. */
+function placeOf(field: Field): string {
+  const scope = field.closest('[role="dialog"], dialog, form') ?? document;
+  const heading = scope.querySelector("h1, h2, h3, [data-slot='dialog-title']")?.textContent?.trim();
+  const page = document.title?.trim();
+  return [heading, page].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" — ").slice(0, 160);
+}
+
 function signature(field: Field): string {
   return [labelOf(field), field.id, field.getAttribute("name"), field.placeholder, field.getAttribute("aria-label")]
     .filter(Boolean)
@@ -67,7 +76,11 @@ function eligible(field: Field): boolean {
   if (field instanceof HTMLInputElement && field.type !== "text" && field.type !== "") return false;
   if (field.closest("[data-no-ai-assist]")) return false;
   if (field.offsetParent === null) return false; // hidden
-  if (!MATCH.test(signature(field))) return false;
+  const sig = signature(field);
+  if (NOT.test(sig)) return false;
+  // A textarea is written text by nature: every one gets the assistant (a code/chat/search box is excluded by NOT).
+  // A single-line input is a name or a code, not a written field, unless it says it is a description or instruction.
+  if (!(field instanceof HTMLTextAreaElement) && !/descri|instruction|summary/i.test(sig)) return false;
   // Its own assistant is already beside it: leave it alone.
   if (field.parentElement?.querySelector('button[aria-label$="with AI"]')) return false;
   return true;
@@ -97,19 +110,28 @@ function relatedOf(field: Field): Record<string, string> {
   return out;
 }
 
+/** The kind of text it is, so the assistant offers the right actions. */
+function typeOf(field: Field): "instructions" | "summary" | "feedback" | "description" {
+  const sig = signature(field);
+  if (/instruction|guideline|direction|procedure/i.test(sig)) return "instructions";
+  if (/summary|abstract|overview/i.test(sig)) return "summary";
+  if (/feedback|remark/i.test(sig)) return "feedback";
+  return "description";
+}
+
 function Assistant({ entry, module }: { entry: Entry; module: string }) {
   const [related, setRelated] = React.useState<Record<string, string>>(() => relatedOf(entry.field));
-  const label = labelOf(entry.field).replace(/\(optional\)|\*/gi, "").trim() || "Description";
+  const label = labelOf(entry.field).replace(/\(optional\)|\*/gi, "").trim() || entry.field.placeholder?.trim().slice(0, 60) || "this field";
   return createPortal(
     // The related values are read just before the popover opens, so what was typed after the page loaded is included.
     <span onPointerDownCapture={() => setRelated(relatedOf(entry.field))}>
       <AiFieldAssistant
         targetId={entry.id}
-        fieldType="description"
+        fieldType={typeOf(entry.field)}
         label={label}
         module={module}
-        page={typeof document !== "undefined" ? document.title : undefined}
-        entityType="description"
+        page={placeOf(entry.field) || undefined}
+        entityType="form_field"
         related={Object.keys(related).length ? related : undefined}
       />
     </span>,
@@ -120,13 +142,11 @@ function Assistant({ entry, module }: { entry: Entry; module: string }) {
 export function AutoFieldAssist() {
   const pathname = usePathname() ?? "";
   const [entries, setEntries] = React.useState<Entry[]>([]);
-  const module = pathname.split("/").filter(Boolean)[0] ?? "general";
+  const moduleKey = pathname.split("/").filter(Boolean)[0] ?? "general";
+  const skip = SKIP_PATHS.test(pathname);
 
   React.useEffect(() => {
-    if (SKIP_PATHS.test(pathname)) {
-      setEntries([]);
-      return;
-    }
+    if (skip) return;
     let frame = 0;
 
     const scan = () => {
@@ -160,12 +180,14 @@ export function AutoFieldAssist() {
       observer.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [pathname]);
+  }, [pathname, skip]);
+
+  if (skip) return null;
 
   return (
     <>
       {entries.map((entry) => (
-        <Assistant key={entry.id} entry={entry} module={module} />
+        <Assistant key={entry.id} entry={entry} module={moduleKey} />
       ))}
     </>
   );
