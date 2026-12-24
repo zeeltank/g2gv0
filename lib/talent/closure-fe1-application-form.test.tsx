@@ -151,6 +151,9 @@ describe('after the application is saved', () => {
 
     assert.match(form.text(), /Saved\. The automatic screening did not run\./)
     assert.deepEqual(form.alerts, [])
+    // A failure is announced at once to a screen reader (role alert); a plain answer is only a status.
+    const alerts = form.k.all('[role="alert"]').filter((node) => /did not run/.test(textOf(node)))
+    assert.equal(alerts.length, 1, 'the failed screening is an alert')
   })
 
   it('does not say that when the screening worked', async () => {
@@ -161,6 +164,8 @@ describe('after the application is saved', () => {
     assert.doesNotMatch(form.text(), /did not run/)
     assert.match(form.text(), /Job application created\./)
     assert.deepEqual(form.alerts, [])
+    assert.equal(form.k.all('[role="alert"]').length, 0, 'a saved and screened application is not an alert')
+    assert.equal(form.k.all('[role="status"]').filter((node) => /Job application created\./.test(textOf(node))).length, 1, 'it is a status')
   })
 
   it('says so when there was nothing to screen: the server saved the application and sent no id for it', async () => {

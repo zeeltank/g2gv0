@@ -267,13 +267,15 @@ export function JobPostingForm({
       }
       setLoadingSkills(true)
     })
-    // The token travels in the Authorization header, like the table_data calls above: an address is written into server logs, proxies and the browser history.
-    // `type=API` stays in the query: it is what lets the request past the menu middleware.
+    // The token is in the query because `jobroleLibraryController::create` reads it from the request input only (found by the real-route check of 24 Dec 2026: a header alone
+    // answers 401 "Token not provided"). An address is written into server logs, so the header is the better place; that is a TWO-STEP change: the back end now accepts the
+    // bearer too, and this call moves to the header once that back end is deployed (a front end that moved first would lose the role's skills).
+    // `type=API` is what lets the request past the menu middleware.
     const params = new URLSearchParams({
-      type: 'API', sub_institute_id: String(session.sub_institute_id),
+      type: 'API', token: session.token, sub_institute_id: String(session.sub_institute_id),
       org_type: session.org_type ?? '', jobrole: role.jobrole, formType: 'skills',
     })
-    fetch(`${session.APP_URL}/jobrole_library/create?${params}`, { headers: { Authorization: `Bearer ${session.token}` } })
+    fetch(`${session.APP_URL}/jobrole_library/create?${params}`)
       .then(async (response) => {
         if (!response.ok) throw new Error(`Failed to fetch job role skills: ${response.status}`)
         const data = await response.json() as { userskillData?: Array<Record<string, unknown>> }
