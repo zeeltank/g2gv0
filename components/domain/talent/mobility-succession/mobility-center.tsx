@@ -22,7 +22,7 @@ import {
   Info,
   ChevronDown,
   LayoutList,
-  Download,
+  Printer,
   ArrowUpCircle,
   Minus,
   ArrowRight,
@@ -1047,7 +1047,7 @@ export function MobilityManagementCenter() {
           </div>
           <div className="flex items-center gap-2 relative">
             <Button variant="outline" className="flex items-center gap-2 h-9" onClick={() => window.print()}>
-              <Download className="size-4" /> Export
+              <Printer className="size-4" /> Print
             </Button>
             
             <div className="flex items-center">
@@ -1620,9 +1620,6 @@ export function MobilityManagementCenter() {
                   <Card className="shadow-sm border-border/60">
                     <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
                       <CardTitle className="text-xs font-semibold">Talent Movement Summary</CardTitle>
-                      <div className="flex items-center gap-1 text-[10px] text-muted-foreground cursor-pointer">
-                        This Quarter <ChevronDown className="size-3" />
-                      </div>
                     </CardHeader>
                     <CardContent className="p-4 pt-4 flex items-center gap-6">
                       {/* THE RING IS NOW THE DATA.
@@ -1687,9 +1684,6 @@ export function MobilityManagementCenter() {
                   <Card className="shadow-sm border-border/60">
                     <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
                       <CardTitle className="text-xs font-semibold">Succession Coverage</CardTitle>
-                      <div className="flex items-center gap-1 text-[10px] text-muted-foreground cursor-pointer">
-                        All Critical Roles <ChevronDown className="size-3" />
-                      </div>
                     </CardHeader>
                     <CardContent className="p-4 pt-4 flex items-center gap-6">
                       {/* Same treatment as the movement card above. "No Successor"
@@ -1750,9 +1744,6 @@ export function MobilityManagementCenter() {
                   <Card className="shadow-sm border-border/60">
                     <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between space-y-0">
                       <CardTitle className="text-xs font-semibold">Top Departments by Mobility</CardTitle>
-                      <div className="flex items-center gap-1 text-[10px] text-muted-foreground cursor-pointer">
-                        This Quarter <ChevronDown className="size-3" />
-                      </div>
                     </CardHeader>
                     <CardContent className="p-4 pt-3 flex flex-col justify-center gap-2.5 h-[120px]">
                       {overview.charts.top_departments.length ? overview.charts.top_departments.map((row) => (

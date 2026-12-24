@@ -14,7 +14,7 @@ import {
   asOptions,
 } from '@/lib/recruitment-vocabulary'
 import type { JobPostingApi } from '@/types/recruitment'
-import { digitsOnly } from './recruitment-format'
+import { applicationNotice, digitsOnly, toDateKey, type ScreeningState } from './recruitment-format'
 
 interface ApplicationValues {
   job_id: string
@@ -57,6 +57,8 @@ export function CandidateApplicationForm({
   const [errors, setErrors] = useState<ApplicationErrors>({})
   const [message, setMessage] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  /** Set once the application is saved: the form is then replaced by this answer, and Close is what closes it. */
+  const [savedNotice, setSavedNotice] = useState<{ text: string; screening: ScreeningState } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -170,7 +172,8 @@ export function CandidateApplicationForm({
       const data = new FormData()
       Object.entries(values).forEach(([key, value]) => data.set(key, value))
       data.set('resume_path', resume)
-      data.set('applied_date', new Date().toISOString().split('T')[0])
+      // The viewer's own day: toISOString() is the UTC day, which is already yesterday in the morning in India.
+      data.set('applied_date', toDateKey(new Date()))
       data.set('status', 'Pending Review')
       const result = await recruitmentService.createApplication(data)
       if ((result.status === 0 || result.status === false) && !result.success) {
@@ -179,12 +182,28 @@ export function CandidateApplicationForm({
       const application = result.data
       const job = jobs.find((item) => String(item.id) === values.job_id)
         ?? (selectedJob && String(selectedJob.id) === values.job_id ? selectedJob : undefined)
+      // The screening runs beside the refresh and does not hold the form: its outcome is added to the answer below when it arrives.
+      const ended: { state: ScreeningState | null } = { state: null }
       if (application?.id && job) {
-        void screenApplication(application.id, job).catch((cause) => console.warn('Screening failed but application was saved.', cause))
+        void screenApplication(application.id, job).then(
+          () => 'ran' as const,
+          (cause: unknown) => {
+            console.warn('Screening failed but application was saved.', cause)
+            return 'failed' as const
+          },
+        ).then((state) => {
+          ended.state = state
+          setSavedNotice((current) => (current ? { ...current, screening: state } : current))
+        })
+      } else {
+        // No application id or no job to screen it against: nothing was screened, and the person is told so.
+        ended.state = 'failed'
       }
       await onSaved()
-      window.alert(result.message || `Application submitted successfully for ${job?.title ?? 'the selected job'}!`)
-      onClose()
+      setSavedNotice({
+        text: result.message || `The application for ${job?.title ?? 'the selected job'} was saved.`,
+        screening: ended.state ?? 'running',
+      })
     } catch (cause) {
       if (cause instanceof ApiError && cause.errors) {
         const serverErrors: ApplicationErrors = {}
@@ -209,6 +228,22 @@ export function CandidateApplicationForm({
       {errors[key] && <p className="text-sm font-medium text-destructive">{errors[key]}</p>}
     </div>
   )
+
+  if (savedNotice) {
+    return (
+      <div className="space-y-6">
+        <p
+          role={savedNotice.screening === 'failed' ? 'alert' : 'status'}
+          className={savedNotice.screening === 'failed' ? 'rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive' : 'rounded-lg border border-border bg-muted/30 p-3 text-sm text-foreground'}
+        >
+          {applicationNotice(savedNotice.text, savedNotice.screening)}
+        </p>
+        <div className="flex justify-center border-t pt-5">
+          <Button type="button" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-6">

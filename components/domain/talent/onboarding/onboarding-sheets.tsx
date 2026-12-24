@@ -45,7 +45,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type { MutationResult } from '@/hooks/use-onboarding'
 import { preselectableOffer } from './onboarding-offer-param'
-import { labelFor, type OrgReferenceState } from './org-reference'
+import { labelFor, type OrgOption, type OrgReferenceState } from './org-reference'
 import { WorkLocationField } from './work-location-field'
 import {
   ALL,
@@ -301,6 +301,76 @@ function displayDate(value?: string | null) {
     : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** The select's own "no position chosen" value. */
+const NO_POSITION = '__no_position__'
+
+/** The organisation's job roles, one entry per name (two departments may keep a role of the same name). */
+function positionRoles(roles: OrgOption[]): OrgOption[] {
+  const seen = new Set<string>()
+  return roles.filter((role) => {
+    const key = role.label.trim().toLowerCase()
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/**
+ * A journey's Position, chosen rather than typed.
+ *
+ * It is chosen from the organisation's job roles: two spellings of one role split every report. The stored value is the role's NAME, because a journey keeps a text
+ * position. A position the journey already holds that is not (or no longer) a job role stays visible as its own entry, so editing never silently blanks it. Only an
+ * organisation with no job roles to choose from (or none that could be loaded) gets a text box, and the box says why. A journey that came from an accepted offer
+ * shows the offer's position, locked.
+ */
+function PositionField({
+  value,
+  reference,
+  locked,
+  onChange,
+}: {
+  value: string
+  reference: OrgReferenceState
+  locked: boolean
+  onChange: (value: string) => void
+}) {
+  const id = React.useId()
+  const typed = value.trim()
+  const roles = positionRoles(reference.jobRoles)
+  const known = roles.find((role) => role.label.toLowerCase() === typed.toLowerCase())
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id} className="text-xs font-semibold text-muted-foreground">
+        Position
+      </Label>
+      {locked ? (
+        <Input id={id} value={value} readOnly disabled />
+      ) : reference.loading || !reference.loaded ? (
+        <Input id={id} value={value} placeholder="Loading job roles…" readOnly disabled />
+      ) : roles.length > 0 ? (
+        <Select
+          id={id}
+          value={typed ? (known ? known.label : typed) : NO_POSITION}
+          options={[
+            { value: NO_POSITION, label: 'Not set' },
+            ...roles.map((role) => ({ value: role.label, label: role.label })),
+            ...(typed && !known ? [{ value: typed, label: `${typed} (not on the list)` }] : []),
+          ]}
+          onChange={(next) => onChange(next === NO_POSITION ? '' : next)}
+        />
+      ) : (
+        <>
+          <Input id={id} value={value} onChange={(event) => onChange(event.target.value)} placeholder="Type the position" />
+          <p className="text-[11px] text-muted-foreground">
+            Job roles are not available for this organisation, so the position is typed.
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
 export function JourneySheet({
   open,
   journey,
@@ -435,15 +505,12 @@ export function JourneySheet({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Position</Label>
-              <Input
-                value={form.position}
-                readOnly={fromOffer}
-                disabled={fromOffer}
-                onChange={(event) => setForm((state) => ({ ...state, position: event.target.value }))}
-              />
-            </div>
+            <PositionField
+              value={form.position}
+              reference={orgReference}
+              locked={fromOffer}
+              onChange={(position) => setForm((state) => ({ ...state, position }))}
+            />
             <WorkLocationField
               value={form.location}
               reference={orgReference}

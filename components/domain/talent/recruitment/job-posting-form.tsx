@@ -51,8 +51,13 @@ const emptyForm: FormValues = {
 
 const CUSTOM_LOCATION = '__custom_location__'
 
-/** A new posting can only be saved Active or Inactive: the create route's status rule accepts those two. Editing offers all four. */
-const CREATE_STATUS_OPTIONS = POSTING_STATUS_OPTIONS.filter((option) => option.value === 'active' || option.value === 'inactive')
+/**
+ * A new posting can be saved as a draft (kept off the careers page), Active or Inactive: the create route's status rule is `in:active,inactive,draft`. Editing offers all four.
+ * The vocabulary's own word for a draft is the short "Draft" the badges use; here it says what it does.
+ */
+export const CREATE_STATUS_OPTIONS = POSTING_STATUS_OPTIONS
+  .filter((option) => option.value === 'draft' || option.value === 'active' || option.value === 'inactive')
+  .map((option) => (option.value === 'draft' ? { ...option, label: 'Draft, not published' } : option))
 
 function flattenResponse(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
@@ -69,7 +74,9 @@ export function JobPostingForm({
   onSaved: () => Promise<void> | void
 }) {
   const { resolveAccessLink } = useSidebarNavigation()
-  const context = getLaravelContext()
+  // The two values that decide whether this person may ask for the organisation's lists. They are what the effect below depends on: the context object itself is a
+  // shared snapshot that other callers replace (a session with no user id made it a new object on every render, and the lists were asked for again each time).
+  const { token, subInstituteId } = getLaravelContext()
   const [form, setForm] = useState<FormValues>(emptyForm)
   const [errors, setErrors] = useState<Errors>({})
   const [message, setMessage] = useState<string | null>(null)
@@ -182,9 +189,9 @@ export function JobPostingForm({
   }, [])
 
   useEffect(() => {
-    if (!context.token || !context.subInstituteId) return
+    if (!token || !subInstituteId) return
     queueMicrotask(() => setLoadingDepartments(true))
-    employeeDirectoryService.referenceData(context)
+    employeeDirectoryService.referenceData(getLaravelContext())
       .then((response) => {
         const reference = response?.data
         setDepartments((reference?.departments ?? []).map((item) => ({
@@ -200,7 +207,7 @@ export function JobPostingForm({
       })
       .catch((cause) => setMessage(cause instanceof Error ? cause.message : 'Failed to fetch organisation reference data.'))
       .finally(() => setLoadingDepartments(false))
-  }, [context])
+  }, [token, subInstituteId])
 
   useEffect(() => {
     if (!editingJob || !locations.length) return
@@ -260,11 +267,13 @@ export function JobPostingForm({
       }
       setLoadingSkills(true)
     })
+    // The token travels in the Authorization header, like the table_data calls above: an address is written into server logs, proxies and the browser history.
+    // `type=API` stays in the query: it is what lets the request past the menu middleware.
     const params = new URLSearchParams({
-      type: 'API', token: session.token, sub_institute_id: String(session.sub_institute_id),
+      type: 'API', sub_institute_id: String(session.sub_institute_id),
       org_type: session.org_type ?? '', jobrole: role.jobrole, formType: 'skills',
     })
-    fetch(`${session.APP_URL}/jobrole_library/create?${params}`)
+    fetch(`${session.APP_URL}/jobrole_library/create?${params}`, { headers: { Authorization: `Bearer ${session.token}` } })
       .then(async (response) => {
         if (!response.ok) throw new Error(`Failed to fetch job role skills: ${response.status}`)
         const data = await response.json() as { userskillData?: Array<Record<string, unknown>> }

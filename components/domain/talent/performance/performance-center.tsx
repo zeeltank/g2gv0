@@ -225,6 +225,27 @@ function withAll(options: Array<{ value: string; label: string }>, allLabel: str
   return [{ value: ALL, label: allLabel }, ...options]
 }
 
+/**
+ * What the calibration lock asks before it runs, in the words of what it does (PerformanceCalibrationController@lock): the session's ratings are frozen, and every
+ * review in it that has a calibrated rating moves on to Final Review. Without force the server refuses while anyone in the session has no calibrated rating; with it
+ * the session is locked anyway and those reviews are not moved.
+ */
+export function calibrationLockPrompt(force: boolean, sessionName?: string | null) {
+  const session = sessionName?.trim() || 'The session'
+  const effect = `${session} is locked: its ratings can no longer be changed, and every review in it that has a calibrated rating moves on to Final Review.`
+  return force
+    ? {
+      title: 'Force-lock this calibration session?',
+      description: `${effect} Some people in it have no calibrated rating yet; their reviews are not moved.`,
+      confirmLabel: 'Force lock session',
+    }
+    : {
+      title: 'Lock this calibration session?',
+      description: `${effect} It is refused while anyone in the session has no calibrated rating.`,
+      confirmLabel: 'Lock session',
+    }
+}
+
 /* ================================================================== *
  * Screen
  * ================================================================== */
@@ -1259,7 +1280,10 @@ export function PerformanceManagementCenter() {
                 onFilterChange={(patch) => setCalibrationFilters((state) => ({ ...state, ...patch }))}
                 onCreate={(payload) => report(mutations.createCalibrationSession(payload))}
                 onUpdate={(id, payload) => report(mutations.updateCalibrationSession(id, payload))}
-                onLock={(id, force) => report(mutations.lockCalibrationSession(id, { force }))}
+                onLock={(id, force) => {
+                  const prompt = calibrationLockPrompt(force, calibrationState.sessions.find((session) => session.id === id)?.name)
+                  confirmThen(prompt.title, prompt.description, () => report(mutations.lockCalibrationSession(id, { force })), prompt.confirmLabel)
+                }}
                 onDelete={(id) => confirmThen(
                   'Delete this calibration session?',
                   'The session is removed. Ratings already calibrated in it keep their '

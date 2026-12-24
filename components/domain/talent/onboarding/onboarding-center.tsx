@@ -501,13 +501,7 @@ export function OnboardingManagementCenter() {
             <ChevronRight className="size-3.5" />
             <span>Onboarding & Lifecycle</span>
             <ChevronRight className="size-3.5" />
-            <button
-              type="button"
-              className="transition-colors hover:text-foreground"
-              onClick={browseOrCreateJourneys}
-            >
-              New Hire Journey
-            </button>
+            <span>New Hire Journey</span>
             <ChevronRight className="size-3.5" />
             <span className="font-semibold text-foreground">
               {journey?.journey_code ?? (detailLoading ? '…' : 'No hire selected')}

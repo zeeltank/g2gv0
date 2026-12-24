@@ -27,7 +27,7 @@ import type { CustomFieldsPayload } from '@/lib/fields/types'
 function contextParams(extra?: Record<string, string>) {
   const context = getLaravelContext()
   if (!context.token || !context.subInstituteId) {
-    throw new Error('Your Laravel session is unavailable. Please sign in again.')
+    throw new Error('Your session has expired. Please sign in again.')
   }
   return withLaravelParams(context, extra)
 }

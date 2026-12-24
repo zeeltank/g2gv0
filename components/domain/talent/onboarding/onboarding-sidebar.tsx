@@ -141,7 +141,7 @@ export function OnboardingSidebar({
                 onClick={onViewEmployee}
                 className="flex w-fit items-center gap-1 text-xs font-semibold text-primary hover:underline"
               >
-                View Employee Profile <ExternalLink className="size-3" />
+                Open Employee Directory <ExternalLink className="size-3" />
               </button>
             )}
           </div>
