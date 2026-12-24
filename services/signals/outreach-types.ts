@@ -290,3 +290,28 @@ export interface FindContactsResponse {
   status: number
   message: string
 }
+
+/** One result per file row, from the server's import (preview or real). `row` is 1 for the first data row. */
+export interface ImportRowResult {
+  row: number
+  status: 'added' | 'unchanged' | 'failed' | 'skipped'
+  reason?: string | null
+  field?: string | null
+}
+
+export interface ImportRowsResponse {
+  status: number
+  dry_run: boolean
+  data: {
+    summary: {
+      rows: number
+      companies_created: number
+      companies_existing: number
+      people_created: number
+      people_duplicate: number
+      skipped: number
+      failed: number
+    }
+    rows: ImportRowResult[]
+  }
+}
