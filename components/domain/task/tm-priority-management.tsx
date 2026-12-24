@@ -26,6 +26,7 @@ import { taskService } from '@/services/task'
 import { PriorityBadge } from './priority-badge'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { masterSetupHref } from '@/lib/master-setup/address'
+import { optionLabel } from '@/lib/task/priority-choices'
 import type { TaskPriorityOption } from '@/types/task-management'
 
 /** Where the hours of Urgent, High, Medium and Low are written: the one area of Master setup that is about them. */
@@ -143,6 +144,9 @@ export function TmPriorityManagement() {
             Open Task priorities and deadlines
           </Link>
         </p>
+        <p className="text-sm text-muted-foreground">
+          The word each of the four goes by is set there too. A renamed word is shown below; the stored word does not change.
+        </p>
       </div>
 
       {error && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
@@ -225,15 +229,16 @@ export function TmPriorityManagement() {
                 aria-hidden="true"
               />
               <div className="min-w-28">
-                <PriorityBadge priority={option.name} />
+                <PriorityBadge priority={option.name} label={optionLabel(option)} />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-foreground">
-                  {option.name}
+                  {optionLabel(option)}
                   {!option.active && <span className="ml-2 text-xs font-medium text-muted-foreground">(inactive)</span>}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {option.sla_hours !== null ? `SLA ${option.sla_hours}h` : 'No SLA'}
+                  {optionLabel(option) !== option.name && ` · stored as ${option.name}`}
                 </p>
               </div>
 

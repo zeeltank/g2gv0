@@ -46,8 +46,10 @@ export interface MeProfile {
 }
 
 export interface MeTaskSlice {
+  /** The word to print. For the priority chart this is the organisation's own word for the level (Urgent can be called "P1"). */
   label: string
   value: number
+  /** The stable key the colour follows. For the priority chart it is the stored word (Urgent, High, Medium, Low); "Unset" has none. */
   key?: string
 }
 
@@ -270,7 +272,10 @@ export interface MeSignalsSection {
     id: number
     title: string
     due: string | null
+    /** The stored priority (the key). */
     priority: string | null
+    /** The organisation's word for `priority`. Absent from an older server: `priority` is printed as it is. */
+    priority_label?: string | null
     status: string
     overdue: boolean
   }[]

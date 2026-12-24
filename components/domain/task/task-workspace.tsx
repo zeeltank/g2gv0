@@ -13,7 +13,7 @@ import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/
 import { getLaravelContext } from '@/lib/laravel-context'
 import { columnCountText, dueDisplay, pickOngoing, pickQuick, workloadBar } from '@/lib/task/ongoing-display'
 import { adjustCounts, patchRow, stripApprovalKeys } from '@/lib/task/approvals'
-import { ownColour, priorityTone } from '@/lib/task/priority-choices'
+import { optionLabel, ownColour, priorityTone } from '@/lib/task/priority-choices'
 import { ApiError } from '@/services/core'
 import { taskService } from '@/services/task'
 import type {
@@ -29,6 +29,7 @@ import { ExtensionRequestsView } from './extensions/extension-requests-view'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { OngoingBadge } from './ongoing-badge'
 import { PriorityBadge } from './priority-badge'
+import { PriorityLabelsProvider } from './priority-labels'
 import { dueBadge } from './task-detail/date-utils'
 import { DueChip } from './task-detail/properties-list'
 import { TaskReminderToast } from './task-reminder-toast'
@@ -375,7 +376,7 @@ export function TaskWorkspace() {
   const selectedRow = selected?.row ?? null
   const open = (task: WorkspaceTask) => setSelected({ id: task.id, row: task })
 
-  return <div className="space-y-6">
+  return <PriorityLabelsProvider options={priorityOptions}><div className="space-y-6">
     <TaskReminderToast />
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div><h1 className="text-3xl font-bold tracking-tight">Task Management Dashboard</h1><p className="mt-1 text-sm text-muted-foreground">Track assignments, reviews, deadlines, and ownership.</p></div>
@@ -554,7 +555,7 @@ export function TaskWorkspace() {
       onDelete={() => void bulkDelete()}
       onClear={clearSelection}
     />
-  </div>
+  </div></PriorityLabelsProvider>
 }
 
 function TaskTable({ tasks, onSelect, onArchive, selectedIds, onToggle, onToggleAll }: {
@@ -638,7 +639,7 @@ function TaskGrid({ tasks, onSelect, groupBy, priorityOptions }: {
       .sort((a, b) => a.sort_order - b.sort_order)
       .map((option) => ({
         id: option.id ?? option.name,
-        label: option.name,
+        label: optionLabel(option),
         color: option.color ?? NEUTRAL_DOT_COLOR,
         tasks: tasks.filter((task) => task.priority === option.name),
       })),

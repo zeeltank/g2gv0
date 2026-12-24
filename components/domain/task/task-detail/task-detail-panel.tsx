@@ -24,6 +24,7 @@ import { formatDay } from './date-utils'
 import { ExtensionTab } from './extension-tab'
 import { FilesTab } from './files-tab'
 import { DueChip, PropertiesList } from './properties-list'
+import { PriorityLabelsGate } from '../priority-labels'
 import { StatusControl, type StatusMenuView } from './status-control'
 import { SubtasksTab } from './subtasks-tab'
 import { useTaskDetail } from './use-task-detail'
@@ -179,7 +180,9 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
     if (await detail.addComment(comment)) { setComment(''); setTab('activity') }
   }
 
+  // The priority is printed in the organisation's own word; a page that already holds the list supplies it, otherwise it is read once here.
   const properties = task && (
+    <PriorityLabelsGate>
     <PropertiesList
       task={task}
       workspace={workspace}
@@ -192,6 +195,7 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
       onSaveRecurrence={detail.saveRecurrence}
       onStopRepeat={() => setStopRepeatOpen(true)}
     />
+    </PriorityLabelsGate>
   )
 
   const NoticeIcon = notice ? NOTICE_ICON[notice.tone] : null

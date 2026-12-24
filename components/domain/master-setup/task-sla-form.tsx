@@ -5,6 +5,8 @@
  *
  *   - "Working hours": when the working day opens and closes. A task is counted in these hours only; weekly offs and holidays come from the Holiday calendar and are not set here.
  *   - "Time to finish": for each of the four priorities (Urgent first), the working hours a task of that priority is meant to take. Empty means no automatic due time.
+ *   - "Words for the priorities": one optional box for each of the four, the organisation's own word for it (Urgent can be called "P1"). An empty box keeps the standard word, which the box
+ *     shows. The number of priorities, their order and the stored word are fixed: a word is only what people read. The rows of "Time to finish" and the examples use the word.
  *   - "Ticket response time": one switch, whether the time a ticket may wait for its first reply is counted in the same working hours. Off until it is turned on.
  *
  * A box the server does not list is not drawn (the server decides what can be set). What the server refuses comes back as a sentence for its field and is shown under that field.
@@ -19,24 +21,32 @@ import {
   TICKETS_KEY,
   acceptDefaults,
   anyLevelListed,
+  anyWordListed,
   cleanDraft,
   clockOf,
   clockText,
   dayText,
+  levelWord,
   readDraft,
   readExamples,
   readTicketExample,
   sameDraft,
   withHours,
   withTickets,
+  withWord,
   withWorkEnd,
   withWorkStart,
+  wordLevels,
+  wordPath,
   type TaskSlaDraft,
 } from '@/lib/master-setup/task-sla'
 import type { PolicyPayload } from '@/types/master-setup'
 import { COPY } from './copy'
 import type { PolicyFormProps, PolicyKind, PolicyPreviewProps } from './policy-kind'
 import { DaysInput, RuleRow } from './rule-controls'
+
+const WORD_BOX =
+  'h-11 w-full max-w-xs rounded-lg border border-input bg-transparent px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-primary/50 focus-visible:ring-4 focus-visible:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive sm:h-8'
 
 const TIME_INPUT =
   'h-10 w-32 rounded-lg border border-input bg-transparent px-3 text-sm tabular-nums text-foreground outline-none transition-colors focus-visible:border-primary/50 focus-visible:ring-4 focus-visible:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive sm:h-8'
@@ -92,8 +102,9 @@ export function TaskSlaForm({ draft, onChange, errors, disabled }: PolicyFormPro
   const uid = useId()
   const hasHours = draft.listed.start || draft.listed.end
   const levels = TASK_SLA_LEVELS.filter((level) => draft.listed.levels[level])
+  const wordBoxes = wordLevels(draft.listed)
 
-  if (!hasHours && !anyLevelListed(draft.listed) && !draft.listed.tickets) return <p className="text-sm text-muted-foreground">{COPY.taskSlaNothingToSet}</p>
+  if (!hasHours && !anyLevelListed(draft.listed) && !anyWordListed(draft.listed) && !draft.listed.tickets) return <p className="text-sm text-muted-foreground">{COPY.taskSlaNothingToSet}</p>
 
   return (
     <div className="space-y-6">
@@ -159,12 +170,14 @@ export function TaskSlaForm({ draft, onChange, errors, disabled }: PolicyFormPro
             {levels.map((level) => {
               const path = `levels.${level}.sla_hours`
               const message = errors[path] ?? errors[`levels.${level}`]
+              // The row says the priority in the organisation's word (as typed, or the standard word); what is stored is not changed.
+              const word = levelWord(draft, level)
 
               return (
-                <RuleRow key={level} label={COPY.taskSlaLevel[level]} error={message}>
+                <RuleRow key={level} label={word} error={message}>
                   {(ids) => (
                     <DaysInput
-                      label={COPY.taskSlaHoursLabel(COPY.taskSlaLevel[level])}
+                      label={COPY.taskSlaHoursLabel(word)}
                       value={draft.levels[level]}
                       integer
                       allowEmpty
@@ -175,6 +188,42 @@ export function TaskSlaForm({ draft, onChange, errors, disabled }: PolicyFormPro
                       invalid={Boolean(message)}
                       describedBy={ids.describedBy}
                       fieldPath={path}
+                    />
+                  )}
+                </RuleRow>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {wordBoxes.length > 0 && draft.words && (
+        <section aria-labelledby={`${uid}-words`} className="space-y-1">
+          <h3 id={`${uid}-words`} className="text-sm font-semibold text-foreground">{COPY.taskSlaWordsGroup}</h3>
+          <p className="text-sm text-muted-foreground">{COPY.taskSlaWordsHint(draft.words.max)}</p>
+          <p className="text-sm text-muted-foreground">{COPY.taskSlaWordsNote}</p>
+          <div className="divide-y divide-border border-y border-border">
+            {wordBoxes.map((level) => {
+              const path = wordPath(level)
+              const standard = draft.words?.standard[level] ?? COPY.taskSlaLevel[level]
+
+              return (
+                <RuleRow key={level} label={standard} error={errors[path]}>
+                  {(ids) => (
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      name={path}
+                      className={WORD_BOX}
+                      aria-label={COPY.taskSlaWordLabel(standard)}
+                      aria-invalid={Boolean(errors[path]) || undefined}
+                      aria-describedby={ids.describedBy}
+                      data-field={path}
+                      placeholder={standard}
+                      maxLength={draft.words?.max}
+                      disabled={disabled}
+                      value={draft.words?.typed[level] ?? ''}
+                      onChange={(event) => onChange(withWord(draft, level, event.target.value))}
                     />
                   )}
                 </RuleRow>

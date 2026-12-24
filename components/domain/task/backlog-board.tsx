@@ -53,13 +53,14 @@ import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
 import { answersNotice } from '@/lib/fields/answers-notice'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
-import { FALLBACK_PRIORITY_NAMES, priorityWeight } from '@/lib/task/priority-choices'
+import { FALLBACK_PRIORITY_NAMES, priorityLabel, priorityWeight } from '@/lib/task/priority-choices'
 import { formatServerDate } from '@/lib/task/server-time'
 import { taskService } from '@/services/task'
 import { cn } from '@/lib/utils'
 import { PriorityBadge } from './priority-badge'
+import { PriorityLabelsProvider, usePriorityLabels } from './priority-labels'
 import type {
-  BacklogItem, BacklogPayload, BacklogStatus, BacklogType, WorkstreamSummary,
+  BacklogItem, BacklogPayload, BacklogStatus, BacklogType, TaskPriorityOption, WorkstreamSummary,
 } from '@/types/task-management'
 
 /** Domain-neutral: each completes "this is…" for software, property or care. */
@@ -116,6 +117,8 @@ export function BacklogBoard({
   const [items, setItems] = useState<BacklogItem[]>([])
   /** The priorities the server offers an item (Urgent, High, Medium, Low and any the organisation added), most pressing first; null until it has said. */
   const [priorityNames, setPriorityNames] = useState<string[] | null>(null)
+  /** The same priorities with the word a person reads (`label`); null until the server has sent them (an older server never does: every priority is printed as stored). */
+  const [priorityOptions, setPriorityOptions] = useState<TaskPriorityOption[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -140,6 +143,8 @@ export function BacklogBoard({
       setItems(response.data.items)
       const offered = response.data.options?.priorities
       if (Array.isArray(offered) && offered.length > 0) setPriorityNames(offered)
+      const offeredRows = response.data.options?.priority_options
+      if (Array.isArray(offeredRows) && offeredRows.length > 0) setPriorityOptions(offeredRows)
     } catch (reason) {
       /*
        * A 404 on the COLLECTION is not "not found" in the way a 404 on an item
@@ -274,6 +279,7 @@ export function BacklogBoard({
   if (loading) return <div className="flex h-40 items-center justify-center"><Spinner /></div>
 
   return (
+    <PriorityLabelsProvider options={priorityOptions}>
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -382,6 +388,7 @@ export function BacklogBoard({
         onEdit={() => { setDialog({ open: true, item: viewing }); setViewing(null) }}
       />
     </div>
+    </PriorityLabelsProvider>
   )
 }
 
@@ -538,6 +545,8 @@ function BacklogDialog({
 
   const set = <K extends keyof ReturnType<typeof empty>>(key: K, value: ReturnType<typeof empty>[K]) =>
     setForm((current) => ({ ...current, [key]: value }))
+  // Each option holds the stored KEY and shows the organisation's word for it.
+  const words = usePriorityLabels()
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
@@ -564,7 +573,7 @@ function BacklogDialog({
             </Field>
             <Field label="Priority">
               <Select value={form.priority} onChange={(v) => set('priority', v)} size="sm"
-                options={(priorities.includes(form.priority) ? [...priorities] : [...priorities, form.priority]).map((p) => ({ value: p, label: p }))} />
+                options={(priorities.includes(form.priority) ? [...priorities] : [...priorities, form.priority]).map((p) => ({ value: p, label: priorityLabel(p, words) }))} />
             </Field>
           </div>
 

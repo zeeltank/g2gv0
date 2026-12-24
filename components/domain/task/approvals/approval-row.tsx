@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/utils'
 import { serverLocalDay } from '@/lib/task/server-time'
 import { sourceChip } from '@/lib/task/task-source'
+import { usePriorityText } from '../priority-labels'
 import type { ApprovalView, WorkspaceTask } from '@/types/task-management'
 import { formatDayShort } from '../task-detail/date-utils'
 import { contextLine, rowStatus, signedLine, waitingFor, type RowStatus } from './approval-text'
@@ -58,7 +59,8 @@ function ApprovalRowBase({ task, view, showBox, decision, selected, busy, settle
   const updated = formatDayShort(serverLocalDay(task.updated_at) ?? task.due_date)
   const employee = task.assignee || 'Unassigned'
   const department = task.department && task.department !== '—' ? task.department : '—'
-  const meta = [`TSK-${task.id}`, task.project, task.priority, sourceChip(task.source)?.text].filter((part) => part && part !== '—').join(' · ')
+  const priorityWord = usePriorityText(task.priority)
+  const meta = [`TSK-${task.id}`, task.project, priorityWord, sourceChip(task.source)?.text].filter((part) => part && part !== '—').join(' · ')
   const pill = <StatusPill status={status} />
 
   let actions: ReactNode = null

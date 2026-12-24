@@ -18,6 +18,7 @@
 
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { priorityChoices, type PriorityChoice } from '@/lib/task/priority-choices'
 
 export interface RoleBulkRow {
   description: string
@@ -26,12 +27,13 @@ export interface RoleBulkRow {
   startDate: string
   dueDate: string
   observerId: string
-  priority: 'High' | 'Medium' | 'Low'
+  /** The stored KEY of the priority (Urgent, High, Medium, Low or one the organisation added): what is sent. */
+  priority: string
 }
 
 export function BulkRoleTaskPanel({
   suggestions, rows, onRowsChange, selected, onSelectedChange,
-  observers, defaultObserverId, onCancel,
+  observers, defaultObserverId, onCancel, priorities,
 }: {
   suggestions: string[]
   rows: Record<string, RoleBulkRow>
@@ -41,7 +43,13 @@ export function BulkRoleTaskPanel({
   observers: { id: string; name: string }[]
   defaultObserverId: string
   onCancel: () => void
+  /**
+   * The priorities the organisation offers (the form's own list: Urgent first, its own words, in the server's order). Each option sends its KEY and shows its word. With no list from the
+   * server the three it has always had are offered.
+   */
+  priorities?: readonly PriorityChoice[]
 }) {
+  const offered = priorities && priorities.length > 0 ? priorities : priorityChoices(null)
   const allSelected = suggestions.length > 0 && selected.length === suggestions.length
 
   return (
@@ -149,10 +157,12 @@ export function BulkRoleTaskPanel({
                     <td className="p-2">
                       <select
                         disabled={!ticked} value={row.priority}
-                        onChange={(event) => update({ priority: event.target.value as RoleBulkRow['priority'] })}
+                        onChange={(event) => update({ priority: event.target.value })}
+                        aria-label={`Priority for ${task}`}
                         className="h-9 rounded border px-2 disabled:bg-muted"
                       >
-                        <option>High</option><option>Medium</option><option>Low</option>
+                        {offered.map((choice) => <option key={choice.name} value={choice.name}>{choice.label}</option>)}
+                        {!offered.some((choice) => choice.name === row.priority) && <option value={row.priority}>{row.priority}</option>}
                       </select>
                     </td>
                   </tr>

@@ -27,6 +27,7 @@ import { ongoingLast } from '@/lib/task/task-kind'
 import { taskService } from '@/services/task'
 import { OngoingBadge } from './ongoing-badge'
 import { PriorityBadge } from './priority-badge'
+import { PriorityLabelsProvider } from './priority-labels'
 import type {
   MyTask,
   MyTaskGroup,
@@ -217,6 +218,7 @@ export function MyTasksView() {
   const shown = useMemo(() => (group === 'all' ? ongoingLast(tasks) : tasks), [group, tasks])
 
   return (
+    <PriorityLabelsProvider options={priorityOptions}>
     <div className="flex h-full flex-col gap-6">
       <TaskReminderToast />
       <div className="flex items-start justify-between">
@@ -312,7 +314,7 @@ export function MyTasksView() {
             options={[
               { label: 'All Priorities', value: 'all' },
               // The organisation's own list, as the server sent it (Urgent first); the three it has always had until the first answer.
-              ...priorityChoices(priorityOptions).map((choice) => ({ label: choice.name, value: choice.name })),
+              ...priorityChoices(priorityOptions).map((choice) => ({ label: choice.label, value: choice.name })),
             ]}
             className="w-full sm:w-40"
           />
@@ -371,6 +373,7 @@ export function MyTasksView() {
         onClear={clearSelection}
       />
     </div>
+    </PriorityLabelsProvider>
   )
 }
 

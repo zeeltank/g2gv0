@@ -142,12 +142,13 @@ export type TaskSlaLevel = 'urgent' | 'high' | 'medium' | 'low'
 /**
  * "Task priorities and deadlines" (`task.priority_sla`): the working day (`work_start`, `work_end`, both `HH:MM`) and, for each level, how many working hours a task of that
  * level is meant to take (`sla_hours`, 1 to 720, or null for "no automatic due time"). `tickets_working_hours` is there only when it is true: the response time of a support ticket
- * is counted in these working hours (a no is not stored, so a rule saved before the switch existed has none). Nothing else is stored.
+ * is counted in these working hours (a no is not stored, so a rule saved before the switch existed has none). A level may also carry `label`, the organisation's own word for it ("P1" for
+ * Urgent): 1 to 30 characters, there only when one was chosen, and never the stored word, which stays the key (`urgent` is always "Urgent" in a task). Nothing else is stored.
  */
 export interface TaskSlaPayload {
   work_start: string
   work_end: string
-  levels: Record<TaskSlaLevel, { sla_hours: number | null }>
+  levels: Record<TaskSlaLevel, { sla_hours: number | null; label?: string }>
   tickets_working_hours?: boolean
 }
 

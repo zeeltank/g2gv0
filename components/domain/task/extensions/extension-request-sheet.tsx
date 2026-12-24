@@ -84,7 +84,7 @@ export function ExtensionRequestSheet({ row, busy, onClose, onOpenTask, onApprov
                 <dt className="text-xs font-medium text-muted-foreground">Requested by</dt><dd>{row.requested_by ?? '-'}</dd>
                 <dt className="text-xs font-medium text-muted-foreground">Assignee</dt><dd>{row.assignee ?? '-'}</dd>
                 <dt className="text-xs font-medium text-muted-foreground">Department</dt><dd>{row.department ?? '-'}</dd>
-                <dt className="text-xs font-medium text-muted-foreground">Priority</dt><dd>{row.priority ?? '-'}</dd>
+                <dt className="text-xs font-medium text-muted-foreground">Priority</dt><dd>{row.priority_label || row.priority || '-'}</dd>
               </dl>
 
               <section aria-label="Reason">

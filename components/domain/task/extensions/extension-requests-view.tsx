@@ -12,6 +12,7 @@ import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { cn } from '@/lib/utils'
 import { taskService } from '@/services/task'
 import type { DeadlineExtension, ExtensionFilterOptions, ExtensionQueueSummary, ExtensionStatus } from '@/types/task-management'
+import { priorityLabel, priorityLabelMapFromPairs } from '@/lib/task/priority-choices'
 import { formatDay, formatDayShort } from '../task-detail/date-utils'
 import {
   EXTENSION_SORTS, EXTENSION_STATUSES, EXTENSION_TABS, PAGE_SIZES, SORT_LABELS, STATUS_LABELS, TAB_LABELS,
@@ -130,9 +131,12 @@ export function ExtensionRequestsView({ onChanged, onOpenTask }: {
 
   const update = (patch: Partial<ExtensionFilters>) => setFilters((current) => ({ ...current, ...patch, page: patch.page ?? 1 }))
   const customCount = countCustomFilters(filters)
+  // The words for the priority keys the server listed; a filter sends the key and shows the word.
+  const priorityWords = priorityLabelMapFromPairs(options?.priority_options)
   const nameOf = (list: Array<{ id: string; name: string }> | undefined, id: string) => list?.find((item) => item.id === id)?.name ?? id
   const described = describeFilters(filters, {
     department: (id) => nameOf(options?.departments, id), requester: (id) => nameOf(options?.requesters, id), decider: (id) => nameOf(options?.deciders, id),
+    priority: (key) => priorityLabel(key, priorityWords),
   })
 
   const changed = () => { setReload((value) => value + 1); onChanged?.() }
@@ -401,7 +405,7 @@ function FilterBar({ filters, searchInput, onSearch, onChange, options, custom, 
         </label>
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <Select label="Priority" value={filters.priority} onChange={(value) => onChange({ priority: value })} options={(options?.priorities ?? []).map((name) => ({ id: name, name }))} />
+        <Select label="Priority" value={filters.priority} onChange={(value) => onChange({ priority: value })} options={options?.priority_options?.length ? options.priority_options.map((option) => ({ id: option.value, name: option.label })) : (options?.priorities ?? []).map((name) => ({ id: name, name }))} />
         <Select label="Department" value={filters.departmentId} onChange={(value) => onChange({ departmentId: value })} options={options?.departments ?? []} />
         <Select label="Requester" value={filters.requesterId} onChange={(value) => onChange({ requesterId: value })} options={options?.requesters ?? []} />
         <Select label="Decided by" value={filters.decidedBy} onChange={(value) => onChange({ decidedBy: value })} options={options?.deciders ?? []} />
@@ -469,7 +473,7 @@ function RequestTable({ rows, selectedIds, allTicked, selectableCount, onToggle,
                   <td className="px-4 py-3">
                     <input type="checkbox" checked={selectedIds.has(row.id)} disabled={!isSelectable(row)} title={isSelectable(row) ? undefined : whyNotSelectable(row)} onChange={() => onToggle(row.id)} aria-label={`Select ${row.task_title}`} />
                   </td>
-                  <td className="max-w-64 px-3 py-3"><button type="button" onClick={() => onOpen(row)} className="text-left font-semibold hover:underline">{row.task_title}</button>{row.priority && <p className="text-xs text-muted-foreground">{row.priority}</p>}</td>
+                  <td className="max-w-64 px-3 py-3"><button type="button" onClick={() => onOpen(row)} className="text-left font-semibold hover:underline">{row.task_title}</button>{row.priority && <p className="text-xs text-muted-foreground">{row.priority_label || row.priority}</p>}</td>
                   <td className="px-3 py-3">{row.requested_by ?? '-'}{row.department && <p className="text-xs text-muted-foreground">{row.department}</p>}</td>
                   <td className="whitespace-nowrap px-3 py-3 tabular-nums">
                     <span>{original ? `${formatDayShort(original)} → ` : ''}{formatDay(row.requested_date)}</span>

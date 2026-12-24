@@ -134,3 +134,25 @@ describe('the words of Master setup', () => {
     }
   })
 })
+
+describe('the words of the four task priorities', () => {
+  it('say "a" or "an" the way the word is spoken: An Urgent, A High, A P1, An S1', () => {
+    assert.equal(COPY.taskSlaHoursLabel('Urgent'), 'Working hours to finish an Urgent task')
+    assert.equal(COPY.taskSlaHoursLabel('High'), 'Working hours to finish a High task')
+    assert.equal(COPY.taskSlaHoursLabel('P1'), 'Working hours to finish a P1 task')
+    assert.equal(COPY.taskSlaHoursLabel('S1'), 'Working hours to finish an S1 task')
+    assert.equal(COPY.taskSlaHoursLabel('F2'), 'Working hours to finish an F2 task')
+    assert.equal(COPY.taskSlaHoursLabel('B2'), 'Working hours to finish a B2 task')
+    assert.equal(COPY.taskSlaExample('S1', 'Mon 4 Jan at 4:00 PM', 'Tue 5 Jan at 11:00 AM'), 'An S1 task made on Mon 4 Jan at 4:00 PM is due on Tue 5 Jan at 11:00 AM.')
+    assert.equal(COPY.taskSlaExampleFor('Priya', 'P1', 'Mon 4 Jan at 4:00 PM', 'Tue 5 Jan at 11:00 AM'), 'A P1 task made for Priya on Mon 4 Jan at 4:00 PM is due on Tue 5 Jan at 11:00 AM.')
+    assert.equal(COPY.taskSlaExample('Express', 'a', 'b'), 'An Express task made on a is due on b.')
+    assert.equal(COPY.taskSlaHoursLabel('Whenever'), 'Working hours to finish a Whenever task')
+  })
+
+  it('say the group, the hint and the note in plain words', () => {
+    assert.equal(COPY.taskSlaWordsGroup, 'Words for the priorities')
+    assert.equal(COPY.taskSlaWordsHint(30), 'Give a priority a word of your own, up to 30 characters. Leave a box empty to keep the standard word.')
+    assert.equal(COPY.taskSlaWordsNote, 'Reports, exports and answers use these words too. The stored word is not changed.')
+    assert.equal(COPY.taskSlaWordLabel('Urgent'), 'Word for Urgent')
+  })
+})

@@ -156,6 +156,8 @@ export interface DeadlineExtension {
   task_id: string
   task_title: string
   priority?: string | null
+  /** The organisation's word for `priority` (the stored key). Absent from an older server: `priority` is printed as it is. */
+  priority_label?: string | null
   current_due_date: string | null
   original_date?: string | null
   requested_date: string
@@ -246,7 +248,10 @@ export interface ExtensionFilterOptions {
   requesters: Array<{ id: string; name: string }>
   deciders: Array<{ id: string; name: string }>
   departments: Array<{ id: string; name: string }>
+  /** The stored keys: what the filter sends. */
   priorities: string[]
+  /** Beside `priorities`: the key (`value`, sent back) and the word to print (`label`). Absent from an older server. */
+  priority_options?: Array<{ value: string; label: string }>
 }
 
 export interface ExtensionBulkResponse {
@@ -303,6 +308,11 @@ export interface TaskPriorityOption {
   color: string | null
   is_system: boolean
   active: boolean
+  /**
+   * The word a person reads for this priority: the organisation's own word for one of the four levels (Urgent can be called "P1"), or a custom priority's own name. `name` stays the
+   * stored KEY and is the only thing ever sent back to the server. Absent from an older server: the standard word (`name`) is shown then.
+   */
+  label?: string
 }
 
 /** Per-assignee productivity, from the reports endpoint. */
@@ -664,7 +674,7 @@ export interface BacklogResponse {
   message: string
   data: {
     items: BacklogItem[]
-    options: { types: BacklogType[]; priorities: string[]; statuses: BacklogStatus[] }
+    options: { types: BacklogType[]; priorities: string[]; /** Beside `priorities` (keys): the same priorities with the word to print. Absent from an older server. */ priority_options?: TaskPriorityOption[]; statuses: BacklogStatus[] }
   }
 }
 
@@ -812,6 +822,8 @@ export interface ProjectOptions {
   departments: Array<{ id: string; name: string }>
   tasks: Array<{ id: string; title: string; status: string | null; department_id: string | null }>
   categories: string[]; statuses: ProjectStatus[]; priorities: ProjectPriority[]
+  /** Beside `priorities` (keys): the same priorities with the word to print. Absent from an older server. */
+  priority_options?: TaskPriorityOption[]
 }
 
 export type WorkspaceScope = 'all' | 'mine' | 'created' | 'team' | 'department' | 'archived'

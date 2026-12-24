@@ -113,7 +113,8 @@ export function SupportQueuePanel({ onClaimed }: { onClaimed: (message: string) 
                       <span className="mr-2 text-muted-foreground">{ticketNumber(ticket)}</span>{ticket.title}
                     </p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                      <PriorityBadge priority={ticket.priority} />
+                      {/* A ticket's own words (Normal, High, Urgent): a separate list from the task priorities, so it is printed as it was stored whatever the tasks are called. */}
+                      <PriorityBadge priority={ticket.priority} label={ticket.priority ?? undefined} />
                       {ticket.organization && <span>{ticket.organization}</span>}
                       {age && <span>{age}</span>}
                     </p>
