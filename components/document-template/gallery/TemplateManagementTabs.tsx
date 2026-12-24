@@ -27,12 +27,12 @@ export function TemplateManagementTabs({
 
   const tabClass = (active: boolean) =>
     `rounded-full px-4 py-1.5 text-sm font-medium transition ${
-      active ? 'bg-violet-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+      active ? 'bg-primary text-white shadow-sm' : 'text-muted-foreground hover:bg-muted'
     }`;
 
   return (
     <div className="space-y-5">
-      <div role="tablist" aria-label="Template type" className="inline-flex gap-1 rounded-full border border-slate-200 bg-white p-1">
+      <div role="tablist" aria-label="Template type" className="inline-flex gap-1 rounded-full border border-border bg-card p-1">
         <button type="button" role="tab" aria-selected={tab === 'ai'} className={tabClass(tab === 'ai')} onClick={() => setTab('ai')}>
           AI templates
         </button>

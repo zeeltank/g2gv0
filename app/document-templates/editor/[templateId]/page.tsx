@@ -31,7 +31,13 @@ import { TableBlock } from '@/components/document-template/blocks/TableBlock';
 import { DrawingBlock } from '@/components/document-template/blocks/DrawingBlock';
 import { LineBlock } from '@/components/document-template/blocks/LineBlock';
 
-import { fetchTemplate, type TemplateCategory, type TemplateStatus } from '@/app/document-templates/api';
+import { AiEditPanel } from '@/components/document-template/editor/AiEditPanel';
+import {
+  AI_EDIT_AVAILABLE,
+  fetchTemplate,
+  type TemplateCategory,
+  type TemplateStatus,
+} from '@/app/document-templates/api';
 
 const RESOLVER = {
   TextBlock,
@@ -292,6 +298,8 @@ function EditorShell({
               <Element is={DocumentContainer} canvas />
             </Frame>
           </EditorCanvas>
+
+          {AI_EDIT_AVAILABLE && !loading ? <AiEditPanel /> : null}
 
           {loading ? (
             <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-50/80 text-sm text-slate-500">

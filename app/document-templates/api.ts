@@ -191,3 +191,21 @@ export async function fetchMergeData(
 export async function searchPreviewStudents(_query: string, _signal?: AbortSignal): Promise<PreviewStudent[]> {
   return []
 }
+
+// ---------------------------------------------------------------------------
+// Edit with AI — the instruction and the current document go to the AI API, which
+// answers with the changed document. Nothing is saved by this call.
+// ---------------------------------------------------------------------------
+
+export const AI_EDIT_AVAILABLE = true
+
+export async function aiEditTemplate(
+  instruction: string,
+  content: string,
+): Promise<{ content: string; summary: string }> {
+  const data = await aiRequest<{ content: string; summary?: string }>(`${base}/ai-edit`, 'POST', {
+    instruction,
+    content,
+  })
+  return { content: data.content, summary: data.summary || 'Design updated.' }
+}
