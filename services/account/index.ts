@@ -3,6 +3,8 @@ import type { LaravelContext } from '@/lib/laravel-context'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
 import { getDeviceId } from '@/lib/device-id'
 import type { CommunicationPreferences, PreferenceChannel } from '@/lib/communication/types'
+import { appendHelpUploadFields } from '@/services/help-guides/upload-fields'
+import type { HelpUploadFields } from '@/services/help-guides/types'
 
 /**
  * Your own account — the first self-service surface in this product.
@@ -526,6 +528,8 @@ export const accountService = {
       category?: 'personnel' | 'organization'
       visibility?: 'private' | 'department' | 'organization'
       folderId?: number | null
+      /** Also place the (PDF) document as a Help guide in the same request. Needs the Help add right; see services/help-guides. */
+      help?: HelpUploadFields
     },
   ) => {
     const body = new FormData()
@@ -538,6 +542,7 @@ export const accountService = {
     if (options?.category) body.append('category', options.category)
     if (options?.visibility) body.append('visibility', options.visibility)
     if (options?.folderId) body.append('folder_id', String(options.folderId))
+    if (options?.help) appendHelpUploadFields(body, options.help)
 
     return apiClient.postForm<{ status: number; message?: string; data?: { id: number } }>(
       '/account/documents',

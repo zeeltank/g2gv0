@@ -70,6 +70,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Lightbulb } from 'lucide-react'
+import { HelpGuidePill } from '@/components/domain/help-guides/help-sheet'
 import { INTELLIGENCE_LINK, isGlobalIntelligencePath, isModuleIntelligencePath } from '@/lib/intelligence-center/nav'
 import { moduleIntelligenceHref, moduleIntelligenceByKey, moduleIntelligenceByMenuSlug } from '@/lib/intelligence-center/modules'
 import { decodeSegment } from '@/lib/intelligence-center/domains'
@@ -160,6 +161,9 @@ function PlatformServicesSubheaderContent({ inert }: { inert: boolean }) {
 
       <div className="flex flex-wrap items-center gap-2">
         {items.map((service) => {
+          // Help guide opens the guides for THIS screen in a panel beside it (nothing to leave the page for); on its own page it is an ordinary tab below.
+          if (service.slug === 'help-guide' && pathname !== service.destination.href) return <HelpGuidePill key={service.slug} />
+
           /*
             The AI Stack, and only the AI Stack, goes to the module's own page when the
             URL identifies one. Every other console keeps `?module=`, which is the scope

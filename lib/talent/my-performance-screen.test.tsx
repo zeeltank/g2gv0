@@ -354,6 +354,15 @@ describe('my reviews', () => {
     assert.ok(buttonNamed(t, /self-review/i) === null, 'these reviews carry no can_self_review (an older server), so no self-review is offered, even at the self-review stage')
   })
 
+  it('offers no way to send a review to the manager, and keeps the old stage words on the row, when the server sends no flag, whatever is saved', async () => {
+    const t = await mountEmployee({ reviews: [review({ id: 310, cycle: 'Saved on an older server', self_rating: 4, self_comments: 'Led the audit' })] })
+    const row = textOf(t.k.all('li').find((li) => li.textContent?.includes('Saved on an older server')))
+    assert.ok(row.includes('Waiting for your self-review'), `the old words: ${row}`)
+    assert.ok(!row.includes('Saved, not sent'), 'only a server that says the review is open to the person gets the new words')
+    assert.ok(buttonNamed(t, /send to my manager/i) === null && buttonNamed(t, /self-review/i) === null, 'no button of any kind')
+    assert.deepEqual(t.server.log.filter((call) => call.method !== 'GET'), [], 'and nothing can be saved or sent')
+  })
+
   it('shows the final rating and the manager\'s words only once the review is completed', async () => {
     const t = await mountEmployee(FULL)
     const items = t.k.all('li').filter((li) => li.textContent?.includes('Annual review 2025') && li.textContent.includes('Completed'))

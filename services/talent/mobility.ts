@@ -214,13 +214,19 @@ function contextParams(extra?: Record<string, string>) {
 
 export type MobilityOption = { value: string; label: string }
 
+/** One step of the organisation's own ladder of grades (Master Setup > Designations and grades): the grade as it is stored ("G2") and the designation that goes with it, or null. */
+export type MobilityGradeStep = { grade: string; designation: string | null }
+
 export type MobilityFilterOptions = {
   departments: MobilityOption[]
   employees: MobilityOption[]
   jobroles: MobilityOption[]
   locations: MobilityOption[]
+  /** With a ladder saved: the ladder's grades, in its order. Without one: the grades already typed on this organisation's jobs. */
   grades: MobilityOption[]
   job_types: MobilityOption[]
+  /** Only when the organisation has saved a ladder of grades: each grade with its designation, in order. Absent otherwise (an older server never sends it). */
+  grade_ladder?: MobilityGradeStep[]
 }
 
 export const mobilityService = {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   TASK_SLA_LEVELS,
+  TICKETS_KEY,
   acceptDefaults,
   anyLevelListed,
   cleanDraft,
@@ -12,8 +13,10 @@ import {
   readDraft,
   readExamples,
   readStamp,
+  readTicketExample,
   sameDraft,
   withHours,
+  withTickets,
   withWorkEnd,
   withWorkStart,
   workDefault,
@@ -257,5 +260,151 @@ describe('reading the worked examples', () => {
     // Four hours from 16:00 would be 20:00 on a clock that ignores the working day; the server's answer is the one that is read.
     const read = readExamples(result({ examples: [EXAMPLE] }))
     assert.deepEqual(read.examples[0].due, { day: '2027-01-05', time: '11:00' })
+  })
+})
+
+// ── The switch for support tickets ────────────────────────────────────────────────────────────────────────────────────────────
+
+const TICKETS_SETTING = setting('tickets_working_hours', { type: 'flag', default: false, label: 'Count support ticket response time in working hours only', help: 'Weekly offs and holidays are skipped, as for tasks.' })
+const WITH_TICKETS: AreaSetting[] = [...SETTINGS, TICKETS_SETTING]
+
+describe('the switch for support tickets: what the server lists', () => {
+  it('is known by its key', () => {
+    assert.equal(TICKETS_KEY, 'tickets_working_hours')
+  })
+
+  it('is listed only when the server lists it, and an older server is exactly the one it always was', () => {
+    assert.deepEqual(listedSettings(WITH_TICKETS), { start: true, end: true, levels: { urgent: true, high: true, medium: true, low: true }, tickets: true })
+    assert.deepEqual(listedSettings(SETTINGS), { start: true, end: true, levels: { urgent: true, high: true, medium: true, low: true } }, 'no member at all, not a false one')
+    assert.deepEqual(listedSettings([TICKETS_SETTING]), { start: false, end: false, levels: { urgent: false, high: false, medium: false, low: false }, tickets: true })
+    assert.equal(anyLevelListed(listedSettings([TICKETS_SETTING])), false, 'the switch is not a level')
+  })
+})
+
+describe('the switch for support tickets: reading a rule', () => {
+  it('starts off in a new rule, marked as not chosen yet', () => {
+    const draft = readDraft(null, WITH_TICKETS)
+    assert.equal(draft.tickets, false)
+    assert.equal(draft.fromDefaults, true)
+    assert.equal(draft.listed.tickets, true)
+  })
+
+  it('reads a saved yes as yes, and a rule saved before the switch existed (or with a no) as off', () => {
+    assert.equal(readDraft({ ...SAVED, tickets_working_hours: true }, WITH_TICKETS).tickets, true)
+    assert.equal(readDraft(SAVED, WITH_TICKETS).tickets, false, 'the server does not store a no: the key is not there')
+    assert.equal(readDraft({ ...SAVED, tickets_working_hours: false }, WITH_TICKETS).tickets, false)
+  })
+
+  it('takes only a real yes: text, numbers and lists that look like one are off', () => {
+    for (const odd of ['true', 'yes', 1, '1', [true], {}, null]) assert.equal(readDraft({ ...SAVED, tickets_working_hours: odd }, WITH_TICKETS).tickets, false, JSON.stringify(odd))
+  })
+
+  it('has no member for it when the server does not list it, even if a saved rule holds one', () => {
+    assert.equal('tickets' in readDraft({ ...SAVED, tickets_working_hours: true }, SETTINGS), false)
+    assert.equal('tickets' in readDraft(null, SETTINGS), false)
+  })
+
+  it('leaves the rest of the rule as it is read without the switch', () => {
+    const { tickets, listed: withListed, ...restWith } = readDraft({ ...SAVED, tickets_working_hours: true }, WITH_TICKETS)
+    const { listed: withoutListed, ...restWithout } = readDraft(SAVED, SETTINGS)
+    assert.equal(tickets, true)
+    assert.deepEqual(restWith, restWithout)
+    assert.deepEqual({ ...withListed, tickets: undefined }, { ...withoutListed, tickets: undefined })
+  })
+})
+
+describe('the switch for support tickets: what is sent', () => {
+  it('is the switch as yes or no, last, when the server lists it', () => {
+    const on = cleanDraft(readDraft({ ...SAVED, tickets_working_hours: true }, WITH_TICKETS))
+    assert.deepEqual(on, { ...SAVED, tickets_working_hours: true })
+    assert.deepEqual(Object.keys(on), ['work_start', 'work_end', 'levels', 'tickets_working_hours'])
+
+    const off = cleanDraft(readDraft(SAVED, WITH_TICKETS))
+    assert.deepEqual(off, { ...SAVED, tickets_working_hours: false }, 'a no is sent as false: the server decides that it stores nothing for it')
+  })
+
+  it('is nothing about tickets when the server does not list the switch', () => {
+    assert.deepEqual(cleanDraft(readDraft({ ...SAVED, tickets_working_hours: true }, SETTINGS)), SAVED)
+    assert.equal(TICKETS_KEY in cleanDraft(readDraft(null, SETTINGS)), false)
+  })
+
+  it('sends only the switch when it is the only thing the server lists', () => {
+    assert.deepEqual(cleanDraft(withTickets(readDraft(SAVED, [TICKETS_SETTING]), true)), { tickets_working_hours: true })
+  })
+})
+
+describe('the switch for support tickets: what counts as a change', () => {
+  const saved = readDraft({ ...SAVED, tickets_working_hours: true }, WITH_TICKETS)
+
+  it('is the other answer, and not the same answer given again', () => {
+    assert.equal(sameDraft(saved, saved), true)
+    assert.equal(sameDraft(saved, withTickets(saved, true)), true)
+    assert.equal(sameDraft(saved, withTickets(saved, false)), false)
+    assert.equal(sameDraft(withTickets(saved, false), withTickets(saved, true)), false)
+  })
+
+  it('does not touch the hours, and the hours do not touch the switch', () => {
+    const off = withTickets(saved, false)
+    assert.deepEqual(off.levels, saved.levels)
+    assert.equal(off.work_start, saved.work_start)
+    assert.equal(withHours(saved, 'urgent', 2).tickets, true)
+    assert.equal(withWorkStart(saved, '08:00').tickets, true)
+    assert.equal(saved.tickets, true, 'the draft it came from is untouched')
+  })
+
+  it('is a choice, so a first rule is no longer the starting form once it is made', () => {
+    const start = readDraft(null, WITH_TICKETS)
+    assert.equal(withTickets(start, false).fromDefaults, false, 'saying no is a choice too')
+    assert.equal(sameDraft(start, withTickets(start, false)), false)
+  })
+})
+
+const TICKET = { working_hours: true, response_hours: 4, made: '2027-01-04 16:00', due: '2027-01-05 11:00' }
+
+describe('the switch for support tickets: reading the worked example', () => {
+  it('reads the example as the server worked it out', () => {
+    assert.deepEqual(readTicketExample(result({ ticket: TICKET })), { workingHours: true, hours: 4, made: { day: '2027-01-04', time: '16:00' }, due: { day: '2027-01-05', time: '11:00' } })
+    assert.deepEqual(readTicketExample(result({ ticket: { ...TICKET, working_hours: false, due: '2027-01-04 20:00' } })), {
+      workingHours: false,
+      hours: 4,
+      made: { day: '2027-01-04', time: '16:00' },
+      due: { day: '2027-01-04', time: '20:00' },
+    })
+  })
+
+  it('reads a response time that is a part of an hour or sent as text', () => {
+    assert.equal(readTicketExample(result({ ticket: { ...TICKET, response_hours: 2.5 } }))?.hours, 2.5)
+    assert.equal(readTicketExample(result({ ticket: { ...TICKET, response_hours: '0.5' } }))?.hours, 0.5)
+  })
+
+  it('has no example when the server sent none (an older server, or a calendar with no working day)', () => {
+    assert.equal(readTicketExample(result({})), null)
+    assert.equal(readTicketExample(result({ ticket: null })), null)
+  })
+
+  it('leaves out an example sent in a shape it cannot read', () => {
+    const odd: unknown[] = [
+      'soon',
+      4,
+      [],
+      { ...TICKET, made: 'yesterday' },
+      { ...TICKET, due: '2027-02-31 10:00' },
+      { ...TICKET, response_hours: 0 },
+      { ...TICKET, response_hours: -4 },
+      { ...TICKET, response_hours: 'many' },
+      { ...TICKET, response_hours: null },
+      { made: TICKET.made, due: TICKET.due },
+    ]
+    for (const ticket of odd) assert.equal(readTicketExample(result({ ticket })), null, JSON.stringify(ticket))
+  })
+
+  it('takes only a real yes as working hours', () => {
+    assert.equal(readTicketExample(result({ ticket: { ...TICKET, working_hours: 'true' } }))?.workingHours, false)
+    assert.equal(readTicketExample(result({ ticket: { ...TICKET, working_hours: 1 } }))?.workingHours, false)
+  })
+
+  it('never works out a time itself: the due time is only ever what the server sent', () => {
+    // Four hours from 16:00 would be 20:00 on a plain clock; the server's answer is the one that is read.
+    assert.deepEqual(readTicketExample(result({ ticket: TICKET }))?.due, { day: '2027-01-05', time: '11:00' })
   })
 })

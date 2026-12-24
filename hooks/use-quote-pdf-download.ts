@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react'
 
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { pdfFileName } from '@/lib/crm/pdf-file-name'
 import { crmService } from '@/services/crm'
 import { saveBlob } from '@/components/domain/hrms/hrit/payroll-management/shared/payroll-shell'
 
@@ -29,7 +30,7 @@ export function useQuotePdfDownload() {
     setError(null)
     try {
       const blob = await crmService.downloadQuotePdf(context, quoteId)
-      saveBlob(`quote-${quoteNo ?? quoteId}.pdf`, blob)
+      saveBlob(pdfFileName('quote', quoteNo, quoteId), blob)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'This quote PDF could not be produced.')
     } finally {

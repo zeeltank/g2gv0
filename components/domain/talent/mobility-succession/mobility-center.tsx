@@ -75,7 +75,7 @@ import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-acces
 import { useOrgReference } from '../onboarding/org-reference'
 import { WorkLocationField } from '../onboarding/work-location-field'
 import { toIsoDate } from '../onboarding/date-value'
-import { ChoiceField } from './mobility-fields'
+import { ChoiceField, gradeChoices } from './mobility-fields'
 
 import {
   mobilityService,
@@ -320,7 +320,8 @@ export function MobilityManagementCenter() {
   const [formError, setFormError] = useState<string | null>(null)
 
   const roleOptions = filters?.jobroles ?? []
-  const gradeOptions = filters?.grades ?? []
+  // The grade drop-downs: the organisation's own ladder when it has saved one (each grade with its designation, and no "Add a new grade"), else the grades already typed on the jobs.
+  const { options: gradeOptions, addLabel: addGradeLabel } = gradeChoices(filters)
 
   // Fetch Filters and Overview on mount
   const loadFiltersAndOverview = useCallback(async () => {
@@ -2536,7 +2537,7 @@ export function MobilityManagementCenter() {
                 onChange={(grade) => setJobForm({ ...jobForm, grade })}
                 options={gradeOptions}
                 emptyLabel="Not set"
-                addLabel="Add a new grade…"
+                addLabel={addGradeLabel}
                 typePlaceholder="Type the grade, e.g. G4"
                 noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
               />
@@ -2675,7 +2676,7 @@ export function MobilityManagementCenter() {
                 onChange={(grade) => setJobForm({ ...jobForm, grade })}
                 options={gradeOptions}
                 emptyLabel="Not set"
-                addLabel="Add a new grade…"
+                addLabel={addGradeLabel}
                 typePlaceholder="Type the grade, e.g. G4"
                 noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
               />
@@ -3081,7 +3082,7 @@ export function MobilityManagementCenter() {
                 onChange={(current_grade) => setPromotionForm({ ...promotionForm, current_grade })}
                 options={gradeOptions}
                 emptyLabel="Not set"
-                addLabel="Add a new grade…"
+                addLabel={addGradeLabel}
                 typePlaceholder="Type the grade, e.g. G4"
                 noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
               />
@@ -3092,7 +3093,7 @@ export function MobilityManagementCenter() {
                 onChange={(proposed_grade) => setPromotionForm({ ...promotionForm, proposed_grade })}
                 options={gradeOptions}
                 emptyLabel="Select a grade"
-                addLabel="Add a new grade…"
+                addLabel={addGradeLabel}
                 typePlaceholder="Type the grade, e.g. G5"
                 noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
               />
