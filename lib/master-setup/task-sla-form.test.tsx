@@ -643,7 +643,7 @@ describe('task priorities and deadlines: words and names', () => {
 
 // ── The switch for support tickets ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const TICKETS_SETTING = setting('tickets_working_hours', { type: 'flag', default: false, label: 'Count support ticket response time in working hours only', help: 'Weekly offs and holidays are skipped, as for tasks.' })
+const TICKETS_SETTING = setting('tickets_working_hours', { type: 'flag', default: false, label: 'Count support ticket response time in working hours only', help: 'Weekly offs and holidays are skipped, as for tasks. It covers the reply time and the finish time.' })
 const WITH_TICKETS: AreaSetting[] = [...SETTINGS, TICKETS_SETTING]
 
 /** A rule that holds a yes for support tickets: the server stores the key only when it is a yes. */
@@ -693,7 +693,7 @@ describe('task priorities and deadlines: the support ticket switch', () => {
     assert.match(textOf(row), /Weekly offs and holidays are skipped, as for tasks\./)
     const described = box.getAttribute('aria-describedby')!.split(' ').map((id) => textOf(e.k.one(`[id="${id}"]`))).join(' ')
     assert.match(described, /Weekly offs and holidays are skipped, as for tasks\./, 'read with the switch')
-    assert.match(e.text(), /How the time a ticket may wait for its first reply is counted\. Tickets already made are counted the new way too\./)
+    assert.match(e.text(), /How the time a ticket may wait for its first reply, and the time it may take to finish, are counted\. Tickets already made are counted the new way too\./)
   })
 
   it('is not drawn when the server does not list it, and then nothing about tickets is sent', async () => {

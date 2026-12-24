@@ -273,7 +273,7 @@ describe('reading the worked examples', () => {
 
 // ── The switch for support tickets ────────────────────────────────────────────────────────────────────────────────────────────
 
-const TICKETS_SETTING = setting('tickets_working_hours', { type: 'flag', default: false, label: 'Count support ticket response time in working hours only', help: 'Weekly offs and holidays are skipped, as for tasks.' })
+const TICKETS_SETTING = setting('tickets_working_hours', { type: 'flag', default: false, label: 'Count support ticket response time in working hours only', help: 'Weekly offs and holidays are skipped, as for tasks. It covers the reply time and the finish time.' })
 const WITH_TICKETS: AreaSetting[] = [...SETTINGS, TICKETS_SETTING]
 
 describe('the switch for support tickets: what the server lists', () => {
