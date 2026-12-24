@@ -25,7 +25,7 @@ import { CrmEmailTab } from './crm-email-tab'
 import { ProductPageLink } from '@/components/domain/portfolio/product-page-link'
 import { SendEmailDialog } from './send-email-dialog'
 import { CrmScheduleTab } from './crm-schedule-tab'
-import { TicketSlaBadge } from './ticket-sla-badge'
+import { finishHoursText, hasFinishTarget, TicketFinishBadge, TicketSlaBadge } from './ticket-sla-badge'
 
 interface Props {
   ticket: CrmTicket
@@ -277,6 +277,19 @@ export function TicketDetailPage({ ticket, onSaved, onBack, ticketStatuses, tick
                   </div>
                 )}
               />
+              {/* Master Setup B9: the time to finish this ticket, only when its priority has one. A ticket without it (or from a back end that does not send it) shows nothing here. */}
+              {hasFinishTarget(ticket.slaResolutionStatus) && (
+                <ReadField
+                  label="Finish time"
+                  value={(
+                    <div className="space-y-1">
+                      <TicketFinishBadge status={ticket.slaResolutionStatus} dueAt={ticket.slaResolutionDueAt} />
+                      {ticket.slaResolutionDueAt && <p className="text-xs text-muted-foreground">Finish by {ticket.slaResolutionDueAt}</p>}
+                      {typeof ticket.slaResolutionHours === 'number' && <p className="text-xs text-muted-foreground">{finishHoursText(ticket.slaResolutionHours)}</p>}
+                    </div>
+                  )}
+                />
+              )}
             </dl>
           </SectionCard>
 

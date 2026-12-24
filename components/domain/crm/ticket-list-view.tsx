@@ -27,7 +27,7 @@ import { CrmImportDialog } from './crm-import-dialog'
 import { CrmRecycleBinLink } from './crm-recycle-bin-link'
 import { CrmSavedViews } from './crm-saved-views'
 import { useAssignableEmployees } from './lead-employees'
-import { TicketSlaBadge } from './ticket-sla-badge'
+import { hasFinishTarget, TicketFinishBadge, TicketSlaBadge } from './ticket-sla-badge'
 
 type SortKey = 'title' | 'status' | 'priority' | 'created_at'
 
@@ -227,7 +227,13 @@ export function TicketListView() {
                 <TableCell>{ticket.organizationName || '—'}</TableCell>
                 <TableCell>{ticket.status || '—'}</TableCell>
                 <TableCell>{ticket.priority || '—'}</TableCell>
-                <TableCell><TicketSlaBadge status={ticket.slaStatus} dueAt={ticket.slaDueAt} escalatedAt={ticket.slaEscalatedAt} /></TableCell>
+                <TableCell>
+                  <TicketSlaBadge status={ticket.slaStatus} dueAt={ticket.slaDueAt} escalatedAt={ticket.slaEscalatedAt} />
+                  {/* Master Setup B9: the finish time, under the reply badge, only when this ticket's priority has one. Nothing is added for a ticket without it. */}
+                  {hasFinishTarget(ticket.slaResolutionStatus) && (
+                    <div className="mt-1"><TicketFinishBadge status={ticket.slaResolutionStatus} dueAt={ticket.slaResolutionDueAt} /></div>
+                  )}
+                </TableCell>
                 <TableCell>{ticket.assignedToName || '—'}</TableCell>
               </TableRow>
             ))}

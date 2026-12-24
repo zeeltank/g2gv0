@@ -29,3 +29,38 @@ export function TicketSlaBadge({ status, dueAt, escalatedAt }: { status: CrmTick
     </StatusBadge>
   )
 }
+
+/**
+ * Master Setup B9 (24 Dec 2026) - the time to FINISH a ticket, shown under the reply badge above on the list and as its own field on the ticket page. Only a badge and a "Finish by"
+ * line: nobody is told anything because of it. A priority with no finish hours (`no_target`) and a back end that does not send the status at all print NOTHING, so those tickets
+ * look exactly as they did before.
+ */
+type FinishWord = 'within' | 'met' | 'breached'
+
+const FINISH_LABEL: Record<FinishWord, string> = {
+  within: 'On track to finish', met: 'Finished on time', breached: 'Late to finish',
+}
+
+const FINISH_VARIANT: Record<FinishWord, 'success' | 'error'> = {
+  within: 'success', met: 'success', breached: 'error',
+}
+
+/** True when the ticket's priority has a finish time - the only case in which anything about it is printed. A missing status (a back end that is not updated yet) means no finish time. */
+export function hasFinishTarget(status: CrmTicket['slaResolutionStatus']): status is FinishWord {
+  return status === 'within' || status === 'met' || status === 'breached'
+}
+
+/** The one wording of the finish hours, for the ticket page and the SLA policies screen: "8 hours to finish", "1 hour to finish". */
+export function finishHoursText(hours: number): string {
+  return `${hours} hour${hours === 1 ? '' : 's'} to finish`
+}
+
+export function TicketFinishBadge({ status, dueAt }: { status?: CrmTicket['slaResolutionStatus']; dueAt?: string | null }) {
+  if (!hasFinishTarget(status)) return null
+
+  return (
+    <StatusBadge variant={FINISH_VARIANT[status]} title={dueAt ? `Finish by ${dueAt}` : undefined}>
+      {FINISH_LABEL[status]}
+    </StatusBadge>
+  )
+}
