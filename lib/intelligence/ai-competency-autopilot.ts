@@ -52,6 +52,16 @@ export interface AutopilotLogLine {
 }
 
 export interface AutopilotStatus {
+  /** Which module the records come from: competency (the original autopilot) or skill. */
+  source: string
+  source_label: string
+  noun: string
+  source_note: string
+  /** What somebody asked for. The competency autopilot works on all competencies with none; every other module waits for one. */
+  jobs: AutopilotRequirement[]
+  needs_requirement: boolean
+  filter_options: Record<string, { label: string; options: { id: string; label: string }[] }>
+  items_total: number
   flow: { waiting: number; making: number; ready: number; published: number; needs_person: number }
   log: AutopilotLogLine[]
   next_check: { at: string; seconds: number } | null
@@ -80,6 +90,31 @@ export interface AutopilotStatus {
   schedule: string
 }
 
+/** One thing somebody asked for: their own words plus the real filters understood from them. */
+export interface AutopilotRequirement {
+  id: string
+  requirement: string
+  filters: { key: string; name: string; value: string }[]
+  language: string
+  by: number | null
+  at: string | null
+  /** How many records it covers and how many of those already have a course. */
+  total: number
+  done: number
+}
+
+/** One module whose records can each become a draft course. */
+export interface CourseSourceSummary {
+  source: string
+  label: string
+  noun: string
+  note: string
+  records: number
+  enabled: boolean
+  requirements: number
+  made: number
+}
+
 export interface AutopilotRun {
   /** True when the cycle was started in the background; the screen then follows its progress. */
   started?: boolean
@@ -93,9 +128,17 @@ export interface AutopilotRun {
 
 const BASE = '/orchestration/competency-autopilot'
 
-export const getAutopilot = () => aiRequest<AutopilotStatus>(BASE, 'GET')
+/** The module is named in the URL; without one it is the competency autopilot, exactly as before. */
+const withSource = (source?: string) => (source && source !== 'competency' ? `?source=${encodeURIComponent(source)}` : '')
 
-export const saveAutopilot = (input: Partial<Pick<AutopilotStatus, 'enabled' | 'department_id' | 'batch' | 'modules' | 'lessons' | 'questions' | 'language'>>) =>
-  aiRequest<AutopilotStatus>(BASE, 'POST', input)
+export const getAutopilot = (source?: string) => aiRequest<AutopilotStatus>(`${BASE}${withSource(source)}`, 'GET')
 
-export const runAutopilotNow = () => aiRequest<AutopilotRun>(`${BASE}/run`, 'POST', {})
+export const saveAutopilot = (
+  input: Partial<Pick<AutopilotStatus, 'enabled' | 'department_id' | 'batch' | 'modules' | 'lessons' | 'questions' | 'language'>> & { remove_job?: string },
+  source?: string,
+) => aiRequest<AutopilotStatus>(BASE, 'POST', source && source !== 'competency' ? { ...input, source } : input)
+
+export const runAutopilotNow = (source?: string) => aiRequest<AutopilotRun>(`${BASE}/run${withSource(source)}`, 'POST', source && source !== 'competency' ? { source } : {})
+
+/** The modules course automation can read from, with how far each one is. */
+export const getCourseSources = () => aiRequest<{ sources: CourseSourceSummary[] }>('/orchestration/course-automation/sources', 'GET')

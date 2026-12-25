@@ -9,21 +9,34 @@
  * done — the exact reason and what to do next.
  */
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { AlertTriangle, ArrowLeft, Bot, Check, Cpu, Loader2, ShieldCheck, X } from 'lucide-react'
 
 import { describeAiError } from '@/lib/intelligence/client'
-import { approveEngine, runEngine, type EngineQuestion, type EngineReport } from '@/lib/intelligence/ai-engine'
+import { approveCourseAutomation, approveEngine, runEngine, type CourseAutomationPlan, type EngineQuestion, type EngineReport } from '@/lib/intelligence/ai-engine'
 
 const EXAMPLES = [
   'Show pending leave requests by status',
   'Create a short course on workplace safety for new employees',
+  'Make a course for every skill of the Sales department',
+  'Generate courses for all my competencies',
   'Which employees have missing details in their profile?',
 ]
 
 export default function EnginePage() {
-  const [requirement, setRequirement] = useState('')
+  return (
+    <Suspense fallback={null}>
+      <Engine />
+    </Suspense>
+  )
+}
+
+function Engine() {
+  // A link from another screen can bring a starting sentence (?requirement=...); the person still reads it and presses the button.
+  const preset = useSearchParams().get('requirement')
+  const [requirement, setRequirement] = useState((preset ?? '').slice(0, 600))
   const [busy, setBusy] = useState<'' | 'run' | 'approve'>('')
   const [error, setError] = useState('')
   const [report, setReport] = useState<EngineReport | null>(null)
@@ -59,6 +72,18 @@ export default function EnginePage() {
     if (fresh.length === 0) return
     setDraft({})
     await go([...answers, ...fresh], asked, report?.module || '')
+  }
+
+  async function approveCourses(plan: CourseAutomationPlan) {
+    setBusy('approve')
+    setError('')
+    try {
+      setReport(await approveCourseAutomation(plan))
+    } catch (e) {
+      setError(describeAiError(e))
+    } finally {
+      setBusy('')
+    }
   }
 
   async function approve(id: string) {
@@ -119,13 +144,13 @@ export default function EnginePage() {
         </div>
       )}
 
-      {report && <Run report={report} draft={draft} setDraft={setDraft} busy={busy} onAnswer={sendAnswers} onApprove={approve} onPick={(t) => { setRequirement(t); setAnswers([]); void go([], t, report.module) }} />}
+      {report && <Run report={report} draft={draft} setDraft={setDraft} busy={busy} onAnswer={sendAnswers} onApprove={approve} onApproveCourses={approveCourses} onPick={(t) => { setRequirement(t); setAnswers([]); void go([], t, report.module) }} />}
     </main>
   )
 }
 
 function Run({
-  report, draft, setDraft, busy, onAnswer, onApprove, onPick,
+  report, draft, setDraft, busy, onAnswer, onApprove, onApproveCourses, onPick,
 }: {
   report: EngineReport
   draft: Record<string, string>
@@ -133,6 +158,7 @@ function Run({
   busy: string
   onAnswer: (qs: EngineQuestion[]) => void
   onApprove: (id: string) => void
+  onApproveCourses: (plan: CourseAutomationPlan) => void
   onPick: (text: string) => void
 }) {
   const tone = report.status === 'failed' || report.status === 'cannot' ? 'border-red-200 bg-red-50 text-red-900' : report.status === 'answered' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-border bg-card text-foreground'
@@ -243,10 +269,47 @@ function Run({
         </div>
       )}
 
+      {report.course_automation && <CoursePlan plan={report.course_automation} />}
+
+      {report.status === 'needs_approval' && report.course_automation && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4" data-testid="engine-course-permission">
+          <p className="flex items-center gap-1.5 text-sm font-medium text-amber-900"><ShieldCheck className="size-4" /> Permission needed</p>
+          <p className="mt-1 text-sm text-amber-900">{report.permission}</p>
+          <button type="button" disabled={busy !== ''} onClick={() => onApproveCourses(report.course_automation as CourseAutomationPlan)} className="mt-3 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
+            {busy === 'approve' && <Loader2 className="size-4 animate-spin" />} Yes, make these courses
+          </button>
+        </div>
+      )}
+
+      {report.status === 'answered' && report.action && (
+        <Link href={report.action.href} className="inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">{report.action.label}</Link>
+      )}
+
       {report.status === 'open_screen' && report.action && (
         <Link href={report.action.href} className="inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">{report.action.label}</Link>
       )}
     </section>
+  )
+}
+
+function CoursePlan({ plan }: { plan: CourseAutomationPlan }) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-4" data-testid="engine-course-plan">
+      <h2 className="text-sm font-semibold text-foreground">Courses from your {plan.source_label.toLowerCase()}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {plan.filter_labels.length === 0 ? `Every one of your ${plan.source_label.toLowerCase()}` : plan.filter_labels.map((f) => `${f.name}: ${f.value}`).join(' · ')}
+        {plan.language ? ` · in ${plan.language}` : ''}
+      </p>
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-md bg-muted/40 p-2"><div className="text-xl font-bold">{plan.total}</div><div className="text-[11px] text-muted-foreground">match</div></div>
+        <div className="rounded-md bg-muted/40 p-2"><div className="text-xl font-bold text-emerald-600">{plan.done}</div><div className="text-[11px] text-muted-foreground">already have a course</div></div>
+        <div className="rounded-md bg-muted/40 p-2"><div className="text-xl font-bold text-amber-600">{plan.todo}</div><div className="text-[11px] text-muted-foreground">will get one</div></div>
+      </div>
+      {plan.sample.length > 0 && (
+        <p className="mt-3 text-xs text-muted-foreground"><span className="font-medium text-foreground">First in line: </span>{plan.sample.join(', ')}{plan.todo > plan.sample.length ? ' …' : ''}</p>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">{plan.pace}</p>
+    </div>
   )
 }
 

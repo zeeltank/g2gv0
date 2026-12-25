@@ -30,6 +30,24 @@ export interface EngineQuestion {
   options?: { id: string; label: string }[]
 }
 
+/** What switching on "make courses from my data" would do, from the real records, before anything starts. */
+export interface CourseAutomationPlan {
+  source: string
+  source_label: string
+  noun: string
+  requirement: string
+  filters: Record<string, string>
+  filter_labels: { name: string; value: string }[]
+  language: string
+  total: number
+  done: number
+  todo: number
+  sample: string[]
+  already_asked: boolean
+  enabled: boolean
+  pace: string
+}
+
 export type EngineStatus = 'answered' | 'need_info' | 'needs_approval' | 'open_screen' | 'suggest' | 'cannot' | 'failed'
 
 export interface EngineReport {
@@ -47,6 +65,9 @@ export interface EngineReport {
   /** The question answered in plain words, worked out from the figures the agent really read. */
   answer?: string | null
   automation_id?: string
+  /** Present when the requirement is about making courses from a module's own records (skills, competencies). */
+  course_automation?: CourseAutomationPlan
+  course_automation_started?: boolean
   permission?: string
   action?: { label: string; href: string }
   next?: string
@@ -65,4 +86,15 @@ export function runEngine(input: {
 
 export function approveEngine(id: string): Promise<EngineReport> {
   return aiRequest<EngineReport>(`${BASE}/${encodeURIComponent(id)}/approve`, 'POST', {})
+}
+
+/** The administrator's yes to a course automation: stores the requirement, switches it on and starts the first cycle. */
+export function approveCourseAutomation(plan: CourseAutomationPlan): Promise<EngineReport> {
+  return aiRequest<EngineReport>(`${BASE}/course-automation`, 'POST', {
+    source: plan.source,
+    requirement: plan.requirement,
+    filters: plan.filters,
+    language: plan.language,
+    run_now: true,
+  })
 }
