@@ -106,6 +106,19 @@ function CourseAutopilot() {
     }
   }
 
+  async function retryFailed() {
+    setBusy('save')
+    setError('')
+    try {
+      setS(await saveAutopilot({ retry_failed: true }, source))
+      setNote('The failed ones will be tried again now, one after another.')
+    } catch (e) {
+      setError(describeAiError(e))
+    } finally {
+      setBusy('')
+    }
+  }
+
   async function removeRequirement(id: string) {
     setBusy('save')
     setError('')
@@ -308,6 +321,11 @@ function CourseAutopilot() {
               <button className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm" disabled={busy !== '' || running} onClick={() => void runNow()}>
                 {busy === 'run' ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />} Run one cycle now
               </button>
+              {s.counts.failed > 0 && (
+                <button className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800" disabled={busy !== ''} onClick={() => void retryFailed()}>
+                  Retry the {s.counts.failed} failed now
+                </button>
+              )}
             </div>
             {!s.enabled && <p className="text-xs text-muted-foreground">Switching on starts creating DRAFT courses in your real LMS. Nothing is published.</p>}
           </div>
