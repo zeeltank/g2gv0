@@ -15,6 +15,7 @@ import { contactsService } from '@/services/crm/contacts'
 import type { FactsApi } from '@/services/facts/api-types'
 import type { OrgAccountsApi } from '@/services/org-accounts/api-types'
 import type { Contact, Organization } from '@/types/crm'
+import { PortalAccessPanel } from '@/components/domain/customer-products/portal-access-panel'
 import { CreateContactModal } from '../create-contact-modal'
 import { CrmDuplicatesDialog } from '../crm-duplicates-dialog'
 import { CrmImportDialog } from '../crm-import-dialog'
@@ -34,6 +35,14 @@ const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
   { id: 'dnc', label: 'Do not call' },
 ]
 
+/** The people themselves, or who of them may sign in to the Customer Portal. */
+const VIEWS = [
+  { id: 'contacts', label: 'Contacts' },
+  { id: 'access', label: 'Portal access' },
+] as const
+
+type View = (typeof VIEWS)[number]['id']
+
 const PAGE = 100
 const SEARCH_DELAY_MS = 250
 
@@ -47,7 +56,7 @@ export function railOrder(people: readonly Contact[]): Contact[] {
  * The People tab of a company (S18): the company's people in a rail on the left and the chosen person's panel on the right (phone: the list, then the person
  * with a Back button). Search finds a person by name, email, phone or title; the chips narrow to the primary person, the people assigned to me and the people
  * who asked not to be called. "..." holds Import, Export, Find duplicates and the Recycle Bin, the first three limited to this company. Add, Edit and Delete follow the
- * person's rights on the Contacts menu rows.
+ * person's rights on the Contacts menu rows. "Portal access" shows who of these people may sign in to the Customer Portal and lets an editor of contacts manage it.
  */
 export function PeopleTab({ organization, initialPersonId = null, onChanged, factsService, gtmService }: {
   organization: Organization
@@ -78,6 +87,7 @@ export function PeopleTab({ organization, initialPersonId = null, onChanged, fac
   const [addOpen, setAddOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [duplicatesOpen, setDuplicatesOpen] = useState(false)
+  const [view, setView] = useState<View>('contacts')
 
   useEffect(() => {
     const handle = setTimeout(() => setSearch(typed.trim()), SEARCH_DELAY_MS)
@@ -125,85 +135,108 @@ export function PeopleTab({ organization, initialPersonId = null, onChanged, fac
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 max-w-sm flex-1 basis-56">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input aria-label="Search people" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search name, email, phone, title" className="pl-9" />
-        </div>
-        <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
-          {FILTERS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={filter === option.id}
-              onClick={() => setFilter(option.id)}
-              className={cn(
-                'rounded-full border px-3 py-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                filter === option.id ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-        <span className="grow" />
-        {addPerson}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" aria-label="More"><MoreHorizontal className="size-4" aria-hidden="true" /></Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={!canAdd} onSelect={() => setImportOpen(true)}>Import CSV</DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <a data-export href={contactsService.exportUrl(context, { search: search || undefined, organizationId: organization.id })}>Export</a>
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!rights.edit} onSelect={() => setDuplicatesOpen(true)}>Find duplicates</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => router.push(CRM_RECYCLE_BIN_PATH)}>Recycle bin</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <div role="group" aria-label="People view" className="inline-flex rounded-lg border border-border bg-card p-0.5">
+        {VIEWS.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={view === option.id}
+            onClick={() => setView(option.id)}
+            className={cn(
+              'rounded-md px-3 py-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              view === option.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {option.label}
+          </button>
+        ))}
       </div>
 
-      {notice && <div role="status" className="rounded-lg border border-success bg-card p-3 text-sm text-foreground">{notice}</div>}
-      {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-          <span>{error}</span>
-          <Button size="sm" variant="outline" onClick={() => void load()}>Try again</Button>
-        </div>
-      )}
+      {view === 'access' ? (
+        <PortalAccessPanel context={context} organizationId={organization.id} canEdit={rights.edit} />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-0 max-w-sm flex-1 basis-56">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input aria-label="Search people" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search name, email, phone, title" className="pl-9" />
+            </div>
+            <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+              {FILTERS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={filter === option.id}
+                  onClick={() => setFilter(option.id)}
+                  className={cn(
+                    'rounded-full border px-3 py-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    filter === option.id ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <span className="grow" />
+            {addPerson}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" aria-label="More"><MoreHorizontal className="size-4" aria-hidden="true" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem disabled={!canAdd} onSelect={() => setImportOpen(true)}>Import CSV</DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a data-export href={contactsService.exportUrl(context, { search: search || undefined, organizationId: organization.id })}>Export</a>
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!rights.edit} onSelect={() => setDuplicatesOpen(true)}>Find duplicates</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => router.push(CRM_RECYCLE_BIN_PATH)}>Recycle bin</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(260px,330px)_1fr]">
-        <div className={cn('overflow-hidden rounded-xl border border-border bg-card', showPerson && 'max-lg:hidden')}>
-          {loading && people.length === 0 && (
-            <div role="status" className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />Loading people…
+          {notice && <div role="status" className="rounded-lg border border-success bg-card p-3 text-sm text-foreground">{notice}</div>}
+          {error && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              <span>{error}</span>
+              <Button size="sm" variant="outline" onClick={() => void load()}>Try again</Button>
             </div>
           )}
-          {!loading && !error && people.length === 0 && (
-            narrowed
-              ? <p className="p-4 text-sm text-muted-foreground">No person matches.</p>
-              : <p className="p-4 text-sm text-muted-foreground lg:hidden">No people yet. Add the first person or import a CSV.</p>
-          )}
-          {people.length > 0 && <PersonRail people={people} selectedId={activeId} onSelect={choose} />}
-          {total > people.length && <p className="border-t border-border p-3 text-xs text-muted-foreground">Showing {people.length} of {total} people. Search to find the others.</p>}
-          <GtmPeopleStrip organizationId={organization.id} service={gtmService} />
-        </div>
 
-        <div className={cn('min-w-0 lg:[&_[data-person-back]]:hidden', !showPerson && 'max-lg:hidden')}>
-          {activeId ? (
-            <PersonPanel
-              context={context}
-              personId={Number(activeId)}
-              factsService={factsService}
-              onChanged={refresh}
-              onClose={backToList}
-            />
-          ) : (
-            !loading && people.length === 0 && !error && !narrowed && (
-              <EmptyState title="No people yet" description="Add the first person or import a CSV." action={canAdd ? addPerson : undefined} />
-            )
-          )}
-        </div>
-      </div>
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(260px,330px)_1fr]">
+            <div className={cn('overflow-hidden rounded-xl border border-border bg-card', showPerson && 'max-lg:hidden')}>
+              {loading && people.length === 0 && (
+                <div role="status" className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />Loading people…
+                </div>
+              )}
+              {!loading && !error && people.length === 0 && (
+                narrowed
+                  ? <p className="p-4 text-sm text-muted-foreground">No person matches.</p>
+                  : <p className="p-4 text-sm text-muted-foreground lg:hidden">No people yet. Add the first person or import a CSV.</p>
+              )}
+              {people.length > 0 && <PersonRail people={people} selectedId={activeId} onSelect={choose} />}
+              {total > people.length && <p className="border-t border-border p-3 text-xs text-muted-foreground">Showing {people.length} of {total} people. Search to find the others.</p>}
+              <GtmPeopleStrip organizationId={organization.id} service={gtmService} />
+            </div>
+
+            <div className={cn('min-w-0 lg:[&_[data-person-back]]:hidden', !showPerson && 'max-lg:hidden')}>
+              {activeId ? (
+                <PersonPanel
+                  context={context}
+                  personId={Number(activeId)}
+                  factsService={factsService}
+                  onChanged={refresh}
+                  onClose={backToList}
+                />
+              ) : (
+                !loading && people.length === 0 && !error && !narrowed && (
+                  <EmptyState title="No people yet" description="Add the first person or import a CSV." action={canAdd ? addPerson : undefined} />
+                )
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       <CreateContactModal
         isOpen={addOpen}

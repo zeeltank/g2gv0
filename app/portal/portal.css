@@ -1,0 +1,37 @@
+/* Customer portal only: every rule is scoped to the .portal wrapper. */
+
+/* A focused field is never left hidden behind the bottom bar (WCAG 2.2, 2.4.11). */
+html:has(.portal) {
+  scroll-padding-top: 1rem;
+  scroll-padding-bottom: 6rem;
+}
+
+.portal {
+  accent-color: var(--primary);
+  caret-color: var(--primary);
+  /* A tap shows that it landed: a phone has no hover. */
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.portal :where(a, button, input, select, textarea, summary, label) {
+  touch-action: manipulation;
+}
+
+.portal ::selection {
+  background: color-mix(in srgb, var(--primary) 25%, transparent);
+}
+
+.portal h1,
+.portal h2,
+.portal h3 {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal *,
+  .portal *::before,
+  .portal *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

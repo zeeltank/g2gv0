@@ -124,6 +124,15 @@ export function FaqDetailPage({ faq, onSaved, onBack, categories, statuses }: Pr
                 value={faq.status && <StatusBadge variant={STATUS_VARIANT[faq.status] ?? 'default'}>{faq.status}</StatusBadge>}
               />
               <ReadField label="Product / Service" value={faq.productName} />
+              {faq.portalVisible !== undefined && (
+                <>
+                  <ReadField
+                    label="Customer portal"
+                    value={!faq.portalVisible ? 'Not shown' : faq.status === 'Published' ? 'Shown to customers' : 'Shown once Published'}
+                  />
+                  <ReadField label="Product in the portal" value={faq.productMasterName ?? (faq.portalVisible ? 'Every customer' : null)} />
+                </>
+              )}
             </dl>
           </SectionCard>
 

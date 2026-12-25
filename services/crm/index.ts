@@ -949,10 +949,28 @@ export const crmService = {
   getTicketComments: (context: LaravelContext, id: string) =>
     apiClient.get<CrmTicketCommentsResponse>(`/crm/tickets/${id}/comments`, baseParams(context)),
 
-  addTicketComment: (context: LaravelContext, id: string, comment: string) =>
-    apiClient.post<{ status: number; message: string; data: CrmTicketComment }>(`/crm/tickets/${id}/comments`, {
-      comment, ...baseParams(context),
-    }),
+  /** `visibility` 'customer' is a reply the customer reads in the portal; left out, the comment is an internal note. Files go as `files[]`. */
+  addTicketComment: (context: LaravelContext, id: string, comment: string, options: { visibility?: 'internal' | 'customer'; files?: File[] } = {}) => {
+    const { visibility, files = [] } = options
+    type Answer = { status: number; message: string; data: CrmTicketComment }
+    if (files.length === 0) {
+      return apiClient.post<Answer>(`/crm/tickets/${id}/comments`, { comment, ...(visibility ? { visibility } : {}), ...baseParams(context) })
+    }
+    const body = new FormData()
+    body.append('token', context.token)
+    body.append('sub_institute_id', String(context.subInstituteId))
+    body.append('comment', comment)
+    if (visibility) body.append('visibility', visibility)
+    for (const file of files) body.append('files[]', file)
+    return apiClient.postForm<Answer>(`/crm/tickets/${id}/comments`, body)
+  },
+
+  /** Whether the customer sees this ticket in the portal, and which of their products it is about. */
+  updateTicketPortal: (context: LaravelContext, id: string, changes: { portalVisible?: boolean; customerProductId?: number | null }) =>
+    apiClient.patch<CrmTicketResponse>(`/crm/tickets/${id}/portal`, { ...changes, ...baseParams(context) }),
+
+  getTicketFile: (context: LaravelContext, id: string, fileId: string): Promise<Blob> =>
+    apiClient.getBlob(`/crm/tickets/${id}/files/${fileId}`, baseParams(context)),
 
   deleteTicket: (context: LaravelContext, id: string) =>
     apiClient.delete<{ status: number; message: string }>(`/crm/tickets/${id}`, baseParams(context)),

@@ -44,6 +44,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { cn } from '@/lib/utils'
+import { ProjectCustomerChips } from '@/components/domain/customer-products/project-customer-chips'
 import { PriorityBadge } from './priority-badge'
 import { projectStatusVariant } from './workstream-health'
 import type { ProjectRecord } from '@/types/task-management'
@@ -96,6 +97,7 @@ export function ProjectCommandBar({
           {project.description && (
             <p className={cn('mt-0.5 max-w-3xl text-sm text-muted-foreground', compact && 'truncate')} title={compact ? project.description : undefined}>{project.description}</p>
           )}
+          <ProjectCustomerChips projectId={String(project.id)} />
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">

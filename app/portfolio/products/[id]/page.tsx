@@ -14,6 +14,7 @@ import { BreadcrumbItemsProvider, GtgBreadcrumbFromContext } from '@/components/
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { CRM_INVOICES_ACCESS_LINK, CRM_QUOTES_ACCESS_LINK, resolveBreadcrumb } from '@/lib/gtg-navigation'
 import { SubProductPage, type SubProductHrefs } from '@/domain/portfolio/sub-product-page'
+import { useImplementationAccess } from '@/components/domain/customer-products/product-rights'
 
 const PORTFOLIO_ACCESS_LINK = '/portfolio'
 
@@ -24,6 +25,7 @@ export default function SubProductRoute() {
   const { resolveAccessLink, parseRoutePath, modules } = useSidebarNavigation()
   const activeNav = parseRoutePath(PORTFOLIO_ACCESS_LINK) ?? undefined
   const [name, setName] = useState('')
+  const implementation = useImplementationAccess()
 
   const quotes = resolveAccessLink(CRM_QUOTES_ACCESS_LINK)
   const invoices = resolveAccessLink(CRM_INVOICES_ACCESS_LINK)
@@ -41,7 +43,7 @@ export default function SubProductRoute() {
           <div className="p-4 sm:p-6">
             {/* The page reads ?tab= from the address, which needs a Suspense boundary above it. */}
             <Suspense fallback={null}>
-              <SubProductPage id={id} hrefs={hrefs} onBack={() => router.push(PORTFOLIO_ACCESS_LINK)} onNameKnown={setName} />
+              <SubProductPage id={id} hrefs={hrefs} onBack={() => router.push(PORTFOLIO_ACCESS_LINK)} onNameKnown={setName} implementation={implementation} />
             </Suspense>
           </div>
         </BreadcrumbItemsProvider>
