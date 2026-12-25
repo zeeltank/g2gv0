@@ -109,6 +109,16 @@ const AGENTIC_SCREENS = [
  * (VALIDATED_FACT/HYPOTHESIS/PREDICTION over `/api/ai/v1/findings/retrieve` and its
  * graph.patterns/graph.root-cause/graph.risk-indicators presets) — read-only, riding
  * the same `knowledge-graph,view` right the rest of this tile's rows already carry.
+ *
+ * A seventh row, Reasoning Detectors (Live), is `/ai/graph-reasoning` — a different
+ * screen and a different capability from Findings above, not a duplicate of it: it
+ * runs `graph.reason` over `InsightService`'s own deterministic HR/Commercial/
+ * Platform/Cross detectors live, unpersisted and unclassified (no FACT/HYPOTHESIS/
+ * PREDICTION label, no stored row), where Findings reads the already-classified,
+ * already-persisted Finding contract. It was previously reachable only by typing
+ * the URL directly, which — beside a same-named "Graph Reasoning" heading on the
+ * Findings page — made the two trivially easy to confuse in a demo; the distinct
+ * label here is deliberate disambiguation, not a rename of either screen.
  */
 const KNOWLEDGE_GRAPH_SCREENS = [
   { id: 'knowledge-graph.centralized', label: 'Knowledge Graph', href: '/ai/knowledge-graph' },
@@ -124,6 +134,11 @@ const KNOWLEDGE_GRAPH_SCREENS = [
     id: 'knowledge-graph.findings',
     label: 'Findings (Graph Reasoning)',
     href: '/ai/knowledge-graph-findings',
+  },
+  {
+    id: 'knowledge-graph.reasoning-live',
+    label: 'Reasoning Detectors (Live)',
+    href: '/ai/graph-reasoning',
   },
 ] as const
 
