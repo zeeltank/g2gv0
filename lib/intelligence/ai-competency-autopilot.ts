@@ -28,7 +28,22 @@ export interface AutopilotCreated {
   at: string | null
 }
 
+export interface AutopilotItem {
+  id: number
+  name: string
+  /** generating | waiting | failed | partial | blocked | autopilot (course made by the autopilot) | existing (already had a course) */
+  state: string
+  course_id: number | null
+  /** Added to the Competency module in the last 3 days. */
+  new: boolean
+  department: string | null
+  jobrole: string | null
+  reason: string | null
+}
+
 export interface AutopilotStatus {
+  items: AutopilotItem[]
+  progress: { with_course: number; total: number; percent: number }
   enabled: boolean
   department_id: number | null
   batch: number
@@ -39,7 +54,7 @@ export interface AutopilotStatus {
   switched_on_at: string | null
   last_run: { at: string; created: number; stopped: string | null; looked_at: number; courses?: { competency: string; course_id: number; title: string }[] } | null
   /** The cycle running right now, if any. */
-  running: { competency: string; step: string; position: number; of: number; seconds: number } | null
+  running: { competency_id?: number; competency: string; step: string; position: number; of: number; seconds: number } | null
   counts: { pending: number; failed: number; needs_person: number; created: number }
   competencies: number
   without_course: number

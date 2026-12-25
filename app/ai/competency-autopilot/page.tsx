@@ -47,15 +47,15 @@ export default function CompetencyAutopilotPage() {
     }
   }, [apply])
 
-  // While a cycle runs in the background, ask for its progress every 3 seconds.
+  // Keep the picture current: every 3 seconds while a course is being made, otherwise every 15 seconds (a competency added in
+  // the Competency module by anyone shows up here by itself).
   useEffect(() => {
-    if (!running) return
     let alive = true
     const timer = setInterval(() => {
       getAutopilot()
         .then((res) => alive && setS(res))
         .catch(() => undefined)
-    }, 3000)
+    }, running ? 3000 : 15000)
 
     return () => {
       alive = false
@@ -122,6 +122,16 @@ export default function CompetencyAutopilotPage() {
             <Stat label="Failed" value={s.counts.failed} />
             <Stat label="Needs a person" value={s.counts.needs_person} />
             <Stat label="Autopilot" value={s.enabled ? 'ON' : 'OFF'} tone={s.enabled ? 'good' : 'muted'} />
+          </div>
+
+          <div className="rounded-xl border bg-card p-4">
+            <div className="mb-1 flex items-center justify-between text-sm">
+              <span className="font-medium">Competencies with a course: {s.progress.with_course} of {s.progress.total}</span>
+              <span className="text-muted-foreground">{s.progress.percent}% · {s.counts.pending} still to be made</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-muted">
+              <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${s.progress.percent}%` }} />
+            </div>
           </div>
 
           {s.running && (
@@ -196,21 +206,45 @@ export default function CompetencyAutopilotPage() {
             ))}
           </Section>
 
-          <Section title={`Competencies still without a course (${s.waiting.length})`}>
-            {s.waiting.length === 0 && <p className="text-sm text-muted-foreground">Every competency has a course.</p>}
-            {s.waiting.map((w) => (
-              <p key={w.id} className="text-sm">
-                {w.name}{' '}
+          <Section title={`All competencies (${s.items.length})`}>
+            <p className="mb-1 text-xs text-muted-foreground">A competency added in the Competency module appears here within seconds, marked New, and gets its course in a coming cycle.</p>
+            {s.items.map((i) => (
+              <div key={i.id} className="flex flex-wrap items-center gap-2 border-t py-1.5 text-sm first:border-t-0">
+                <span className="font-medium">{i.name}</span>
+                {i.new && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800">NEW</span>}
+                <StateBadge state={i.state} />
                 <span className="text-xs text-muted-foreground">
-                  · {w.state === 'blocked' ? `needs a person: ${w.reason ?? ''}` : w.state === 'failed' ? `failed ${w.attempts}×: ${w.reason ?? ''}` : w.state === 'partial' ? `needs a person: ${w.reason ?? ''}` : `waiting for its turn → ${w.department ?? ''} · ${w.jobrole ?? ''}`}
+                  {i.course_id ? (
+                    <Link className="text-blue-600 underline" href={`${LMS_COURSE_BUILDER_ACCESS_LINK}?course_id=${i.course_id}&step=publish`}>course #{i.course_id}</Link>
+                  ) : i.state === 'blocked' || i.state === 'partial' || i.state === 'failed' ? (
+                    i.reason ?? ''
+                  ) : (
+                    `→ ${i.department ?? ''} · ${i.jobrole ?? ''}`
+                  )}
                 </span>
-              </p>
+              </div>
             ))}
           </Section>
         </>
       )}
     </div>
   )
+}
+
+const STATE_LABEL: Record<string, { text: string; cls: string }> = {
+  generating: { text: 'Making the course now…', cls: 'bg-blue-100 text-blue-800' },
+  waiting: { text: 'Waiting for its turn', cls: 'bg-slate-100 text-slate-700' },
+  failed: { text: 'Failed, will retry', cls: 'bg-red-100 text-red-800' },
+  partial: { text: 'Needs a person', cls: 'bg-amber-100 text-amber-800' },
+  blocked: { text: 'Needs a person', cls: 'bg-amber-100 text-amber-800' },
+  autopilot: { text: 'Course made by the autopilot', cls: 'bg-emerald-100 text-emerald-800' },
+  existing: { text: 'Already had a course', cls: 'bg-emerald-50 text-emerald-700' },
+}
+
+function StateBadge({ state }: { state: string }) {
+  const x = STATE_LABEL[state] ?? { text: state, cls: 'bg-slate-100 text-slate-700' }
+
+  return <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${x.cls}`}>{x.text}</span>
 }
 
 function Stat({ label, value, tone }: { label: string; value: string | number; tone?: 'good' | 'muted' }) {
