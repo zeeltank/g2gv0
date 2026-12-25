@@ -15,7 +15,7 @@
  *   Cycles (Create / Launch)
  *     GET|POST /performance/cycles
  *     GET|PUT|DELETE /performance/cycles/{id}
- *     POST /performance/cycles/{id}/launch, /close
+ *     POST /performance/cycles/{id}/launch, /close, /reopen
  *
  *   Reviews (main table, Review Board, sidebar)
  *     GET  /performance/reviews             - list + paging + sort + filters
@@ -947,6 +947,15 @@ export const performanceService = {
     apiClient.post<PerfResponse<PerfCycle>>(`/performance/cycles/${id}/close`, {
       ...withLaravelParams(context),
       ...(force ? { force: 1 } : {}),
+    }),
+
+  /**
+   * A closed cycle made active again: `POST /performance/cycles/{id}/reopen` (HR and administrators). Closing a cycle locks its reviews, goals, appraisals, pay and bonus on the
+   * server; this is the way back. Answers `{status:1, message, data:{id, status:'active'}}`.
+   */
+  reopenCycle: (context: LaravelContext, id: number) =>
+    apiClient.post<PerfResponse<{ id: number; status: CycleStatus }>>(`/performance/cycles/${id}/reopen`, {
+      ...withLaravelParams(context),
     }),
 
   deleteCycle: (context: LaravelContext, id: number) =>

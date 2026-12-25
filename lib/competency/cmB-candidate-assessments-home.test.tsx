@@ -136,10 +136,12 @@ describe('the Candidate assessments tab on the Recruitment screen', () => {
     assert.equal(t.k.all('input').filter((i) => (i.getAttribute('aria-label') ?? '') === 'Search candidate, email or position').length, 1, 'its own search')
   })
 
-  it('does not change the other tabs: Candidates is still the default and ?tab=candidates still opens it; Interviews keeps the figures and its search', async () => {
+  it('does not change the other tabs: Requisitions (the first tab) is the default and ?tab=candidates still opens Candidates; Interviews keeps the figures and its search', async () => {
     const plain = await mountRecruitment('')
     assert.equal(plain.kpiRowHidden(), false, 'the figures are on the default tab')
-    assert.ok(plain.k.all('input').some((i) => i.getAttribute('placeholder') === 'Search candidates...'), 'and the Candidates filter bar is open')
+    assert.ok(plain.k.all('input').some((i) => (i.getAttribute('placeholder') ?? '').startsWith('Search requisitions')), 'and the Requisitions search is open')
+    assert.ok(!plain.k.all('input').some((i) => i.getAttribute('placeholder') === 'Search candidates...'), 'not the Candidates filter bar')
+    assert.equal(plain.tabNames()[0], 'Requisitions', 'it is the first tab of the row')
     assert.equal(plain.calls.report, 0, 'and nothing of the candidate assessments is read until its tab is opened')
     await cleanup()
 
@@ -192,7 +194,7 @@ describe('the Candidate assessments tab on the Recruitment screen', () => {
   })
 
   it('renders the candidate calendar from real interview records and states its scope honestly', async () => {
-    const t = await mountRecruitment('', 'administrator', [{
+    const t = await mountRecruitment('tab=candidates', 'administrator', [{
       id: 8, job_id: 3, applicant_id: 5, interview_date: '2026-12-19', time: '10:00', status: 'Scheduled', candidate_name: 'Meera Shah',
     }])
     await t.k.click(t.k.all('button').find((button) => button.textContent?.trim() === 'Calendar')!)

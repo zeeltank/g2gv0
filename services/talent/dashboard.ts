@@ -4,6 +4,7 @@ import type {
   TalentDashboardData,
   TalentDashboardFilterData,
   TalentDashboardFiltersResponse,
+  TalentDashboardMeta,
   TalentDashboardQuery,
   TalentDashboardResponse,
 } from '@/types/talent-dashboard'
@@ -36,7 +37,7 @@ export const talentDashboardService = {
    */
   async getDashboard(query: TalentDashboardQuery = {}): Promise<{
     data: TalentDashboardData
-    meta: { from: string; to: string }
+    meta: TalentDashboardMeta
   }> {
     const response = await apiClient.get<TalentDashboardResponse>(
       '/talent/dashboard',
@@ -46,7 +47,7 @@ export const talentDashboardService = {
     return { data: response.data, meta: response.meta }
   },
 
-  /** Real options for the Department and Location selects. */
+  /** Real options for the Department select (and the centers, which the page reads through useCenterOptions). */
   async getFilters(): Promise<TalentDashboardFilterData> {
     const response = await apiClient.get<TalentDashboardFiltersResponse>(
       '/talent/dashboard/filters',

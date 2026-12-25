@@ -46,6 +46,7 @@ async function openCandidates(options: Options = {}) {
   const screen = await myTalentScreen({
     role: 'hr_manager',
     pathname: '/module/talent-management/recruitment',
+    search: 'tab=candidates',
     respond: (call: Call) => {
       if (call.method === 'GET' && call.path.endsWith('/candidate')) {
         return {

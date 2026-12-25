@@ -87,6 +87,9 @@ export interface TalentActivityEntry {
   at: string | null
 }
 
+/** The two lists that are built on their own: one that cannot be built answers empty with a sentence here, and the rest of the page still loads. */
+export type TalentDashboardSection = 'action_items' | 'activity'
+
 export interface TalentDashboardData {
   kpis: TalentDashboardKpis
   pipeline: TalentPipeline
@@ -94,6 +97,8 @@ export interface TalentDashboardData {
   onboarding_progress: TalentOnboardingProgress
   action_items: TalentActionItem[]
   activity: TalentActivityEntry[]
+  /** Absent on a server that does not send it yet; `{}` when nothing failed. */
+  section_errors?: Partial<Record<TalentDashboardSection, string>>
 }
 
 /** The {status, message, data} envelope every /api/talent/* endpoint returns. */
@@ -103,8 +108,19 @@ export interface TalentEnvelope<T> {
   data: T
 }
 
+/**
+ * What the answer says about the filters it was built with. `center` is the center the page was narrowed to (null: the whole organisation, which is also the answer to an id that
+ * is not one of the organisation's centers). `center_scope` names what the center narrowed and what it could not (hiring has no center): both are empty while no center is chosen.
+ */
+export interface TalentDashboardMeta {
+  from: string
+  to: string
+  center?: { id: number; name: string } | null
+  center_scope?: { applied: string[]; not_applied: string[] }
+}
+
 export interface TalentDashboardResponse extends TalentEnvelope<TalentDashboardData> {
-  meta: { from: string; to: string }
+  meta: TalentDashboardMeta
 }
 
 export interface TalentDepartmentOption {
@@ -112,9 +128,20 @@ export interface TalentDepartmentOption {
   department: string
 }
 
+/** One of the organisation's centers, as the server lists them for a filter. */
+export interface TalentCenterOption {
+  value: string
+  label: string
+}
+
 export interface TalentDashboardFilterData {
   departments: TalentDepartmentOption[]
+  /** The free text typed on job postings. Kept for older readers; the page offers Center instead. */
   locations: string[]
+  /** The organisation's active centers, in the order of the HR dashboard's filter. Absent on a server that does not send them yet. */
+  centers?: TalentCenterOption[]
+  centers_available?: boolean
+  centers_reason?: string | null
   business_units: string[]
   /**
    * False in this schema - no business unit master exists, so the select is
@@ -129,6 +156,9 @@ export type TalentDashboardFiltersResponse = TalentEnvelope<TalentDashboardFilte
 /** Query parameters the dashboard endpoint accepts, beyond the tenant context. */
 export interface TalentDashboardQuery {
   department_id?: string
+  /** The id of one of the organisation's centers (the Center filter). */
+  location_id?: string
+  /** The older free-text location of a posting. The page no longer sends it. */
   location?: string
   from?: string
   to?: string

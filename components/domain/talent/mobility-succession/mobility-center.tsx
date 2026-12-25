@@ -1,6 +1,8 @@
 'use client'
 
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { QueryClientContext } from '@tanstack/react-query'
 import {
   Search,
   Plus,
@@ -13,7 +15,6 @@ import {
   Shield,
   Filter,
   MoreHorizontal,
-  Settings,
   ChevronLeft,
   ChevronRight,
   Check,
@@ -22,7 +23,6 @@ import {
   Info,
   ChevronDown,
   LayoutList,
-  Printer,
   ArrowUpCircle,
   Minus,
   ArrowRight,
@@ -68,16 +68,20 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from '@/components/ui/sheet'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
 import { useReturnFocus } from '@/hooks/use-return-focus'
+import { useCenterOptions } from '@/hooks/use-center-options'
 import { DatePicker } from '@/components/ui/date-picker'
 import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
 import { useOrgReference } from '../onboarding/org-reference'
 import { WorkLocationField } from '../onboarding/work-location-field'
 import { toIsoDate } from '../onboarding/date-value'
 import { heldBackSentence, successorChoices } from '@/lib/talent/succession-choices'
-import { ChoiceField, gradeChoices } from './mobility-fields'
+import { ACTION_PARAM, ChoiceField, GRADE_HELP, gradeChoices, gradeFilterOptions, locationFilterOptions, mobilityActionFrom, withoutActionParam } from './mobility-fields'
+import { MobilityTransferSheet } from './mobility-transfer-sheet'
+import type { CenterChoice, SelectOption } from '@/lib/talent/center-options'
 
 import {
   mobilityService,
@@ -108,6 +112,72 @@ import { MyInternalJobs } from './my-internal-jobs'
 export function MobilityCenter() {
   const { user } = useAuth()
   return isTalentEmployeeMode(user?.role) ? <MyInternalJobs /> : <MobilityManagementCenter />
+}
+
+/**
+ * The small "i" next to the Grade filter and the Grade column: a button that opens one plain answer to "what is Grade?". Reachable by keyboard; Escape closes it.
+ * (Here and not in mobility-fields.tsx: that file is read by tests before the browser exists, and must not pull in the popover.)
+ */
+function GradeHelp() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="What is Grade?"
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Info className="size-4" aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-72 text-sm">
+        <p className="font-medium text-foreground">What is Grade?</p>
+        <p className="mt-1 text-muted-foreground">{GRADE_HELP}</p>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
+ * The Location filter of the internal jobs list: the organisation's own centers (value = the center's name, which is what a job stores), then every other location text already typed on
+ * a job, marked "(not a configured center)". With no centers AND nothing typed it is disabled and says why in its title.
+ *
+ * The centers come from the shared hook (react-query, kept for five minutes). Where no QueryClientProvider is mounted above the screen (a bare render of it, as the older tests of this
+ * screen do), the filter offers the typed locations only instead of failing the whole screen.
+ */
+function LocationFilter({ value, onChange, typedLocations }: { value: string; onChange: (value: string) => void; typedLocations: string[] }) {
+  const hasQueryClient = Boolean(React.useContext(QueryClientContext))
+
+  return hasQueryClient
+    ? <CenterLocationFilter value={value} onChange={onChange} typedLocations={typedLocations} />
+    : <LocationSelect centers={[]} reason={null} value={value} onChange={onChange} typedLocations={typedLocations} />
+}
+
+function CenterLocationFilter(props: { value: string; onChange: (value: string) => void; typedLocations: string[] }) {
+  const { centers, reason } = useCenterOptions()
+
+  return <LocationSelect centers={centers} reason={reason} {...props} />
+}
+
+function LocationSelect({ centers, reason, value, onChange, typedLocations }: { centers: CenterChoice[]; reason: string | null; value: string; onChange: (value: string) => void; typedLocations: string[] }) {
+  // Nothing known yet (still reading the centers, or nothing to read them with): the typed locations are listed as they are, not marked.
+  const centersKnown = centers.length > 0 || reason !== null
+  const options: SelectOption[] = locationFilterOptions(centers, typedLocations, centersKnown)
+  const unavailable = reason !== null && options.length === 1
+
+  return (
+    <div className="w-[190px]" title={unavailable ? (reason ?? undefined) : undefined}>
+      <Select
+        value={value}
+        onChange={onChange}
+        options={options}
+        disabled={unavailable}
+        aria-label="Location"
+        size="sm"
+        className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
+      />
+    </div>
+  )
 }
 
 export function MobilityManagementCenter() {
@@ -146,6 +216,16 @@ export function MobilityManagementCenter() {
 
   // Selections
   const [selectedJob, setSelectedJob] = useState<MobilityJob | null>(null)
+  // The job whose edit form is open. The pencil in a row and "Edit Job" in the panel both name THEIR job here, and saving writes to it, never to whichever job the panel happens to show.
+  const [editingJob, setEditingJob] = useState<MobilityJob | null>(null)
+  // The job the Apply dialog was opened for, for the same reason.
+  const [applyingJob, setApplyingJob] = useState<MobilityJob | null>(null)
+  // The transfer whose drawer is open (the row that was clicked), or null.
+  const [openTransfer, setOpenTransfer] = useState<MobilityTransfer | null>(null)
+  // Focus goes back to the row or card that opened the panel, and to the row that opened the drawer (hooks/use-return-focus.ts).
+  const { remember: rememberPanelOpener, onCloseAutoFocus: returnFocusToPanelOpener } = useReturnFocus()
+  const transferFocus = useReturnFocus()
+  const panelRef = useRef<HTMLDivElement | null>(null)
   const [selectedPool, setSelectedPool] = useState<MobilityTalentPool | null>(null)
   const [selectedJobs, setSelectedJobs] = useState<string[]>([])
   const [explainSuccession, setExplainSuccession] = useState<MobilitySuccessionPlan | null>(null)
@@ -188,6 +268,24 @@ export function MobilityManagementCenter() {
   // Modal / Drawer visibility states
   const [isCreateJobOpen, setIsCreateJobOpen] = useState(false)
   const [isEditJobOpen, setIsEditJobOpen] = useState(false)
+
+  // `?action=create-job` (the Talent dashboard's "Create job" link): read when it arrives, open the create form once, take the key out of the address. An unknown key is ignored.
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const actionInUrl = searchParams.get(ACTION_PARAM)
+  const handledAction = useRef<string | null>(null)
+  useEffect(() => {
+    if (!actionInUrl) {
+      handledAction.current = null
+      return
+    }
+    const action = mobilityActionFrom(actionInUrl)
+    if (!action || handledAction.current === action) return
+    handledAction.current = action
+    setIsCreateJobOpen(true)
+    router.replace(withoutActionParam(pathname ?? '/', searchParams), { scroll: false })
+  }, [actionInUrl, pathname, router, searchParams])
   const [isApplyJobOpen, setIsApplyJobOpen] = useState(false)
   const [isNominateSuccessorOpen, setIsNominateSuccessorOpen] = useState(false)
   // "Critical roles" (D5): the list of roles HR marks critical for succession. Opened from a button, so focus goes back to it by hand (hooks/use-return-focus.ts).
@@ -406,10 +504,6 @@ export function MobilityManagementCenter() {
         if (jobsRes.status === 1) {
           setJobs(jobsRes.data)
           setTotalCount(jobsRes.total)
-          // Default selection
-          if (jobsRes.data.length > 0 && !selectedJob) {
-            setSelectedJob(jobsRes.data[0])
-          }
         }
       }
 
@@ -456,7 +550,7 @@ export function MobilityManagementCenter() {
     } finally {
       setLoading(false)
     }
-  }, [activeTab, page, search, filterDept, filterLoc, filterGrade, filterJobType, filterStatus, selectedJob])
+  }, [activeTab, page, search, filterDept, filterLoc, filterGrade, filterJobType, filterStatus])
 
   useEffect(() => {
     void (async () => {
@@ -467,6 +561,8 @@ export function MobilityManagementCenter() {
 
   const handleTabChange = (tabName: string) => {
     setActiveTab(tabName)
+    // Every tab starts with the panel closed: it opens only when a row or card is clicked.
+    setSelectedJob(null)
     setPage(1)
     setSearch('')
     setFilterDept('All')
@@ -521,6 +617,7 @@ export function MobilityManagementCenter() {
 
   // Job edit click
   const openEditJobDrawer = (job: MobilityJob) => {
+    setEditingJob(job)
     setJobForm({
       title: job.title,
       department_id: String(job.department_id || ''),
@@ -541,23 +638,26 @@ export function MobilityManagementCenter() {
   // Job update handler
   const handleUpdateJobSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedJob) return
+    if (!editingJob) return
     if (!jobForm.title.trim()) {
       setFormError('Choose or enter the job title.')
       return
     }
     setFormError(null)
     try {
-      const res = await mobilityService.updateJob(selectedJob.id, {
+      const res = await mobilityService.updateJob(editingJob.id, {
         ...jobForm,
         department_id: jobForm.department_id ? Number(jobForm.department_id) : null,
         hiring_manager_id: jobForm.hiring_manager_id ? Number(jobForm.hiring_manager_id) : null,
         vacancies: Number(jobForm.vacancies)
       } as any)
       if (res.status === 1) {
+        const editedId = editingJob.id
         setIsEditJobOpen(false)
+        setEditingJob(null)
         fetchListData()
-        setSelectedJob(res.data)
+        // The panel follows an edit only when it is showing the job that was edited.
+        setSelectedJob((current) => (current && current.id === editedId ? res.data : current))
       } else {
         // A refused save (status 0) used to do nothing at all here.
         setActionFeedback({ kind: 'error', message: (res as any)?.message || 'That could not be saved.' })
@@ -600,7 +700,7 @@ export function MobilityManagementCenter() {
   // Submit Job Application internally
   const handleApplySubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedJob) return
+    if (!applyingJob) return
     if (canApplyOnBehalf && !applyForm.user_id) {
       setFormError('Choose the employee this application is for.')
       return
@@ -608,7 +708,7 @@ export function MobilityManagementCenter() {
     setFormError(null)
     try {
       const res = await mobilityService.createApplication({
-        job_posting_id: selectedJob.id,
+        job_posting_id: applyingJob.id,
         remarks: applyForm.remarks,
         // Only sent when HR chose someone; the server ignores it for everyone else.
         ...(canApplyOnBehalf && applyForm.user_id ? { user_id: Number(applyForm.user_id) } : {}),
@@ -790,18 +890,23 @@ export function MobilityManagementCenter() {
     }
   }
 
-  const handleUpdateTransferStatus = async (id: number, nextStatus: 'Completed' | 'Cancelled') => {
+  // Answers null when it worked, or the sentence for why it did not. The page banner says it too, unless the caller (the transfer drawer) shows it itself.
+  const handleUpdateTransferStatus = async (id: number, nextStatus: 'Completed' | 'Cancelled', banner = true): Promise<string | null> => {
     try {
       const res = await mobilityService.updateTransfer(id, { status: nextStatus })
       if (res.status === 1) {
         fetchListData()
         loadFiltersAndOverview()
-      } else {
-        // A refused save (status 0) used to do nothing at all here.
-        setActionFeedback({ kind: 'error', message: (res as any)?.message || 'That could not be saved.' })
+        return null
       }
+      // A refused save (status 0) used to do nothing at all here.
+      const message = (res as any)?.message || 'That could not be saved.'
+      if (banner) setActionFeedback({ kind: 'error', message })
+      return message
     } catch (err: any) {
-      setActionFeedback({ kind: 'error', message: err?.message || 'Failed to update transfer status.' })
+      const message = err?.message || 'Failed to update transfer status.'
+      if (banner) setActionFeedback({ kind: 'error', message })
+      return message
     }
   }
 
@@ -812,19 +917,30 @@ export function MobilityManagementCenter() {
    * 403s anyone who isn't that step's approver regardless of what this
    * screen shows.
    */
-  const handleDecideTransfer = async (id: number, decision: 'approve' | 'reject') => {
+  const handleDecideTransfer = async (id: number, decision: 'approve' | 'reject', banner = true): Promise<string | null> => {
     try {
       const res = await mobilityService.decideTransfer(id, decision)
       if (res.status === 1) {
         fetchListData()
         loadFiltersAndOverview()
-      } else {
-        setActionFeedback({ kind: 'error', message: (res as any)?.message || 'That could not be saved.' })
+        return null
       }
+      const message = (res as any)?.message || 'That could not be saved.'
+      if (banner) setActionFeedback({ kind: 'error', message })
+      return message
     } catch (err: any) {
-      setActionFeedback({ kind: 'error', message: err?.message || 'Failed to record the decision.' })
+      const message = err?.message || 'Failed to record the decision.'
+      if (banner) setActionFeedback({ kind: 'error', message })
+      return message
     }
   }
+
+  // The transfer drawer: opened by a click on a row of the Transfers tab. `liveTransfer` is the row as the list holds it NOW (an action refreshes the list), else the row that was clicked.
+  const openTransferDrawer = (item: MobilityTransfer, opener: Element) => {
+    transferFocus.remember(opener)
+    setOpenTransfer(item)
+  }
+  const liveTransfer = openTransfer ? (transfers.find((row) => row.id === openTransfer.id) ?? openTransfer) : null
 
   // Record Promotion Submit
   const handleRecordPromotionSubmit = async (e: React.FormEvent) => {
@@ -970,6 +1086,39 @@ export function MobilityManagementCenter() {
     }
   }
 
+  /** Opens the panel on a job. Only a click (or Enter) on a row or card does it: nothing opens it by itself. */
+  const openPanel = (job: MobilityJob, opener: Element) => {
+    rememberPanelOpener(opener)
+    setSelectedJob(job)
+    setSidebarTab('Overview')
+  }
+
+  /** Closes the panel and gives focus back to the row or card that opened it. */
+  const closePanel = useCallback(() => {
+    setSelectedJob(null)
+    returnFocusToPanelOpener(new Event('close-panel', { cancelable: true }))
+  }, [returnFocusToPanelOpener])
+
+  const panelOpen = selectedJob !== null
+  const panelJobId = selectedJob?.id ?? null
+
+  // Escape closes the panel, unless something in front of it (a drawer, a dialog, an open list) is what Escape is meant for.
+  useEffect(() => {
+    if (!panelOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [aria-expanded="true"]')) return
+      closePanel()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [panelOpen, closePanel])
+
+  // A keyboard person who opened a job lands in its panel (a panel below the list, on a narrow screen, is brought into view the same way).
+  useEffect(() => {
+    if (panelJobId !== null) panelRef.current?.focus()
+  }, [panelJobId])
+
   const toggleJobSelect = (id: string) => {
     setSelectedJobs(prev =>
       prev.includes(id) ? prev.filter(e => e !== id) : [...prev, id]
@@ -1014,6 +1163,7 @@ export function MobilityManagementCenter() {
     filterLoc !== 'All' ? filterLoc : '',
     filterGrade !== 'All' ? filterGrade : '',
     filterJobType !== 'All' ? filterJobType : '',
+    filterStatus !== 'All' ? filterStatus : '',
     search,
   ].filter(Boolean).length
 
@@ -1067,10 +1217,6 @@ export function MobilityManagementCenter() {
             </p>
           </div>
           <div className="flex items-center gap-2 relative">
-            <Button variant="outline" className="flex items-center gap-2 h-9" onClick={() => window.print()}>
-              <Printer className="size-4" /> Print
-            </Button>
-            
             <div className="flex items-center">
               <Button className="rounded-r-none flex items-center gap-2 h-9 border-r border-primary-foreground/20" onClick={() => setIsCreateJobOpen(true)}>
                 <Plus className="size-4" /> Create New
@@ -1248,26 +1394,30 @@ export function MobilityManagementCenter() {
                 />
               </div>
 
-              {/* Location */}
-              <div className="w-[140px]">
-                <Select
-                  value={filterLoc}
-                  onChange={(val: string) => setFilterLoc(val)}
-                  options={optionsFor(filters?.locations, 'Location: All', 'Loc')}
-                  size="sm"
-                  className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
-                />
-              </div>
+              {/* Location: the organisation's own centers, plus any other location already typed on a job */}
+              <LocationFilter
+                value={filterLoc}
+                onChange={setFilterLoc}
+                typedLocations={(filters?.locations ?? []).map((option) => option.label)}
+              />
 
-              {/* Grade */}
-              <div className="w-[125px]">
-                <Select
-                  value={filterGrade}
-                  onChange={(val: string) => setFilterGrade(val)}
-                  options={optionsFor(filters?.grades, 'Grade: All', 'Grade')}
-                  size="sm"
-                  className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
-                />
+              {/* Grade, written as the forms write it ("G2 - Executive"), with the answer to "what is Grade?" beside it */}
+              <div className="flex items-center">
+                <div
+                  className="w-[190px]"
+                  title={(filters?.grades ?? []).length === 0 ? 'No grades are recorded yet. Type one on a job, or set up the ladder under Master Setup > Designations and grades.' : undefined}
+                >
+                  <Select
+                    value={filterGrade}
+                    onChange={(val: string) => setFilterGrade(val)}
+                    options={gradeFilterOptions(filters)}
+                    disabled={(filters?.grades ?? []).length === 0}
+                    aria-label="Grade"
+                    size="sm"
+                    className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
+                  />
+                </div>
+                <GradeHelp />
               </div>
 
               {/* Job Type */}
@@ -1310,10 +1460,6 @@ export function MobilityManagementCenter() {
                   className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
                 />
               </div>
-
-              <Button variant="outline" size="sm" onClick={fetchListData} className="h-9 px-3">
-                Apply Filters
-              </Button>
             </div>
             
             <div className="flex items-center gap-2">
@@ -1326,7 +1472,7 @@ export function MobilityManagementCenter() {
                 disabled={jobFilterCount === 0}
                 onClick={() => {
                   setFilterDept('All'); setFilterLoc('All'); setFilterGrade('All')
-                  setFilterJobType('All'); setSearch(''); setPage(1)
+                  setFilterJobType('All'); setFilterStatus('All'); setSearch(''); setPage(1)
                 }}
               >
                 <Filter className="size-4" />
@@ -1354,7 +1500,7 @@ export function MobilityManagementCenter() {
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             
             {/* Left Area (9 cols): Jobs Board + Charts */}
-            <div className="xl:col-span-9 flex flex-col gap-6">
+            <div className={cn('flex flex-col gap-6', selectedJob ? 'xl:col-span-9' : 'xl:col-span-12')}>
               
               {/* Jobs Header controls */}
               <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1409,19 +1555,6 @@ export function MobilityManagementCenter() {
                       <DropdownMenuItem onSelect={() => setJobSort('vacancies')}>Vacancies</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-
-                  {/* The settings icon beside it had no handler either. It resets
-                      the view and sort, which is the only table setting this list
-                      actually has. */}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-muted-foreground border"
-                    title="Reset view and sort"
-                    onClick={() => { setJobView('table'); setJobSort('posted_on') }}
-                  >
-                    <Settings className="size-4" />
-                  </Button>
                 </div>
               </div>
 
@@ -1456,7 +1589,7 @@ export function MobilityManagementCenter() {
                               column.map((job) => (
                                 <button
                                   key={job.id}
-                                  onClick={() => { setSelectedJob(job); setSidebarTab('Overview') }}
+                                  onClick={(event) => openPanel(job, event.currentTarget)}
                                   className="flex flex-col gap-1 rounded-md border border-border bg-card p-3 text-left transition-colors hover:bg-muted/30"
                                 >
                                   <span className="text-xs font-semibold text-foreground">{job.title}</span>
@@ -1501,7 +1634,7 @@ export function MobilityManagementCenter() {
                               {group.map((job) => (
                                 <button
                                   key={job.id}
-                                  onClick={() => { setSelectedJob(job); setSidebarTab('Overview') }}
+                                  onClick={(event) => openPanel(job, event.currentTarget)}
                                   className="relative flex items-center gap-3 rounded-lg border border-border/60 p-3 text-left transition-colors hover:bg-muted/20"
                                 >
                                   <span className="absolute -left-[21px] size-2 rounded-full bg-primary" />
@@ -1542,7 +1675,9 @@ export function MobilityManagementCenter() {
                           <TableHead className="font-semibold text-foreground h-10 text-xs">Job Title</TableHead>
                           <TableHead className="font-semibold text-foreground h-10 text-xs">Department</TableHead>
                           <TableHead className="font-semibold text-foreground h-10 text-xs">Location</TableHead>
-                          <TableHead className="font-semibold text-foreground h-10 text-xs">Grade</TableHead>
+                          <TableHead className="font-semibold text-foreground h-10 text-xs">
+                            <span className="inline-flex items-center gap-1">Grade <GradeHelp /></span>
+                          </TableHead>
                           <TableHead className="font-semibold text-foreground h-10 text-xs">Posted On</TableHead>
                           <TableHead className="font-semibold text-foreground h-10 text-xs text-center">Applications</TableHead>
                           <TableHead className="font-semibold text-foreground h-10 text-xs">Status</TableHead>
@@ -1553,7 +1688,14 @@ export function MobilityManagementCenter() {
                         {sortedJobs.map((job) => (
                           <TableRow
                             key={job.id}
-                            onClick={() => { setSelectedJob(job); setSidebarTab('Overview'); }}
+                            onClick={(event) => openPanel(job, event.currentTarget)}
+                            onKeyDown={(event) => {
+                              if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
+                                event.preventDefault()
+                                openPanel(job, event.currentTarget)
+                              }
+                            }}
+                            tabIndex={0}
                             className={cn(
                               "hover:bg-muted/10 cursor-pointer",
                               selectedJob?.id === job.id && "bg-primary/5 hover:bg-primary/5"
@@ -1585,7 +1727,7 @@ export function MobilityManagementCenter() {
                               </StatusBadge>
                             </TableCell>
                             <TableCell className="text-center py-3" onClick={(e) => e.stopPropagation()}>
-                              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => openEditJobDrawer(job)}>
+                              <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`Edit ${job.title}`} onClick={() => openEditJobDrawer(job)}>
                                 <Edit2 className="size-3 text-muted-foreground" />
                               </Button>
                             </TableCell>
@@ -1785,9 +1927,15 @@ export function MobilityManagementCenter() {
               )}
             </div>
 
-            {/* Right Area Sidebar (3 cols) */}
-            <div className="xl:col-span-3 flex flex-col h-full border rounded-lg bg-card shadow-sm overflow-hidden relative min-h-[450px]">
-              {selectedJob ? (
+            {/* The panel: closed until a row or card is clicked; 3 columns beside the list while it is open */}
+            {selectedJob && (
+            <div
+              ref={panelRef}
+              tabIndex={-1}
+              role="region"
+              aria-label={`${selectedJob.title} details`}
+              className="xl:col-span-3 flex flex-col h-full border rounded-lg bg-card shadow-sm overflow-hidden relative min-h-[450px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
                 <>
                   <div className="flex items-center justify-between p-4 border-b bg-muted/10">
                     <div className="flex flex-col gap-1 pr-6">
@@ -1808,7 +1956,7 @@ export function MobilityManagementCenter() {
                         <span>{selectedJob.location}</span>
                       </div>
                     </div>
-                    <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground absolute top-4 right-4" onClick={() => setSelectedJob(null)}>
+                    <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground absolute top-4 right-4" aria-label="Close job details" onClick={closePanel}>
                       <X className="size-4" />
                     </Button>
                   </div>
@@ -2032,7 +2180,7 @@ export function MobilityManagementCenter() {
                           variant="default"
                           size="sm"
                           className="h-8 text-[11px] flex-1"
-                          onClick={() => setIsApplyJobOpen(true)}
+                          onClick={() => { setApplyingJob(selectedJob); setIsApplyJobOpen(true) }}
                         >
                           <UserPlus className="size-3.5 mr-1" /> Apply Internally
                         </Button>
@@ -2051,12 +2199,8 @@ export function MobilityManagementCenter() {
                     </div>
                   </div>
                 </>
-              ) : (
-                <div className="flex-1 flex items-center justify-center p-4 text-center text-xs text-muted-foreground">
-                  Select a job to view details and quick actions.
-                </div>
-              )}
             </div>
+            )}
           </div>
         )}
 
@@ -2205,7 +2349,18 @@ export function MobilityManagementCenter() {
                   </TableHeader>
                   <TableBody>
                     {transfers.map((item) => (
-                      <TableRow key={item.id}>
+                      <TableRow
+                        key={item.id}
+                        onClick={(event) => openTransferDrawer(item, event.currentTarget)}
+                        onKeyDown={(event) => {
+                          if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
+                            event.preventDefault()
+                            openTransferDrawer(item, event.currentTarget)
+                          }
+                        }}
+                        tabIndex={0}
+                        className="cursor-pointer hover:bg-muted/10"
+                      >
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <div className="size-7 rounded-full bg-indigo-500/10 text-indigo-500 flex items-center justify-center text-xs font-bold">
@@ -2239,7 +2394,7 @@ export function MobilityManagementCenter() {
                           )}
                         </TableCell>
                         <TableCell className="text-xs max-w-[150px] truncate">{item.remarks || '--'}</TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
                           {item.status === 'Pending' && item.approval?.pending && (
                             /* talent.mobility.transfer has an active chain - the sign-off
                                replaces the direct "Complete" action for this transfer. */
@@ -2820,7 +2975,7 @@ export function MobilityManagementCenter() {
           <DialogHeader>
             <DialogTitle>Apply Internally</DialogTitle>
             <DialogDescription>
-              Submit an internal application for <strong>{selectedJob?.title}</strong>.
+              Submit an internal application for <strong>{applyingJob?.title}</strong>.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleApplySubmit} className="space-y-4 text-xs">
@@ -2860,6 +3015,15 @@ export function MobilityManagementCenter() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* DRAWER: one transfer in full (opened by a click on a row of the Transfers tab) */}
+      <MobilityTransferSheet
+        transfer={liveTransfer}
+        onClose={() => setOpenTransfer(null)}
+        onCloseAutoFocus={transferFocus.onCloseAutoFocus}
+        onDecide={(id, decision) => handleDecideTransfer(id, decision, false)}
+        onSetStatus={(id, status) => handleUpdateTransferStatus(id, status, false)}
+      />
 
       <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => !open && setConfirmation(null)}>
         <AlertDialogContent>

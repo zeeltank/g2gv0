@@ -344,13 +344,14 @@ export async function mountDialog(
   return { screen, backend, k: screen.k, ui: await helpers(screen), closed }
 }
 
-/** The real Recruitment screen on the Candidates tab, in the table view, with only `fetch` replaced. */
+/** The real Recruitment screen on the Candidates tab (opened with `?tab=candidates`: the screen's own first tab is Requisitions), in the table view, with only `fetch` replaced. */
 export async function mountScreen(options: { backend?: Backend; respond?: (call: Call) => unknown | Promise<unknown>; settle?: number } = {}) {
   const { myTalentScreen } = await import('./my-talent-kit')
   const backend = options.backend ?? fakeBulkBackend()
   const screen = await myTalentScreen({
     role: 'administrator',
     pathname: '/module/talent-management/recruitment',
+    search: 'tab=candidates',
     respond: async (call) => {
       const own = options.respond ? await options.respond(call) : undefined
       return own !== undefined ? own : backend.respond(call)

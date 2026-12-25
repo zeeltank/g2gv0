@@ -4,8 +4,8 @@
  * Onboarding, Offboarding and Mobility choose a day with the product DatePicker; Performance still had 13 browser date boxes (`type="date"`), which look different in every browser
  * and cannot be styled or described in the product's words. They are swapped, and what is stored and sent does not change: the same "YYYY-MM-DD" text as before, in the
  * person's own calendar (never through UTC). Pinned here:
- *   - a scan of the two files' code: no native date box is left, and the two that are left on purpose are named (the calibration session's date-and-time box, whose time part the
- *     product has no empty state for, and the bonus's payout month);
+ *   - a scan of the two files' code: no native date box is left, and the one that is left on purpose is named (the bonus's payout month; the calibration session's date-and-time box
+ *     became a DatePicker and a time list on 25 Dec 2026);
  *   - the real Goals dialog: the dates a goal already has are shown by the picker and sent back as they were, and a day that is picked is sent as "YYYY-MM-DD";
  *   - the Create review cycle dialog (six dates), the Launch reviews dialog and the bulk "Set due date" bar: each sends the day that was picked, as "YYYY-MM-DD".
  */
@@ -82,9 +82,10 @@ describe('the Performance files carry no native date box', () => {
     }
   })
 
-  it('leaves exactly two native boxes, on purpose: the session\'s date-and-time and the bonus\'s payout month', () => {
+  it('leaves exactly one native box, on purpose: the bonus\'s payout month (the session\'s date-and-time is a DatePicker and a time list now)', () => {
     const tabs = code(`${PERFORMANCE}/performance-tabs.tsx`)
-    assert.equal((tabs.match(/type="datetime-local"/g) ?? []).length, 1)
+    assert.equal((tabs.match(/type="datetime-local"/g) ?? []).length, 0)
+    assert.equal((tabs.match(/type="time"/g) ?? []).length, 0)
     assert.equal((tabs.match(/type="month"/g) ?? []).length, 1)
     assert.equal((code(`${PERFORMANCE}/performance-center.tsx`).match(/type="(?:datetime-local|month|time)"/g) ?? []).length, 0)
   })
@@ -92,7 +93,7 @@ describe('the Performance files carry no native date box', () => {
   it('has one picker for each of the thirteen boxes that were swapped', () => {
     const tabs = code(`${PERFORMANCE}/performance-tabs.tsx`)
     const center = code(`${PERFORMANCE}/performance-center.tsx`)
-    assert.equal((tabs.match(/<DatePicker/g) ?? []).length, 5, 'goals (2), appraisal, compensation, bonus')
+    assert.equal((tabs.match(/<DatePicker/g) ?? []).length, 6, 'goals (2), appraisal, compensation, bonus, the calibration session\'s day')
     assert.equal((center.match(/<DatePicker/g) ?? []).length, 3, 'the shared labelled date, the bulk bar, the launch dialog')
     assert.equal((center.match(/<LabelledDate/g) ?? []).length, 6, 'the six dates of a review cycle')
   })

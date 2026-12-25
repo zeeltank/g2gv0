@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   Search,
   Plus,
@@ -16,9 +17,6 @@ import {
   X,
   Info,
   ChevronDown,
-  LayoutList,
-  KanbanSquare,
-  History,
   Download,
   DoorOpen,
   LogOut,
@@ -57,8 +55,26 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { SegmentedControl } from '@/components/shared/dashboard/segmented-control'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { downloadCsv } from '@/lib/export-csv'
+import {
+  CREATE_CASE_ACTION,
+  EXIT_CASE_CSV_COLUMNS,
+  EXIT_VIEW_OPTIONS,
+  EXPORT_FAILED_MESSAGE,
+  EXPORT_PAGE_SIZE,
+  EXPORT_PREPARING_LABEL,
+  VIEW_FETCH_LIMIT,
+  collectExitCases,
+  currentCaseFilters,
+  exportDoneMessage,
+  exportFilename,
+  showingLine,
+  withoutActionParam,
+  type ExitView,
+} from '@/lib/talent/offboarding-export'
 import { useAuth } from '@/hooks/use-auth'
 import { useNoticeDefault } from '@/hooks/use-notice-default'
 import { useReturnFocus } from '@/hooks/use-return-focus'
@@ -117,6 +133,11 @@ export function OffboardingManagementCenter() {
   const { user } = useAuth()
   const context = getLaravelContext(user)
   const isContextReady = isLaravelContextReady(context)
+  // `?action=create-case` is the Talent dashboard's "Record an exit": read below, once.
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const actionInUrl = searchParams.get('action')
 
   // Navigation and view tabs
   const [activeMainTab, setActiveMainTab] = useState<'Exit Cases' | 'Clearance Tracker' | 'Exit Interviews' | 'Reports'>('Exit Cases')
@@ -143,7 +164,7 @@ export function OffboardingManagementCenter() {
   const [reasonFilter, setReasonFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [exitTypeFilter, setExitTypeFilter] = useState('')
-  const [viewLayout, setViewLayout] = useState<'list' | 'kanban' | 'history'>('list')
+  const [viewLayout, setViewLayout] = useState<ExitView>('list')
   const [filtersOpen, setFiltersOpen] = useState(false)
   
   // Pagination & Sorting State
@@ -153,6 +174,13 @@ export function OffboardingManagementCenter() {
   const [sortBy, setSortBy] = useState('last_working_day')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const [refreshTrigger, setRefreshTrigger] = useState(0)
+
+  // The Board and History views hold up to 200 cases of their own (the list holds the page it shows), with their own loading and error; "Export CSV" holds nothing, it fetches.
+  const [viewCases, setViewCases] = useState<ExitCase[]>([])
+  const [viewTotal, setViewTotal] = useState(0)
+  const [viewLoading, setViewLoading] = useState(false)
+  const [viewFailure, setViewFailure] = useState<string | null>(null)
+  const [exporting, setExporting] = useState(false)
 
   // Dialog States
   const [createOpen, setCreateOpen] = useState(false)
@@ -314,6 +342,69 @@ export function OffboardingManagementCenter() {
       }
     })()
   }, [context, isContextReady, searchQuery, departmentFilter, reasonFilter, statusFilter, exitTypeFilter, page, perPage, sortBy, sortDir, refreshTrigger])
+
+  // Load the cases of the Board and History views: the same filters as the list, one page of up to 200, not the 10 the list shows
+  useEffect(() => {
+    if (!isContextReady || activeMainTab !== 'Exit Cases' || viewLayout === 'list') return
+    let cancelled = false
+
+    void (async () => {
+      await Promise.resolve()
+      if (cancelled) return
+      setViewLoading(true)
+      setViewFailure(null)
+      try {
+        const res = await offboardingService.getCases(context, {
+          ...currentCaseFilters({ search: searchQuery, department: departmentFilter, reason: reasonFilter, status: statusFilter, exitType: exitTypeFilter }),
+          page: 1,
+          per_page: VIEW_FETCH_LIMIT,
+          sort_by: sortBy,
+          sort_dir: sortDir,
+        })
+        if (cancelled) return
+        setViewCases(res.data)
+        setViewTotal(res.pagination.total)
+      } catch (err) {
+        console.error(err)
+        if (cancelled) return
+        setViewCases([])
+        setViewTotal(0)
+        setViewFailure(err instanceof Error && err.message ? err.message : 'Exit cases could not be loaded.')
+      } finally {
+        if (!cancelled) setViewLoading(false)
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [context, isContextReady, activeMainTab, viewLayout, searchQuery, departmentFilter, reasonFilter, statusFilter, exitTypeFilter, sortBy, sortDir, refreshTrigger])
+
+  /*
+   * `?action=create-case` (the link of the Talent dashboard): open the create form ONCE, then take the key out of the address bar (the pattern of onboarding-offer-param.ts). An unknown
+   * key is ignored: nothing opens and the address is left alone. The flag is cleared when the key is gone, so a second link in the same visit opens it again.
+   */
+  const handledAction = React.useRef(false)
+
+  useEffect(() => {
+    if (actionInUrl !== CREATE_CASE_ACTION) {
+      handledAction.current = false
+      return
+    }
+    if (handledAction.current || !isContextReady) return
+    handledAction.current = true
+
+    void (async () => {
+      await Promise.resolve()
+      setNewCase(blankExitCaseForm())
+      setLastDayTyped(false)
+      setCreateError(null)
+      setCreateOpen(true)
+    })()
+
+    const here = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/')
+    router.replace(withoutActionParam(here, searchParams), { scroll: false })
+  }, [actionInUrl, isContextReady, pathname, router, searchParams])
 
   // Load selected case details
   useEffect(() => {
@@ -723,32 +814,32 @@ export function OffboardingManagementCenter() {
     return `${cleared}/${tasks.length}`
   }
 
-  const handleExportCSV = () => {
-    if (cases.length === 0) return
-    const headers = ['Case ID', 'Employee Name', 'Employee ID', 'Department', 'Last Working Day', 'Exit Reason', 'Exit Type', 'Status', 'Owner', 'Updated On']
-    const rows = cases.map(c => [
-      c.caseId,
-      c.employee.name,
-      c.employee.id,
-      c.department,
-      c.lastWorkingDay,
-      c.exitReason,
-      c.exitType,
-      c.status,
-      c.owner,
-      c.updatedOn
-    ])
-    
-    const csvContent = "data:text/csv;charset=utf-8," 
-      + [headers.join(','), ...rows.map(e => e.map(val => `"${val}"`).join(','))].join('\n')
-      
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement("a")
-    link.setAttribute("href", encodedUri)
-    link.setAttribute("download", `exit_cases_${new Date().toISOString().split('T')[0]}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+  /**
+   * Every case the current filters match (up to 2,000), not just the page on screen, as a real CSV file: every cell quoted, a cell that starts like a formula made safe. It says what
+   * it did: "Preparing export" on the button while it runs, then "Exported N exit cases" or why it could not.
+   */
+  const handleExportCSV = async () => {
+    if (exporting || totalCases === 0 || !isContextReady) return
+    setExporting(true)
+    try {
+      const result = await collectExitCases(async (pageNumber) => {
+        const res = await offboardingService.getCases(context, {
+          ...currentCaseFilters({ search: searchQuery, department: departmentFilter, reason: reasonFilter, status: statusFilter, exitType: exitTypeFilter }),
+          page: pageNumber,
+          per_page: EXPORT_PAGE_SIZE,
+          sort_by: sortBy,
+          sort_dir: sortDir,
+        })
+        return { rows: res.data, total: res.pagination.total }
+      })
+      downloadCsv(exportFilename(), result.rows, EXIT_CASE_CSV_COLUMNS)
+      showBanner('success', exportDoneMessage(result))
+    } catch (err) {
+      console.error(err)
+      showBanner('error', EXPORT_FAILED_MESSAGE)
+    } finally {
+      setExporting(false)
+    }
   }
 
   if (loadFailure && isPermissionRefusal(loadFailure)) {
@@ -794,10 +885,11 @@ export function OffboardingManagementCenter() {
             <Button 
               variant="outline"
               className="flex items-center gap-2 h-9"
-              onClick={handleExportCSV}
-              disabled={cases.length === 0}
+              onClick={() => void handleExportCSV()}
+              disabled={totalCases === 0 || exporting}
+              aria-busy={exporting}
             >
-              <Download className="size-4" /> Export CSV
+              <Download className="size-4" /> {exporting ? EXPORT_PREPARING_LABEL : 'Export CSV'}
             </Button>
             <Button 
               className="flex items-center gap-2 h-9"
@@ -967,47 +1059,19 @@ export function OffboardingManagementCenter() {
                 </Button>
               )}
 
-              <div className="flex p-0.5 bg-muted/40 rounded-xl border ml-2 items-center gap-0.5">
-                <Button 
-                  size="icon" 
-                  variant="ghost" 
-                  className={cn(
-                    "size-8 rounded-lg transition-all",
-                    viewLayout === 'list' 
-                      ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/95" 
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  )}
-                  onClick={() => setViewLayout('list')}
-                >
-                  <LayoutList className="size-4" />
-                </Button>
-                <Button 
-                  size="icon" 
-                  variant="ghost" 
-                  className={cn(
-                    "size-8 rounded-lg transition-all",
-                    viewLayout === 'kanban' 
-                      ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/95" 
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  )}
-                  onClick={() => setViewLayout('kanban')}
-                >
-                  <KanbanSquare className="size-4" />
-                </Button>
-                <Button 
-                  size="icon" 
-                  variant="ghost" 
-                  className={cn(
-                    "size-8 rounded-lg transition-all",
-                    viewLayout === 'history' 
-                      ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/95" 
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  )}
-                  onClick={() => setViewLayout('history')}
-                >
-                  <History className="size-4" />
-                </Button>
-              </div>
+              {/* The three views of the Exit Cases tab: a labelled switch, drawn only where it changes something (it is not the view of the other tabs). */}
+              {activeMainTab === 'Exit Cases' && (
+                <SegmentedControl<ExitView>
+                  ariaLabel="Exit case view"
+                  options={EXIT_VIEW_OPTIONS}
+                  value={viewLayout}
+                  onChange={(next) => {
+                    if (next !== 'list') setViewLoading(true)
+                    setViewLayout(next)
+                  }}
+                  className="ml-2"
+                />
+              )}
             </div>
           </div>
 
@@ -1198,7 +1262,23 @@ export function OffboardingManagementCenter() {
           </div>
         )}
 
-        {activeMainTab === 'Exit Cases' && viewLayout === 'kanban' && (() => {
+        {/* The Board and History views, while their own cases load or when they could not be loaded */}
+        {activeMainTab === 'Exit Cases' && viewLayout !== 'list' && (viewLoading || viewFailure) && (
+          <Card className="shadow-sm border-border/60">
+            <CardContent className="p-4">
+              {viewLoading ? (
+                <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+                  <RefreshCcw className="size-6 animate-spin mx-auto mb-2" />
+                  Loading exit cases...
+                </p>
+              ) : (
+                <ScreenLoadError screen="the exit cases" message={viewFailure ?? ''} onRetry={bumpRefresh} compact />
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {activeMainTab === 'Exit Cases' && viewLayout === 'kanban' && !viewLoading && !viewFailure && (() => {
           /*
            * A withdrawn exit does not vanish from the board (D3): it has its own last column, "Withdrawn", beside Closed (it is not Closed: nobody left). The column appears only while the
            * list holds a withdrawn case or the Withdrawn filter is on, so an organisation with none sees the board it always had. Seven columns need a width of their own to stay readable.
@@ -1210,7 +1290,7 @@ export function OffboardingManagementCenter() {
             { title: 'Exit Interview', status: 'Exit Interview' },
             { title: 'Awaiting F&F', status: 'Awaiting F&F' },
             { title: 'Closed', status: 'Closed' },
-            ...(statusFilter === WITHDRAWN_STATUS || cases.some(c => isWithdrawnStatus(c.status))
+            ...(statusFilter === WITHDRAWN_STATUS || viewCases.some(c => isWithdrawnStatus(c.status))
               ? [{ title: 'Withdrawn', status: WITHDRAWN_STATUS }]
               : []),
           ]
@@ -1220,7 +1300,7 @@ export function OffboardingManagementCenter() {
             columns.length > 6 ? "xl:grid-cols-[repeat(7,minmax(200px,1fr))]" : "xl:grid-cols-6"
           )}>
             {columns.map(col => {
-              const colCases = cases.filter(c => col.status === WITHDRAWN_STATUS ? isWithdrawnStatus(c.status) : c.status === col.status)
+              const colCases = viewCases.filter(c => col.status === WITHDRAWN_STATUS ? isWithdrawnStatus(c.status) : c.status === col.status)
               return (
                 <div key={col.title} className="flex flex-col gap-3 min-w-[200px] bg-muted/20 p-3 rounded-lg border border-border/50">
                   <div className="flex items-center justify-between border-b pb-2">
@@ -1283,17 +1363,17 @@ export function OffboardingManagementCenter() {
             clicking it emptied the content area with no error. It now shows what
             "history" means at list level: every case ordered by when it last
             moved, grouped by month, with the stage it reached. */}
-        {activeMainTab === 'Exit Cases' && viewLayout === 'history' && (
+        {activeMainTab === 'Exit Cases' && viewLayout === 'history' && !viewLoading && !viewFailure && (
           <Card className="shadow-sm border-border/60">
             <CardContent className="p-4">
-              {cases.length === 0 ? (
+              {viewCases.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">
                   No exit cases yet, so there is no history to show.
                 </p>
               ) : (
                 <div className="flex flex-col gap-6">
                   {Object.entries(
-                    [...cases]
+                    [...viewCases]
                       .sort((a, b) => new Date(b.updatedOn).getTime() - new Date(a.updatedOn).getTime())
                       .reduce<Record<string, ExitCase[]>>((groups, c) => {
                         const when = new Date(c.updatedOn)
@@ -1336,6 +1416,11 @@ export function OffboardingManagementCenter() {
               )}
             </CardContent>
           </Card>
+        )}
+
+        {/* How many of the matching cases the Board or History above holds: it never pretends to hold more than it loaded */}
+        {activeMainTab === 'Exit Cases' && viewLayout !== 'list' && !viewLoading && !viewFailure && (
+          <p className="mt-3 text-xs text-muted-foreground" data-testid="exit-view-showing">{showingLine(viewCases.length, viewTotal)}</p>
         )}
 
         {activeMainTab === 'Clearance Tracker' && (

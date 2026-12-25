@@ -25,7 +25,12 @@ import type {
   DocumentStatus,
   JourneyStage,
   JourneyStatus,
+  OnbOverview,
   OnbTask,
+  OnbTimeline,
+  OnbTimelineEntry,
+  OnbWorkstream,
+  ProbationSummary,
   StageStatus,
   TaskStatus,
 } from '@/services/talent/onboarding'
@@ -136,12 +141,13 @@ export function stageStatusVariant(status: StageStatus): BadgeVariant {
   }
 }
 
-/** Circular initials avatar used by the task owner column and the sidebar. */
+/** Circular initials avatar used by the task owner column and the hire strip. */
 export function Initials({ value, className }: { value: string; className?: string }) {
   return (
     <div
+      aria-hidden="true"
       className={cn(
-        'flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground',
+        'flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground',
         className,
       )}
     >
@@ -230,7 +236,7 @@ export function TableMessageRow({
     <TableRow className="hover:bg-transparent">
       <TableCell colSpan={colSpan} className="py-12 text-center">
         <div className="flex flex-col items-center gap-2">
-          <span className={cn('text-sm font-semibold', tone === 'error' ? 'text-destructive' : 'text-foreground')}>
+          <span className={cn('text-sm font-medium', tone === 'error' ? 'text-destructive' : 'text-foreground')}>
             {title}
           </span>
           {description && <span className="text-xs text-muted-foreground">{description}</span>}
@@ -251,4 +257,143 @@ export const ALL = 'all'
 /** Strips the 'all' sentinel so it never reaches the query string. */
 export function activeFilter(value: string | undefined) {
   return !value || value === ALL ? undefined : value
+}
+
+/* ------------------------------------------------------------------ *
+ * The words of the page, as pure functions
+ *
+ * A sentence at the top of a page is only worth having when it is always true, so these are built from the numbers the server sent and held to them by a test (a model never
+ * writes them). Singular and plural agree; a number always says what it counts.
+ * ------------------------------------------------------------------ */
+
+const agree = (count: number, one: string, many: string) => (count === 1 ? one : many)
+
+/** "a", "a and b", "a, b and c". */
+export function joinClauses(parts: string[]): string {
+  if (parts.length <= 1) return parts[0] ?? ''
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+}
+
+/** The whole page in one sentence, from the overview's totals: who is being onboarded and what needs a hand. Null until the totals have arrived. */
+export function onboardingSummary(totals: OnbOverview['totals'] | null | undefined): string | null {
+  if (!totals) return null
+  if (totals.total_journeys === 0) return 'Nobody is being onboarded yet. Start a journey, or begin one from an accepted offer.'
+
+  const open = totals.open_journeys
+  const clauses: string[] = []
+
+  if (open > 0) {
+    if (totals.first_day_thisweek > 0) clauses.push(`${totals.first_day_thisweek} ${agree(totals.first_day_thisweek, 'starts', 'start')} this week`)
+    if (totals.overdue_tasks > 0) clauses.push(`${totals.overdue_tasks} ${agree(totals.overdue_tasks, 'task is', 'tasks are')} overdue`)
+    else if (totals.total_tasks > 0) clauses.push('no task is overdue')
+  }
+  if (totals.probation_due > 0) clauses.push(`${totals.probation_due} probation ${agree(totals.probation_due, 'decision is', 'decisions are')} due`)
+
+  const lead = open === 0 ? 'Nobody is being onboarded right now' : `${open} ${agree(open, 'person is', 'people are')} being onboarded`
+  return `${lead}${clauses.length > 0 ? `: ${joinClauses(clauses)}` : ''}.`
+}
+
+/** The probation list in one sentence, from its own counts. Null until they have arrived. */
+export function probationSentence(summary: ProbationSummary | null | undefined): string | null {
+  if (!summary) return null
+  if (summary.total === 0) return 'Nobody has a probation window yet. A journey appears here once it has one.'
+
+  const clauses: string[] = []
+  if (summary.pending > 0) clauses.push(`${summary.pending} ${agree(summary.pending, 'is', 'are')} waiting for a decision`)
+  if (summary.confirmed > 0) clauses.push(`${summary.confirmed} confirmed`)
+  if (summary.extended > 0) clauses.push(`${summary.extended} extended`)
+  if (summary.terminated > 0) clauses.push(`${summary.terminated} terminated`)
+
+  return `${summary.total} ${agree(summary.total, 'hire has', 'hires have')} a probation window${clauses.length > 0 ? `: ${joinClauses(clauses)}` : ''}.`
+}
+
+/** A card of the key-figure row says where it leads, and keeps its figure in its name. */
+export function kpiAriaLabel(kpi: { id: string; title: string; value: string; subtitle: string }): string {
+  return `${kpi.title}: ${kpi.value}. ${kpi.subtitle}. ${kpi.id === 'onboarding-completion' ? 'Show the pending tasks' : 'Open the list'}`
+}
+
+export function workstreamStatusVariant(status: OnbWorkstream['status']): BadgeVariant {
+  switch (status) {
+    case 'Completed':
+      return 'success'
+    case 'In Progress':
+      return 'processing'
+    default:
+      return 'inactive'
+  }
+}
+
+/** What a stage says in words, so a marker never carries the meaning alone. */
+export function stageStatusWord(status: StageStatus): string {
+  switch (status) {
+    case 'completed':
+      return 'Done'
+    case 'in_progress':
+      return 'In progress'
+    case 'skipped':
+      return 'Skipped'
+    default:
+      return 'Not started'
+  }
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+export interface TimelineMonth {
+  /** 'YYYY-MM', or 'undated'. */
+  key: string
+  /** 'December 2026', or 'No date'. */
+  label: string
+  entries: OnbTimelineEntry[]
+}
+
+export type TimelineSource = 'all' | 'milestone' | 'activity'
+
+/**
+ * The lifecycle timeline as a person reads a calendar: one list, newest first, under a heading for each month. Milestones and the activity trail are merged (a milestone first on a day that
+ * has both), so the story of a hire is one list, and `source` narrows it to one kind. The month comes from the written date (`YYYY-MM-DD`), never through a Date: a day is not shifted by a time zone.
+ */
+export function timelineMonths(timeline: OnbTimeline | null | undefined, source: TimelineSource = 'all'): TimelineMonth[] {
+  if (!timeline) return []
+
+  const entries = [
+    ...(source === 'activity' ? [] : timeline.milestones),
+    ...(source === 'milestone' ? [] : timeline.activity),
+  ]
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => (b.entry.date ?? '').localeCompare(a.entry.date ?? '') || a.index - b.index)
+    .map(({ entry }) => entry)
+
+  const months: TimelineMonth[] = []
+  for (const entry of entries) {
+    const match = /^(\d{4})-(\d{2})/.exec(entry.date ?? '')
+    const key = match ? `${match[1]}-${match[2]}` : 'undated'
+    let month = months.find((candidate) => candidate.key === key)
+    if (!month) {
+      const name = match ? MONTHS[Number(match[2]) - 1] : undefined
+      month = { key, label: match && name ? `${name} ${match[1]}` : 'No date', entries: [] }
+      months.push(month)
+    }
+    month.entries.push(entry)
+  }
+
+  // An entry with no date sinks to the end, whatever order it came in.
+  return months.sort((a, b) => (a.key === 'undated' ? 1 : b.key === 'undated' ? -1 : 0))
+}
+
+/* ------------------------------------------------------------------ *
+ * `?action=new-journey`: a link from the Talent dashboard that opens the New journey sheet
+ *
+ * Read ONCE on mount, then taken out of the address bar (the pattern of onboarding-offer-param.ts). An unknown key is ignored: nothing opens and the address is left alone.
+ * ------------------------------------------------------------------ */
+
+export const ACTION_PARAM = 'action'
+export const NEW_JOURNEY_ACTION = 'new-journey'
+
+/** The address to replace the current one with: same path and query, minus `action`. */
+export function withoutActionParam(pathname: string, search: URLSearchParams | string): string {
+  const query = new URLSearchParams(typeof search === 'string' ? search : search.toString())
+  query.delete(ACTION_PARAM)
+  const rest = query.toString()
+  return rest ? `${pathname}?${rest}` : pathname
 }

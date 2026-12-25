@@ -411,7 +411,7 @@ function PositionField({
       ) : (
         <>
           <Input id={id} value={value} onChange={(event) => onChange(event.target.value)} placeholder="Type the position" />
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Job roles are not available for this organisation, so the position is typed.
           </p>
         </>
@@ -581,7 +581,7 @@ export function JourneySheet({
                 options={employeeOptions}
                 onChange={(value) => setForm((state) => ({ ...state, employee_id: value }))}
               />
-              <p className="text-[11px] text-muted-foreground">{EMPLOYEE_NOT_IN_LIST}</p>
+              <p className="text-xs text-muted-foreground">{EMPLOYEE_NOT_IN_LIST}</p>
             </div>
           )}
 
@@ -770,7 +770,7 @@ export function LinkEmployeeDialog({
               setError(null)
             }}
           />
-          <p className="text-[11px] text-muted-foreground">{EMPLOYEE_NOT_IN_LIST}</p>
+          <p className="text-xs text-muted-foreground">{EMPLOYEE_NOT_IN_LIST}</p>
 
           {error && (
             <p role="alert" className="mt-2 rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm text-foreground">
@@ -1048,7 +1048,7 @@ export function JourneyListSheet({
                           <Initials value={journey.initials} />
                           <div className="flex flex-col">
                             <span className="text-sm font-semibold text-foreground">{journey.name}</span>
-                            <span className="text-[10px] text-muted-foreground">{journey.journey_code}</span>
+                            <span className="text-xs text-muted-foreground">{journey.journey_code}</span>
                           </div>
                         </div>
                       </TableCell>
@@ -1207,7 +1207,7 @@ export function TaskFiltersSheet({
 }
 
 /* ------------------------------------------------------------------ *
- * Documents ("View all" on the sidebar card)
+ * Documents (the count button of the hire strip)
  * ------------------------------------------------------------------ */
 
 export function DocumentsSheet({
@@ -1334,7 +1334,7 @@ export function DocumentsSheet({
                             <span className="text-sm font-medium text-foreground">{document.title}</span>
                           )}
                           {document.document_type && (
-                            <span className="text-[10px] text-muted-foreground">{document.document_type}</span>
+                            <span className="text-xs text-muted-foreground">{document.document_type}</span>
                           )}
                         </div>
                       </div>
@@ -1400,7 +1400,7 @@ export function DocumentsSheet({
 }
 
 /* ------------------------------------------------------------------ *
- * Key Contacts ("View all" on the sidebar card)
+ * Key Contacts (the count button of the hire strip)
  * ------------------------------------------------------------------ */
 
 export function ContactsSheet({
@@ -1441,18 +1441,18 @@ export function ContactsSheet({
               <div className="flex items-start gap-3">
                 <Initials value={contact.initials} className="size-9 text-xs" />
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-[10px] font-medium text-muted-foreground">{contact.role}</span>
+                  <span className="text-xs font-medium text-muted-foreground">{contact.role}</span>
                   <span className="text-sm font-semibold text-foreground">{contact.name}</span>
                   {contact.designation && (
-                    <span className="text-[10px] text-muted-foreground">{contact.designation}</span>
+                    <span className="text-xs text-muted-foreground">{contact.designation}</span>
                   )}
                   {contact.email && (
-                    <a href={`mailto:${contact.email}`} className="text-[11px] text-primary hover:underline">
+                    <a href={`mailto:${contact.email}`} className="text-xs text-primary hover:underline">
                       {contact.email}
                     </a>
                   )}
                   {contact.mobile && (
-                    <a href={`tel:${contact.mobile}`} className="text-[11px] text-muted-foreground hover:underline">
+                    <a href={`tel:${contact.mobile}`} className="text-xs text-muted-foreground hover:underline">
                       {contact.mobile}
                     </a>
                   )}
@@ -1473,7 +1473,7 @@ export function ContactsSheet({
 }
 
 /* ------------------------------------------------------------------ *
- * Notes ("View all" / "Add Note" on the sidebar card)
+ * Notes (the count button of the hire strip)
  * ------------------------------------------------------------------ */
 
 export function NotesSheet({
@@ -1564,7 +1564,7 @@ export function NotesSheet({
                   <Initials value={note.initials} />
                   <div className="flex flex-col">
                     <span className="text-xs font-semibold text-foreground">{note.author_name ?? 'Unknown'}</span>
-                    <span className="text-[10px] text-muted-foreground">{note.created_label}</span>
+                    <span className="text-xs text-muted-foreground">{note.created_label}</span>
                   </div>
                 </div>
                 <StatusBadge variant={note.visibility === 'shared' ? 'processing' : 'default'} size="sm">
@@ -1827,7 +1827,7 @@ export function ProbationWindowDialog({
             </div>
           </div>
 
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             For a hire who already has an employee record, this also updates their probation dates on the HR master.
           </p>
 
