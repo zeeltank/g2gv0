@@ -4,7 +4,7 @@ import { isClosedLost } from '@/lib/opportunities/model'
  * The rules of a quote's two new buttons (chain effort, W1): "Convert to order" and "Send quote". Pure, so they are tested without a browser (lib/sales-orders/quote-convert.test.tsx and
  * quote-send.test.tsx); the quote page only draws what these say.
  *
- * Convert to order: the server makes the order from the quote (one order per quote, refused with a 409 when it exists). Two OPTIONAL follow-ups, both ticked unless something stops them:
+ * Convert to order: the server makes the order from the quote (one order per quote, refused with a 422 when it exists). Two OPTIONAL follow-ups, both ticked unless something stops them:
  * the quote becomes Accepted, and the opportunity becomes won. They are separate writes through the endpoints that already exist (the quote's update and the opportunity's stage change, the one
  * writer of a stage), so each can fail on its own and each failure is said in words.
  *

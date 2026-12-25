@@ -145,22 +145,29 @@ export function QuoteActionBar({ quote, stage, orderId, quoteStages, lineCount, 
     onNotice(conversionNotice(message, outcome))
   }
 
-  /** A 409 from the conversion: the quote already has its order (somebody else made it, or this page is stale). The answer's body is not readable here, so the order is looked up by its quote. */
+  /**
+   * The conversion was refused. When the quote already has its order (somebody else made it, or this page is stale; the server answers 422, an older one 409) the answer's body is not readable here,
+   * so the quote is read again: its `salesOrderId` is the server's own answer to "which order does it have" (a deleted or cancelled order does not count). Any other refusal (rejected, expired, no
+   * lines, no right) leaves the dialog open with the server's words.
+   */
   const orderRefused = async (reason: unknown) => {
-    if (statusOf(reason) !== 409) return
-    setConvertOpen(false)
+    const status = statusOf(reason)
+    if (status !== 409 && status !== 422) return
     try {
-      const response = await crmService.getSalesOrders(context, { quoteId: quote.id, perPage: 1 })
-      const existing = response.data.items[0]
-      if (existing) {
-        onOrderMade(existing.id)
+      const fresh = (await crmService.getQuote(context, quote.id)).data
+      if (fresh?.salesOrderId) {
+        setConvertOpen(false)
+        onOrderMade(String(fresh.salesOrderId))
         onNotice('This quote already has a sales order. Use “Open order” to see it.')
         return
       }
     } catch {
-      /* said below */
+      /* the dialog's own words stand */
     }
-    onProblem('This quote already has a sales order, but it could not be found.')
+    if (status === 409) {
+      setConvertOpen(false)
+      onProblem('This quote already has a sales order, but it could not be found.')
+    }
   }
 
   // ── Send quote ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

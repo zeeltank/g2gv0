@@ -277,16 +277,16 @@ describe('a quote\'s page: Convert to order', () => {
     s.restore()
   })
 
-  it('when the server says 409 (the quote already has its order) the dialog closes, the order is found by its quote and the header offers Open order', async () => {
+  it('when the server says the quote already has its order (422) the dialog closes, the quote is read again for its order and the header offers Open order', async () => {
     const s = await openConvert({
       respond: (call) => {
-        if (call.method === 'POST' && call.path.endsWith('/crm/sales-orders/from-quote/7')) return { status: 0, message: 'A sales order already exists for this quote.', __status: 409 }
-        if (call.method === 'GET' && call.path.endsWith('/crm/sales-orders')) return { status: 1, message: '', data: { items: [{ id: '41', soNo: 'SO-0041' }], pagination: { current_page: 1, last_page: 1, per_page: 1, total: 1 } } }
+        if (call.method === 'POST' && call.path.endsWith('/crm/sales-orders/from-quote/7')) return { status: 0, message: 'This Quote already has Sales Order SO-0041. Cancel or delete it to make a new one.', __status: 422 }
+        if (call.method === 'GET' && call.path.endsWith('/crm/quotes/7')) return { status: 1, message: '', data: quote({ salesOrderId: '41' }) }
         return undefined
       },
     })
     await create(s)
-    await until(s, () => s.calls.some((c) => c.method === 'GET' && c.path.endsWith('/crm/sales-orders') && c.query.get('quote_id') === '7'), 'the order to be looked up by its quote')
+    await until(s, () => s.calls.some((c) => c.method === 'GET' && c.path.endsWith('/crm/quotes/7')), 'the quote to be read again for its order')
     await s.k.tick(80)
 
     assert.deepEqual(writes(s), ['POST /crm/sales-orders/from-quote/7'], 'nothing else was written')
@@ -295,6 +295,24 @@ describe('a quote\'s page: Convert to order', () => {
     assert.equal(s.header('button[data-open-order]')?.textContent?.trim(), 'Open order')
     await s.k.click(s.header('button[data-open-order]')!)
     assert.equal(s.router.written.at(-1), '/module/crm/sales/sales-orders/41')
+    s.restore()
+  })
+
+  it('a 422 that is another rule (no order exists) keeps the dialog open with the words of the server and claims no order', async () => {
+    const s = await openConvert({
+      respond: (call) => {
+        if (call.method === 'POST' && call.path.endsWith('/crm/sales-orders/from-quote/7')) return { status: 0, message: 'This quote has no line items, so there is nothing to order. Add the products first.', __status: 422 }
+        if (call.method === 'GET' && call.path.endsWith('/crm/quotes/7')) return { status: 1, message: '', data: quote({ salesOrderId: null }) }
+        return undefined
+      },
+    })
+    await create(s)
+    await s.k.tick(120)
+    assert.ok(s.k.bodyText().includes('This quote has no line items, so there is nothing to order.'))
+    assert.ok(s.k.one('[role="dialog"]'), 'the dialog is still open')
+    assert.ok(!s.k.bodyText().includes('already has a sales order'), 'no order is claimed')
+    absent(s.header('button[data-open-order]'), 'and no Open order button appears')
+    assert.deepEqual(writes(s), ['POST /crm/sales-orders/from-quote/7'])
     s.restore()
   })
 

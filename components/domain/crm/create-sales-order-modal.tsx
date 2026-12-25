@@ -32,7 +32,7 @@ interface Props {
   onClose: () => void
   /** `order` is the saved sales order as the server answered (the quote page opens it); a host that only wants the message ignores it. */
   onSaved: (message: string, order?: CrmSalesOrder) => void
-  /** Told why a save was refused or failed (the dialog stays open and shows the words too): the quote page reads a 409 as "this quote already has its order". */
+  /** Told why a save was refused or failed (the dialog stays open and shows the words too): the quote page reads a 422 or 409 as "this quote already has its order". */
   onFailed?: (reason: unknown) => void
   /** More content inside the form, after the custom fields: the quote page's two ticks when a quote is converted. */
   extraFields?: ReactNode
