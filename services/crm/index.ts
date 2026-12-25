@@ -152,6 +152,7 @@ import type {
   CrmTicketResponse,
   CrmTicketStatusChangePayload,
   CrmTicketStatusHistoryResponse,
+  CrmTicketTaskResponse,
   CrmFaq,
   CrmFaqListQuery,
   CrmFaqListResponse,
@@ -646,6 +647,7 @@ export const crmService = {
       ...(query.sortBy ? { sort_by: query.sortBy } : {}),
       ...(query.sortDir ? { sort_dir: query.sortDir } : {}),
       ...(query.quoteStage ? { quote_stage: query.quoteStage } : {}),
+      ...(query.withoutOrder ? { without_order: '1' } : {}),
       ...(query.organizationId ? { organization_id: query.organizationId } : {}),
       ...(query.contactId ? { contact_id: query.contactId } : {}),
       ...(query.opportunityId ? { opportunity_id: query.opportunityId } : {}),
@@ -928,6 +930,8 @@ export const crmService = {
       ...(query.contactId ? { contact_id: query.contactId } : {}),
       ...(query.assetId ? { asset_id: query.assetId } : {}),
       ...(query.serviceContractId ? { service_contract_id: query.serviceContractId } : {}),
+      ...(query.customerProductId ? { customer_product_id: query.customerProductId } : {}),
+      ...(query.open ? { open: '1' } : {}),
       ...(query.assignedTo ? { assigned_to: query.assignedTo } : {}),
     }),
 
@@ -942,6 +946,10 @@ export const crmService = {
 
   changeTicketStatus: (context: LaravelContext, id: string, payload: CrmTicketStatusChangePayload) =>
     apiClient.put<CrmTicketResponse>(`/crm/tickets/${id}/status`, { ...payload, ...baseParams(context) }),
+
+  /** The task that stands for this ticket, for the card on the ticket page (W6). Read only; the ticket's own view right. */
+  getTicketTask: (context: LaravelContext, id: string) =>
+    apiClient.get<CrmTicketTaskResponse>(`/crm/tickets/${id}/task`, baseParams(context)),
 
   getTicketStatusHistory: (context: LaravelContext, id: string) =>
     apiClient.get<CrmTicketStatusHistoryResponse>(`/crm/tickets/${id}/status-history`, baseParams(context)),

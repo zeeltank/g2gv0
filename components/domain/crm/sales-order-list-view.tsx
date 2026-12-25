@@ -68,7 +68,7 @@ function CreateFromQuoteDialog({ isOpen, onClose, onPicked }: { isOpen: boolean;
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Create from Quote</DialogTitle>
-          <DialogDescription>Pick a quote to convert into a new Sales Order - its organization, addresses, terms and line items are copied over.</DialogDescription>
+          <DialogDescription>Pick a quote to convert into a new Sales Order - its organization, addresses, terms and line items are copied over. A quote that already has its order is not listed.</DialogDescription>
         </DialogHeader>
         <div className="space-y-1.5">
           <Label>Quote</Label>

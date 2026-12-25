@@ -24,6 +24,7 @@ import { CreateQuoteModal } from './create-quote-modal'
 import { QuoteLineItemTable } from './quote-line-item-table'
 import { useAssignableEmployees } from './lead-employees'
 import { PortalDocumentNote } from '@/components/domain/customer-products/portal-document-note'
+import { QuoteActionBar } from './quote-action-bar'
 
 interface Props {
   quote: CrmQuote
@@ -65,6 +66,12 @@ export function QuoteDetailPage({ quote, onSaved, onBack, quoteStages }: Props) 
   const [tab, setTab] = useState<Tab>('details')
   const [editOpen, setEditOpen] = useState(false)
   const [notice, setNotice] = useState('')
+  const [problem, setProblem] = useState('')
+  // What the page knows after its own actions (a quote made Accepted or Sent, an order just made) without a reload. It belongs to THIS quote object and is dropped when a fresh one arrives.
+  const [overrides, setOverrides] = useState<{ for: CrmQuote; stage?: string | null; orderId?: string }>({ for: quote })
+  const known = overrides.for === quote ? overrides : { for: quote }
+  const shownStage = known.stage !== undefined ? known.stage : quote.quoteStage
+  const orderId = known.orderId ?? quote.salesOrderId ?? null
 
   const [lineItems, setLineItems] = useState<CrmQuoteLineItemInput[]>([])
   const [lineItemsLoading, setLineItemsLoading] = useState(true)
@@ -166,14 +173,25 @@ export function QuoteDetailPage({ quote, onSaved, onBack, quoteStages }: Props) 
           </div>
           <div>
             <h1 className="text-xl font-semibold text-foreground">{quote.subject}</h1>
-            <p className="text-sm text-muted-foreground">{quote.quoteStage || 'Quote'} · {quote.quoteNo}</p>
+            <p className="text-sm text-muted-foreground">{shownStage || 'Quote'} · {quote.quoteNo}</p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={pdfDownload.busy} onClick={() => void pdfDownload.download(quote.id, quote.quoteNo)}>
             {pdfDownload.busy ? <Loader2 className="mr-1.5 size-4 animate-spin" aria-hidden="true" /> : <Download className="mr-1.5 size-4" aria-hidden="true" />}
             Download PDF
           </Button>
+          <QuoteActionBar
+            quote={quote}
+            stage={shownStage}
+            orderId={orderId}
+            quoteStages={quoteStages}
+            lineCount={lineItemsLoading ? null : lineItems.length}
+            onNotice={setNotice}
+            onProblem={setProblem}
+            onStageChanged={(stage) => { setOverrides((now) => ({ ...(now.for === quote ? now : { for: quote }), stage })); void loadStageHistory() }}
+            onOrderMade={(id) => setOverrides((now) => ({ ...(now.for === quote ? now : { for: quote }), orderId: id }))}
+          />
           <Button onClick={() => setEditOpen(true)}>
             <Pencil className="mr-1.5 size-4" aria-hidden="true" />
             Edit
@@ -182,8 +200,9 @@ export function QuoteDetailPage({ quote, onSaved, onBack, quoteStages }: Props) 
       </div>
 
       {notice && <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{notice}</div>}
+      {problem && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{problem}</div>}
       {pdfDownload.error && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{pdfDownload.error}</div>}
-      <PortalDocumentNote kind="quote" stage={quote.quoteStage} organizationId={quote.organizationId} />
+      <PortalDocumentNote kind="quote" stage={shownStage} organizationId={quote.organizationId} />
 
       <div className="flex gap-1 border-b border-border">
         {tabs.map((t) => (

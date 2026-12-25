@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -30,7 +30,12 @@ export interface SalesOrderPrefill {
 interface Props {
   isOpen: boolean
   onClose: () => void
-  onSaved: (message: string) => void
+  /** `order` is the saved sales order as the server answered (the quote page opens it); a host that only wants the message ignores it. */
+  onSaved: (message: string, order?: CrmSalesOrder) => void
+  /** Told why a save was refused or failed (the dialog stays open and shows the words too): the quote page reads a 409 as "this quote already has its order". */
+  onFailed?: (reason: unknown) => void
+  /** More content inside the form, after the custom fields: the quote page's two ticks when a quote is converted. */
+  extraFields?: ReactNode
   salesOrder: CrmSalesOrder | null
   prefill?: SalesOrderPrefill
   soStages: CrmPicklistValue[]
@@ -54,7 +59,7 @@ const emptyForm = (prefill: SalesOrderPrefill | undefined, soStages: CrmPicklist
   termsConditions: '', description: '', assignedTo: '',
 })
 
-export function CreateSalesOrderModal({ isOpen, onClose, onSaved, salesOrder, prefill, soStages, prefillFromQuoteId }: Props) {
+export function CreateSalesOrderModal({ isOpen, onClose, onSaved, onFailed, extraFields, salesOrder, prefill, soStages, prefillFromQuoteId }: Props) {
   const context = useMemo(() => getLaravelContext(), [])
   const employees = useAssignableEmployees(context, isOpen)
   const organizations = useOrganizationOptions(context, isOpen)
@@ -128,11 +133,12 @@ export function CreateSalesOrderModal({ isOpen, onClose, onSaved, salesOrder, pr
         : salesOrder
           ? await crmService.updateSalesOrder(context, salesOrder.id, body)
           : await crmService.createSalesOrder(context, body)
-      onSaved(response.message + answersNotice(response))
+      onSaved(response.message + answersNotice(response), response.data)
       onClose()
     } catch (reason) {
       custom.applyServerErrors(reason instanceof Error ? reason : null)
       setError(reason instanceof Error ? reason.message : 'Unable to save that sales order.')
+      onFailed?.(reason)
     } finally {
       setSubmitting(false)
     }
@@ -286,6 +292,8 @@ export function CreateSalesOrderModal({ isOpen, onClose, onSaved, salesOrder, pr
             onChange={custom.setValues}
             errors={custom.errors}
           />
+
+          {extraFields}
 
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>
