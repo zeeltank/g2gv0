@@ -45,7 +45,7 @@ export interface MenuLinkItem {
   label: string
   icon: LucideIcon | undefined
   href: string
-  /** `WIP` / `Soon`. Absent for anything live — a badge on everything says nothing. */
+  /** `Soon`. Absent for anything built, live or in progress — a badge on everything says nothing. */
   badge?: string
 }
 
