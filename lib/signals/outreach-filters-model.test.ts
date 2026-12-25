@@ -199,15 +199,15 @@ describe('the words of each option', () => {
     assert.deepEqual(filterOptions('product', f, {}).map((option) => option.value), ['', '11', '12', NOT_RECORDED], 'the value of Not recorded is none, of All is empty')
   })
 
-  it('leaves out Not recorded when no row is without a value, and an option no row picks', () => {
+  it('leaves out Not recorded when no row is without a value, and offers an option no row picks with 0', () => {
     assert.deepEqual(labels('icp', facets({ notRecorded: { products: 0, subProducts: 0, icps: 0, regions: 0 } })), ['All ICPs', 'B2B: Private organisations (4)', 'B2C: Consumers (2)'])
-    assert.deepEqual(labels('icp', facets({ icps: [{ value: 'b2b', label: 'B2B: Private organisations', count: 4 }, { value: 'b2c', label: 'B2C: Consumers', count: 0 }] })), ['All ICPs', 'B2B: Private organisations (4)', 'Not recorded (5)'])
+    assert.deepEqual(labels('icp', facets({ icps: [{ value: 'b2b', label: 'B2B: Private organisations', count: 4 }, { value: 'b2c', label: 'B2C: Consumers', count: 0 }] })), ['All ICPs', 'B2B: Private organisations (4)', 'B2C: Consumers (0)', 'Not recorded (5)'])
   })
 
   it('keeps the CHOSEN option listed even at zero, so a person can see and undo what is applied', () => {
     const empty = facets({ icps: [{ value: 'b2c', label: 'B2C: Consumers', count: 0 }], notRecorded: { products: 0, subProducts: 0, icps: 0, regions: 0 } })
     assert.deepEqual(labels('icp', empty, { icp: 'b2c' }), ['All ICPs', 'B2C: Consumers (0)'])
-    assert.deepEqual(labels('icp', empty, { icp: NOT_RECORDED }), ['All ICPs', 'Not recorded (0)'], 'an option with no rows that is not the chosen one stays out; Not recorded is the chosen one')
+    assert.deepEqual(labels('icp', empty, { icp: NOT_RECORDED }), ['All ICPs', 'B2C: Consumers (0)', 'Not recorded (0)'], 'the listed option stays; Not recorded is the chosen one')
   })
 
   it('names a chosen value the server did not list (a typed address), never a blank', () => {
