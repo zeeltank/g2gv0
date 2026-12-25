@@ -127,11 +127,33 @@ export default function CompetencyAutopilotPage() {
           <div className="rounded-xl border bg-card p-4">
             <div className="mb-1 flex items-center justify-between text-sm">
               <span className="font-medium">Competencies with a course: {s.progress.with_course} of {s.progress.total}</span>
-              <span className="text-muted-foreground">{s.progress.percent}% · {s.counts.pending} still to be made</span>
+              <span className="text-muted-foreground">{s.progress.percent}%</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-muted">
               <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${s.progress.percent}%` }} />
             </div>
+            <p className="mt-4 mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">How the work moves</p>
+            <div className="grid items-stretch gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]">
+              <FlowBox n={s.flow.waiting} title="1 · Waiting" note="competencies without a course" />
+              <Arrow />
+              <FlowBox n={s.flow.making} title="2 · Making now" note={s.running ? s.running.competency : 'nothing right now'} active={s.flow.making > 0} />
+              <Arrow />
+              <FlowBox n={s.flow.ready} title="3 · Ready to publish" note="drafts waiting for you" tone="amber" />
+              <Arrow />
+              <FlowBox n={s.flow.published} title="4 · Published" note="autopilot courses you published" tone="green" />
+            </div>
+            {s.flow.needs_person > 0 && <p className="mt-2 text-xs text-amber-800">{s.flow.needs_person} competenc{s.flow.needs_person === 1 ? 'y needs' : 'ies need'} a person (see the list below).</p>}
+            <p className="mt-3 text-xs text-muted-foreground">
+              {s.enabled ? (
+                <>
+                  Autopilot is ON. Next check in about {Math.max(1, Math.ceil((s.next_check?.seconds ?? 0) / 60))} min. 
+                  {s.last_check ? `Last check ${new Date(s.last_check).toLocaleTimeString()}. ` : 'No check has happened yet. '}
+                  {s.scheduler_ok === false && <strong className="text-red-700">The server scheduler does not seem to be running (no check for 20+ minutes), so nothing happens by itself. Use &ldquo;Run one cycle now&rdquo; or ask your admin to start `schedule:run`.</strong>}
+                </>
+              ) : (
+                'Autopilot is OFF: nothing happens by itself.'
+              )}
+            </p>
           </div>
 
           {s.running && (
@@ -197,18 +219,35 @@ export default function CompetencyAutopilotPage() {
             </p>
           )}
 
-          <Section title={`Courses prepared (${s.created.length})`}>
-            {s.created.length === 0 && <p className="text-sm text-muted-foreground">None yet.</p>}
-            {s.created.map((c) => (
-              <p key={c.course_id} className="text-sm">
-                {c.name} → <Link className="text-blue-600 underline" href={`${LMS_COURSE_BUILDER_ACCESS_LINK}?course_id=${c.course_id}&step=publish`}>review and publish (#{c.course_id})</Link>
+          <Section title="Recent activity">
+            {s.log.length === 0 && <p className="text-sm text-muted-foreground">Nothing yet. When a course is started, finished or fails, it is written here.</p>}
+            {s.log.slice(0, 12).map((l, idx) => (
+              <p key={`${l.at}-${idx}`} className="text-sm">
+                <span className="mr-2 text-xs text-muted-foreground">{new Date(l.at).toLocaleString()}</span>
+                <span className={l.type === 'failed' ? 'text-red-700' : l.type === 'partial' ? 'text-amber-700' : l.type === 'created' ? 'text-emerald-700' : ''}>{l.text}</span>
               </p>
             ))}
           </Section>
 
-          <Section title={`All competencies (${s.items.length})`}>
-            <p className="mb-1 text-xs text-muted-foreground">A competency added in the Competency module appears here within seconds, marked New, and gets its course in a coming cycle.</p>
-            {s.items.map((i) => (
+          <Section title={`Courses prepared (${s.created.length})`}>
+            {s.created.length === 0 && <p className="text-sm text-muted-foreground">None yet.</p>}
+            {s.created.map((c) => (
+              <div key={c.course_id} className="flex flex-wrap items-center gap-2 border-t py-1.5 text-sm first:border-t-0">
+                <Link className="font-medium text-blue-600 underline" href={`${LMS_COURSE_BUILDER_ACCESS_LINK}?course_id=${c.course_id}&step=publish`}>
+                  {c.title || `Course #${c.course_id}`}
+                </Link>
+                <span className="text-xs text-muted-foreground">#{c.course_id} · develops {c.competencies.join(', ')}</span>
+                <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${c.by === 'autopilot' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
+                  {c.by === 'autopilot' ? (c.published ? 'Made by the autopilot · Published' : 'Made by the autopilot — review and publish') : 'Already existed'}
+                </span>
+              </div>
+            ))}
+          </Section>
+
+          <Section title={`Still to be made (${s.items.filter((i) => i.course_id === null).length})`}>
+            <p className="mb-1 text-xs text-muted-foreground">Only competencies that still have no course. A competency added in the Competency module appears here within seconds, marked NEW, and gets its course in a coming cycle; when its course is ready it moves up to Courses prepared.</p>
+            {s.items.every((i) => i.course_id !== null) && <p className="text-sm text-muted-foreground">Every competency has a course.</p>}
+            {s.items.filter((i) => i.course_id === null).map((i) => (
               <div key={i.id} className="flex flex-wrap items-center gap-2 border-t py-1.5 text-sm first:border-t-0">
                 <span className="font-medium">{i.name}</span>
                 {i.new && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800">NEW</span>}
@@ -245,6 +284,22 @@ function StateBadge({ state }: { state: string }) {
   const x = STATE_LABEL[state] ?? { text: state, cls: 'bg-slate-100 text-slate-700' }
 
   return <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${x.cls}`}>{x.text}</span>
+}
+
+function Arrow() {
+  return <div className="hidden items-center justify-center text-muted-foreground sm:flex">→</div>
+}
+
+function FlowBox({ n, title, note, active, tone }: { n: number; title: string; note: string; active?: boolean; tone?: 'amber' | 'green' }) {
+  const ring = active ? 'border-blue-400 bg-blue-50' : tone === 'amber' ? 'border-amber-300 bg-amber-50' : tone === 'green' ? 'border-emerald-300 bg-emerald-50' : 'bg-muted/30'
+
+  return (
+    <div className={`rounded-lg border p-3 ${ring}`}>
+      <div className="text-xs font-semibold">{title}</div>
+      <div className="flex items-center gap-1 text-2xl font-bold">{active && <Loader2 className="size-5 animate-spin" />}{n}</div>
+      <div className="text-[11px] text-muted-foreground">{note}</div>
+    </div>
+  )
 }
 
 function Stat({ label, value, tone }: { label: string; value: string | number; tone?: 'good' | 'muted' }) {

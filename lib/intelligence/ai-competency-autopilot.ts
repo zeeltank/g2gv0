@@ -22,10 +22,13 @@ export interface AutopilotWaiting {
 }
 
 export interface AutopilotCreated {
-  competency_id: number
-  name: string
   course_id: number
-  at: string | null
+  title: string
+  /** The competencies this course develops. */
+  competencies: string[]
+  published?: boolean
+  /** autopilot = made by the autopilot; existing = the competency already had a course */
+  by: 'autopilot' | 'existing' | string
 }
 
 export interface AutopilotItem {
@@ -41,7 +44,20 @@ export interface AutopilotItem {
   reason: string | null
 }
 
+export interface AutopilotLogLine {
+  at: string
+  type: 'started' | 'created' | 'failed' | 'partial' | string
+  text: string
+  course_id: number | null
+}
+
 export interface AutopilotStatus {
+  flow: { waiting: number; making: number; ready: number; published: number; needs_person: number }
+  log: AutopilotLogLine[]
+  next_check: { at: string; seconds: number } | null
+  /** null while switched off; false when it is on but no scheduled check has happened for 20 minutes. */
+  scheduler_ok: boolean | null
+  last_check: string | null
   items: AutopilotItem[]
   progress: { with_course: number; total: number; percent: number }
   enabled: boolean
