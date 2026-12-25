@@ -16,16 +16,50 @@ export interface AutopilotWaiting {
   attempts: number
   reason: string | null
   last: string | null
+  /** Worked out from the job role that needs the competency; null when none does. */
+  department: string | null
+  jobrole: string | null
 }
 
 export interface AutopilotCreated {
-  competency_id: number
-  name: string
   course_id: number
-  at: string | null
+  title: string
+  /** The competencies this course develops. */
+  competencies: string[]
+  published?: boolean
+  /** autopilot = made by the autopilot; existing = the competency already had a course */
+  by: 'autopilot' | 'existing' | string
+}
+
+export interface AutopilotItem {
+  id: number
+  name: string
+  /** generating | waiting | failed | partial | blocked | autopilot (course made by the autopilot) | existing (already had a course) */
+  state: string
+  course_id: number | null
+  /** Added to the Competency module in the last 3 days. */
+  new: boolean
+  department: string | null
+  jobrole: string | null
+  reason: string | null
+}
+
+export interface AutopilotLogLine {
+  at: string
+  type: 'started' | 'created' | 'failed' | 'partial' | string
+  text: string
+  course_id: number | null
 }
 
 export interface AutopilotStatus {
+  flow: { waiting: number; making: number; ready: number; published: number; needs_person: number }
+  log: AutopilotLogLine[]
+  next_check: { at: string; seconds: number } | null
+  /** null while switched off; false when it is on but no scheduled check has happened for 20 minutes. */
+  scheduler_ok: boolean | null
+  last_check: string | null
+  items: AutopilotItem[]
+  progress: { with_course: number; total: number; percent: number }
   enabled: boolean
   department_id: number | null
   batch: number
@@ -36,7 +70,7 @@ export interface AutopilotStatus {
   switched_on_at: string | null
   last_run: { at: string; created: number; stopped: string | null; looked_at: number; courses?: { competency: string; course_id: number; title: string }[] } | null
   /** The cycle running right now, if any. */
-  running: { competency: string; step: string; position: number; of: number; seconds: number } | null
+  running: { competency_id?: number; competency: string; step: string; position: number; of: number; seconds: number } | null
   counts: { pending: number; failed: number; needs_person: number; created: number }
   competencies: number
   without_course: number
