@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { fetchAllPages } from '@/lib/crm/fetch-all'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -12,11 +13,11 @@ import { useAssignableEmployees } from '@/components/domain/crm/lead-employees'
 import { ROLE_FALLBACK } from '@/components/domain/crm/people/person-model'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import {
-  initialSignalConvertForm, personHasCompany, signalConvertPayload, signalConvertProblem, signalOpportunityNameOf, type SignalConvertForm, type SignalSource,
+  initialSignalConvertForm, personFromCompany, personHasCompany, signalConvertPayload, signalConvertProblem, signalOpportunityNameOf, type SignalConvertForm, type SignalSource,
 } from '@/lib/signals/convert-signal-model'
 import { classifyFunnelFailure } from '@/lib/signals/funnel'
 import { crmService } from '@/services/crm'
-import type { SignalFunnelApi } from '@/services/signal-review/signal-funnel-service'
+import type { SignalCompanyPerson, SignalFunnelApi } from '@/services/signal-review/signal-funnel-service'
 import type { SignalConvertResponse } from '@/services/signal-review/signal-types'
 import type { CrmPicklistValue } from '@/types/crm'
 
@@ -26,7 +27,7 @@ interface Props {
   /** The server made the opportunity (`created`) or answered the one this signal already had. */
   onConverted: (result: SignalConvertResponse['data']) => void
   signal: SignalSource & { id: number; likely_stakeholder?: string | null }
-  service: Pick<SignalFunnelApi, 'convertToOpportunity'>
+  service: Pick<SignalFunnelApi, 'convertToOpportunity' | 'convertPeople'>
 }
 
 interface Picklists {
@@ -49,6 +50,7 @@ export function ConvertSignalDialog({ isOpen, onClose, onConverted, signal, serv
   const [form, setForm] = useState<SignalConvertForm>(() => initialSignalConvertForm(signal))
   const [seeded, setSeeded] = useState(false)
   const [contacts, setContacts] = useState<Array<{ id: string; label: string }>>([])
+  const [found, setFound] = useState<SignalCompanyPerson[]>([])
   const [picklists, setPicklists] = useState<Picklists | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -83,10 +85,19 @@ export function ConvertSignalDialog({ isOpen, onClose, onConverted, signal, serv
 
   useEffect(() => {
     if (!isOpen || !form.addPerson || !form.linkExisting || !isLaravelContextReady(context)) return
-    crmService.getContacts(context, { perPage: 100, sortBy: 'last_name', sortDir: 'asc' })
-      .then((response) => setContacts(response.data.items.map((c) => ({ id: c.id, label: `${c.firstName ?? ''} ${c.lastName}`.trim() }))))
+    fetchAllPages((page, perPage) => crmService.getContacts(context, { page, perPage, sortBy: 'last_name', sortDir: 'asc' }))
+      .then((items) => setContacts(items.map((c) => ({ id: c.id, label: `${c.firstName ?? ''} ${c.lastName}`.trim() }))))
       .catch(() => { /* the picker still renders empty */ })
   }, [isOpen, form.addPerson, form.linkExisting, context])
+
+  useEffect(() => {
+    if (!isOpen || !form.addPerson || !service.convertPeople) return
+    let active = true
+    service.convertPeople(signal.id)
+      .then((response) => { if (active) setFound(Array.isArray(response?.data) ? response.data : []) })
+      .catch(() => { if (active) setFound([]) /* the person can still be typed in */ })
+    return () => { active = false }
+  }, [isOpen, form.addPerson, service, signal.id])
 
   const roles = picklists && picklists.role.length > 0 ? picklists.role : ROLE_FALLBACK.map((label, i) => ({ value: label, label, sortOrder: i, isDefault: false }))
   const roleOptions = convertOptionsOf(roles, form.contactRole)
@@ -151,6 +162,21 @@ export function ConvertSignalDialog({ isOpen, onClose, onConverted, signal, serv
             contacts={contacts}
             newPerson={(
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-new-person>
+                {found.length > 0 && (
+                  <div className="space-y-1 sm:col-span-2" data-found-people>
+                    <Label>People found at this company</Label>
+                    <SearchableSelect
+                      value={form.signalContactId}
+                      onChange={(id) => {
+                        const person = found.find((p) => String(p.id) === id)
+                        if (person) set(personFromCompany(person))
+                        else set({ signalContactId: '' })
+                      }}
+                      options={found.map((p) => ({ value: String(p.id), label: [p.full_name ?? p.email ?? `Person ${p.id}`, p.designation, p.email].filter(Boolean).join(' · ') }))}
+                      placeholder="Choose a person, or type below"
+                    />
+                  </div>
+                )}
                 <Field label="First name">{(c) => <Input {...c} name="convert-person-first" value={form.firstName} onChange={(e) => set({ firstName: e.target.value })} autoComplete="off" />}</Field>
                 <Field label="Last name" required>{(c) => <Input {...c} name="convert-person-last" value={form.lastName} onChange={(e) => set({ lastName: e.target.value })} autoComplete="off" />}</Field>
                 <Field label="Email">{(c) => <Input {...c} name="convert-person-email" type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} autoComplete="off" />}</Field>

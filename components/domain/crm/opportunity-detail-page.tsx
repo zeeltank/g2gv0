@@ -6,6 +6,7 @@ import {
   ArrowLeft, CalendarClock, DollarSign, FileCheck2, FileText, Loader2, Package, Pencil, Percent,
   Plus, Send, Sparkles, Tag, Trash2, TrendingUp, User,
 } from 'lucide-react'
+import { fetchAllPages } from '@/lib/crm/fetch-all'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -80,8 +81,8 @@ function AddContactDialog({ isOpen, onClose, onAdded, opportunityId }: {
 
   useEffect(() => {
     if (!isOpen || !isLaravelContextReady(context)) return
-    crmService.getContacts(context, { perPage: 100, sortBy: 'last_name', sortDir: 'asc' })
-      .then((response) => setContacts(response.data.items.map((c) => ({ id: c.id, label: `${c.firstName ?? ''} ${c.lastName}`.trim() }))))
+    fetchAllPages((page, perPage) => crmService.getContacts(context, { page, perPage, sortBy: 'last_name', sortDir: 'asc' }))
+      .then((items) => setContacts(items.map((c) => ({ id: c.id, label: `${c.firstName ?? ''} ${c.lastName}`.trim() }))))
       .catch(() => { /* the form still works with an empty picker */ })
   }, [isOpen, context])
 
@@ -760,7 +761,7 @@ export function OpportunityDetailPage({ opportunity, onSaved, onBack, picklists 
         onClose={() => setCreateQuoteOpen(false)}
         onSaved={(message) => { setNotice(message); setCreateQuoteOpen(false); void loadQuotes() }}
         quote={null}
-        prefill={{ organizationId: opportunity.organizationId, opportunityId: opportunity.id }}
+        prefill={{ organizationId: opportunity.organizationId, opportunityId: opportunity.id, contactId: contacts[0]?.contactId ?? null }}
         quoteStages={quoteStages}
       />
       <SendEmailDialog

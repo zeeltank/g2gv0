@@ -19,6 +19,8 @@ export interface SignalConvertForm {
   addPerson: boolean
   linkExisting: boolean
   existingContactId: string
+  /** The person found at the company the fields below were filled from; '' when typed by hand. */
+  signalContactId: string
   firstName: string
   lastName: string
   email: string
@@ -49,10 +51,18 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 export function initialSignalConvertForm(signal: Source, defaultStage = ''): SignalConvertForm {
   return {
     withOrganization: false, useExistingOrganization: false, organizationName: text(signal.company_name), industry: text(signal.industry), existingOrganizationId: '', existingOrganizationName: '',
-    addPerson: false, linkExisting: false, existingContactId: '', firstName: '', lastName: '', email: '', phone: '', title: '',
+    addPerson: false, linkExisting: false, existingContactId: '', signalContactId: '', firstName: '', lastName: '', email: '', phone: '', title: '',
     makePrimary: false, contactRole: '',
     opportunityName: null, amount: '', currency: '', closeDate: '', stage: defaultStage, assignedTo: '',
   }
+}
+
+/** The new-person fields filled from somebody found at the company. A single name is the last name. */
+export function personFromCompany(p: { id: number; full_name: string | null; designation: string | null; email: string | null; phone: string | null }): Partial<SignalConvertForm> {
+  const parts = text(p.full_name).split(/\s+/).filter(Boolean)
+  const firstName = parts.length > 1 ? parts.shift()! : ''
+
+  return { signalContactId: String(p.id), firstName, lastName: parts.join(' '), email: text(p.email), phone: text(p.phone), title: text(p.designation) }
 }
 
 /** The company the signal is converted for: the typed name of a new organization, or the chosen one. */
@@ -110,6 +120,7 @@ export function signalConvertPayload(form: SignalConvertForm, signal: Source): S
       if (form.phone.trim() !== '') person.phone = form.phone.trim()
       if (form.title.trim() !== '') person.title = form.title.trim()
       body.person = person
+      if (form.signalContactId !== '') body.signalContactId = Number(form.signalContactId)
     }
     // A star and a role are a person's place at a company: with no organization yet there is none to give.
     if (form.withOrganization && form.makePrimary) body.makePrimary = true

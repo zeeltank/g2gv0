@@ -3,6 +3,7 @@
 /** Shared "pick a quote" option list - the Sales Order list view's "Create from Quote" entry point. */
 
 import { useEffect, useState } from 'react'
+import { fetchAllPages } from '@/lib/crm/fetch-all'
 import { isLaravelContextReady, type LaravelContext } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
 import type { CrmQuote } from '@/types/crm'
@@ -14,8 +15,8 @@ export function useQuoteOptions(context: LaravelContext, enabled: boolean): CrmQ
     if (!enabled || !isLaravelContextReady(context)) return
     let active = true
 
-    crmService.getQuotes(context, { perPage: 100, sortBy: 'subject', sortDir: 'asc' })
-      .then((response) => { if (active) setQuotes(response.data.items) })
+    fetchAllPages((page, perPage) => crmService.getQuotes(context, { page, perPage, sortBy: 'subject', sortDir: 'asc' }))
+      .then((items) => { if (active) setQuotes(items) })
       .catch(() => { /* the picker still works empty */ })
 
     return () => { active = false }
