@@ -16,6 +16,9 @@ export interface AutopilotWaiting {
   attempts: number
   reason: string | null
   last: string | null
+  /** Worked out from the job role that needs the competency; null when none does. */
+  department: string | null
+  jobrole: string | null
 }
 
 export interface AutopilotCreated {

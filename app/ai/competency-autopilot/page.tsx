@@ -28,15 +28,11 @@ export default function CompetencyAutopilotPage() {
   const [busy, setBusy] = useState<'' | 'load' | 'save' | 'run'>('load')
   const [error, setError] = useState('')
   const [run, setRun] = useState<AutopilotRun | null>(null)
-  const [department, setDepartment] = useState('')
-  const [batch, setBatch] = useState(1)
   const [note, setNote] = useState('')
   const running = Boolean(s?.running)
 
   const apply = useCallback((res: AutopilotStatus) => {
     setS(res)
-    setDepartment(res.department_id ? String(res.department_id) : '')
-    setBatch(res.batch)
   }, [])
 
   useEffect(() => {
@@ -71,9 +67,9 @@ export default function CompetencyAutopilotPage() {
     setBusy('save')
     setError('')
     try {
-      const res = await saveAutopilot({ department_id: department ? Number(department) : 0, batch, ...(enabled === undefined ? {} : { enabled }) })
+      const res = await saveAutopilot({ enabled })
       setS(res)
-      setNote(enabled === true ? 'Switched ON. It checks every 15 minutes.' : enabled === false ? 'Switched OFF.' : 'Settings saved.')
+      setNote(enabled === true ? 'Switched ON. It checks every 15 minutes.' : enabled === false ? 'Switched OFF.' : 'Saved.')
     } catch (e) {
       setError(describeAiError(e))
     } finally {
@@ -87,8 +83,6 @@ export default function CompetencyAutopilotPage() {
     setRun(null)
     setNote('')
     try {
-      // Save the chosen department first, so "Run now" works without a separate Save click.
-      if (department) await saveAutopilot({ department_id: Number(department), batch })
       const res = await runAutopilotNow()
       setRun(res)
       setS(await getAutopilot())
@@ -145,44 +139,28 @@ export default function CompetencyAutopilotPage() {
           <div className="rounded-xl border bg-card p-4 text-sm">
             <h2 className="mb-2 font-semibold">How it works</h2>
             <ol className="list-decimal space-y-1 pl-5">
-              <li><strong>Choose the department</strong> the new courses belong to, then press <strong>Save settings</strong>. This only saves your choice; no course is made.</li>
-              <li><strong>Run one cycle now</strong> is a test: it prepares ONE course for the first competency in the waiting list, right now, then stops.</li>
-              <li><strong>Yes, switch it on</strong> makes it automatic: every 15 minutes it prepares the next course, one competency at a time, until none are waiting. A competency added later joins the list.</li>
-              <li>Each finished course appears under <strong>Courses prepared</strong>. Open it with &ldquo;review and publish&rdquo;, check it and press Publish. The autopilot never publishes.</li>
+              <li>You give <strong>no data</strong>. For each competency without a course, the agent reads what your organisation recorded about it: description, category, criticality, framework, proficiency levels and the job roles that need it.</li>
+              <li>The course goes to the <strong>department and job role of the role that needs the competency</strong>, at the proficiency level that role requires, and is mapped to the competency.</li>
+              <li><strong>Run one cycle now</strong> prepares ONE course (the first waiting competency) and stops. <strong>Yes, switch it on</strong> does one every 15 minutes, until none are waiting; a competency added later joins the list.</li>
+              <li>Each finished course appears under <strong>Courses prepared</strong>: open &ldquo;review and publish&rdquo;, check it, press Publish. A competency no role needs cannot be placed, so it stays in the last list for a person.</li>
             </ol>
           </div>
 
           <div className="space-y-3 rounded-xl border bg-card p-4">
-            <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-4" /> Settings (administrators)</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-sm">
-                <span className="font-medium">Department the new courses belong to</span>
-                <select className="w-full rounded-md border bg-background p-2" value={department} onChange={(e) => setDepartment(e.target.value)}>
-                  <option value="">Choose…</option>
-                  {s.departments.map((d) => (
-                    <option key={d.id} value={d.id}>{d.label}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1 text-sm">
-                <span className="font-medium">Courses prepared per cycle (1–3)</span>
-                <input type="number" min={1} max={3} className="w-full rounded-md border bg-background p-2" value={batch} onChange={(e) => setBatch(Math.max(1, Math.min(3, Number(e.target.value) || 1)))} />
-              </label>
-            </div>
+            <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-4" /> Control (administrators)</h2>
             <p className="text-xs text-muted-foreground">
-              Each course: {s.modules} module, {s.lessons} lessons, {s.questions} quiz questions. Courses are created as you (the administrator who switches
-              this on), using a short-lived sign-in that is deleted after every cycle. {s.schedule}
+              Each course: {s.modules} module, {s.lessons} lessons, {s.questions} quiz questions. Courses are created as you (the administrator who presses a button), using a short-lived sign-in
+              that is deleted after every cycle. {s.schedule}
             </p>
             <div className="flex flex-wrap gap-2">
-              <button className="rounded-md border px-3 py-2 text-sm" disabled={busy !== ''} onClick={() => void save()}>Save settings</button>
               {s.enabled ? (
                 <button className="rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-sm" disabled={busy !== ''} onClick={() => void save(false)}>Switch off</button>
               ) : (
-                <button className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={busy !== '' || !department} onClick={() => void save(true)}>
+                <button className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" disabled={busy !== ''} onClick={() => void save(true)}>
                   Yes, switch it on
                 </button>
               )}
-              <button className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm" disabled={busy !== '' || !department || running} onClick={() => void runNow()}>
+              <button className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-sm" disabled={busy !== '' || running} onClick={() => void runNow()}>
                 {busy === 'run' ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />} Run one cycle now
               </button>
             </div>
@@ -222,7 +200,10 @@ export default function CompetencyAutopilotPage() {
             {s.waiting.length === 0 && <p className="text-sm text-muted-foreground">Every competency has a course.</p>}
             {s.waiting.map((w) => (
               <p key={w.id} className="text-sm">
-                {w.name} <span className="text-xs text-muted-foreground">· {w.state === 'failed' ? `failed ${w.attempts}×: ${w.reason ?? ''}` : w.state === 'partial' ? `needs a person: ${w.reason ?? ''}` : 'waiting for its turn'}</span>
+                {w.name}{' '}
+                <span className="text-xs text-muted-foreground">
+                  · {w.state === 'blocked' ? `needs a person: ${w.reason ?? ''}` : w.state === 'failed' ? `failed ${w.attempts}×: ${w.reason ?? ''}` : w.state === 'partial' ? `needs a person: ${w.reason ?? ''}` : `waiting for its turn → ${w.department ?? ''} · ${w.jobrole ?? ''}`}
+                </span>
               </p>
             ))}
           </Section>
