@@ -4,7 +4,7 @@ import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Loader2, Plus, Upload } from 'lucide-react'
+import { Loader2, Plus, Search, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
@@ -150,8 +150,36 @@ export function OutreachCompanies({ service = outreachService, listState, action
     }
   }
 
+  /** With `webSearch` the ticked companies are searched on the web (spends credits); without, every website with nobody listed yet is read, free. */
+  const findContacts = async (webSearch: boolean) => {
+    const sure = await confirm({
+      title: webSearch ? `Search the web for ${selected.length} ${selected.length === 1 ? 'company' : 'companies'}?` : 'Read company websites for contacts?',
+      description: webSearch
+        ? 'This uses web-search credits, up to 6 searches for each company, within the daily limit. 20 companies at most.'
+        : 'Every company that has a website and no people yet is looked up on its own website. No search credits are used. A long list takes hours.',
+      confirmLabel: 'Find contacts',
+      tone: 'default',
+    })
+    if (!sure) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      const response = await service.findContactsBulk({ web_search: webSearch, ...(webSearch ? { company_ids: selected.map((company) => company.id) } : {}) })
+      setNotice({ tone: 'success', text: response.message || 'Looking for contacts.' })
+      clear()
+    } catch (cause) {
+      setNotice({ tone: 'error', text: errorText(cause, 'The contact search could not be started.') })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const actions = (
     <>
+      <Button variant="outline" disabled={busy} onClick={() => void findContacts(false)}>
+        <Search className="mr-1.5 size-4" aria-hidden="true" />
+        Find contacts from websites
+      </Button>
       <Button variant="outline" onClick={() => setImportOpen(true)}>
         <Upload className="mr-1.5 size-4" aria-hidden="true" />
         Import list
@@ -300,6 +328,7 @@ export function OutreachCompanies({ service = outreachService, listState, action
         busy={busy}
         onWrite={() => void write()}
         onSend={(channel) => void write(channel)}
+        onFindContacts={() => void findContacts(true)}
         onConvert={() => void convert()}
         convertHint={selected.length > 1 ? 'Convert to lead works on one company at a time. Tick just one.' : null}
         employees={employees}

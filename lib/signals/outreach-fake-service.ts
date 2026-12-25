@@ -81,6 +81,7 @@ export function fakeOutreachService(overrides: Partial<OutreachApi> = {}) {
     deletePerson: async (id) => { calls.deletePerson.push(id); return overrides.deletePerson ? overrides.deletePerson(id) : { status: 1 } },
     setConsent: async (id, body) => { calls.setConsent.push({ id, body }); return overrides.setConsent ? overrides.setConsent(id, body) : { status: 1, data: person({ id, ...body }) } },
     assign: async (body) => { calls.assign.push(body); return overrides.assign ? overrides.assign(body) : { status: 1, data: { companies: body.company_ids?.length ?? 0, people: body.person_ids?.length ?? 0 } } },
+    findContactsBulk: async () => ({ status: 1, message: 'Looking for contacts.' }),
     findContacts: async (id) => { calls.findContacts.push(id); return overrides.findContacts ? overrides.findContacts(id) : { status: 1, message: 'Looking for contacts. Check back in a minute.' } },
     convertToLead: async (id, body) => { calls.convertToLead.push({ id, body }); return overrides.convertToLead ? overrides.convertToLead(id, body) : { status: 1, data: { lead_id: 4001, created: true } } },
     writeMessages: async (body) => {
