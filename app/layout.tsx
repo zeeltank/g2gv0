@@ -7,6 +7,7 @@ import { QueryProvider } from '@/components/providers/query-provider'
 import { ThemeProvider } from '@/components/providers/theme-provider'
 import { PreferencesProvider } from '@/components/providers/preferences-provider'
 import { AutoFieldAssist } from '@/components/ai/AutoFieldAssist'
+import { PortalBoundary } from '@/components/portal/portal-boundary'
 import '@mdi/font/css/materialdesignicons.min.css'
 import './globals.css'
 
@@ -68,10 +69,13 @@ export default function RootLayout({
           * moment later). Checked here too, not only there, so a visitor whose
           * stored preference is dark never sees a flash of the dark login
           * before React has even hydrated.
+          *
+          * The Customer Portal (`/portal`) is always light too: its visitors are
+          * customers, and an employee's stored theme on a shared browser is not theirs.
           */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var p=window.location.pathname;var t=localStorage.getItem('gtg-theme')||'light';var d=p!=='/login'&&(t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches));var e=document.documentElement;e.classList.toggle('dark',d);e.style.colorScheme=d?'dark':'light'}catch(e){}})()`,
+            __html: `(function(){try{var p=window.location.pathname;var t=localStorage.getItem('gtg-theme')||'light';var d=p!=='/login'&&p!=='/portal'&&p.indexOf('/portal/')!==0&&(t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches));var e=document.documentElement;e.classList.toggle('dark',d);e.style.colorScheme=d?'dark':'light'}catch(e){}})()`,
           }}
         />
       </head>
@@ -89,6 +93,11 @@ export default function RootLayout({
           * localStorage key. A default context value is a silent no-op, so a
           * provider that is imported but not mounted fails invisibly.
           */}
+        {/*
+          * The Customer Portal gets the page alone: none of the employee providers,
+          * widgets or analytics below are mounted for its visitors (app/portal has its own).
+          */}
+        <PortalBoundary portal={children}>
         <ThemeProvider>
           {/*
             * PreferencesProvider sits INSIDE ThemeProvider because it calls
@@ -111,6 +120,7 @@ export default function RootLayout({
             </AuthProvider>
           </PreferencesProvider>
         </ThemeProvider>
+        </PortalBoundary>
       </body>
     </html>
   )

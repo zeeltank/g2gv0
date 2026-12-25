@@ -71,10 +71,12 @@ const TABS: Array<{ id: Tab; label: string }> = [
 ]
 
 export function ProjectDetailView({
-  projectId, onBack, onDeleted,
+  projectId, onBack, onDeleted, initialTab,
 }: {
   projectId: string
   onBack: () => void
+  /** A link that asks for the Gantt (`?project=7&tab=timeline`). Read once, when the page opens. */
+  initialTab?: 'timeline'
   /**
    * The project was deleted for good (its tasks stay, with no project). The host closes the page, says the sentence and reads its list again. Without it the page offers no delete: it would have
    * nowhere to go afterwards.
@@ -84,7 +86,7 @@ export function ProjectDetailView({
   const [project, setProject] = useState<ProjectRecord | null>(null)
   const [workstreams, setWorkstreams] = useState<WorkstreamSummary[]>([])
   const [links, setLinks] = useState<WorkstreamLink[]>([])
-  const [tab, setTab] = useState<Tab>('workstreams')
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'workstreams')
   // The Timeline tab is the Gantt and has all the room the page has: it ends at the foot of the content area (measured from the shell, see components/domain/gantt/content-area.ts), the
   // progress strip is one slim line, and the page's own breadcrumb line is left out when the shell already draws one above the page.
   const timelineTab = tab === 'timeline'

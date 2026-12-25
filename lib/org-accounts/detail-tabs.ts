@@ -3,7 +3,7 @@
  * records (the CRM organization, the GTM account and the Signals company) are shown, with the reason each is linked.
  */
 
-export type OrgDetailTab = 'details' | 'people' | 'hierarchy' | 'opportunities' | 'quotes' | 'schedule' | 'comments' | 'documents' | 'emails' | 'history' | 'projects' | 'account_360' | 'custom'
+export type OrgDetailTab = 'details' | 'people' | 'hierarchy' | 'products' | 'opportunities' | 'quotes' | 'schedule' | 'comments' | 'documents' | 'emails' | 'history' | 'projects' | 'account_360' | 'custom'
 
 /** The tabs an organization has, in order (People is for those who may see people). (A "Custom Fields" tab is added after them when the organization has custom fields.) */
 export const ORG_DETAIL_TABS: ReadonlyArray<{ id: OrgDetailTab; label: string }> = [
@@ -11,6 +11,8 @@ export const ORG_DETAIL_TABS: ReadonlyArray<{ id: OrgDetailTab; label: string }>
   // S18: the company's people. The page shows this tab only to a person who holds the contacts view right (it drops it from the list for anyone else).
   { id: 'people', label: 'People' },
   { id: 'hierarchy', label: 'Hierarchy' },
+  // What the company bought and how far setting it up has got (customer implementation, 25 Dec 2026).
+  { id: 'products', label: 'Products' },
   { id: 'opportunities', label: 'Opportunities' },
   { id: 'quotes', label: 'Quotes' },
   { id: 'account_360', label: 'Account 360' },

@@ -40,6 +40,7 @@ import { CrmScheduleTab } from './crm-schedule-tab'
 import { CrmProjectsTab, type LinkedProject } from './crm-projects-tab'
 import { ORG_DETAIL_TABS, tabFromSearch, type OrgDetailTab } from '@/lib/org-accounts/detail-tabs'
 import { Account360 } from './account-360'
+import { OrganizationProductsTab } from '@/components/domain/customer-products/organization-products-tab'
 
 interface Props {
   organization: Organization
@@ -64,6 +65,13 @@ function tabFromAddress(): Tab {
 function personFromAddress(): string | null {
   if (typeof window === 'undefined') return null
   const wanted = new URLSearchParams(window.location.search).get('person')
+  return wanted && /^\d+$/.test(wanted) ? wanted : null
+}
+
+/** The bought product a link asks for (`?tab=products&product=7`). Read once, like the tab. */
+function productFromAddress(): string | null {
+  if (typeof window === 'undefined') return null
+  const wanted = new URLSearchParams(window.location.search).get('product')
   return wanted && /^\d+$/.test(wanted) ? wanted : null
 }
 
@@ -137,6 +145,7 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
   const context = useMemo(() => getLaravelContext(), [])
   const [requestedTab, setTab] = useState<Tab>(tabFromAddress)
   const [personToOpen, setPersonToOpen] = useState<string | null>(personFromAddress)
+  const [productToOpen] = useState<string | null>(productFromAddress)
   const rights = usePeopleRights()
   // The right to edit this organization (its menu row's `can_edit`, the same one the server asks for on every write): it decides whether the Projects tab may link and unlink projects.
   const organizationRights = useOrganizationRights()
@@ -365,6 +374,8 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
       {tab === 'people' && rights.view && (
         <PeopleTab key={personToOpen ?? 'list'} organization={organization} initialPersonId={personToOpen} onChanged={() => void loadPeopleSummary()} />
       )}
+
+      {tab === 'products' && <OrganizationProductsTab organization={organization} initialProductId={productToOpen} canEdit={organizationRights.edit} />}
 
       {tab === 'details' && (
         <div className="space-y-4">

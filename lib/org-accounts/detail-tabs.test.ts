@@ -3,9 +3,13 @@ import { describe, it } from 'node:test'
 import { ORG_DETAIL_TABS, tabFromSearch } from './detail-tabs'
 
 describe('the tabs of the Organization detail page', () => {
-  // S18 (25 Nov 2026), ON PURPOSE: the People tab sits right after Details.
+  // S18 (25 Nov 2026), ON PURPOSE: the People tab sits right after Details. Products (25 Dec 2026) sits after Hierarchy.
   it('keeps the tabs it had, in order, with People right after Details, and Account 360 where it was', () => {
-    assert.deepEqual(ORG_DETAIL_TABS.map((t) => t.label), ['Details', 'People', 'Hierarchy', 'Opportunities', 'Quotes', 'Account 360', 'Schedule', 'Comments', 'Documents', 'Emails', 'History', 'Projects'])
+    assert.deepEqual(ORG_DETAIL_TABS.map((t) => t.label), ['Details', 'People', 'Hierarchy', 'Products', 'Opportunities', 'Quotes', 'Account 360', 'Schedule', 'Comments', 'Documents', 'Emails', 'History', 'Projects'])
+  })
+
+  it('opens the Products tab a link asks for', () => {
+    assert.equal(tabFromSearch('?tab=products&product=7'), 'products')
   })
 
   it('has no GTM & Signals tab any more: its content is the linked records of the Account 360 tab', () => {

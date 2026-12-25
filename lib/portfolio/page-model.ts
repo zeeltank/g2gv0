@@ -10,13 +10,13 @@ import { PRODUCT_ONLY_SELL_FIELDS } from './form-model'
  * rule is tested without a browser. Words: Product and Sub-product.
  */
 
-export type SubTabId = 'overview' | 'details' | 'bundle' | 'usage' | 'history' | 'signals' | 'custom'
-export type ProductTabId = 'overview' | 'sub-products' | 'signals' | 'kit' | 'history'
+export type SubTabId = 'overview' | 'details' | 'bundle' | 'usage' | 'history' | 'signals' | 'custom' | 'implementation'
+export type ProductTabId = 'overview' | 'sub-products' | 'signals' | 'kit' | 'history' | 'implementation'
 
 export const SUB_TAB_LABELS: Record<SubTabId, string> = {
-  overview: 'Overview', details: 'Details', bundle: 'Bundle', usage: 'Usage', history: 'History', signals: 'Signals & ICP', custom: 'Custom Fields',
+  overview: 'Overview', details: 'Details', bundle: 'Bundle', usage: 'Usage', history: 'History', signals: 'Signals & ICP', custom: 'Custom Fields', implementation: 'Implementation',
 }
-export const PRODUCT_TAB_LABELS: Record<ProductTabId, string> = { overview: 'Overview', 'sub-products': 'Sub-products', signals: 'Signals & ICP', kit: 'Sales Kit', history: 'History' }
+export const PRODUCT_TAB_LABELS: Record<ProductTabId, string> = { overview: 'Overview', 'sub-products': 'Sub-products', signals: 'Signals & ICP', kit: 'Sales Kit', history: 'History', implementation: 'Implementation' }
 /** Every tab a Product page can have, in order. The Sales Kit is in it only for a caller who may view it: see `productTabIds`. */
 export const PRODUCT_TAB_IDS: readonly ProductTabId[] = ['overview', 'sub-products', 'signals', 'kit', 'history']
 
@@ -41,7 +41,17 @@ export function resolveProductTab(value: string | null | undefined): ProductTabI
   if (value === 'offers' || value === 'icp' || value === 'sub-products') return 'sub-products'
   if (value === 'signals') return 'signals'
   if (value === 'kit') return 'kit'
+  if (value === 'implementation') return 'implementation'
   return value === 'history' ? 'history' : 'overview'
+}
+
+/**
+ * The tabs with Implementation (linked projects, the steps a new customer follows, who has it) put before History. Only a page whose caller may view Products asks
+ * for it, so it is added here and never part of `PRODUCT_TAB_IDS`.
+ */
+export function withImplementationTab<T extends SubTabId | ProductTabId>(tabs: readonly T[]): (T | 'implementation')[] {
+  const at = tabs.findIndex((id) => id === 'history')
+  return at < 0 ? [...tabs, 'implementation'] : [...tabs.slice(0, at), 'implementation', ...tabs.slice(at)]
 }
 
 export interface TabInput {
