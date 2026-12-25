@@ -802,18 +802,19 @@
      "evidence": [
       "g2gv0/components/domain/talent/administration/admin-center.tsx",
       "g2gv0/components/domain/talent/administration/hiring-team-panel.tsx",
+      "g2gv0/components/domain/talent/administration/offer-templates-panel.tsx",
+      "g2gv0/components/domain/talent/administration/offer-templates-editor.tsx",
       "hp_erp/routes/api.php",
-      "hp_erp/app/Http/Controllers/Api/Talent/AdminWorkflowController.php",
+      "hp_erp/app/Http/Controllers/Api/Talent/OfferTemplateController.php",
       "hp_erp/app/Http/Controllers/talent/HiringTeamController.php"
      ],
      "research_evidence": [],
      "owner_to_confirm": [
-      "Data is marked mixed: the Templates, Integrations and Configuration tabs on this screen are placeholders that say Not built (admin-center.tsx:690-705). They are not described, and Create New is disabled (admin-center.tsx:277-281).",
-      "ROLES (read in source): the workflows list and the audit trail have no role check beyond sign-in (routes/api.php:2896-2897). The hiring team roster can be read by administrator, hr_manager, hr_executive and recruiter and changed by administrator, hr_manager and hr_executive (routes/api.php:392-398).",
-      "Security: the audit trail endpoint returns every event type of the organisation, with its payload, to any signed-in user (AdminWorkflowController.php:185-232), not only Talent events. Confirm before the deck calls the audit trail restricted.",
-      "The tab named Permissions is only the hiring team roster. It does not grant or remove anyone's access; that is set in Role and Permissions under Organizational Management.",
-      "The workflows list is read-only. The four approval points (requisition, offer, transfer, exit closure) are real, but the chains are set in the platform workflow settings; none is configured on dev tenant 6, so all four read as Draft there (AdminWorkflowController.php:54, 118-160).",
-      "The audit trail reads the append-only event record; entries cannot be edited or deleted (admin-center.tsx:655)."
+      "Administration has two tabs since 25 Dec 2026: Hiring team and Templates. The Workflows, Audit, Integrations and Configuration tabs, the Create New and Audit Logs buttons and the three figures above the tabs were removed; workflows, the audit trail, communication settings and configuration are read in Platform Services (Workflows, Audit Log, Communication) and Master Setup. Do not describe any of them on this screen.",
+      "ROLES (read in source): the hiring team roster can be read by administrator, hr_manager, hr_executive and recruiter and changed by administrator, hr_manager and hr_executive (routes/api.php, the talent/hiring-team routes). The offer letter templates can be read by administrator, hr_manager, hr_executive, executive and auditor and written by administrator, hr_manager and hr_executive only (routes/api.php, the talent/admin/offer-templates routes).",
+      "The hiring team roster only lists who recruits, screens and interviews. It does not grant or remove anyone's access; that is set in Role and Permissions under Organizational Management.",
+      "Offer letters: an offer uses the standard letter until the organisation adds a template. A template is plain text with a few marks; the server turns it into the letter, and the preview is shown in a sandboxed frame. An archived template stays usable by the offers already using it (offer-templates-panel.tsx, OfferTemplateController.php).",
+      "No counts are quoted: the template and roster rows on the dev tenant were not re-queried for this change."
      ]
     }
    ],
@@ -850,9 +851,10 @@
      "Succession shows nominations and readiness but no capability or role-fit figure; only career pathing (match score, required against current level) uses capability data. G2G-05 \"driven by capability data\" is not supported for succession.",
      "The Competency History tab shows only the current rating, not a change history.",
      "Dev tenant 6 has zero onboarding, exit, certification and succession rows: those screens are built but unexercised there; no count is quoted.",
-     "Held out: Administration tabs Templates, Integrations, Configuration (say Not built), Create New (disabled), the Permissions tab (only the hiring roster), onboarding Send reminders (writes only an activity-log line), offboarding final settlement (not calculated), the Recruitment Calendar view (placeholder), mentor matching (not built).",
+     "Held out: onboarding Send reminders (writes only an activity-log line), offboarding final settlement (not calculated), the Recruitment Calendar view (placeholder), mentor matching (not built).",
+     "Administration holds only the Hiring team roster (it grants no access) and the offer letter Templates since 25 Dec 2026; workflows, the audit trail, integrations and configuration are not on that screen.",
      "Nothing runs automatically (events:react, the certification expiry scan): no claim.",
-     "Security observations (read in source): development plans, certification lists and the audit trail are readable by any signed-in user; career-path writes have no role check; /api/screenCandidate has no sign-in check; job posting creation calls a hard-coded automation address from the browser.",
+     "Security observations (read in source): development plans and certification lists are readable by any signed-in user; career-path writes have no role check; /api/screenCandidate has no sign-in check; job posting creation calls a hard-coded automation address from the browser.",
      "Research tab hidden: no outside framework is cited by this module."
     ]
    }

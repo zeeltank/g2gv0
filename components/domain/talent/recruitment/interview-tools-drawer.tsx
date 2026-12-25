@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -45,6 +45,9 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
   const [feedbackTab, setFeedbackTab] = useState<'submit' | 'view'>('submit')
   const [panels, setPanels] = useState<InterviewPanelApi[]>([])
   const [interviewers, setInterviewers] = useState<InterviewerApi[]>([])
+  // The people the hiring team lets onto a panel (Administration > Hiring team) are listed first under their own heading; everybody else follows, in the order the server sent.
+  const orderedInterviewers = useMemo(() => [...interviewers.filter((person) => person.hiring_team), ...interviewers.filter((person) => !person.hiring_team)], [interviewers])
+  const hiringTeamCount = useMemo(() => interviewers.filter((person) => person.hiring_team).length, [interviewers])
   const [editingPanelId, setEditingPanelId] = useState<string | null>(null)
   const [feedbackRows, setFeedbackRows] = useState<FeedbackApi[]>([])
   const [editingFeedbackId, setEditingFeedbackId] = useState<string | null>(null)
@@ -271,18 +274,22 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
                 <div>
                   <p className="mb-2 text-sm font-semibold">Panel members</p>
                   <div className="max-h-48 space-y-2 overflow-y-auto rounded-lg border bg-card p-2">
-                    {interviewers.map((interviewer) => {
+                    {orderedInterviewers.map((interviewer, position) => {
                       const id = String(interviewer.id)
                       const selected = selectedInterviewerIds.includes(id)
                       return (
-                        <button key={id} type="button" onClick={() => setSelectedInterviewerIds((current) => selected ? current.filter((item) => item !== id) : [...current, id])} className="flex w-full items-start justify-between rounded-md p-2 text-left hover:bg-muted">
+                        <Fragment key={id}>
+                        {hiringTeamCount > 0 && position === 0 && <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">Hiring team</p>}
+                        {hiringTeamCount > 0 && position === hiringTeamCount && <p className="px-2 pt-2 text-xs font-medium text-muted-foreground">Everyone else</p>}
+                        <button type="button" onClick={() => setSelectedInterviewerIds((current) => selected ? current.filter((item) => item !== id) : [...current, id])} className="flex w-full items-start justify-between rounded-md p-2 text-left hover:bg-muted">
                           <span>
                             <span className="block text-sm font-medium">{interviewerName(id)}</span>
-                            <span className="block text-xs text-muted-foreground">{interviewer.job_role ?? interviewer.jobrole ?? 'Interviewer'}</span>
+                            <span className="block text-xs text-muted-foreground">{Array.from(new Set([interviewer.hiring_team?.role, interviewer.job_role ?? interviewer.jobrole].filter(Boolean))).join(' · ') || 'Interviewer'}</span>
                             {!!interviewer.skills?.length && <span className="mt-1 block text-[11px] text-muted-foreground">{interviewer.skills.slice(0, 3).join(', ')}</span>}
                           </span>
                           {selected ? <X className="mt-1 size-4 text-primary" /> : <Plus className="mt-1 size-4 text-muted-foreground" />}
                         </button>
+                        </Fragment>
                       )
                     })}
                     {!interviewers.length && <p className="p-2 text-xs text-muted-foreground">No interviewers available.</p>}

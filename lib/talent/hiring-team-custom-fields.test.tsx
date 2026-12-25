@@ -27,19 +27,32 @@ const NOTE: ResolvedField = {
   reason: 'Yours: made by this organisation.',
 }
 
+// The roles come from the server (the organisation's own list), in list order: the first one is what the dialog starts on.
+const ROLES = [
+  { id: 11, role_key: 'hr_manager', name: 'HR Manager', can_recruit: true, can_interview: true, profile_id: null, profile_name: null, sort_order: 10, active: true, member_count: 0 },
+  { id: 12, role_key: 'recruiter', name: 'Recruiter', can_recruit: true, can_interview: true, profile_id: null, profile_name: null, sort_order: 20, active: true, member_count: 0 },
+  { id: 13, role_key: 'interviewer', name: 'Interviewer', can_recruit: false, can_interview: true, profile_id: null, profile_name: null, sort_order: 30, active: true, member_count: 0 },
+]
+
 const ROSTER = {
   status: 1,
   message: 'ok',
   data: {
     members: [],
     summary: { total: 0, active: 0, by_role: { 'HR Manager': 0, Recruiter: 0, Interviewer: 0 } },
-    roles: ['HR Manager', 'Recruiter', 'Interviewer'],
+    roles: ROLES,
     assignable: [{ id: 5, name: 'Ravi Shah', employee_no: 'E-5', department_id: null, department: null }],
+    assignable_total: 1,
+    assignable_capped: false,
     departments: [],
+    permissions: { can_manage: true, can_add: true, can_edit: true, can_delete: true },
   },
 }
 
-const MEMBER = { id: 31, user_id: 5, name: 'Ravi Shah', initials: 'RS', employee_no: 'E-5', email: null, department_id: null, department: null, role: 'Recruiter', active: true, added_on: '2026-12-21' }
+const MEMBER = {
+  id: 31, user_id: 5, name: 'Ravi Shah', initials: 'RS', employee_no: 'E-5', email: null, department_id: null, department: null, role: 'Recruiter', role_id: 12, role_key: 'recruiter', role_active: true,
+  can_recruit: true, can_interview: true, active: true, added_on: '2026-12-21', system_role: null, can_open_recruitment: null,
+}
 
 let active: { restore: () => void } | null = null
 
@@ -121,9 +134,10 @@ describe('Hiring team custom fields', () => {
     await s.save()
 
     assert.equal(s.posts().length, 1)
-    const body = s.posts()[0].body as { role?: string; custom_fields?: unknown }
+    const body = s.posts()[0].body as { role_id?: number; user_id?: number; custom_fields?: unknown }
     assert.deepEqual(body.custom_fields, { '92': 'Engineering panel' })
-    assert.equal(body.role, 'Recruiter', 'and the role is what the dialog always sent')
+    assert.equal(body.role_id, 11, 'the role is the first one the server lists (it is switched on), sent by its id')
+    assert.equal(body.user_id, 5, 'and the person is the one picked in the dialog, never the signed-in person')
     assert.equal(s.dialog(), null, 'the dialog closes after the save')
   })
 

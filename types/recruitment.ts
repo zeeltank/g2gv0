@@ -388,6 +388,8 @@ export interface InterviewerApi {
   jobrole?: string | null
   job_role?: string | null
   skills?: string[]
+  /** Set when the person is an active member of the hiring team whose role can sit on interview panels (Administration > Hiring team); null for everybody else. */
+  hiring_team?: { role: string } | null
 }
 
 export interface FeedbackApi extends FeedbackPayload {
@@ -432,12 +434,38 @@ export interface CandidateAssessmentResultApi {
   /** The pass mark HR set, in MARKS not percent. */
   qualification_marks: number | null
   qualified: boolean | null
+  /**
+   * How closely the candidate's competency levels match what the role requires, 0 to 100. NULL until the paper is decided and for a paper written from the skills catalogue (it
+   * cites no competency, so there is nothing to compare). Absent from a server that does not send it yet.
+   */
+  fit_percent?: number | null
+  /** How the paper was written: from the role's own competencies, or from the skills catalogue. Absent / null: not recorded. */
+  strategy?: AssessmentStrategy | null
+  /** Per competency the paper measured, mandatory first. EMPTY for a catalogue paper and from a server that does not send it. */
+  competencies?: CandidateAssessmentCompetencyApi[]
   invited_at: string | null
   submitted_at: string | null
   graded_at: string | null
   expires_at: string | null
   link_used: boolean
   answers: CandidateAssessmentAnswerApi[]
+}
+
+/** How a hiring paper was written (decided when the invitation is sent). */
+export type AssessmentStrategy = 'competency' | 'catalogue'
+
+/**
+ * One competency of a candidate's paper. `level` and `score_percent` are NULL when it could not be measured yet (an answer still waits for a mark): that is "not measured",
+ * never a zero. `required_level` is the level the role asked for when the paper was written; NULL = the role set no bar.
+ */
+export interface CandidateAssessmentCompetencyApi {
+  competency_id: number
+  name: string
+  required_level: number | null
+  level: number | null
+  score_percent: number | null
+  measured_items: number
+  is_mandatory: boolean
 }
 
 export interface CandidateAssessmentAnswerApi {
@@ -456,6 +484,8 @@ export interface CandidateAssessmentAnswerApi {
 export interface AssessmentInviteApi {
   application_id: number
   test_id: number
+  /** How the paper was written. Absent from a server that does not send it yet. */
+  strategy?: AssessmentStrategy
   url: string
   expires_at: string
   email_sent: boolean
@@ -477,6 +507,12 @@ export interface AssessmentBlueprintApi {
   time_limit_minutes: number | null
   is_active: boolean
   updated_at: string | null
+  /** Competencies a paper for this role would be built on (those with skills defined). Absent from a server that does not send it yet. */
+  competency_count?: number
+  /** How a paper for this role would be written TODAY: 'none' = the role has neither competencies nor a catalogue link, so no exam can be written. */
+  strategy_today?: AssessmentStrategy | 'none'
+  /** Postings an invitation could match to this template (not deleted, carrying the role). 0 = it can never be used. */
+  open_postings?: number
 }
 
 export interface AssessmentBlueprintPayload {
@@ -510,6 +546,9 @@ export interface CandidateAssessmentRowApi {
   pass_mark: number | null
   /** Tri-state: true, false, and null for "still being marked". */
   qualified: boolean | null
+  /** 0 to 100, or null: not decided yet or a catalogue paper. Absent from a server that does not send it yet. */
+  fit_percent?: number | null
+  strategy?: AssessmentStrategy | null
   invited_by: string | null
   invited_at: string | null
   submitted_at: string | null
@@ -562,11 +601,24 @@ export interface InvitableApplicationApi {
   blocked_reason: 'no_email' | 'no_posting' | 'no_jobrole' | 'no_blueprint' | null
 }
 
+/**
+ * One job role of the ORGANISATION'S OWN library (`s_user_jobrole`), the only roles a template can be saved for. Every field after `jobrole` is optional because an older server
+ * answered the global skills catalogue ({id, jobrole, sector, track}); a missing `competency_count` means "not known", and the screen then says nothing about it.
+ */
 export interface AssessmentJobRoleApi {
   id: number
   jobrole: string
-  sector: string | null
-  track: string | null
+  department?: string | null
+  /** Usable competencies mapped to the role in Role Requirements (the number Competency's own assessment picker shows). */
+  competency_count?: number
+  /** The role names a role in the skills catalogue (the source of the catalogue strategy). */
+  catalogue_linked?: boolean
+  /** How an exam for this role would be written today; 'none' = no exam can be written for it. */
+  strategy?: AssessmentStrategy | 'none'
+  /** Postings an invitation could match to a template for this role. */
+  open_postings?: number
+  /** An active template already exists for the role (one per role). */
+  has_template?: boolean
 }
 
 /** One row of the employee picker, from /competency/employee-options. */

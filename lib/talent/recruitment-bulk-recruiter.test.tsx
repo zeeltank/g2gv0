@@ -94,6 +94,15 @@ describe('opening it', () => {
     assert.match(ui.text(), /No one is on the hiring team as a recruiter yet\./)
     assert.deepEqual(await ui.optionsOf('Recruiter'), ['Nobody (remove the recruiter)'])
   })
+
+  it('prints whatever role the server gives, so a role the organisation made reads as it was named', async () => {
+    const { ui } = await open(ticked(KAVYA), {
+      respond: (call) => (call.path.endsWith('/talent/recruiters')
+        ? { status: 1, message: 'ok', data: [{ user_id: 7050, name: 'Nisha Rao', role: 'Talent partner' }, { user_id: 7051, name: 'Om Das', role: 'Interviewer' }] }
+        : undefined),
+    })
+    assert.deepEqual(await ui.optionsOf('Recruiter'), ['Nobody (remove the recruiter)', 'Nisha Rao (Talent partner)', 'Om Das (Interviewer)'])
+  })
 })
 
 describe('the limit', () => {

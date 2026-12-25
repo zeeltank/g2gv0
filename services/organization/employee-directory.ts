@@ -262,6 +262,45 @@ export type EmployeeHireTerms = {
   salary_structure: { exists: boolean; latest_year: number | null }
 }
 
+/**
+ * What a person is on the hiring team, for HR: `GET /employees-management/{id}/hiring-team` (Talent round 2, 25 Dec 2026). Administrator, hr_manager and hr_executive only: any other role is
+ * refused with a 403, and a person who is not in the caller's organisation is a 404. Read only.
+ *
+ * `member: null` says the person is not on the hiring team (never added, or removed), and is also what a server that has no hiring team yet answers. The answer is built by the same reader as the
+ * roster on Talent > Administration, so the two agree. `role_active: false` says the hiring role is switched off (both flags are then false); `null`, that no stored role matches the label.
+ * `can_open_recruitment: null` says it cannot be known: a screen says nothing then, never "no".
+ */
+export type HiringTeamSystemRole = {
+  id: number
+  name: string
+  /** The key the gates compare; null for a role made on the Roles & Permissions screen. */
+  key: string | null
+}
+
+export type HiringTeamMember = {
+  id: number
+  role_id: number | null
+  /** The hiring role's current name (or the label the row holds when no stored role matches). */
+  role: string
+  role_key: string | null
+  role_active: boolean | null
+  can_recruit: boolean
+  can_interview: boolean
+  /** The row is switched on. */
+  active: boolean
+  department_id: number | null
+  department: string | null
+  /** "YYYY-MM-DD". */
+  added_on: string | null
+  system_role: HiringTeamSystemRole | null
+  can_open_recruitment: boolean | null
+}
+
+export type EmployeeHiringTeam = {
+  employee_id: number
+  member: HiringTeamMember | null
+}
+
 type StatusResponse = { status?: number | string; status_code?: number | string; message?: string }
 
 /**
@@ -389,6 +428,15 @@ export const employeeDirectoryService = {
       `/employees-management/${id}/transfers`,
       baseParams(context),
     ),
+
+  /**
+   * HR only, read only: what the person is on the hiring team (the role, whether they are active, the department, the day they were added, their system role and whether it can open Recruitment).
+   *
+   * No query string on purpose, as with the hire terms: the Authorization header that apiClient adds is the credential, and the server takes the organisation from the token. A 403 (not HR) or a 404 (not
+   * in this organisation, or a server that has no such route yet) rejects with an ApiError; the panel that calls it draws nothing for those, and offers "Try again" for a server error.
+   */
+  hiringTeam: (id: number | string) =>
+    apiClient.get<{ status: number; message?: string; data: EmployeeHiringTeam }>(`/employees-management/${id}/hiring-team`),
 
   /**
    * HR only, read only: what the person was hired on (employment type, designation, grade, the CTC of the offer).
