@@ -165,7 +165,7 @@ export function CustomerProductsListView() {
                   <TableCell className="min-w-32 align-top">
                     {row.progress.total === 0 ? <span className="text-sm text-muted-foreground">No steps</span> : (
                       <div className="space-y-1">
-                        <ProgressBar value={row.progress.percent} size="sm" />
+                        <ProgressBar aria-hidden="true" value={row.progress.percent} size="sm" />
                         <p className="text-xs tabular-nums text-muted-foreground">{row.progress.done} of {row.progress.total}</p>
                       </div>
                     )}

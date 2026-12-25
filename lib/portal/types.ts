@@ -61,6 +61,8 @@ export interface ProductStep {
   title: string
   note: string | null
   state: StepState
+  /** The planned start, when the step has a window and not only a date. */
+  startDate?: string | null
   dueDate: string | null
   doneOn: string | null
   needsYou: Flag
