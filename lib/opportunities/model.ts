@@ -1,7 +1,7 @@
 import { readableText, whole } from '@/lib/leads/model'
 import type { PmOption } from '@/services/product-master/types'
 import type {
-  CrmOpportunity, CrmOpportunityPipelineResponse, CrmOpportunityStageChangePayload, OpportunityLossReasonOption, OpportunityLossReasonRef, OpportunityProductRef,
+  CrmOpportunity, CrmOpportunityPipelineResponse, CrmOpportunityStageChangePayload, OpportunityLossReasonOption, OpportunityLossReasonRef, OpportunityProductRef, OpportunitySourceLead,
 } from '@/types/crm'
 
 /**
@@ -41,9 +41,9 @@ function readLossReason(value: unknown): OpportunityLossReasonRef | null {
  * The fields slice 11 adds to an opportunity, read from whatever the server sent. Only the fields the server SENT are in the answer: a key it left out stays
  * out, so the screens can tell an older server (no key) from an opportunity with nothing to show (`null`).
  */
-export function readOpportunityExtras(raw: unknown): Pick<CrmOpportunity, 'product' | 'lossReason'> {
+export function readOpportunityExtras(raw: unknown): Pick<CrmOpportunity, 'product' | 'lossReason' | 'sourceSignalId' | 'sourceSignalTitle' | 'sourceLead'> {
   const source = record(raw) ?? {}
-  const out: Pick<CrmOpportunity, 'product' | 'lossReason'> = {}
+  const out: Pick<CrmOpportunity, 'product' | 'lossReason' | 'sourceSignalId' | 'sourceSignalTitle' | 'sourceLead'> = {}
 
   const product = pick(source, 'product')
   if (product.found) out.product = readProduct(product.value)
@@ -51,7 +51,25 @@ export function readOpportunityExtras(raw: unknown): Pick<CrmOpportunity, 'produ
   const reason = pick(source, 'loss_reason', 'lossReason')
   if (reason.found) out.lossReason = readLossReason(reason.value)
 
+  // Where the deal came from (chain effort, W2): the signal's id on every answer, its title and the lead only on the deal's own page.
+  const signalId = pick(source, 'sourceSignalId', 'source_signal_id')
+  if (signalId.found) {
+    const id = whole(signalId.value)
+    out.sourceSignalId = id !== null ? String(id) : null
+  }
+  const signalTitle = pick(source, 'sourceSignalTitle', 'source_signal_title')
+  if (signalTitle.found) out.sourceSignalTitle = readableText(signalTitle.value)
+  const lead = pick(source, 'sourceLead', 'source_lead')
+  if (lead.found) out.sourceLead = readSourceLead(lead.value)
+
   return out
+}
+
+function readSourceLead(value: unknown): OpportunitySourceLead | null {
+  const r = record(value)
+  const id = r ? whole(r.id) : null
+  if (!r || id === null) return null
+  return { id: String(id), leadNo: readableText(pick(r, 'leadNo', 'lead_no').value) }
 }
 
 /** An opportunity as the server sent it, with the fields of slice 11 read into the names the screens use. */

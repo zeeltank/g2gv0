@@ -36,6 +36,7 @@ import { CrmScheduleTab } from './crm-schedule-tab'
 import { CrmProjectsTab, type LinkedProject } from './crm-projects-tab'
 import { OpportunityAiCoachTab } from './opportunity-ai-coach-tab'
 import { OpportunityProductLine, ReasonLostCard } from './opportunity-parts'
+import { OpportunitySourceFields } from './opportunity-source-fields'
 import { OpportunitySuggestedValue } from './opportunity-suggested-value'
 
 interface Props {
@@ -469,6 +470,7 @@ export function OpportunityDetailPage({ opportunity, onSaved, onBack, picklists 
               <ReadField label="Forecast Category" value={opportunity.forecastCategory} />
               <ReadField label="Next Step" value={opportunity.nextStep} />
               <ReadField label="Assigned To" value={assignedToName && <IconValue icon={User}>{assignedToName}</IconValue>} />
+              <OpportunitySourceFields opportunity={opportunity} />
               {opportunity.convertedFromGtmDealId && (
                 <ReadField label="Source" value={`Converted from GTM Deal #${opportunity.convertedFromGtmDealId}`} />
               )}

@@ -31,6 +31,7 @@ import { CrmAiAssistant } from './crm-ai-assistant'
 import { LEAD_SCORING_FIELD_LABEL, LEAD_SCORING_OPERATOR_LABEL } from './lead-scoring-labels'
 import { LeadEvidenceTab } from './lead-evidence-tab'
 import { LeadContextLine } from './lead-parts'
+import { LeadConvertedChips, useLeadConvertedLinks } from './lead-converted-links'
 import type { CrmAuditEntry, CrmComment, CrmEmailLinkEntry, CrmLinkedDocument, CrmPicklistValue } from '@/types/crm'
 
 interface Props {
@@ -178,6 +179,8 @@ export function LeadDetailPage({ lead: leadProp, onSaved, onBack, picklists, fac
     lead.convertedContactId && 'a Contact',
     lead.convertedOpportunityId && 'an Opportunity',
   ].filter((t): t is string => !!t)
+  // The records the conversion made, as chips to open them (only those this person's menu has a page for).
+  const convertedLinks = useLeadConvertedLinks(lead)
 
   return (
     <div className="space-y-4">
@@ -284,7 +287,9 @@ export function LeadDetailPage({ lead: leadProp, onSaved, onBack, picklists, fac
       {lead.converted && convertedTargets.length > 0 && (
         <div className={cn('flex items-center gap-2 rounded-lg border p-3 text-sm', NOTICE_TONE.success)} data-lead-converted>
           <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
-          This lead was converted to {convertedTargets.join(' and ')}.
+          {convertedLinks.length > 0
+            ? <span className="flex flex-wrap items-center gap-x-3 gap-y-2">This lead was converted. <LeadConvertedChips links={convertedLinks} /></span>
+            : <>This lead was converted to {convertedTargets.join(' and ')}.</>}
         </div>
       )}
 
