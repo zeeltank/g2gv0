@@ -158,7 +158,7 @@ describe('Company page: the actions', () => {
     assert.deepEqual(s.calls.findContacts, [1])
     says(s.k.one('[data-notice="success"]')!.textContent, 'Looking for contacts. Check back in a minute.')
     await s.press(s.button('Check for results'), 40)
-    assert.equal(s.calls.company.length, 2)
+    assert.equal(s.calls.company.length, 3, 'opening, at once after the search, and on Check for results')
   })
 
   it('turns Find contacts off, and says why, when the search is not switched on', async () => {
