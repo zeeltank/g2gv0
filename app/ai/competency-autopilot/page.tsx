@@ -142,6 +142,16 @@ export default function CompetencyAutopilotPage() {
           )}
           {note && <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">{note}</div>}
 
+          <div className="rounded-xl border bg-card p-4 text-sm">
+            <h2 className="mb-2 font-semibold">How it works</h2>
+            <ol className="list-decimal space-y-1 pl-5">
+              <li><strong>Choose the department</strong> the new courses belong to, then press <strong>Save settings</strong>. This only saves your choice; no course is made.</li>
+              <li><strong>Run one cycle now</strong> is a test: it prepares ONE course for the first competency in the waiting list, right now, then stops.</li>
+              <li><strong>Yes, switch it on</strong> makes it automatic: every 15 minutes it prepares the next course, one competency at a time, until none are waiting. A competency added later joins the list.</li>
+              <li>Each finished course appears under <strong>Courses prepared</strong>. Open it with &ldquo;review and publish&rdquo;, check it and press Publish. The autopilot never publishes.</li>
+            </ol>
+          </div>
+
           <div className="space-y-3 rounded-xl border bg-card p-4">
             <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="size-4" /> Settings (administrators)</h2>
             <div className="grid gap-3 sm:grid-cols-2">
