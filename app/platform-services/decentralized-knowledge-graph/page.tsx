@@ -90,7 +90,7 @@ function DecentralizedGraphConsole() {
   const [nodeDetailEdges, setNodeDetailEdges] = useState<GraphEdge[]>([])
 
   const [expandingNodeId, setExpandingNodeId] = useState<string | null>(null)
-  const [nodeTotals, setNodeTotals] = useState<Map<string, number>>(new Map())
+  const [nodeTotals, setNodeTotals] = useState<Map<string, { count: number; capped: boolean }>>(new Map())
   const nodeGroupsCache = useRef<Map<string, Map<string, { relation: string; direction: 'outgoing' | 'incoming'; nodes: GraphNode[]; edges: GraphEdge[] }>>>(new Map())
 
   useEffect(() => {
@@ -212,10 +212,10 @@ function DecentralizedGraphConsole() {
   const nodesById = useMemo(() => new Map(canvasNodes.map((n) => [n.id, n])), [canvasNodes])
 
   const nodeMeta = useMemo(() => {
-    const map = new Map<string, { totalCount: number; open: boolean }>()
+    const map = new Map<string, { totalCount: number; capped: boolean; open: boolean }>()
     for (const [nodeId, total] of nodeTotals) {
       const open = Array.from(expandedGroups.keys()).some((key) => key.startsWith(`${nodeId}::`))
-      map.set(nodeId, { totalCount: total, open })
+      map.set(nodeId, { totalCount: total.count, capped: total.capped, open })
     }
     return map
   }, [nodeTotals, expandedGroups])
@@ -227,7 +227,12 @@ function DecentralizedGraphConsole() {
       const detail = await fetchGraphNodeDetail(node.entityKey, node.recordId, { relationshipLimit: RELATIONSHIP_LIMIT })
       setNodeDetailNodes(detail.nodes)
       setNodeDetailEdges(detail.edges)
-      setNodeTotals((prev) => new Map(prev).set(node.id, detail.total_incoming + detail.total_outgoing))
+      setNodeTotals((prev) =>
+        new Map(prev).set(node.id, {
+          count: detail.total_incoming + detail.total_outgoing,
+          capped: Boolean(detail.total_incoming_capped || detail.total_outgoing_capped),
+        }),
+      )
       return { nodes: detail.nodes, edges: detail.edges }
     } catch (cause: unknown) {
       setError(describeAiError(cause))
@@ -250,7 +255,7 @@ function DecentralizedGraphConsole() {
         return
       }
 
-      if (nodeTotals.get(node.id) === 0) return
+      if (nodeTotals.get(node.id)?.count === 0) return
 
       setNodeDetailNodes([])
       setNodeDetailEdges([])
@@ -301,11 +306,17 @@ function DecentralizedGraphConsole() {
     }
     setExpandedGroups(reopened)
 
+    if (canvasNodes.length > 120) return
+
     const candidates = canvasNodes.filter((n) => !nodeGroupsCache.current.has(n.id)).slice(0, 10)
-    for (const node of candidates) {
-      if (canvasNodes.length > 120) break
-      const result = await loadNodeDetail(node)
-      if (result) {
+
+    // Concurrent, not one-at-a-time — these calls don't depend on each
+    // other, so there's no reason node 2's request should wait on node 1's.
+    await Promise.all(
+      candidates.map(async (node) => {
+        const result = await loadNodeDetail(node)
+        if (!result) return
+
         const groups = groupNodeDetailForExpansion(node.id, result.nodes, result.edges)
         nodeGroupsCache.current.set(node.id, groups)
         setExpandedGroups((prev) => {
@@ -313,8 +324,8 @@ function DecentralizedGraphConsole() {
           for (const group of groups.values()) next.set(groupKey(node.id, group.relation, group.direction), { nodes: group.nodes, edges: group.edges })
           return next
         })
-      }
-    }
+      }),
+    )
   }, [expandedGroups, canvasNodes, loadNodeDetail])
 
   const handleCollapseAll = useCallback(() => {
