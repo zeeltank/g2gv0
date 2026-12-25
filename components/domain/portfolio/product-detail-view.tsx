@@ -11,7 +11,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PageTabs, TabPanel, useConfirm, type PageTab } from '@/components/shared/scaffolds'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { NOTICE_TONE } from '@/lib/org-accounts/tones'
-import { activeProductTab, PRODUCT_TAB_LABELS, productTabIds, resolveProductTab, type ProductTabId } from '@/lib/portfolio/page-model'
+import { activeProductTab, PRODUCT_TAB_LABELS, productTabIds, resolveProductTab, withImplementationTab, type ProductTabId } from '@/lib/portfolio/page-model'
+import { ProductImplementationPanel } from '@/components/domain/customer-products/product-implementation-panel'
 import { normalizeProductKey, configureHref } from '@/lib/product-selection'
 import { salesKitService } from '@/services/product-master/kit-service'
 import { productRecordService } from '@/services/product-master/record-service'
@@ -39,7 +40,12 @@ interface MasterFacts { id: number; key: string; name: string; shared: boolean; 
  * page, with Add sub-product), Signals & ICP and, for a caller who may view it, the Sales Kit. The Product is named by the address, so what is shown is that Product's stored data only. A Product
  * has no ideal customer of its own: each Sub-product has its own. A built-in Product shared by every organisation is read only.
  */
-export function ProductDetailView({ context, productKey }: { context: LaravelContext; productKey: string }) {
+export function ProductDetailView({ context, productKey, implementation = null }: {
+  context: LaravelContext
+  productKey: string
+  /** Given by a route whose caller may view Products: the Implementation tab (linked projects, steps, customers) is then drawn. */
+  implementation?: { canEdit: boolean } | null
+}) {
   const router = useRouter()
   const { products, loading, error, reload } = useProducts(context)
   const { confirm, confirmDialog } = useConfirm()
@@ -236,7 +242,10 @@ export function ProductDetailView({ context, productKey }: { context: LaravelCon
   const activeCount = subs ? subs.paging.total : (product?.offers.length ?? 0)
   const archivedPart: ArchivedSubProducts = { count: archivedCount, open: showArchived, data: archivedSubs, loading: archivedBusy, error: archivedError, onToggle: () => setShowArchived((open) => !open), onPage: (p) => void loadArchived(p) }
   // A Product that exists only in the Portfolio has no setup steps, no customer summary and no signals of its own: its page is its Sub-products.
-  const tabIds = productTabIds({ full: product !== null, kit: kitTab })
+  const recordTabs = productTabIds({ full: product !== null, kit: kitTab })
+  // A shared built-in Product belongs to no organisation of ours, so it has no implementation of its own.
+  const implementationTab = implementation !== null && master !== null && !master.shared
+  const tabIds: ProductTabId[] = implementationTab ? withImplementationTab(recordTabs) : recordTabs
   const activeTab = activeProductTab(tab, tabIds)
   const tabs: PageTab[] = tabIds.map((id) => ({ id, label: PRODUCT_TAB_LABELS[id], count: id === 'sub-products' ? activeCount : id === 'kit' ? kit.state.data?.counts.all : undefined }))
   const description = [
@@ -307,6 +316,12 @@ export function ProductDetailView({ context, productKey }: { context: LaravelCon
       {kitTab && master && (
         <TabPanel id="kit" active={activeTab} idPrefix="product-page">
           <ProductSalesKit productId={master.id} state={kit.state} onReload={kit.reload} onRetry={kit.retry} />
+        </TabPanel>
+      )}
+
+      {implementationTab && (
+        <TabPanel id="implementation" active={activeTab} idPrefix="product-page">
+          <ProductImplementationPanel productId={String(master.id)} canEdit={implementation.canEdit} />
         </TabPanel>
       )}
 

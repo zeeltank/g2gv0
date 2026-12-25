@@ -349,9 +349,10 @@ export function RecruitmentCenter() {
   // The people who may schedule an interview may cancel one (the server's gate is the same); everyone else never sees the action or the reason.
   const canCancel = canCancelInterviews(user?.role)
   // State
+  // The screen opens on its FIRST tab, Requisitions (the tab row starts there), unless the address names another with ?tab=.
   const [activeTab, setActiveTab] = useState<MainTab>(() => {
     const linked = readDeepLinkTab(searchParams.get('tab'))
-    return linked === 'candidate-assessments' && !showCandidateAssessments ? 'candidates' : linked ?? 'candidates'
+    return linked === 'candidate-assessments' && !showCandidateAssessments ? 'candidates' : linked ?? 'requisitions'
   })
   const [candidateView, setCandidateView] = useState<CandidateView>('kanban')
   const [searchQuery, setSearchQuery] = useState('')

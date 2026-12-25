@@ -851,12 +851,26 @@ export interface OnbPolicyAck {
   acknowledged_at: string | null
 }
 
+/**
+ * Whether payroll holds a salary structure for the person (any year), the question Payroll > Salary Structure answers. `latest_year` is the newest year that has one.
+ * Absent (or null) on a server that does not send it yet, and null for a journey with no employee: the screen then says nothing about it.
+ */
+export interface OnbSalaryStructure {
+  exists: boolean
+  latest_year: number | null
+}
+
 export interface OnbPayroll {
   employee_id: number | null
+  /**
+   * The nine payroll columns and the three deduction flags. The flags (`pf_deduction`, `tds_deduction`, `pt_deduction`) are HRIT's own words, 'Y' or 'N', or null when the column
+   * says neither; an older server may still send 1 / 0, which the screen reads the same way.
+   */
   fields: Record<string, string | number | null>
   /** True when payroll could actually run: bank, account, IFSC and PAN present. */
   complete: boolean
   missing: string[]
+  salary_structure?: OnbSalaryStructure | null
 }
 
 /** What the IT panel sends. Only asset_type is required; the rest is evidence. */

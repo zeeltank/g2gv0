@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 
 import { TemplateThumbnail } from '@/components/document-template/gallery/TemplateThumbnail';
-import { SAMPLE_TEMPLATES, type SampleTemplate } from '@/components/document-template/gallery/sampleTemplates';
 import {
   AI_EDIT_AVAILABLE,
   RECORD_LABEL,
@@ -69,8 +68,8 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Couldn't complete that action. Try again.";
 }
 
-/** A saved template, or a built-in sample (negative id) that is saved only when customized. */
-type GalleryItem = TemplateSummary & { sample?: SampleTemplate };
+/** A template of the organisation's, or a ready-made sample (`isSample`) served by the backend. */
+type GalleryItem = TemplateSummary;
 
 export interface DesignTemplateGalleryProps {
   /** Categories this product offers; omitted = all of them. */
@@ -127,21 +126,15 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
     [categoryKeys]
   );
 
-  // Saved templates first, then the built-in samples for the categories on offer.
+  // The backend returns the organisation's own templates and the ready-made samples together;
+  // the organisation's own come first.
   const allItems = useMemo<GalleryItem[]>(() => {
     const keys = new Set(categoryEntries.map(([key]) => key));
-    const samples: GalleryItem[] = SAMPLE_TEMPLATES.filter((s) => keys.has(s.category)).map((s, i) => ({
-      id: -(i + 1),
-      name: s.name,
-      category: s.category,
-      description: s.description,
-      status: 'published',
-      version: 1,
-      updatedAt: '',
-      sample: s,
-    }));
-    return [...templates.filter((t) => keys.has(t.category)), ...samples];
+    const inScope = templates.filter((t) => keys.has(t.category));
+    return [...inScope.filter((t) => !t.isSample), ...inScope.filter((t) => t.isSample)];
   }, [templates, categoryEntries]);
+
+  const yours = useMemo(() => allItems.filter((t) => !t.isSample), [allItems]);
 
   const counts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -180,7 +173,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
       if (instruction) {
         // "Make this template yours with AI": the AI edits the source first, and only a
         // successful result is saved — a refused or failed edit creates nothing.
-        const source = template.sample ? template.sample.content : (await fetchTemplate(template.id)).content;
+        const source = (await fetchTemplate(template.id)).content;
         const edited = await aiEditTemplate(instruction, source);
         copy = await createTemplate({
           name: template.name,
@@ -189,16 +182,8 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
           content: edited.content,
           status: 'draft',
         });
-      } else if (template.sample) {
-        // A sample is saved as the organisation's own draft on first customize.
-        copy = await createTemplate({
-          name: template.sample.name,
-          category: template.sample.category,
-          description: template.sample.description,
-          content: template.sample.content,
-          status: 'draft',
-        });
       } else {
+        // Copying a sample (or your own template) saves a private copy for the organisation.
         copy = await duplicateTemplate(template.id);
       }
       router.push(`${editorBase}/editor/${copy.id}`);
@@ -321,8 +306,8 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
               <p className="mb-3 text-sm text-muted-foreground">
                 Designs you have saved. Press Use to fill one with a {RECORD_LABEL}&apos;s details and download it.
               </p>
-              {templates.length > 0 ? (
-                <TemplateGrid templates={templates.slice(0, 8)} onOpen={setPreview} onUse={useTemplate} />
+              {yours.length > 0 ? (
+                <TemplateGrid templates={yours.slice(0, 8)} onOpen={setPreview} onUse={useTemplate} />
               ) : (
                 <Note tone="muted">
                   Nothing saved yet. Pick a design below, customize it and save — it will appear here.
@@ -398,7 +383,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
 
             <div className="grid gap-8 md:grid-cols-[minmax(0,360px)_1fr]">
               <div className="mx-auto w-full max-w-[360px] overflow-hidden rounded-xl shadow-xl">
-                <TemplateThumbnail templateId={preview.id} content={preview.sample?.content} />
+                <TemplateThumbnail templateId={preview.id} />
               </div>
 
               <div>
@@ -411,7 +396,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                 ) : null}
 
                 <div className="mt-6 space-y-3">
-                  {preview.sample ? null : (
+                  {preview.isSample ? null : (
                     <button
                       type="button"
                       disabled={customizing}
@@ -429,7 +414,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                     className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white transition hover:bg-primary/90 disabled:opacity-60"
                   >
                     {customizing ? <Loader2 className="size-4 animate-spin" /> : null}
-                    {preview.sample ? 'Customize this template' : 'Customize a copy'}
+                    {preview.isSample ? 'Customize this template' : 'Customize a copy'}
                   </button>
                   {AI_EDIT_AVAILABLE ? (
                     <div className="rounded-xl border border-border p-3">
@@ -457,7 +442,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                       </button>
                     </div>
                   ) : null}
-                  {preview.sample ? null : (
+                  {preview.isSample ? null : (
                   <button
                     type="button"
                     disabled={customizing}
@@ -468,12 +453,12 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                   </button>
                   )}
                   <div className="flex justify-center gap-4 text-xs text-muted-foreground">
-                    {onDownloadPdf && !preview.sample ? (
+                    {onDownloadPdf && !preview.isSample ? (
                       <button type="button" disabled={customizing} onClick={() => void handlePdf(preview)} className="hover:text-foreground/80">
                         Download PDF
                       </button>
                     ) : null}
-                    {preview.sample ? null : (
+                    {preview.isSample ? null : (
                       <button type="button" disabled={customizing} onClick={() => void handleDelete(preview)} className="hover:text-red-600">
                         Delete
                       </button>
@@ -496,7 +481,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                       className="overflow-hidden rounded-lg border border-border text-left transition hover:border-primary"
                       title={t.name}
                     >
-                      <TemplateThumbnail templateId={t.id} content={t.sample?.content} />
+                      <TemplateThumbnail templateId={t.id} />
                     </button>
                   ))}
                 </div>
@@ -543,8 +528,8 @@ function TemplateGrid({
         >
           <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm transition group-hover:-translate-y-0.5 group-hover:border-primary group-hover:shadow-md">
             <div className="relative">
-              <TemplateThumbnail templateId={template.id} content={template.sample?.content} />
-              {template.sample ? (
+              <TemplateThumbnail templateId={template.id} />
+              {template.isSample ? (
                 <span className="absolute top-2 left-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-white">
                   Sample
                 </span>
@@ -554,7 +539,7 @@ function TemplateGrid({
           <p className="mt-2 truncate text-sm font-medium text-foreground">{template.name}</p>
           <p className="text-xs text-muted-foreground">{categoryMeta(template.category).label}</p>
         </button>
-        {onUse && !template.sample ? (
+        {onUse && !template.isSample ? (
           <button
             type="button"
             onClick={() => onUse(template)}

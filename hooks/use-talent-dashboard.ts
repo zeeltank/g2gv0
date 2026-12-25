@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useAuth } from '@/hooks/use-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
@@ -44,7 +44,8 @@ export function formatRangeLabel(from: string, to: string) {
 
 export interface TalentDashboardFilters {
   departmentId: string
-  location: string
+  /** The id of one of the organisation's centers, or 'all'. Sent as `location_id`. */
+  centerId: string
   businessUnit: string
   from: string
   to: string
@@ -52,7 +53,7 @@ export interface TalentDashboardFilters {
 
 const DEFAULT_FILTERS: TalentDashboardFilters = {
   departmentId: 'all',
-  location: 'all',
+  centerId: 'all',
   businessUnit: 'all',
   from: toDateParam(startOfMonth()),
   to: toDateParam(endOfMonth()),
@@ -62,7 +63,7 @@ function toQuery(filters: TalentDashboardFilters): TalentDashboardQuery {
   return {
     // 'all' is the UI's no-filter sentinel; the service strips it before sending.
     department_id: filters.departmentId,
-    location: filters.location,
+    location_id: filters.centerId,
     from: filters.from,
     to: filters.to,
   }
@@ -84,16 +85,19 @@ export function useTalentDashboard() {
   const ready = useMemo(() => isLaravelContextReady(getLaravelContext(user)), [user])
 
   const query = useQuery({
-    queryKey: ['talent-dashboard', filters.departmentId, filters.location, filters.from, filters.to],
+    queryKey: ['talent-dashboard', filters.departmentId, filters.centerId, filters.from, filters.to],
     queryFn: () => talentDashboardService.getDashboard(toQuery(filters)),
     enabled: ready,
+    // Changing a filter (a Center, a Department) keeps the page and the dropdown being used on screen while the new answer comes, instead of swapping the whole page for a skeleton
+    // (which also took the keyboard focus away from the dropdown). `stale` says the figures shown are still the previous filter's.
+    placeholderData: keepPreviousData,
   })
 
   const filterOptions = useQuery({
     queryKey: ['talent-dashboard-filters'],
     queryFn: () => talentDashboardService.getFilters(),
     enabled: ready,
-    // Departments and locations change far less often than the metrics.
+    // Departments change far less often than the metrics.
     staleTime: 5 * 60 * 1000,
   })
 
@@ -120,7 +124,7 @@ export function useTalentDashboard() {
 
   return {
     data,
-    meta: query.data?.meta ?? { from: filters.from, to: filters.to },
+    meta: query.data?.meta ?? { from: filters.from, to: filters.to, center: null },
     options,
     filters,
     setFilter,
@@ -130,6 +134,8 @@ export function useTalentDashboard() {
     /** True only while there is nothing to show - a refetch keeps the old data. */
     loading: query.isPending && ready,
     fetching: query.isFetching,
+    /** The figures on screen belong to the previous filter: the new answer has not come yet. */
+    stale: query.isPlaceholderData,
     optionsLoading: filterOptions.isPending && ready,
     error: query.error instanceof Error ? query.error.message : null,
     /** Session not yet established: render the signed-out prompt, not an error. */

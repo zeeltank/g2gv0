@@ -117,6 +117,7 @@ describe('the requisition list shows what the endpoint really sends', () => {
 describe('a card cannot be dragged into Offer or Hired', () => {
   it('moves nothing and says where to go instead', async () => {
     const t = await mountRecruitment({
+      search: 'tab=candidates',
       kanban: [{ candidate_id: 5, first_name: 'Meera', last_name: 'Shah', email: 'm@example.test', mobile: '1', status: 'Shortlisted', stage: 'Screened', job_id: 3, position: 'Teacher' }],
     })
     await waitFor(t.k, () => t.text().includes('Meera Shah'), 'the candidate card', 300)

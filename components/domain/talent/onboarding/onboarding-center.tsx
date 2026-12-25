@@ -4,38 +4,27 @@
  * Talent Management -> Onboarding & Employee Lifecycle Center.
  *
  * Backed end to end by the Laravel /api/onboarding/* module. Nothing on this
- * screen is placeholder data: every KPI, table row, timeline step, workstream
- * card and sidebar panel is fetched, and every button either mutates through the
- * API or navigates.
+ * screen is placeholder data: every key figure, table row, timeline entry,
+ * workstream row and the hire strip is fetched, and every button either mutates
+ * through the API or navigates.
  *
- * A journey is picked from the search box or by drilling into a KPI card - the
- * design has no dedicated selector, so the list sheet doubles as one and the
- * right-hand column follows whatever is selected.
+ * The page reads top to bottom: one sentence on how things stand, the key figures
+ * once, four tabs, and under them the hire the tab is about (the hire strip) and
+ * the tab's own content. A journey is picked from the search box, by drilling into
+ * a key figure, or with "Change hire": the list sheet doubles as the selector and
+ * the strip and the tabs follow whatever is selected. With none selected the task
+ * table says so once and takes the whole width.
+ *
+ * The Payroll step is connected to HRIT: it shows what the person was hired on,
+ * whether Payroll > Salary Structure holds their pay heads, and links there for
+ * anybody whose menu has it (the pay heads themselves are set in HRIT, not here).
  */
 
 import * as React from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import {
-  BookOpen,
-  Calendar,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  DollarSign,
-  FileCheck,
-  FileText,
-  Filter,
-  Heart,
-  Laptop,
-  MoreHorizontal,
-  Plus,
-  Search,
-  User,
-} from 'lucide-react'
+import { Check, ChevronDown, Filter, MoreHorizontal, Plus, Search } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   DropdownMenu,
@@ -45,7 +34,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { Progress } from '@/components/ui/progress'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -57,12 +45,21 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { cn } from '@/lib/utils'
+import { KpiCard } from '@/components/shared/dashboard/kpi-card'
+import { Meter } from '@/components/shared/dashboard/meter'
+import { Panel } from '@/components/shared/dashboard/panel'
+import { RowShell } from '@/components/shared/dashboard/row-shell'
+import { DASHBOARD_GRID } from '@/components/shared/dashboard/dashboard-page'
+import { PageTabs, tabButtonId, tabPanelId } from '@/components/shared/scaffolds/page-tabs'
 import { useAuth } from '@/hooks/use-auth'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
-import { EMPLOYEE_DIRECTORY_ACCESS_LINK, TALENT_RECRUITMENT_ACCESS_LINK } from '@/lib/gtg-navigation'
+import {
+  EMPLOYEE_DIRECTORY_ACCESS_LINK,
+  HRIT_SALARY_STRUCTURE_ACCESS_LINK,
+  TALENT_RECRUITMENT_ACCESS_LINK,
+} from '@/lib/gtg-navigation'
 import {
   useJourneyDetail,
   useLifecycleTimeline,
@@ -77,15 +74,21 @@ import {
   type MutationResult,
 } from '@/hooks/use-onboarding'
 import {
+  ACTION_PARAM,
   ALL,
+  NEW_JOURNEY_ACTION,
   PaginationBar,
   ResultBanner,
   TableMessageRow,
   TableSkeleton,
   TaskOwnerCell,
   activeFilter,
+  kpiAriaLabel,
+  onboardingSummary,
+  stageStatusWord,
   taskOwnerOf,
   taskStatusVariant,
+  withoutActionParam,
 } from './onboarding-shared'
 import {
   ConfirmDialog,
@@ -106,11 +109,12 @@ import {
   type TaskMoreFilters,
 } from './onboarding-sheets'
 import { MyOnboarding } from './my-onboarding'
-import { OnboardingSidebar } from './onboarding-sidebar'
+import { NO_HIRE_TEXT, NO_HIRE_TITLE, NoHireNotice, OnboardingHireStrip } from './onboarding-hire-strip'
 import { OFFER_ID_PARAM, consumeOfferParam, withoutOfferParam } from './onboarding-offer-param'
 import { useOrgReference } from './org-reference'
 import { ScreenLoadError, isPermissionRefusal } from './screen-access'
-import { JourneyTab, ProbationTab, TimelineTab, WorkstreamPanel, type WorkstreamKey } from './onboarding-tabs'
+import { JourneyTab, ProbationTab, StageMarker, TimelineTab, type WorkstreamKey } from './onboarding-tabs'
+import { OnboardingWorkstreamSheet, WorkstreamReadiness } from './onboarding-workstream-sheet'
 import type {
   JourneyFilters,
   OnbDocument,
@@ -124,12 +128,15 @@ import type {
 
 type TabId = 'preboarding' | 'journey' | 'probation' | 'timeline'
 
-const TABS: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
-  { id: 'preboarding', label: 'Preboarding', icon: <User className="size-4" /> },
-  { id: 'journey', label: 'Onboarding Journey', icon: <CheckCircle2 className="size-4" /> },
-  { id: 'probation', label: 'Probation & Confirmation', icon: <FileText className="size-4" /> },
-  { id: 'timeline', label: 'Lifecycle Timeline', icon: <Calendar className="size-4" /> },
+const TABS: Array<{ id: TabId; label: string }> = [
+  { id: 'preboarding', label: 'Preboarding' },
+  { id: 'journey', label: 'Onboarding journey' },
+  { id: 'probation', label: 'Probation and confirmation' },
+  { id: 'timeline', label: 'Lifecycle timeline' },
 ]
+
+/** The five key figures sit in one row from a tablet up (the shared KPI_GRID is built for six). */
+const KPI_ROW = 'grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5'
 
 const EMPTY_MORE_FILTERS: TaskMoreFilters = {
   owner_id: ALL,
@@ -137,23 +144,6 @@ const EMPTY_MORE_FILTERS: TaskMoreFilters = {
   due_from: '',
   due_to: '',
   overdue_only: false,
-}
-
-function workstreamIcon(icon: string) {
-  switch (icon) {
-    case 'it':
-      return <Laptop className="size-5 text-muted-foreground" />
-    case 'learning':
-      return <BookOpen className="size-5 text-muted-foreground" />
-    case 'payroll':
-      return <DollarSign className="size-5 text-muted-foreground" />
-    case 'benefits':
-      return <Heart className="size-5 text-muted-foreground" />
-    case 'compliance':
-      return <FileCheck className="size-5 text-muted-foreground" />
-    default:
-      return <FileText className="size-5 text-muted-foreground" />
-  }
 }
 
 /**
@@ -171,6 +161,7 @@ export function OnboardingManagementCenter() {
   const searchParams = useSearchParams()
   const { resolveAccessLink } = useSidebarNavigation()
   const offerIdInUrl = searchParams.get(OFFER_ID_PARAM)
+  const actionInUrl = searchParams.get(ACTION_PARAM)
 
   /* -- Screen state -- */
   const [activeTab, setActiveTab] = React.useState<TabId>('preboarding')
@@ -220,6 +211,8 @@ export function OnboardingManagementCenter() {
    * payroll can actually run. Null means no panel, which is the default.
    */
   const [wsPanel, setWsPanel] = React.useState<WorkstreamKey | null>(null)
+  // The sheet is opened from a row of the readiness list, which is a button of the page and not a Radix trigger: focus is given back to it by hand (hooks/use-return-focus.ts).
+  const wsFocus = useReturnFocus()
 
   const taskFilters = React.useMemo(
     () => ({
@@ -289,6 +282,25 @@ export function OnboardingManagementCenter() {
     }
   }, [offerIdInUrl, optionsLoading, pathname, router, searchParams])
 
+  /*
+   * `?action=new-journey` (the link of the Talent dashboard): open the New journey sheet ONCE, then take the key out of the address bar. The same contract as the offer handoff above;
+   * an unknown key is ignored (nothing opens, the address is left alone). The flag is cleared when the key is gone, so a second link in the same visit opens it again.
+   */
+  const handledAction = React.useRef(false)
+
+  React.useEffect(() => {
+    if (actionInUrl !== NEW_JOURNEY_ACTION) {
+      handledAction.current = false
+      return
+    }
+    if (handledAction.current || optionsLoading) return
+    handledAction.current = true
+    setEditingJourney(null)
+    setJourneySheetOpen(true)
+    const here = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/')
+    router.replace(withoutActionParam(here, searchParams), { scroll: false })
+  }, [actionInUrl, optionsLoading, pathname, router, searchParams])
+
   /* The organisation's own lists, fetched only when a form that needs them opens. */
   const orgReference = useOrgReference(offerDialogOpen || journeySheetOpen)
   const [probationWindowRow, setProbationWindowRow] = React.useState<OnbProbation | null>(null)
@@ -314,9 +326,9 @@ export function OnboardingManagementCenter() {
   const { workstreams, loading: workstreamsLoading, error: workstreamsError, retry: retryWorkstreams } =
     useOnboardingWorkstreams(journeyKey, refreshKey)
 
-  /* The evidence behind those counts, for the same journey. */
+  /* The evidence behind those counts, for the same journey: read when a workstream's sheet is opened (and again after each save), not on every visit. */
   const { data: wsData, loading: wsLoading, error: wsError, retry: retryWorkstreamData } =
-    useOnboardingWorkstreamData(effectiveJourneyId, refreshKey)
+    useOnboardingWorkstreamData(wsPanel ? effectiveJourneyId : null, refreshKey)
 
   const {
     journey, stages, stageProgress, contacts, notes, documents,
@@ -352,7 +364,7 @@ export function OnboardingManagementCenter() {
     setJourneyListOpen(true)
   }, [])
 
-  /** A KPI's "View all" drills into whatever that card counts. */
+  /** A key-figure card drills into whatever it counts. */
   const drillIntoKpi = React.useCallback(
     (kpi: OnbKpi) => {
       if (kpi.id === 'probation-due') {
@@ -484,49 +496,57 @@ export function OnboardingManagementCenter() {
 
   if (refusal) {
     return (
-      <div className="flex h-full flex-col bg-background">
-        <div className="mb-6 flex flex-col gap-1">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Onboarding & Employee Lifecycle Center
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Manage end-to-end employee onboarding and lifecycle milestones.
-          </p>
+      <div className="flex h-full flex-col gap-6 bg-background">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl font-medium text-foreground">Onboarding & Employee Lifecycle Center</h1>
+          <p className="text-sm text-muted-foreground">Manage end-to-end employee onboarding and lifecycle milestones.</p>
         </div>
         <ScreenLoadError screen="Onboarding" message={refusal} />
       </div>
     )
   }
 
+  const summary = onboardingSummary(totals)
+  const stagesDone = stages.filter((stage) => stage.status === 'completed').length
+
+  /* HRIT's Salary Structure: the payroll step links to it only for a person whose menu has it (resolveAccessLink falls back to the dashboard for anybody else). */
+  const salaryStructureLink = resolveAccessLink(HRIT_SALARY_STRUCTURE_ACCESS_LINK)
+  const openSalaryStructure =
+    salaryStructureLink !== '/dashboard' && journey?.employee_id ? () => router.push(salaryStructureLink) : undefined
+
+  const startNewJourney = () => {
+    setEditingJourney(null)
+    setJourneySheetOpen(true)
+  }
+
+  /** The one "choose a hire" state, for the tabs that are about one hire. */
+  const noHire = (
+    <NoHireNotice hasJourneys={hasJourneys} onBrowse={() => openJourneyList('Onboarding Journeys')} onCreate={startNewJourney} />
+  )
+
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-background animate-in fade-in duration-300">
+    <div className="flex h-full flex-col gap-6 overflow-y-auto bg-background pb-8 pr-1 custom-scrollbar">
       {/* ============================== Header ============================== */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <div className="mb-1 flex items-center gap-2 text-sm text-muted-foreground">
-            <span>Home</span>
-            <ChevronRight className="size-3.5" />
-            <span>Onboarding & Lifecycle</span>
-            <ChevronRight className="size-3.5" />
-            <span>New Hire Journey</span>
-            <ChevronRight className="size-3.5" />
-            <span className="font-semibold text-foreground">
-              {journey?.journey_code ?? (detailLoading ? '…' : 'No hire selected')}
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Onboarding & Employee Lifecycle Center
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Manage end-to-end employee onboarding and lifecycle milestones.
-          </p>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-xl font-medium text-foreground">Onboarding & Employee Lifecycle Center</h1>
+          {summary ? (
+            <p className="max-w-3xl text-base text-foreground" data-testid="onboarding-summary">
+              {summary}
+            </p>
+          ) : kpisLoading ? (
+            <Skeleton className="h-5 w-96 max-w-full" />
+          ) : (
+            <p className="text-base text-muted-foreground">Manage end-to-end employee onboarding and lifecycle milestones.</p>
+          )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
           <div className="relative hidden w-64 md:block">
-            <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search aria-hidden="true" className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search for employee, candidate, requisition..."
+              placeholder="Search for a hire, press Enter"
+              aria-label="Search hires"
               className="bg-background pl-9"
               onKeyDown={(event) => {
                 if (event.key !== 'Enter') return
@@ -539,18 +559,11 @@ export function OnboardingManagementCenter() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" className="gap-2 bg-background">
-                More Actions <ChevronDown className="size-4" />
+                More actions <ChevronDown className="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onClick={() => {
-                  setEditingJourney(null)
-                  setJourneySheetOpen(true)
-                }}
-              >
-                New journey
-              </DropdownMenuItem>
+              <DropdownMenuItem onClick={startNewJourney}>New journey</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setOfferDialogOpen(true)}>
                 Start from accepted offer
               </DropdownMenuItem>
@@ -566,689 +579,84 @@ export function OnboardingManagementCenter() {
           </DropdownMenu>
 
           <Button className="gap-2" title={addTaskHint} onClick={startAddTask}>
-            <Plus className="size-4" /> Add Task
+            <Plus className="size-4" /> Add task
           </Button>
         </div>
-      </div>
+      </header>
 
-      {/* =============================== Tabs =============================== */}
-      <div className="mb-6 flex min-w-max items-center gap-6 overflow-x-auto border-b border-border/40 px-1">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={cn(
-              'flex items-center gap-2 border-b-2 py-3 text-sm font-semibold outline-none transition-all',
-              activeTab === tab.id
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground',
-            )}
-          >
-            {tab.icon}
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {result && <ResultBanner result={result} onDismiss={() => setResult(null)} />}
 
-      <div className="custom-scrollbar flex-1 overflow-y-auto pb-8 pr-2">
-        {result && (
-          <div className="mb-4">
-            <ResultBanner result={result} onDismiss={() => setResult(null)} />
-          </div>
-        )}
+      {optionsError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-card px-4 py-3">
+          <span className="text-sm text-foreground">{optionsError}</span>
+          <Button variant="outline" size="sm" onClick={retryOptions}>
+            Try again
+          </Button>
+        </div>
+      )}
 
-        {optionsError && (
-          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card px-4 py-3">
-            <span className="text-sm text-foreground">{optionsError}</span>
-            <Button variant="outline" size="sm" onClick={retryOptions}>
-              Retry
+      {/* ============================== Key figures, once ============================== */}
+      <div className={KPI_ROW}>
+        {kpisLoading &&
+          Array.from({ length: 5 }).map((_, index) => <KpiCard key={index} label="Key figure" value="" state="loading" />)}
+
+        {!kpisLoading && kpisError && (
+          <div role="alert" className="col-span-full flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-card px-4 py-3">
+            <span className="text-sm text-foreground">{kpisError}</span>
+            <Button variant="outline" size="sm" onClick={retryKpis}>
+              Try again
             </Button>
           </div>
         )}
 
-        <LinkEmployeeStrip
-          journey={journey}
-          onLink={(event) => {
-            linkFocus.remember(event.currentTarget)
-            setLinkOpen(true)
-          }}
-        />
+        {!kpisLoading &&
+          !kpisError &&
+          kpis.map((kpi) => (
+            <KpiCard
+              key={kpi.id}
+              label={kpi.title}
+              value={kpi.value}
+              caption={kpi.subtitle}
+              onSelect={() => drillIntoKpi(kpi)}
+              ariaLabel={kpiAriaLabel(kpi)}
+              testId={`onboarding-kpi-${kpi.id}`}
+            >
+              {kpi.progress !== undefined && <Meter percent={kpi.progress} />}
+            </KpiCard>
+          ))}
+      </div>
 
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          <div className="flex flex-col gap-6 xl:col-span-9">
-            {/* ============================== KPIs ============================== */}
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
-              {kpisLoading &&
-                Array.from({ length: 5 }).map((_, index) => (
-                  <Card key={index} className="shadow-sm">
-                    <CardContent className="flex flex-col gap-3 p-4">
-                      <Skeleton className="h-3 w-24" />
-                      <Skeleton className="h-7 w-12" />
-                      <Skeleton className="h-3 w-16" />
-                    </CardContent>
-                  </Card>
-                ))}
+      {/* =============================== Tabs =============================== */}
+      <PageTabs
+        tabs={TABS}
+        active={activeTab}
+        onChange={(id) => setActiveTab(id as TabId)}
+        label="Onboarding sections"
+        idPrefix="onb"
+      />
 
-              {!kpisLoading && kpisError && (
-                <Card className="col-span-full border-destructive/30 bg-card shadow-sm">
-                  <CardContent className="flex items-center justify-between gap-3 p-4">
-                    <span className="text-sm text-foreground">{kpisError}</span>
-                    <Button variant="outline" size="sm" onClick={retryKpis}>
-                      Retry
-                    </Button>
-                  </CardContent>
-                </Card>
-              )}
-
-              {!kpisLoading &&
-                !kpisError &&
-                kpis.map((kpi) => (
-                  <Card key={kpi.id} className="shadow-sm">
-                    <CardContent className="flex h-full flex-col gap-2 p-4">
-                      <span className="text-sm font-semibold text-foreground/80">{kpi.title}</span>
-                      <div className="mt-1 flex flex-col gap-2">
-                        <span className="text-3xl font-bold leading-none text-foreground">{kpi.value}</span>
-                        {kpi.progress !== undefined && (
-                          <Progress value={kpi.progress} className="mt-1 h-1.5 w-full bg-muted" />
-                        )}
-                        <span className="text-[11px] text-muted-foreground">{kpi.subtitle}</span>
-                      </div>
-                      <div className="mt-auto pt-4">
-                        <button
-                          type="button"
-                          onClick={() => drillIntoKpi(kpi)}
-                          className="text-left text-xs font-bold text-primary hover:underline"
-                        >
-                          {kpi.id === 'onboarding-completion' ? 'View pending tasks' : 'View all'}
-                        </button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-            </div>
-
-            {/* ============================== Tab body ============================== */}
-            {activeTab === 'preboarding' && (
-              <>
-                <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
-                  {/* Preboarding tasks */}
-                  <div className="lg:col-span-2">
-                    <Card className="flex h-full flex-col shadow-sm">
-                      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 p-4 pb-0">
-                        <CardTitle className="text-base">Preboarding Tasks</CardTitle>
-                        <div className="flex items-center gap-2">
-                          <div className="w-[150px]">
-                            <Select
-                              value={taskCategory}
-                              options={withAll(options?.categories ?? [], 'All Tasks')}
-                              onChange={(value) => {
-                                setTaskCategory(value)
-                                setTaskPage(1)
-                              }}
-                              aria-label="Filter by category"
-                            />
-                          </div>
-                          <div className="w-[150px]">
-                            <Select
-                              value={taskOwner}
-                              options={withAll(options?.owners ?? [], 'All Owners')}
-                              onChange={(value) => {
-                                setTaskOwner(value)
-                                setTaskPage(1)
-                              }}
-                              aria-label="Filter by owner"
-                            />
-                          </div>
-                          <Button
-                            variant="outline"
-                            size="icon"
-                            className="relative size-9 bg-background"
-                            onClick={() => setFiltersSheetOpen(true)}
-                            aria-label="More filters"
-                          >
-                            <Filter className="size-4" />
-                            {activeFilterCount > 0 && (
-                              <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground">
-                                {activeFilterCount}
-                              </span>
-                            )}
-                          </Button>
-                        </div>
-                      </CardHeader>
-
-                      <CardContent className="mt-4 flex flex-1 flex-col justify-between p-0">
-                        {selectedTaskIds.length > 0 && (
-                          <div className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
-                            <span className="text-xs font-semibold text-foreground">
-                              {selectedTaskIds.length} selected
-                            </span>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={mutations.saving}
-                              onClick={async () => {
-                                await report(mutations.bulkTasks('complete', selectedTaskIds))
-                                setSelectedTaskIds([])
-                              }}
-                            >
-                              Mark complete
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={mutations.saving}
-                              onClick={async () => {
-                                await report(mutations.bulkTasks('remind', selectedTaskIds))
-                                setSelectedTaskIds([])
-                              }}
-                            >
-                                Record reminder activity
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-destructive"
-                              disabled={mutations.saving}
-                              onClick={() =>
-                                setConfirmation({
-                                  title: `Delete ${selectedTaskIds.length} task(s)?`,
-                                  description: 'They will no longer appear on this journey.',
-                                  confirmLabel: 'Delete',
-                                  destructive: true,
-                                  run: async () => {
-                                    const outcome = await mutations.bulkTasks('delete', selectedTaskIds)
-                                    setSelectedTaskIds([])
-                                    return outcome
-                                  },
-                                })
-                              }
-                            >
-                              Delete
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => setSelectedTaskIds([])}>
-                              Clear
-                            </Button>
-                          </div>
-                        )}
-
-                        <Table>
-                          <TableHeader>
-                            <TableRow className="hover:bg-transparent">
-                              <TableHead className="w-10 pl-4">
-                                <Checkbox
-                                  checked={allVisibleSelected}
-                                  indeterminate={selectedTaskIds.length > 0 && !allVisibleSelected}
-                                  onCheckedChange={(checked) =>
-                                    setSelectedTaskIds(checked ? tasks.map((task) => task.id) : [])
-                                  }
-                                  aria-label="Select all tasks"
-                                />
-                              </TableHead>
-                              <TableHead>Task</TableHead>
-                              <TableHead>Category</TableHead>
-                              <TableHead>Due Date</TableHead>
-                              <TableHead>Owner</TableHead>
-                              <TableHead>Status</TableHead>
-                              <TableHead className="w-10 pr-4" />
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {tasksLoading && <TableSkeleton columns={7} />}
-
-                            {!tasksLoading && tasksError && (
-                              <TableMessageRow
-                                colSpan={7}
-                                tone="error"
-                                title="Could not load preboarding tasks"
-                                description={tasksError}
-                                action={
-                                  <Button variant="outline" size="sm" onClick={retryTasks}>
-                                    Retry
-                                  </Button>
-                                }
-                              />
-                            )}
-
-                            {!tasksLoading && !tasksError && tasks.length === 0 && (
-                              <TableMessageRow
-                                colSpan={7}
-                                title={effectiveJourneyId ? 'No tasks match these filters' : 'No hire selected'}
-                                description={
-                                  effectiveJourneyId
-                                    ? 'Add a task, or clear the filters to see everything.'
-                                    : 'Pick an onboarding journey to see its preboarding checklist.'
-                                }
-                                action={
-                                  effectiveJourneyId ? (
-                                    <div className="flex gap-2">
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => {
-                                          setEditingTask(null)
-                                          setTaskSheetOpen(true)
-                                        }}
-                                      >
-                                        Add task
-                                      </Button>
-                                      {activeFilterCount > 0 && (
-                                        <Button variant="ghost" size="sm" onClick={clearFilters}>
-                                          Clear filters
-                                        </Button>
-                                      )}
-                                    </div>
-                                  ) : (
-                                    /* No picker: the hoisted empty state above the
-                                       tabs already offers Browse and New, and the
-                                       header dropdown carries both as well. */
-                                    null
-                                  )
-                                }
-                              />
-                            )}
-
-                            {!tasksLoading &&
-                              !tasksError &&
-                              tasks.map((task) => (
-                                <TableRow key={task.id}>
-                                  <TableCell className="py-3 pl-4">
-                                    <Checkbox
-                                      checked={selectedTaskIds.includes(task.id)}
-                                      onCheckedChange={() => toggleTaskSelection(task.id)}
-                                      aria-label={`Select ${task.title}`}
-                                    />
-                                  </TableCell>
-                                  <TableCell className="py-3 text-sm font-medium text-foreground">
-                                    <button
-                                      type="button"
-                                      className="text-left hover:underline"
-                                      onClick={() => {
-                                        setEditingTask(task)
-                                        setTaskSheetOpen(true)
-                                      }}
-                                    >
-                                      {task.title}
-                                    </button>
-                                  </TableCell>
-                                  <TableCell className="py-3 text-sm text-muted-foreground">
-                                    {task.category_label ?? '—'}
-                                  </TableCell>
-                                  <TableCell
-                                    className={cn(
-                                      'py-3 text-sm',
-                                      task.is_overdue ? 'font-semibold text-destructive' : 'text-muted-foreground',
-                                    )}
-                                  >
-                                    {task.due_date_label ?? '—'}
-                                  </TableCell>
-                                  <TableCell className="py-3">
-                                    <TaskOwnerCell task={task} />
-                                  </TableCell>
-                                  <TableCell className="py-3">
-                                    <StatusBadge variant={taskStatusVariant(task.status)} size="sm">
-                                      {task.status === 'completed' && <Check className="mr-1 inline size-3" />}
-                                      {task.status_label}
-                                    </StatusBadge>
-                                  </TableCell>
-                                  <TableCell className="py-3 pr-4 text-right">
-                                    <DropdownMenu>
-                                      <DropdownMenuTrigger className="rounded p-1 text-muted-foreground outline-none hover:bg-muted">
-                                        <MoreHorizontal className="size-4" />
-                                      </DropdownMenuTrigger>
-                                      <DropdownMenuContent align="end">
-                                        <DropdownMenuItem
-                                          onClick={() =>
-                                            report(mutations.completeTask(task.id, task.status === 'completed'))
-                                          }
-                                        >
-                                          {task.status === 'completed' ? 'Reopen' : 'Mark Complete'}
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                          onClick={() => {
-                                            setEditingTask(task)
-                                            setTaskSheetOpen(true)
-                                          }}
-                                        >
-                                          Edit Task
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem onClick={() => report(mutations.bulkTasks('remind', [task.id]))}>
-                                          Record reminder activity
-                                        </DropdownMenuItem>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem
-                                          className="text-destructive"
-                                          onClick={() =>
-                                            setConfirmation({
-                                              title: 'Delete this task?',
-                                              description: task.title,
-                                              confirmLabel: 'Delete',
-                                              destructive: true,
-                                              run: () => mutations.deleteTask(task.id),
-                                            })
-                                          }
-                                        >
-                                          Delete
-                                        </DropdownMenuItem>
-                                      </DropdownMenuContent>
-                                    </DropdownMenu>
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                          </TableBody>
-                        </Table>
-
-                        <PaginationBar
-                          page={taskPagination.page}
-                          perPage={taskPagination.per_page}
-                          total={taskPagination.total}
-                          lastPage={taskPagination.last_page}
-                          onPageChange={setTaskPage}
-                          onPerPageChange={(value) => {
-                            setTaskPerPage(value)
-                            setTaskPage(1)
-                          }}
-                        />
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  {/* Journey progress */}
-                  <div className="lg:col-span-1">
-                    <Card className="flex h-full flex-col shadow-sm">
-                      <CardHeader className="border-b border-border/40 p-4 pb-2">
-                        <CardTitle className="text-base">Onboarding Journey Progress</CardTitle>
-                        <div className="mb-2 mt-4 flex flex-col gap-2">
-                          <div className="flex items-center justify-between text-sm">
-                            <span className="text-muted-foreground">Overall Progress</span>
-                            <span className="text-xl font-bold text-primary">{stageProgress}%</span>
-                          </div>
-                          <Progress value={stageProgress} className="h-2 bg-muted" />
-                        </div>
-                      </CardHeader>
-                      <CardContent className="flex-1 overflow-y-auto p-5 pt-6">
-                        {detailLoading && (
-                          <div className="flex flex-col gap-4">
-                            {Array.from({ length: 6 }).map((_, index) => (
-                              <Skeleton key={index} className="h-8 w-full" />
-                            ))}
-                          </div>
-                        )}
-
-                        {/* The "no hire selected" message lives once, above the
-                            tabs. This panel simply renders nothing. */}
-
-                        {!detailLoading && journey && stages.length > 0 && (
-                          <div className="relative space-y-6 pl-6">
-                            <div className="absolute bottom-4 left-[11px] top-2 w-0.5 bg-border/60" />
-                            {stages.map((stage) => (
-                              <button
-                                key={stage.id}
-                                type="button"
-                                onClick={() => setStageDialog(stage)}
-                                className="relative block w-full text-left"
-                              >
-                                <div
-                                  className={cn(
-                                    'absolute -left-6 top-0.5 flex size-4 items-center justify-center rounded-full border-2 bg-background',
-                                    stage.status === 'completed'
-                                      ? 'border-primary bg-primary'
-                                      : stage.status === 'in_progress'
-                                        ? 'border-primary ring-2 ring-primary/20'
-                                        : 'border-border/80',
-                                  )}
-                                >
-                                  {stage.status === 'completed' && (
-                                    <CheckCircle2 className="size-2.5 text-primary-foreground" />
-                                  )}
-                                  {stage.status === 'in_progress' && (
-                                    <div className="size-1.5 rounded-full bg-primary" />
-                                  )}
-                                </div>
-                                <div className="flex flex-col gap-0.5">
-                                  <span
-                                    className={cn(
-                                      'text-sm font-semibold',
-                                      stage.status === 'in_progress'
-                                        ? 'text-primary'
-                                        : stage.status === 'completed'
-                                          ? 'text-foreground'
-                                          : 'text-muted-foreground',
-                                    )}
-                                  >
-                                    {stage.title}
-                                  </span>
-                                  {stage.date_label && (
-                                    <span
-                                      className={cn(
-                                        'text-xs',
-                                        stage.status === 'in_progress'
-                                          ? 'font-medium text-primary/70'
-                                          : 'text-muted-foreground',
-                                      )}
-                                    >
-                                      {stage.date_label}
-                                    </span>
-                                  )}
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  </div>
-                </div>
-
-                {/* Integrations */}
-                <div className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-base font-semibold text-foreground">Onboarding Integrations & Tasks</h3>
-                    {workstreamsError && (
-                      <Button variant="outline" size="sm" onClick={retryWorkstreams}>
-                        Retry
-                      </Button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-                    {workstreamsLoading &&
-                      Array.from({ length: 5 }).map((_, index) => (
-                        <Card key={index} className="shadow-sm">
-                          <CardContent className="flex flex-col gap-2 p-3">
-                            <Skeleton className="size-8 rounded-lg" />
-                            <Skeleton className="h-3 w-20" />
-                            <Skeleton className="h-2 w-24" />
-                          </CardContent>
-                        </Card>
-                      ))}
-
-                    {!workstreamsLoading &&
-                      workstreams.map((workstream) => (
-                        <Card
-                          key={workstream.id}
-                          className={cn(
-                            'cursor-pointer shadow-sm transition-colors hover:border-primary/40',
-                            taskCategory === workstream.category && 'border-primary',
-                          )}
-                          onClick={() => {
-                            setTaskCategory(taskCategory === workstream.category ? ALL : workstream.category)
-                            setTaskPage(1)
-                            /* Also opens what this workstream RECORDED. The card
-                               used to be a filter chip and nothing else. */
-                            setWsPanel((current) =>
-                              current === workstream.category ? null : (workstream.category as WorkstreamKey),
-                            )
-                          }}
-                        >
-                          <CardContent className="flex items-start gap-3 p-3">
-                            <div className="mt-0.5 shrink-0 rounded-lg bg-muted/50 p-2 text-muted-foreground">
-                              {workstreamIcon(workstream.icon)}
-                            </div>
-                            <div className="flex min-w-0 flex-col gap-1">
-                              <span className="line-clamp-1 text-xs font-bold text-foreground">
-                                {workstream.title}
-                              </span>
-                              <span className="line-clamp-1 text-[10px] text-muted-foreground">
-                                {workstream.description}
-                              </span>
-                              <div className="mt-1">
-                                <span
-                                  className={cn(
-                                    'rounded px-2 py-0.5 text-[10px] font-semibold',
-                                    workstream.status === 'In Progress'
-                                      ? 'bg-primary/10 text-primary'
-                                      : workstream.status === 'Completed'
-                                        ? 'bg-success/10 text-success'
-                                        : 'bg-muted/50 text-muted-foreground',
-                                  )}
-                                >
-                                  {workstream.status}
-                                </span>
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      ))}
-                  </div>
-
-                  {/* ── WHAT THE SELECTED WORKSTREAM RECORDED ──────────────
-                      Under the cards rather than in a sixth tab: the tabs were
-                      just de-duplicated and another one would undo that. */}
-                  {wsPanel && (
-                    <Card className="shadow-sm">
-                      <CardContent className="p-4">
-                        {wsError && (
-                          <p className="mb-3 flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
-                            {wsError}
-                            <Button variant="outline" size="sm" onClick={retryWorkstreamData}>
-                              Retry
-                            </Button>
-                          </p>
-                        )}
-
-                        {wsLoading && !wsData && <Skeleton className="h-24 w-full" />}
-
-                        {/* All of this is about ONE person, so it needs one
-                            chosen. Without this the card renders empty. */}
-                        {!effectiveJourneyId && !wsLoading && (
-                          <p className="py-6 text-center text-xs text-muted-foreground">
-                            Choose a hire above to see what has been recorded for them.
-                          </p>
-                        )}
-
-                        {wsData && effectiveJourneyId && (
-                          <WorkstreamPanel
-                            panel={wsPanel}
-                            data={wsData}
-                            libraryPolicies={options?.policies}
-                            journeyId={effectiveJourneyId}
-                            saving={mutations.saving}
-                            onIssueAsset={(id, payload) => report(mutations.issueAsset(id, payload))}
-                            onReturnAsset={(assetId) => report(mutations.returnAsset(assetId))}
-                            onEnrolBenefit={(id, payload) => report(mutations.enrolBenefit(id, payload))}
-                            onAcknowledgePolicy={(id, payload) => report(mutations.acknowledgePolicy(id, payload))}
-                            onSavePayroll={(id, payload) => report(mutations.savePayroll(id, payload))}
-                          />
-                        )}
-                      </CardContent>
-                    </Card>
-                  )}
-                </div>
-              </>
-            )}
-
-            {/* ONE EMPTY STATE FOR THE WHOLE SCREEN.
-                Preboarding, Journey, Probation and Timeline each used to render
-                their own "No hire selected" card with their own "Browse
-                journeys" button - four copies of a control the header's More
-                Actions dropdown already carries ("Browse all journeys", "New
-                journey", "Start from accepted offer"). Probation is excluded
-                because it is a LIST across all hires and reads correctly with
-                nobody selected. */}
-            {!journey && !detailLoading && activeTab !== 'probation' && (
-              <Card className="shadow-sm">
-                <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-                  <User className="size-8 text-muted-foreground/40" />
-                  <p className="text-sm font-semibold text-foreground">No hire selected</p>
-                  <p className="max-w-sm text-xs text-muted-foreground">
-                    Choose an onboarding journey to see its preboarding checklist, stage plan and
-                    lifecycle timeline.
-                  </p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => openJourneyList('Onboarding Journeys')}>
-                      Browse journeys
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setEditingJourney(null)
-                        setJourneySheetOpen(true)
-                      }}
-                    >
-                      New journey
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {activeTab === 'journey' && (
-              <JourneyTab
-                journey={journey}
-                stages={stages}
-                progress={stageProgress}
-                loading={detailLoading}
-                error={detailError}
-                saving={mutations.saving}
-                onEditStage={setStageDialog}
-                onToggleStage={(stage) =>
-                  report(mutations.completeStage(stage.id, stage.status === 'completed'))
-                }
-                onRetry={retryDetail}
-                onPickJourney={browseOrCreateJourneys}
-              />
-            )}
-
-            {activeTab === 'probation' && (
-              <ProbationTab
-                rows={probationRows}
-                pagination={probationPagination}
-                summary={probationSummary}
-                loading={probationLoading}
-                error={probationError}
-                saving={mutations.saving}
-                filters={probationFilters}
-                options={options}
-                onFilterChange={(patch) => setProbationFilters((state) => ({ ...state, ...patch }))}
-                onDecide={(row, decision) => setProbationDecision({ row, decision })}
-                onEditWindow={setProbationWindowRow}
-                onRetry={retryProbation}
-              />
-            )}
-
-            {activeTab === 'timeline' && (
-              <TimelineTab
-                journey={journey}
-                timeline={timeline}
-                loading={timelineLoading || detailLoading}
-                error={timelineError}
-                onRetry={retryTimeline}
-                onPickJourney={browseOrCreateJourneys}
-              />
-            )}
-          </div>
-
-          {/* ============================== Sidebar ============================== */}
-          <div className="flex h-full flex-col gap-4 xl:col-span-3">
-            <OnboardingSidebar
+      <div
+        role="tabpanel"
+        id={tabPanelId('onb', activeTab)}
+        aria-labelledby={tabButtonId('onb', activeTab)}
+        tabIndex={0}
+        className="flex flex-col gap-4 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {/* ============ The hire the tab is about (not on Probation: that is a list across all hires) ============ */}
+        {activeTab !== 'probation' && (
+          <>
+            <OnboardingHireStrip
               journey={journey}
-              documents={documents}
-              contacts={contacts}
-              notes={notes}
               loading={detailLoading}
               error={detailError}
+              stagesDone={stagesDone}
+              stagesTotal={stages.length}
+              progress={stageProgress}
+              documentCount={documents.length}
+              contactCount={contacts.length}
+              noteCount={notes.length}
               onRetry={retryDetail}
-              onPickJourney={browseOrCreateJourneys}
+              onChangeHire={() => openJourneyList('Onboarding Journeys')}
               onEditJourney={() => {
                 setEditingJourney(journey)
                 setJourneySheetOpen(true)
@@ -1258,19 +666,455 @@ export function OnboardingManagementCenter() {
               onOpenContacts={() => setContactsOpen(true)}
               onOpenNotes={() => setNotesOpen(true)}
             />
-          </div>
-        </div>
 
-        {totals && !kpisLoading && (
-          <p className="mt-6 text-xs text-muted-foreground">
-            {totals.total_journeys} journey(s) · {totals.completed_tasks}/{totals.total_tasks} tasks complete ·{' '}
-            {totals.overdue_tasks} overdue
-            {taskSummary ? ` · ${taskSummary.total} task(s) in the current view` : ''}
-          </p>
+            <LinkEmployeeStrip
+              journey={journey}
+              onLink={(event) => {
+                linkFocus.remember(event.currentTarget)
+                setLinkOpen(true)
+              }}
+            />
+          </>
+        )}
+
+        {/* ============================== Preboarding ============================== */}
+        {activeTab === 'preboarding' && (
+          <>
+            <div className={DASHBOARD_GRID}>
+              <Panel
+                title="Preboarding tasks"
+                description={journey ? `The checklist of ${journey.name}.` : 'Every open checklist across the journeys.'}
+                className={journey ? 'lg:col-span-8' : 'lg:col-span-12'}
+                testId="onboarding-tasks"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="w-[170px]">
+                    <Select
+                      value={taskCategory}
+                      options={withAll(options?.categories ?? [], 'All tasks')}
+                      onChange={(value) => {
+                        setTaskCategory(value)
+                        setTaskPage(1)
+                      }}
+                      aria-label="Filter by category"
+                    />
+                  </div>
+                  <div className="w-[170px]">
+                    <Select
+                      value={taskOwner}
+                      options={withAll(options?.owners ?? [], 'All owners')}
+                      onChange={(value) => {
+                        setTaskOwner(value)
+                        setTaskPage(1)
+                      }}
+                      aria-label="Filter by owner"
+                    />
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setFiltersSheetOpen(true)}
+                    aria-label={activeFilterCount > 0 ? `More filters, ${activeFilterCount} active` : 'More filters'}
+                  >
+                    <Filter className="size-4" />
+                    More filters
+                    {activeFilterCount > 0 && <span className="tabular-nums text-muted-foreground">({activeFilterCount})</span>}
+                  </Button>
+                  {activeFilterCount > 0 && (
+                    <Button variant="ghost" size="sm" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  )}
+                </div>
+
+                {selectedTaskIds.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
+                    <span className="text-sm text-foreground">{selectedTaskIds.length} selected</span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={mutations.saving}
+                      onClick={async () => {
+                        await report(mutations.bulkTasks('complete', selectedTaskIds))
+                        setSelectedTaskIds([])
+                      }}
+                    >
+                      Mark complete
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={mutations.saving}
+                      onClick={async () => {
+                        await report(mutations.bulkTasks('remind', selectedTaskIds))
+                        setSelectedTaskIds([])
+                      }}
+                    >
+                      Record reminder activity
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive"
+                      disabled={mutations.saving}
+                      onClick={() =>
+                        setConfirmation({
+                          title: `Delete ${selectedTaskIds.length} task(s)?`,
+                          description: 'They will no longer appear on this journey.',
+                          confirmLabel: 'Delete',
+                          destructive: true,
+                          run: async () => {
+                            const outcome = await mutations.bulkTasks('delete', selectedTaskIds)
+                            setSelectedTaskIds([])
+                            return outcome
+                          },
+                        })
+                      }
+                    >
+                      Delete
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setSelectedTaskIds([])}>
+                      Clear
+                    </Button>
+                  </div>
+                )}
+
+                <div className="-mx-5 -mb-5 overflow-x-auto border-t border-border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="w-10 pl-5">
+                          <Checkbox
+                            checked={allVisibleSelected}
+                            indeterminate={selectedTaskIds.length > 0 && !allVisibleSelected}
+                            onCheckedChange={(checked) =>
+                              setSelectedTaskIds(checked ? tasks.map((task) => task.id) : [])
+                            }
+                            aria-label="Select all tasks"
+                          />
+                        </TableHead>
+                        <TableHead>Task</TableHead>
+                        <TableHead>Category</TableHead>
+                        <TableHead>Due date</TableHead>
+                        <TableHead>Owner</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="w-12 pr-5">
+                          <span className="sr-only">Actions</span>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {tasksLoading && <TableSkeleton columns={7} />}
+
+                      {!tasksLoading && tasksError && (
+                        <TableMessageRow
+                          colSpan={7}
+                          tone="error"
+                          title="Could not load preboarding tasks"
+                          description={tasksError}
+                          action={
+                            <Button variant="outline" size="sm" onClick={retryTasks}>
+                              Try again
+                            </Button>
+                          }
+                        />
+                      )}
+
+                      {/* THE ONE EMPTY STATE of the screen: with no hire chosen the table says so here, once; the other tabs show the same sentence in a card. */}
+                      {!tasksLoading && !tasksError && tasks.length === 0 && (
+                        <TableMessageRow
+                          colSpan={7}
+                          title={effectiveJourneyId ? 'No tasks match these filters' : NO_HIRE_TITLE}
+                          description={
+                            effectiveJourneyId
+                              ? 'Add a task, or clear the filters to see everything.'
+                              : NO_HIRE_TEXT
+                          }
+                          action={
+                            effectiveJourneyId ? (
+                              <div className="flex gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => {
+                                    setEditingTask(null)
+                                    setTaskSheetOpen(true)
+                                  }}
+                                >
+                                  Add task
+                                </Button>
+                                {activeFilterCount > 0 && (
+                                  <Button variant="ghost" size="sm" onClick={clearFilters}>
+                                    Clear filters
+                                  </Button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="flex gap-2">
+                                {hasJourneys && (
+                                  <Button variant="outline" size="sm" onClick={() => openJourneyList('Onboarding Journeys')}>
+                                    Browse journeys
+                                  </Button>
+                                )}
+                                <Button size="sm" onClick={startNewJourney}>
+                                  New journey
+                                </Button>
+                              </div>
+                            )
+                          }
+                        />
+                      )}
+
+                      {!tasksLoading &&
+                        !tasksError &&
+                        tasks.map((task) => (
+                          <TableRow key={task.id}>
+                            <TableCell className="py-3 pl-5">
+                              <Checkbox
+                                checked={selectedTaskIds.includes(task.id)}
+                                onCheckedChange={() => toggleTaskSelection(task.id)}
+                                aria-label={`Select ${task.title}`}
+                              />
+                            </TableCell>
+                            <TableCell className="py-3 text-sm text-foreground">
+                              <button
+                                type="button"
+                                className="text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                onClick={() => {
+                                  setEditingTask(task)
+                                  setTaskSheetOpen(true)
+                                }}
+                              >
+                                {task.title}
+                              </button>
+                            </TableCell>
+                            <TableCell className="py-3 text-sm text-muted-foreground">
+                              {task.category_label ?? '—'}
+                            </TableCell>
+                            <TableCell className="py-3 text-sm text-muted-foreground">
+                              <span className="flex flex-wrap items-center gap-2">
+                                {task.due_date_label ?? '—'}
+                                {task.is_overdue && (
+                                  <StatusBadge variant="error" size="sm">
+                                    Overdue
+                                  </StatusBadge>
+                                )}
+                              </span>
+                            </TableCell>
+                            <TableCell className="py-3">
+                              <TaskOwnerCell task={task} />
+                            </TableCell>
+                            <TableCell className="py-3">
+                              <StatusBadge variant={taskStatusVariant(task.status)} size="sm">
+                                {task.status === 'completed' && <Check aria-hidden="true" className="mr-1 inline size-3" />}
+                                {task.status_label}
+                              </StatusBadge>
+                            </TableCell>
+                            <TableCell className="py-3 pr-5 text-right">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger
+                                  aria-label={`Actions for ${task.title}`}
+                                  className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  <MoreHorizontal aria-hidden="true" className="size-4" />
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      report(mutations.completeTask(task.id, task.status === 'completed'))
+                                    }
+                                  >
+                                    {task.status === 'completed' ? 'Reopen' : 'Mark complete'}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setEditingTask(task)
+                                      setTaskSheetOpen(true)
+                                    }}
+                                  >
+                                    Edit task
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onClick={() => report(mutations.bulkTasks('remind', [task.id]))}>
+                                    Record reminder activity
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    className="text-destructive"
+                                    onClick={() =>
+                                      setConfirmation({
+                                        title: 'Delete this task?',
+                                        description: task.title,
+                                        confirmLabel: 'Delete',
+                                        destructive: true,
+                                        run: () => mutations.deleteTask(task.id),
+                                      })
+                                    }
+                                  >
+                                    Delete
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                    </TableBody>
+                  </Table>
+
+                  <PaginationBar
+                    page={taskPagination.page}
+                    perPage={taskPagination.per_page}
+                    total={taskPagination.total}
+                    lastPage={taskPagination.last_page}
+                    onPageChange={setTaskPage}
+                    onPerPageChange={(value) => {
+                      setTaskPerPage(value)
+                      setTaskPage(1)
+                    }}
+                  />
+                </div>
+              </Panel>
+
+              {/* The stage plan of the chosen hire. With no hire the table above takes the whole width. */}
+              {journey && (
+                <Panel
+                  title="Journey progress"
+                  description={stages.length > 0 ? `${stagesDone} of ${stages.length} stages complete` : undefined}
+                  state={detailLoading ? 'loading' : stages.length === 0 ? 'empty' : 'ready'}
+                  emptyText="This journey has no stages yet."
+                  className="lg:col-span-4"
+                  testId="onboarding-stage-panel"
+                >
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="text-muted-foreground">Stages complete</span>
+                      <span className="tabular-nums text-foreground">{stageProgress}%</span>
+                    </div>
+                    <Meter percent={stageProgress} />
+                  </div>
+
+                  <ol aria-label="Stages of the journey" className="-mx-3 flex flex-col">
+                    {stages.map((stage) => (
+                      <li key={stage.id}>
+                        <RowShell
+                          onSelect={() => setStageDialog(stage)}
+                          ariaLabel={`${stage.title}: ${stageStatusWord(stage.status)}. Edit this stage`}
+                          className="flex items-start gap-3"
+                        >
+                          <span className="mt-0.5">
+                            <StageMarker status={stage.status} />
+                          </span>
+                          <span className="flex min-w-0 flex-col">
+                            <span className="text-sm text-foreground">{stage.title}</span>
+                            <span className="text-xs text-muted-foreground">
+                              {[stageStatusWord(stage.status), stage.date_label].filter(Boolean).join(' · ')}
+                            </span>
+                          </span>
+                        </RowShell>
+                      </li>
+                    ))}
+                  </ol>
+                </Panel>
+              )}
+            </div>
+
+            {/* What each part of the hire's setup has recorded: IT, learning, payroll, benefits, compliance. One row each; Open shows it in a sheet. */}
+            {effectiveJourneyId && (
+              <WorkstreamReadiness
+                workstreams={workstreams}
+                loading={workstreamsLoading}
+                error={workstreamsError}
+                onRetry={retryWorkstreams}
+                onOpen={(key) => {
+                  wsFocus.remember()
+                  setWsPanel(key)
+                }}
+              />
+            )}
+          </>
+        )}
+
+        {activeTab === 'journey' && (
+          <JourneyTab
+            journey={journey}
+            stages={stages}
+            progress={stageProgress}
+            loading={detailLoading}
+            error={detailError}
+            saving={mutations.saving}
+            onEditStage={setStageDialog}
+            onToggleStage={(stage) =>
+              report(mutations.completeStage(stage.id, stage.status === 'completed'))
+            }
+            onRetry={retryDetail}
+            emptyState={noHire}
+          />
+        )}
+
+        {activeTab === 'probation' && (
+          <ProbationTab
+            rows={probationRows}
+            pagination={probationPagination}
+            summary={probationSummary}
+            loading={probationLoading}
+            error={probationError}
+            saving={mutations.saving}
+            filters={probationFilters}
+            options={options}
+            onFilterChange={(patch) => setProbationFilters((state) => ({ ...state, ...patch }))}
+            onDecide={(row, decision) => setProbationDecision({ row, decision })}
+            onEditWindow={setProbationWindowRow}
+            onRetry={retryProbation}
+          />
+        )}
+
+        {activeTab === 'timeline' && (
+          <TimelineTab
+            journey={journey}
+            timeline={timeline}
+            loading={timelineLoading || detailLoading}
+            error={timelineError}
+            onRetry={retryTimeline}
+            emptyState={noHire}
+          />
         )}
       </div>
 
+      {totals && !kpisLoading && (
+        <p className="text-xs text-muted-foreground">
+          {totals.total_journeys} journey(s) · {totals.completed_tasks}/{totals.total_tasks} tasks complete ·{' '}
+          {totals.overdue_tasks} overdue
+          {taskSummary ? ` · ${taskSummary.total} task(s) in the current view` : ''}
+        </p>
+      )}
+
       {/* ============================== Overlays ============================== */}
+      <OnboardingWorkstreamSheet
+        open={wsPanel !== null}
+        panel={wsPanel}
+        journeyId={effectiveJourneyId}
+        journeyName={journey?.name ?? null}
+        data={wsData}
+        loading={wsLoading}
+        error={wsError}
+        onRetry={retryWorkstreamData}
+        libraryPolicies={options?.policies}
+        saving={mutations.saving}
+        onClose={() => setWsPanel(null)}
+        onCloseAutoFocus={wsFocus.onCloseAutoFocus}
+        onShowTasks={(key) => {
+          setTaskCategory(key)
+          setTaskPage(1)
+          setActiveTab('preboarding')
+          setWsPanel(null)
+        }}
+        onOpenSalaryStructure={openSalaryStructure}
+        onIssueAsset={(id, payload) => report(mutations.issueAsset(id, payload))}
+        onReturnAsset={(assetId) => report(mutations.returnAsset(assetId))}
+        onEnrolBenefit={(id, payload) => report(mutations.enrolBenefit(id, payload))}
+        onAcknowledgePolicy={(id, payload) => report(mutations.acknowledgePolicy(id, payload))}
+        onSavePayroll={(id, payload) => report(mutations.savePayroll(id, payload))}
+      />
+
       <TaskSheet
         open={taskSheetOpen}
         task={editingTask}

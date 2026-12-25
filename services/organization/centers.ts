@@ -68,6 +68,10 @@ export const centerService = {
   list: (context: LaravelContext) =>
     apiClient.get<{ status: number; data: Center[] }>('/org-locations', { ...baseParams(context), status: 'all' }),
 
+  /** The ACTIVE centers only: what a picker or a filter offers (same route, `status=1`; the server orders them like every other center list). */
+  listActive: (context: LaravelContext) =>
+    apiClient.get<{ status: number; data: Center[] }>('/org-locations', { ...baseParams(context), status: '1' }),
+
   create: (context: LaravelContext, payload: CenterInput) =>
     ensureSuccess(
       apiClient.post<StatusResponse & { data: Center }>('/org-locations', payload, { params: baseParams(context) }),

@@ -20,6 +20,7 @@
 // surface is untouched.
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerReasonGraphTool } from "./tools/registerReasonGraphTool.ts";
 import { registerRecommendGraphInsightsTool } from "./tools/registerRecommendGraphInsightsTool.ts";
 import { registerResolveEntityTool } from "./tools/registerResolveEntityTool.ts";
 import { registerRetrieveEvidenceTool } from "./tools/registerRetrieveEvidenceTool.ts";
@@ -37,6 +38,7 @@ export function createGraphIntelligenceMcpServer() {
   registerResolveEntityTool(server);
   registerRetrieveEvidenceTool(server);
   registerRecommendGraphInsightsTool(server);
+  registerReasonGraphTool(server);
 
   return server;
 }

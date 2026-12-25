@@ -77,7 +77,7 @@ function KnowledgeGraphExplorer() {
   const [nodeDetailEdges, setNodeDetailEdges] = useState<GraphEdge[]>([])
 
   const [expandingNodeId, setExpandingNodeId] = useState<string | null>(null)
-  const [nodeTotals, setNodeTotals] = useState<Map<string, number>>(new Map())
+  const [nodeTotals, setNodeTotals] = useState<Map<string, { count: number; capped: boolean }>>(new Map())
   const nodeGroupsCache = useRef<Map<string, Map<string, { relation: string; direction: 'outgoing' | 'incoming'; nodes: GraphNode[]; edges: GraphEdge[] }>>>(new Map())
 
   // A found path (GraphPathFinder) takes over the canvas's lit/dimmed treatment — see applyBase().
@@ -162,10 +162,10 @@ function KnowledgeGraphExplorer() {
   const nodesById = useMemo(() => new Map(canvasNodes.map((n) => [n.id, n])), [canvasNodes])
 
   const nodeMeta = useMemo(() => {
-    const map = new Map<string, { totalCount: number; open: boolean }>()
+    const map = new Map<string, { totalCount: number; capped: boolean; open: boolean }>()
     for (const [nodeId, total] of nodeTotals) {
       const open = Array.from(expandedGroups.keys()).some((key) => key.startsWith(`${nodeId}::`))
-      map.set(nodeId, { totalCount: total, open })
+      map.set(nodeId, { totalCount: total.count, capped: total.capped, open })
     }
     return map
   }, [nodeTotals, expandedGroups])
@@ -178,7 +178,12 @@ function KnowledgeGraphExplorer() {
       const detail = await fetchGraphNodeDetail(node.entityKey, node.recordId, { relationshipLimit: RELATIONSHIP_LIMIT })
       setNodeDetailNodes(detail.nodes)
       setNodeDetailEdges(detail.edges)
-      setNodeTotals((prev) => new Map(prev).set(node.id, detail.total_incoming + detail.total_outgoing))
+      setNodeTotals((prev) =>
+        new Map(prev).set(node.id, {
+          count: detail.total_incoming + detail.total_outgoing,
+          capped: Boolean(detail.total_incoming_capped || detail.total_outgoing_capped),
+        }),
+      )
       return { nodes: detail.nodes, edges: detail.edges }
     } catch (cause: unknown) {
       setError(describeAiError(cause))
@@ -201,7 +206,7 @@ function KnowledgeGraphExplorer() {
         return
       }
 
-      if (nodeTotals.get(node.id) === 0) return
+      if (nodeTotals.get(node.id)?.count === 0) return
 
       setNodeDetailNodes([])
       setNodeDetailEdges([])
@@ -252,11 +257,19 @@ function KnowledgeGraphExplorer() {
     }
     setExpandedGroups(reopened)
 
+    if (canvasNodes.length > 120) return
+
     const candidates = canvasNodes.filter((n) => !nodeGroupsCache.current.has(n.id)).slice(0, 10)
-    for (const node of candidates) {
-      if (canvasNodes.length > 120) break
-      const result = await loadNodeDetail(node)
-      if (result) {
+
+    // Fired concurrently rather than one-at-a-time: each candidate is an
+    // independent nodeDetail() call, so waiting for node 1's round trip
+    // before even starting node 2's was adding up to 10x the latency for no
+    // reason — none of these calls depend on each other's result.
+    await Promise.all(
+      candidates.map(async (node) => {
+        const result = await loadNodeDetail(node)
+        if (!result) return
+
         const groups = groupNodeDetailForExpansion(node.id, result.nodes, result.edges)
         nodeGroupsCache.current.set(node.id, groups)
         setExpandedGroups((prev) => {
@@ -264,8 +277,8 @@ function KnowledgeGraphExplorer() {
           for (const group of groups.values()) next.set(groupKey(node.id, group.relation, group.direction), { nodes: group.nodes, edges: group.edges })
           return next
         })
-      }
-    }
+      }),
+    )
   }, [expandedGroups, canvasNodes, loadNodeDetail])
 
   const handleCollapseAll = useCallback(() => {

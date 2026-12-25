@@ -1,0 +1,37 @@
+
+> my-project@0.1.0 dev
+> next dev
+
+⚠ Port 3000 is in use by an unknown process, using available port 3001 instead.
+▲ Next.js 16.2.6 (Turbopack)
+- Local:         http://localhost:3001
+- Network:       http://192.168.10.66:3001
+- Environments: .env.local, .env
+✓ Ready in 21.1s
+- Experiments (use with caution):
+  · optimizePackageImports
+
+○ Compiling / ...
+ GET / 200 in 21.1s (next.js: 18.6s, proxy.ts: 202ms, application-code: 2.3s)
+○ Compiling /ai/knowledge-graph ...
+✓ Finished writing to filesystem cache in 64s
+✓ Finished filesystem cache database compaction in 48s
+✓ Finished filesystem cache database compaction in 15.8s
+✓ Finished writing to filesystem cache in 19.2s
+✓ Finished filesystem cache database compaction in 34.4s
+✓ Finished writing to filesystem cache in 68s
+✓ Finished filesystem cache database compaction in 74s
+✓ Finished filesystem cache database compaction in 32.6s
+✓ Finished writing to filesystem cache in 93s
+✓ Finished filesystem cache database compaction in 15.0s
+✓ Finished filesystem cache database compaction in 28.6s
+✓ Finished filesystem cache database compaction in 44s
+✓ Finished filesystem cache database compaction in 13.9s
+✓ Finished filesystem cache database compaction in 26.0s
+✓ Finished writing to filesystem cache in 40s
+✓ Finished writing to filesystem cache in 48s
+✓ Finished filesystem cache database compaction in 86s
+✓ Finished writing to filesystem cache in 12.1s
+✓ Finished filesystem cache database compaction in 21.9s
+✓ Finished filesystem cache database compaction in 32.7s
+○ Compiling /api/mcp/graph ...

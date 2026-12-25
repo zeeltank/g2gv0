@@ -13,7 +13,8 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { quickAddProjectFields, quickAddRefusal } from '@/lib/task/project-link'
 import { taskService } from '@/services/task'
-import type { TaskStatusOption } from '@/types/task-management'
+import type { ProjectRecord, TaskStatusOption } from '@/types/task-management'
+import { TaskCustomerField, useTaskCustomer } from './task-customer'
 import { addOneHourToClock } from './time-follow'
 
 interface Props {
@@ -51,11 +52,14 @@ export function SelfTaskEntryModal({ isOpen, onClose, onCreated, initialDate, in
   const [status, setStatus] = useState('PENDING')
   const [projectId, setProjectId] = useState('')
   const [workstreamId, setWorkstreamId] = useState('')
-  const [projectOptions, setProjectOptions] = useState<SearchableOption[]>([])
+  const [projects, setProjects] = useState<ProjectRecord[]>([])
   const [workstreamOptions, setWorkstreamOptions] = useState<SearchableOption[]>([])
   const [workstreamsLoading, setWorkstreamsLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const projectOptions: SearchableOption[] = projects.map((project) => ({ value: project.id, label: project.name }))
+  // Which company this work was for, when the chosen project does not already say it (the Customer Portal's staff side).
+  const customer = useTaskCustomer({ open: isOpen, projectId, originalProjectId: '', project: projects.find((project) => project.id === projectId) })
 
   // Reset-on-open, the same set-during-render pattern create-event-modal.tsx
   // and create-task-modal.tsx already use (this project's hooks lint forbids
@@ -69,6 +73,7 @@ export function SelfTaskEntryModal({ isOpen, onClose, onCreated, initialDate, in
     setStatus('PENDING')
     setProjectId(''); setWorkstreamId(''); setWorkstreamOptions([])
     setError('')
+    customer.reset()
   } else if (!isOpen && seededOpen) {
     setSeededOpen(false)
   }
@@ -84,7 +89,7 @@ export function SelfTaskEntryModal({ isOpen, onClose, onCreated, initialDate, in
       taskService.getProjectRecords(context, { perPage: 100, includeArchived: true })
         .then((response) => {
           if (!active) return
-          setProjectOptions(response.data.projects.map((project) => ({ value: project.id, label: project.name })))
+          setProjects(response.data.projects)
         })
         .catch(() => { /* the form still works with no project picked */ })
     })
@@ -147,7 +152,9 @@ export function SelfTaskEntryModal({ isOpen, onClose, onCreated, initialDate, in
         ...projectFields,
       })
 
-      onCreated(response.message)
+      // The task is saved; a refused customer is said with the success, not lost.
+      const customerNote = await customer.save([String(response.data.id)])
+      onCreated([response.message, customerNote].filter(Boolean).join(' '))
       onClose()
     } catch (reason) {
       setError(quickAddRefusal(reason))
@@ -283,6 +290,8 @@ export function SelfTaskEntryModal({ isOpen, onClose, onCreated, initialDate, in
               </div>
             )}
           </div>
+
+          <TaskCustomerField customer={customer} />
         </div>
 
         {/* Outside the scrolling form: a refusal (the project link included) must not sit below the fold while the button above it looks like it did nothing. */}

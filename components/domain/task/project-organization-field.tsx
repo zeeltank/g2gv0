@@ -76,12 +76,17 @@ export function useOrganizationPicker(open: boolean): OrganizationPicker {
 
 const triggerClass = 'flex h-11 w-full items-center gap-2 rounded-xl border border-input bg-background/50 pl-4 pr-10 text-left text-sm focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60'
 
-export function ProjectOrganizationField({ value, onChange, picker, editing }: {
+export function ProjectOrganizationField({ value, onChange, picker, editing, label = 'Organization (optional)', noneText = 'No organization', labelClassName = 'mb-1.5 flex items-center gap-2 text-sm font-semibold', triggerClassName }: {
   value: OrganizationChoice | null
   onChange: (choice: OrganizationChoice | null) => void
   picker: OrganizationPicker
   /** An existing project is being edited: the hint of an unavailable field says the connection stays as it is. */
   editing: boolean
+  /** Another form that uses the same box (the task form asks for the "Customer") gives its own words and sizes. Left out, the project form's own. */
+  label?: string
+  noneText?: string
+  labelClassName?: string
+  triggerClassName?: string
 }) {
   const labelId = useId()
   const hintId = useId()
@@ -171,7 +176,7 @@ export function ProjectOrganizationField({ value, onChange, picker, editing }: {
 
   return (
     <div>
-      <span id={labelId} className="mb-1.5 flex items-center gap-2 text-sm font-semibold">Organization (optional)</span>
+      <span id={labelId} className={labelClassName}>{label}</span>
       <div ref={root} className="relative" onKeyDown={open ? onKeyDown : undefined}>
         <button
           ref={trigger}
@@ -185,11 +190,11 @@ export function ProjectOrganizationField({ value, onChange, picker, editing }: {
           disabled={!usable}
           onClick={() => (open ? close(false) : setOpen(true))}
           onKeyDown={(event) => { if (!open && (event.key === 'ArrowDown' || event.key === 'Enter')) { event.preventDefault(); setOpen(true) } }}
-          className={triggerClass}
+          className={cn(triggerClass, triggerClassName)}
         >
           <Building2 className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
           <span className={cn('min-w-0 flex-1 truncate', value === null && 'text-muted-foreground')}>
-            {value !== null ? value.name : picker.availability === 'checking' ? 'Loading organizations…' : usable ? 'No organization' : 'None'}
+            {value !== null ? value.name : picker.availability === 'checking' ? 'Loading organizations…' : usable ? noneText : 'None'}
           </span>
         </button>
         {value !== null && usable ? (

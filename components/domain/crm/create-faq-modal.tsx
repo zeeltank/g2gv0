@@ -6,12 +6,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import { Switch } from '@/components/ui/switch'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
-import { SubProductPicker } from '@/components/domain/portfolio/product-picker'
+import { ProductPicker, SubProductPicker } from '@/components/domain/portfolio/product-picker'
 import type { CustomFieldsPayload } from '@/lib/fields/types'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { answersNotice } from '@/lib/fields/answers-notice'
 import { PICKER_RULES } from '@/lib/product-picker/consumer-rules'
+import { useProductChoices } from '@/lib/product-picker/use-product-choices'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
 import type { CrmFaq, CrmFaqPayload, CrmPicklistValue } from '@/types/crm'
@@ -27,12 +29,13 @@ interface Props {
 }
 
 const EMPTY: CrmFaqPayload = {
-  question: '', answer: '', category: '', status: 'Draft', productId: '', assignedTo: '',
+  question: '', answer: '', category: '', status: 'Draft', productId: '', assignedTo: '', portalVisible: false, productMasterId: '',
 }
 
 export function CreateFaqModal({ isOpen, onClose, onSaved, faq, categories, statuses }: Props) {
   const context = useMemo(() => getLaravelContext(), [])
   const employees = useAssignableEmployees(context, isOpen)
+  const portalProducts = useProductChoices(isOpen)
   // The organisation's own questions for this form (Platform Services > Field settings): loaded when the modal opens, sent with the save, where the server checks every one.
   const custom = useCustomFields({ entity: 'crm_faqs', surface: faq ? 'edit' : 'create', recordId: faq ? Number(faq.id) : null, enabled: isOpen })
 
@@ -47,6 +50,7 @@ export function CreateFaqModal({ isOpen, onClose, onSaved, faq, categories, stat
       ? {
           question: faq.question, answer: faq.answer ?? '', category: faq.category ?? '',
           status: faq.status ?? 'Draft', productId: faq.productId ?? '', assignedTo: faq.assignedTo ?? '',
+          portalVisible: faq.portalVisible ?? false, productMasterId: faq.productMasterId ?? '',
         }
       : EMPTY)
     custom.setValues({})
@@ -75,7 +79,11 @@ export function CreateFaqModal({ isOpen, onClose, onSaved, faq, categories, stat
     setError('')
     try {
       // The answers go WITH the request, so the server checks them before the FAQ is saved and stores them with it.
-      const body: CrmFaqPayload & { custom_fields?: CustomFieldsPayload } = { ...form }
+      const { portalVisible = false, productMasterId, ...rest } = form
+      const body: CrmFaqPayload & { custom_fields?: CustomFieldsPayload } = { ...rest }
+      // The portal's two fields travel only when they change, so a server without the Customer Portal gets exactly what it always did.
+      if (portalVisible !== (faq?.portalVisible ?? false)) body.portalVisible = portalVisible
+      if ((productMasterId ?? '') !== (faq?.productMasterId ?? '')) body.productMasterId = productMasterId ?? ''
       if (Object.keys(custom.payload).length > 0) body.custom_fields = custom.payload
       const response = faq
         ? await crmService.updateFaq(context, faq.id, body)
@@ -155,6 +163,33 @@ export function CreateFaqModal({ isOpen, onClose, onSaved, faq, categories, stat
               placeholder="Optional…"
             />
           </div>
+
+          <fieldset className="space-y-3 rounded-lg border border-border p-3">
+            <legend className="px-1 text-sm font-medium text-foreground">Customer portal</legend>
+            <div className="flex items-start gap-3">
+              <Switch
+                id="faq-portal-visible"
+                checked={form.portalVisible === true}
+                aria-describedby="faq-portal-visible-help"
+                onChange={(e) => set('portalVisible', e.target.checked)}
+              />
+              <div>
+                <Label htmlFor="faq-portal-visible">Show in the customer portal</Label>
+                <p id="faq-portal-visible-help" className="mt-0.5 text-xs text-muted-foreground">
+                  {form.portalVisible && form.status !== 'Published' ? 'Customers will see it once the status is Published.' : 'Customers see it only while the status is Published.'}
+                </p>
+              </div>
+            </div>
+            <ProductPicker
+              id="faq-portal-product"
+              label="Product it is for"
+              options={portalProducts}
+              current={faq?.productMasterId ? { id: Number(faq.productMasterId), name: faq.productMasterName ?? `Product ${faq.productMasterId}` } : null}
+              value={form.productMasterId ?? ''}
+              onChange={(v) => set('productMasterId', v)}
+            />
+            <p className="text-xs text-muted-foreground">With no product, every customer sees it. With one, only customers who have that product.</p>
+          </fieldset>
 
           <CustomFieldsSection
             entity="crm_faqs"

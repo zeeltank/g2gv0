@@ -18,7 +18,7 @@ import { CreateProjectModal } from './create-project-modal'
 import { DeleteProjectDialog } from './delete-project-dialog'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { ProjectDetailView } from './project-detail-view'
-import { readProjectParam, readViewParam, withoutProjectParam, withViewParam, type ProjectsView } from './project-link'
+import { readProjectParam, readProjectTabParam, readViewParam, withoutProjectParam, withViewParam, type ProjectsView } from './project-link'
 import { ProjectsViewSwitch } from './projects-view-switch'
 import { projectStatusVariant } from './workstream-health'
 
@@ -53,6 +53,8 @@ export function ProjectsListView() {
 
   // The project a link asked for (`?project=7`), until it has been opened or turned down.
   const [wantedProject, setWantedProject] = useState<string | null>(null)
+  // The tab that link asked the project to open on (`&tab=timeline`). It belongs to that one project: any other opens on its first tab.
+  const [wantedTab, setWantedTab] = useState<{ projectId: string; tab: 'timeline' } | null>(null)
 
   // `?view=timeline` opens the Timeline; `?project=7` opens that project. Both are read once, here. Next's own hook is not used: there is no Suspense boundary above this screen.
   useEffect(() => {
@@ -60,9 +62,10 @@ export function ProjectsListView() {
     if (wantedView !== 'projects') queueMicrotask(() => setView(wantedView))
     const wanted = readProjectParam(window.location.search)
     if (wanted) {
+      const tab = readProjectTabParam(window.location.search)
       // The address is only a way in: the project is kept in memory from here on, so the key leaves the address (a refresh then returns to the list, like every other way out of a project).
       window.history.replaceState(window.history.state, '', withoutProjectParam(window.location.href))
-      queueMicrotask(() => setWantedProject(wanted))
+      queueMicrotask(() => { setWantedTab(tab ? { projectId: wanted, tab } : null); setWantedProject(wanted) })
     }
   }, [])
 
@@ -127,7 +130,8 @@ export function ProjectsListView() {
     return (
       <ProjectDetailView
         projectId={selectedId}
-        onBack={() => { setSelectedId(null); setReload((v) => v + 1) }}
+        initialTab={wantedTab?.projectId === selectedId ? wantedTab.tab : undefined}
+        onBack={() => { setSelectedId(null); setWantedTab(null); setReload((v) => v + 1) }}
         onDeleted={(text) => { setSelectedId(null); setMessage(text); setReload((v) => v + 1); setTimelineVersion((v) => v + 1) }}
       />
     )

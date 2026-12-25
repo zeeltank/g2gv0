@@ -23,6 +23,7 @@ import type { CrmPicklistValue, CrmQuote, CrmQuoteLineItemInput, CrmQuoteStageHi
 import { CreateQuoteModal } from './create-quote-modal'
 import { QuoteLineItemTable } from './quote-line-item-table'
 import { useAssignableEmployees } from './lead-employees'
+import { PortalDocumentNote } from '@/components/domain/customer-products/portal-document-note'
 
 interface Props {
   quote: CrmQuote
@@ -182,6 +183,7 @@ export function QuoteDetailPage({ quote, onSaved, onBack, quoteStages }: Props) 
 
       {notice && <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{notice}</div>}
       {pdfDownload.error && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{pdfDownload.error}</div>}
+      <PortalDocumentNote kind="quote" stage={quote.quoteStage} organizationId={quote.organizationId} />
 
       <div className="flex gap-1 border-b border-border">
         {tabs.map((t) => (

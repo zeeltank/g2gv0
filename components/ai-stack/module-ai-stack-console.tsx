@@ -24,6 +24,7 @@
 
 import { Database, ServerCrash, Sparkles } from 'lucide-react'
 
+import { CourseAutomationCard } from '@/components/ai-stack/course-automation-card'
 import { AiStackTabs } from '@/components/ai-stack/ai-stack-host'
 import { AiStackEmpty, AiStackLoading } from '@/components/ai-stack/ai-stack-chrome'
 import { useActiveModule } from '@/hooks/use-active-module'
@@ -104,6 +105,9 @@ export function ModuleAiStackConsole({ moduleId }: { moduleId: string }) {
         opening one that has one remounts every tab, so a tab can never keep the previous
         module's loaded rows on screen under the new module's name.
       */}
+      {/* The Capability module holds the skills and competencies, so this is where their courses are asked for and watched. */}
+      {stack.key === 'capability_intelligence' && <CourseAutomationCard />}
+
       <AiStackTabs key={stack.key} module={stack} />
     </div>
   )

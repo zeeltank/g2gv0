@@ -131,6 +131,16 @@ export interface RecommendGraphInsightsParams {
   [key: string]: unknown;
 }
 
+/** GET /api/ai/v1/graph/reason — domain?, severity?, category?, surface?, detector? (all optional; no subject, G2G's InsightService is caller/tenant-wide) */
+export interface ReasonGraphParams {
+  domain?: string;
+  severity?: string;
+  category?: string;
+  surface?: string;
+  detector?: string;
+  [key: string]: unknown;
+}
+
 async function searchGraph(token: string, params: SearchGraphParams) {
   return requestGraphIntelligenceApi("GET", "/api/ai/v1/graph/search", token, params);
 }
@@ -151,6 +161,10 @@ async function recommendGraphInsights(token: string, params: RecommendGraphInsig
   return requestGraphIntelligenceApi("GET", "/api/ai/v1/recommendations", token, params);
 }
 
+async function reasonGraph(token: string, params: ReasonGraphParams) {
+  return requestGraphIntelligenceApi("GET", "/api/ai/v1/graph/reason", token, params);
+}
+
 /**
  * A plain object (not individually-destructured named exports) so tests can
  * `mock.method(graphIntelligenceApi, "searchGraph", ...)` the same way
@@ -164,4 +178,5 @@ export const graphIntelligenceApi = {
   resolveEntity,
   retrieveEvidence,
   recommendGraphInsights,
+  reasonGraph,
 };

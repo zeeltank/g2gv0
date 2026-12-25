@@ -30,6 +30,8 @@ export interface TemplateSummary {
   status: TemplateStatus
   version: number
   updatedAt: string
+  /** A ready-made platform sample (read-only; customize saves a copy). */
+  isSample: boolean
 }
 
 export interface TemplateDetail extends TemplateSummary {
@@ -81,6 +83,7 @@ function mapSummary(row: Row): TemplateSummary {
     status: (str(row.status) || 'draft') as TemplateStatus,
     version: num(row.version),
     updatedAt: str(row.updated_at),
+    isSample: row.is_sample === true || row.is_sample === 1 || row.is_sample === '1',
   }
 }
 

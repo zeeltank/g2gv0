@@ -106,6 +106,21 @@ const AGENTIC_SCREENS = [
  * A fifth row, Competency Relationships (Self-Evolving KG phase 2), reuses this same
  * capability tile — its own write action is gated server-side by the dedicated
  * `/ai/knowledge-graph-competency-relationships,edit` right, not by this panel.
+ *
+ * A sixth row, Findings (Graph Reasoning), is the browser-reachable Finding contract
+ * (VALIDATED_FACT/HYPOTHESIS/PREDICTION over `/api/ai/v1/findings/retrieve` and its
+ * graph.patterns/graph.root-cause/graph.risk-indicators presets) — read-only, riding
+ * the same `knowledge-graph,view` right the rest of this tile's rows already carry.
+ *
+ * A seventh row, Reasoning Detectors (Live), is `/ai/graph-reasoning` — a different
+ * screen and a different capability from Findings above, not a duplicate of it: it
+ * runs `graph.reason` over `InsightService`'s own deterministic HR/Commercial/
+ * Platform/Cross detectors live, unpersisted and unclassified (no FACT/HYPOTHESIS/
+ * PREDICTION label, no stored row), where Findings reads the already-classified,
+ * already-persisted Finding contract. It was previously reachable only by typing
+ * the URL directly, which — beside a same-named "Graph Reasoning" heading on the
+ * Findings page — made the two trivially easy to confuse in a demo; the distinct
+ * label here is deliberate disambiguation, not a rename of either screen.
  */
 const KNOWLEDGE_GRAPH_SCREENS = [
   { id: 'knowledge-graph.centralized', label: 'Knowledge Graph', href: '/ai/knowledge-graph' },
@@ -116,6 +131,28 @@ const KNOWLEDGE_GRAPH_SCREENS = [
     id: 'knowledge-graph.competency-relationships',
     label: 'Competency Relationships',
     href: '/ai/knowledge-graph-competency-relationships',
+  },
+  {
+    id: 'knowledge-graph.findings',
+    label: 'Findings (Graph Reasoning)',
+    href: '/ai/knowledge-graph-findings',
+  },
+  {
+    id: 'knowledge-graph.reasoning-live',
+    label: 'Reasoning Detectors (Live)',
+    href: '/ai/graph-reasoning',
+  },
+  /*
+   * An eighth row, Intelligence Quality, is `/ai/graph-intelligence-quality` — Engine 8
+   * ("Graph Intelligence Evaluation and Controlled Self-Improvement"), the exam board that
+   * scores how well Engines 1, 2, 4, 5, 6 and 7 are doing against a committed baseline.
+   * Read-only: the evaluation itself only ever runs from the command line
+   * (`php artisan intelligence:evaluate`), never from this screen.
+   */
+  {
+    id: 'knowledge-graph.quality',
+    label: 'Intelligence Quality',
+    href: '/ai/graph-intelligence-quality',
   },
 ] as const
 
@@ -152,7 +189,6 @@ export function isPlatformServiceVisible(
     case 'communication':
     case 'fields-configuration':
     case 'master-setup':
-    case 'decentralized-knowledge-graph':
       return access.anyModule
     case 'add-process':
       // The module rows say who may work on a module's processes; the Process builder's own row says who may open the screen, so a holder of that row alone finds the tile too.
@@ -165,8 +201,10 @@ export function isPlatformServiceVisible(
       return access.audit
     case 'platform-administration':
       return access.platformAdministration
+    case 'decentralized-knowledge-graph':
     case 'whats-coming':
-      return access.whatsComing
+      // No tile in the nine-grid any more (owner request, 25 Dec 2026). Both keep their route, their rights and their pill in the Platform Services strip; the AI and insights section keeps its own Knowledge Graph rows.
+      return false
     default:
       return false
   }
@@ -178,7 +216,8 @@ export function isPlatformServiceVisible(
  */
 const AI_ENGINE_SCREENS = [
   { id: 'ai-engine.ask', label: 'Ask the AI engine (any module)', href: '/ai/engine' },
-  { id: 'ai-engine.autopilot', label: 'Competency course autopilot', href: '/ai/competency-autopilot' },
+  { id: 'ai-engine.autopilot', label: 'Course autopilot (competencies)', href: '/ai/competency-autopilot' },
+  { id: 'ai-engine.autopilot-skills', label: 'Course autopilot (skills)', href: '/ai/competency-autopilot?source=skill' },
   { id: 'ai-engine.guide', label: 'How to use AI (guide)', href: '/ai/guide' },
   { id: 'ai-engine.agents', label: 'All AI agents', href: '/ai/agent-engine' },
 ] as const
@@ -228,12 +267,8 @@ function useMenuSections(): MenuSection[] {
            * service's page — which explains it — rather than to a 404.
            */
           href: resolveService(service).href,
-          badge:
-            service.status === 'live'
-              ? undefined
-              : service.status === 'in-progress'
-                ? 'WIP'
-                : 'Soon',
+          // No `WIP` badge on any button (owner request, 25 Dec 2026): only a service that is not built at all says so.
+          badge: service.status === 'coming-soon' ? 'Soon' : undefined,
         })),
     }))
     // A column every one of whose items is filtered out would render a bare
@@ -246,8 +281,7 @@ function useMenuSections(): MenuSection[] {
   const capabilityRows: MenuLinkItem[] = AI_CAPABILITIES.filter((c) => c.id !== 'ai.agents')
     .filter(isCapabilityVisible)
     .flatMap((capability) => {
-      const badge =
-        capability.status === 'live' ? undefined : capability.status === 'in-progress' ? 'WIP' : 'Soon'
+      const badge = capability.status === 'coming-soon' ? 'Soon' : undefined
 
       if (capability.id === 'ai.knowledge-graph') {
         return KNOWLEDGE_GRAPH_SCREENS.map((screen) => ({

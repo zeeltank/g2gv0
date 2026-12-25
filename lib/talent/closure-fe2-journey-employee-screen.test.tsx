@@ -180,10 +180,10 @@ describe('the Onboarding centre: Link employee', () => {
 describe('the Onboarding centre: the New journey sheet', () => {
   async function openNewJourney(t: Centre) {
     // A Radix menu opens from the keyboard (Enter on its button), which is how a person without a mouse opens it too.
-    await t.k.press('Enter', buttonNamed(t, /More Actions/)!)
+    await t.k.press('Enter', buttonNamed(t, /More actions/)!)
     await settle(t.k, 6, 20)
     const item = t.k.all('[role="menuitem"]').find((candidate) => textOf(candidate) === 'New journey')
-    assert.ok(item, `New journey is in the More Actions menu: ${t.k.all('[role="menuitem"]').map((candidate) => textOf(candidate)).join(' | ')}`)
+    assert.ok(item, `New journey is in the More actions menu: ${t.k.all('[role="menuitem"]').map((candidate) => textOf(candidate)).join(' | ')}`)
     await t.k.click(item)
     await until(t, () => pageText(t).includes('New onboarding journey'), 'the sheet')
   }

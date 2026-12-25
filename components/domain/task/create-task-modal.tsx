@@ -29,6 +29,7 @@ import { noteText } from '@/lib/task/sla-default'
 import { cn } from '@/lib/utils'
 import { taskService } from '@/services/task'
 import { PriorityPicker } from './priority-picker'
+import { TaskCustomerField, useTaskCustomer } from './task-customer'
 import { TaskCompetencyInlinePanel } from '@/domain/competency/task-competency-inline-panel'
 import { TaskDocumentsPanel } from './task-documents-panel'
 import { TaskDutyContext } from './task-duty-context'
@@ -251,6 +252,11 @@ export function CreateTaskModal({
   // which is why the predecessor list is scoped to the chosen project.
   const [projects, setProjects] = useState<ProjectRecord[]>([])
   const [projectId, setProjectId] = useState('')
+  // The customer of this task (the Customer Portal): read-only when its plan, project, ticket or event already says it.
+  const customer = useTaskCustomer({
+    open: isOpen, editTaskId, projectId, originalProjectId: original?.project_id ? String(original.project_id) : '',
+    project: projects.find((item) => String(item.id) === String(projectId)),
+  })
   const [workstreams, setWorkstreams] = useState<Workstream[]>([])
   const [workstreamId, setWorkstreamId] = useState('')
   const [projectTasks, setProjectTasks] = useState<EmployeeTaskOption[]>([])
@@ -917,6 +923,7 @@ export function CreateTaskModal({
     carriedSkillNames.current = ''; carriedSkillIds.current = ''
     observerTouched.current = false
     if (attachmentRef.current) attachmentRef.current.value = ''
+    customer.reset()
   }
   function close() {
     const unresolvedCreate = pendingCreateLink.current
@@ -1107,6 +1114,9 @@ export function CreateTaskModal({
       // The scalar id is the fallback when the server sent no list: a project chosen for a task whose id was not read used to be skipped without a word.
       const createdIds = listedIds.length ? listedIds : response.task_id !== undefined && response.task_id !== null && String(response.task_id) ? [String(response.task_id)] : []
       const link = await linkProjectAndDependencies(createdIds)
+      // The hand-set customer, when one was chosen; a refusal is said with the success, since the task is saved.
+      const customerNote = await customer.save(createdIds)
+      const saved = [response.message, customerNote].filter(Boolean).join(' ')
 
       if (titleSource === 'custom' && saveToLibrary && jobRole) {
         await saveTitleToLibrary()
@@ -1131,15 +1141,15 @@ export function CreateTaskModal({
        */
       if (link.failure) {
         if (link.retry) {
-          pendingCreateLink.current = { ids: createdIds, message: response.message, failure: link.failure }
+          pendingCreateLink.current = { ids: createdIds, message: saved, failure: link.failure }
           setError(`${link.failure} ${LINK_RETRY_HINT}`)
           return
         }
-        onCreated?.(`${response.message} ${link.failure}`, { linkFailed: true }); close()
+        onCreated?.(`${saved} ${link.failure}`, { linkFailed: true }); close()
         return
       }
 
-      onCreated?.(link.note ? `${response.message} ${link.note}` : response.message); close()
+      onCreated?.(link.note ? `${saved} ${link.note}` : saved); close()
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to create task.') }
     finally { setSaving(false) }
   }
@@ -1236,6 +1246,10 @@ export function CreateTaskModal({
           notes.push(`the attachment upload failed (${reason instanceof Error ? reason.message : 'unknown error'})`)
         }
       }
+
+      // 5. Customer.
+      const customerNote = await customer.save([editTaskId])
+      if (customerNote) notes.push(customerNote)
 
       const savedMessage = [response.message || 'Task updated.', ...notes].join(' ')
       if (projectFailure) {
@@ -1616,6 +1630,7 @@ export function CreateTaskModal({
          {!taskTitlesLoading && jobRole && !employeeTasks.length && <p className="mt-1.5 text-xs text-muted-foreground">This job role has no catalogue tasks yet — switch to “Custom task”.</p>}
        </div>}</Field>
        <Field label="Task Description" span={4}><textarea value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Add Task Description.." className="min-h-[62px] w-full rounded-lg border bg-background p-3 text-sm" /></Field>
+       <TaskCustomerField customer={customer} className="@2xl/form:col-span-8" />
         </div>
       </SectionGroup>
 
