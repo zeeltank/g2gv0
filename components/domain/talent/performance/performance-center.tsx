@@ -9,14 +9,14 @@
  * domain tabs, the filter bar and More-Filters sheet, Saved Views, the 3 view
  * modes (Employee List / Review Board / Cycle Timeline), bulk actions, server
  * search + sort + paging, the row action menu, the 5 activity tabs and the whole
- * Employee Overview sidebar.
+ * Employee Overview sheet.
  *
  * Tab ids are explicit constants, never derived from the visible labels - that
  * derivation is what silently broke the tabs on two sibling screens.
  */
 
 import * as React from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   Bookmark,
   Calendar,
@@ -30,6 +30,7 @@ import {
   Info,
   KanbanSquare,
   LayoutList,
+  Lock,
   MoreHorizontal,
   Plus,
   Scale,
@@ -83,7 +84,9 @@ import {
 } from '@/hooks/use-performance'
 import {
   performanceService,
+  type CycleOption,
   type CyclePayload,
+  type PerfCycle,
   type PerfKpiIcon,
   type PerfReview,
   type PerfSavedView,
@@ -93,6 +96,7 @@ import {
 import { getLaravelContext } from '@/lib/laravel-context'
 import { POINTS_MAX, POINTS_MIN, scaleOf } from '@/lib/master-setup/rating-scale'
 import { useAuth } from '@/hooks/use-auth'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 
 import {
   AppraisalsTab,
@@ -101,13 +105,11 @@ import {
   CompensationTab,
   GoalsTab,
 } from './performance-tabs'
-import { PerformanceSidebar, type SidebarTabId } from './performance-sidebar'
+import { EmployeeOverviewSheet, type OverviewTabId } from './employee-overview-sheet'
 import { NineBoxGrid } from './nine-box-grid'
-import { tabForPathname } from './performance-route'
 import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
 // A day the product DatePicker hands back, as the "YYYY-MM-DD" text the forms keep and send: the person's own calendar, never UTC.
 import { toIsoDate } from '../onboarding/date-value'
-import { PerformanceWorkflowsPanel } from './performance-workflows-panel'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
 import { MyPerformance } from './my-performance'
 import {
@@ -146,11 +148,15 @@ const MAIN_TABS = [
    * review session; this one is performance against measured capability.
    */
   { id: 'nine-box', label: '9-Box' },
-  /** The same workflow panel the central screen uses, pinned to the Talent module: a tab, like the 9-box, so no menu row or rights grant is needed. */
-  { id: 'workflows', label: 'Workflows' },
 ] as const
 
 type MainTabId = (typeof MAIN_TABS)[number]['id']
+
+/** The tab an address asks for with `?tab=`: one of the tab ids above, or null for anything else (so a stale or mistyped link opens the first tab, Goals). */
+export function readPerformanceTab(raw: string | null | undefined): MainTabId | null {
+  const wanted = (raw ?? '').trim().toLowerCase()
+  return MAIN_TABS.find((tab) => tab.id === wanted)?.id ?? null
+}
 
 const VIEW_MODES = [
   { id: 'list', label: 'Employee List', icon: LayoutList },
@@ -249,6 +255,83 @@ export function calibrationLockPrompt(force: boolean, sessionName?: string | nul
     }
 }
 
+const CYCLE_STATUS_WORD: Record<CycleOption['status'], string> = {
+  draft: 'Draft',
+  active: '',
+  calibration: 'In calibration',
+  closed: 'Closed',
+}
+
+/**
+ * What the cycle selector prints for one cycle: its name and period, and its status in words unless it is the active one ("FY2026 Mid-Year Review (Jan'26-Jun'26) - Closed"), so a person
+ * never works in a closed or draft cycle without being told.
+ */
+export function cycleOptionLabel(cycle: Pick<CycleOption, 'label' | 'period_label' | 'status'>): string {
+  const base = cycle.period_label ? `${cycle.label} (${cycle.period_label})` : cycle.label
+  const word = CYCLE_STATUS_WORD[cycle.status] ?? ''
+  return word ? `${base} - ${word}` : base
+}
+
+/**
+ * Which cycle the screen is on. The person's pick (or the one the address names) stands while the cycle list is still being read and while it is still in the list; once the list says it
+ * is gone (deleted, or a stale link) the API's default takes over (the first active cycle, else the newest). Before any pick the default is used.
+ */
+export function resolveCycleSelection({
+  cycleId,
+  touched,
+  options,
+  defaultCycleId,
+  loading,
+}: {
+  cycleId: string
+  touched: boolean
+  options: { cycles: Array<{ value: string }> } | null
+  defaultCycleId: string | undefined
+  loading: boolean
+}): string {
+  if (!touched) return cycleId || defaultCycleId || ''
+  if (loading || !options) return cycleId
+  return options.cycles.some((cycle) => cycle.value === cycleId) ? cycleId : defaultCycleId ?? ''
+}
+
+const CYCLE_LOCKS = 'Closing a cycle locks its reviews, goals, appraisals, pay and bonus; you can reopen it.'
+
+/** What closing a cycle asks before it runs, in the words of what it does (PerformanceCycleController@close). */
+export function closeCyclePrompt(cycleName: string | undefined, force: boolean) {
+  const name = cycleName?.trim() || 'The cycle'
+  return force
+    ? {
+      title: 'Force-close this review cycle?',
+      description: `${name} is closed even though reviews in it are still unfinished; those reviews stay as they are. ${CYCLE_LOCKS}`,
+      confirmLabel: 'Force close cycle',
+    }
+    : {
+      title: 'Close this review cycle?',
+      description: `${name} is closed to further changes. ${CYCLE_LOCKS} It is refused while reviews are still unfinished; nothing is deleted.`,
+      confirmLabel: 'Close cycle',
+    }
+}
+
+/** Deleting a cycle is refused while any review exists in it (PerformanceCycleController@destroy); the words say so instead of promising a clean-up that never happens. */
+export function deleteCyclePrompt(cycleName: string | undefined) {
+  const name = cycleName?.trim() || 'The cycle'
+  return {
+    title: 'Delete this review cycle?',
+    description: `${name} is removed and this cannot be undone. It is refused while any review exists in it: close the cycle instead.`,
+    confirmLabel: 'Delete cycle',
+  }
+}
+
+/** The way back from a close. */
+export function reopenCyclePrompt(cycleName: string | undefined) {
+  const name = cycleName?.trim() || 'The cycle'
+  return {
+    title: 'Reopen this review cycle?',
+    description: `${name} becomes active again. Its reviews, goals, appraisals, pay and bonus can be changed again.`,
+    confirmLabel: 'Reopen cycle',
+  }
+}
+
 /* ================================================================== *
  * Screen
  * ================================================================== */
@@ -268,23 +351,29 @@ export function PerformanceCenter() {
 
 export function PerformanceManagementCenter() {
   const { user } = useAuth()
-  // Two sidebar rows (Reviews, Compensation) mount this screen; the address says which.
+  // The address can ask for a tab (?tab=), a review cycle (?cycle=) and, once, a dialog (?action=create-cycle).
   const pathname = usePathname()
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const { remember: rememberOpener, onCloseAutoFocus } = useReturnFocus()
 
   /* -- Header state -- */
-  const [cycleId, setCycleId] = React.useState<string>('')
-  const [cycleTouched, setCycleTouched] = React.useState(false)
-  const [activeTab, setActiveTab] = React.useState<MainTabId>(() => tabForPathname(pathname) ?? 'reviews')
-  // The shell can keep this screen mounted while the person moves between the two
-  // rows, so a CHANGE of address re-selects the tab; the same address does not.
-  const [seenPathname, setSeenPathname] = React.useState(pathname)
-  if (seenPathname !== pathname) {
-    setSeenPathname(pathname)
-    const requested = tabForPathname(pathname)
+  const [cycleId, setCycleId] = React.useState<string>(() => searchParams.get('cycle') ?? '')
+  const [cycleTouched, setCycleTouched] = React.useState(() => Boolean(searchParams.get('cycle')))
+  // Goals is the first tab and the one the screen opens on (the owner's decision of 25 Dec 2026): a menu row no longer picks the tab. `?tab=compensation` (or any tab id) opens that tab.
+  const [activeTab, setActiveTab] = React.useState<MainTabId>(() => readPerformanceTab(searchParams.get('tab')) ?? 'goals')
+  // A link that CHANGES ?tab= while the screen stays mounted (a dashboard shortcut) picks the tab again; the same address, or a tab clicked by hand, does not.
+  const tabParam = searchParams.get('tab')
+  const [seenTabParam, setSeenTabParam] = React.useState(tabParam)
+  if (seenTabParam !== tabParam) {
+    setSeenTabParam(tabParam)
+    const requested = readPerformanceTab(tabParam)
     if (requested) setActiveTab(requested)
   }
   const [viewMode, setViewMode] = React.useState<ViewModeId>('list')
   const [refreshKey, setRefreshKey] = React.useState(0)
+  // Bumped after a cycle is created, launched, edited, closed, reopened or deleted: the selector reads the cycle list again, so it never shows a cycle as it was.
+  const [cyclesKey, setCyclesKey] = React.useState(0)
   const [result, setResult] = React.useState<MutationResult | null>(null)
 
   const bumpRefresh = React.useCallback(() => setRefreshKey((value) => value + 1), [])
@@ -301,10 +390,41 @@ export function PerformanceManagementCenter() {
 
   /* -- Filter options + default cycle -- */
   const { options, defaultCycleId, loading: optionsLoading, error: optionsError, retry: retryOptions } =
-    usePerformanceFilters()
+    usePerformanceFilters(cyclesKey)
+  // The lists wait for the first answer of the cycle list: nothing is read for "every cycle" for an instant before the selected cycle is known.
+  const optionsReady = Boolean(options) || !optionsLoading
 
-  // Adopt the API's default cycle once, and only until the user picks one.
-  const effectiveCycleId = cycleTouched ? cycleId : cycleId || defaultCycleId || ''
+  // The selected cycle: the person's pick (or the one the address names) while it still exists, else the API's default - the first active cycle, otherwise the newest.
+  const effectiveCycleId = resolveCycleSelection({ cycleId, touched: cycleTouched, options, defaultCycleId, loading: optionsLoading })
+
+  /** Writes (or removes) one key of the address, without a new history entry: the cycle in the address is what a shared link or a reload comes back to. */
+  const setAddressKey = React.useCallback(
+    (key: string, value: string | null) => {
+      const next = new URLSearchParams(searchParams.toString())
+      if (value) next.set(key, value)
+      else next.delete(key)
+      const here = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/')
+      const query = next.toString()
+      router.replace(query ? `${here}?${query}` : here, { scroll: false })
+    },
+    [pathname, router, searchParams],
+  )
+
+  /**
+   * A write to a cycle. On success the selection is kept where it is (a cycle that was just closed stays selected, with its banner and its Reopen button, instead of the screen jumping to
+   * another cycle) and the cycle list is read again.
+   */
+  const reportCycle = async (operation: Promise<MutationResult>, keepSelection = true) => {
+    const outcome = await report(operation)
+    if (outcome.ok) {
+      if (keepSelection && effectiveCycleId) {
+        setCycleTouched(true)
+        setCycleId(effectiveCycleId)
+      }
+      setCyclesKey((value) => value + 1)
+    }
+    return outcome
+  }
 
   /* -- Shared filter bar (Reviews view) -- */
   const [shared, setShared] = React.useState<SharedFilterState>(INITIAL_SHARED)
@@ -327,22 +447,38 @@ export function PerformanceManagementCenter() {
    * equally heavy teaches people to click through the ones that matter.
    */
   const [confirmation, setConfirmation] = React.useState<
-    { title: string; description: string; confirmLabel: string; run: () => Promise<unknown> } | null
+    { title: string; description: string; confirmLabel: string; run: () => Promise<unknown>; danger: boolean } | null
   >(null)
 
-  /** Wrap a destructive action so it asks before it runs. The button carries the action's own verb. */
-  const confirmThen = (title: string, description: string, run: () => Promise<unknown>, confirmLabel = 'Delete') =>
-    setConfirmation({ title, description, confirmLabel, run })
+  /** Wrap a destructive action so it asks before it runs. The button carries the action's own verb; `danger` false (Reopen) keeps it from looking like a deletion. */
+  const confirmThen = (title: string, description: string, run: () => Promise<unknown>, confirmLabel = 'Delete', danger = true) =>
+    setConfirmation({ title, description, confirmLabel, run, danger })
 
   const [savedViewsOpen, setSavedViewsOpen] = React.useState(false)
   const [actionsOpen, setActionsOpen] = React.useState(false)
   const [cycleDialogOpen, setCycleDialogOpen] = React.useState(false)
+  // The cycle being edited: read from the server when "Edit this cycle" is chosen (the selector only knows a cycle's name, period and status).
+  const [editTarget, setEditTarget] = React.useState<{ state: 'loading' | 'ready'; cycle?: PerfCycle } | null>(null)
   const [launchDialogOpen, setLaunchDialogOpen] = React.useState(false)
   const [teamDetailsOpen, setTeamDetailsOpen] = React.useState(false)
 
   const patchShared = React.useCallback((patch: Partial<SharedFilterState>) => {
     setShared((state) => ({ ...state, ...patch }))
   }, [])
+
+  // `?action=create-cycle` (the Talent dashboard's shortcut) opens the Create dialog once the cycle types have arrived, then leaves the address: it is an instruction, not state.
+  const actionParam = searchParams.get('action')
+  const handledAction = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    if (actionParam !== 'create-cycle') {
+      handledAction.current = null
+      return
+    }
+    if (!optionsReady || handledAction.current === actionParam) return
+    handledAction.current = actionParam
+    setCycleDialogOpen(true)
+    setAddressKey('action', null)
+  }, [actionParam, optionsReady, setAddressKey])
 
   /* -- Per-tab filter state -- */
   const [goalFilters, setGoalFilters] = React.useState({
@@ -405,6 +541,7 @@ export function PerformanceManagementCenter() {
   const { kpis, loading: kpisLoading, error: kpisError, retry: retryKpis } = usePerformanceOverview(
     effectiveCycleId || undefined,
     refreshKey,
+    optionsReady,
   )
 
   const {
@@ -413,86 +550,78 @@ export function PerformanceManagementCenter() {
     loading: reviewsLoading,
     error: reviewsError,
     retry: retryReviews,
-  } = usePerformanceReviews(reviewQuery, refreshKey)
+  } = usePerformanceReviews(reviewQuery, refreshKey, optionsReady)
 
   const {
     columns: boardColumns,
     loading: boardLoading,
     error: boardError,
     retry: retryBoard,
-  } = usePerformanceBoard(reviewQuery, activeTab === 'reviews' && viewMode === 'board', refreshKey)
+  } = usePerformanceBoard(reviewQuery, optionsReady && activeTab === 'reviews' && viewMode === 'board', refreshKey)
 
   const {
     cycles: timelineCycles,
     loading: timelineLoading,
     error: timelineError,
     retry: retryTimeline,
-  } = usePerformanceTimeline(effectiveCycleId || undefined, activeTab === 'reviews' && viewMode === 'timeline', refreshKey)
+  } = usePerformanceTimeline(effectiveCycleId || undefined, optionsReady && activeTab === 'reviews' && viewMode === 'timeline', refreshKey)
 
   const goalsQuery = React.useMemo(
     () => activeFilters({ ...goalFilters, cycle_id: effectiveCycleId }),
     [goalFilters, effectiveCycleId],
   )
-  const goalsState = usePerformanceGoals(goalsQuery, activeTab === 'goals', refreshKey)
+  const goalsState = usePerformanceGoals(goalsQuery, optionsReady && activeTab === 'goals', refreshKey)
 
   const appraisalsQuery = React.useMemo(
     () => activeFilters({ ...appraisalFilters, cycle_id: effectiveCycleId }),
     [appraisalFilters, effectiveCycleId],
   )
-  const appraisalsState = usePerformanceAppraisals(appraisalsQuery, activeTab === 'appraisals', refreshKey)
+  const appraisalsState = usePerformanceAppraisals(appraisalsQuery, optionsReady && activeTab === 'appraisals', refreshKey)
 
   const compQuery = React.useMemo(
     () => activeFilters({ ...compFilters, cycle_id: effectiveCycleId }),
     [compFilters, effectiveCycleId],
   )
-  const compState = usePerformanceCompensation(compQuery, activeTab === 'compensation', refreshKey)
+  const compState = usePerformanceCompensation(compQuery, optionsReady && activeTab === 'compensation', refreshKey)
 
   const bonusQuery = React.useMemo(
     () => activeFilters({ ...bonusFilters, cycle_id: effectiveCycleId }),
     [bonusFilters, effectiveCycleId],
   )
-  const bonusState = usePerformanceBonus(bonusQuery, activeTab === 'bonus', refreshKey)
+  const bonusState = usePerformanceBonus(bonusQuery, optionsReady && activeTab === 'bonus', refreshKey)
 
   const calibrationQuery = React.useMemo(
     () => activeFilters({ ...calibrationFilters, cycle_id: effectiveCycleId }),
     [calibrationFilters, effectiveCycleId],
   )
-  const calibrationState = usePerformanceCalibration(calibrationQuery, activeTab === 'calibration', refreshKey)
+  const calibrationState = usePerformanceCalibration(calibrationQuery, optionsReady && activeTab === 'calibration', refreshKey)
 
   const [openSessionId, setOpenSessionId] = React.useState<number | null>(null)
   const gridState = useCalibrationGrid(openSessionId, refreshKey)
 
-  /* -- Selection + sidebar -- */
+  /* -- Selection + the Employee Overview sheet -- */
   const [selectedIds, setSelectedIds] = React.useState<number[]>([])
   const [activeReviewId, setActiveReviewId] = React.useState<number | null>(null)
-  const [sidebarTab, setSidebarTab] = React.useState<SidebarTabId>('overview')
+  const [overviewTab, setOverviewTab] = React.useState<OverviewTabId>('overview')
   const [activityTab, setActivityTab] = React.useState<ActivityTab>('feed')
-  /**
-   * The design opens the first row's panel by default, but the panel also has an
-   * X. Without this flag the auto-open would fire again on the very next render
-   * and the close button would appear broken.
-   */
-  const [panelDismissed, setPanelDismissed] = React.useState(false)
 
-  if (activeReviewId === null && !panelDismissed && reviews.length > 0) {
-    setActiveReviewId(reviews[0].id)
-  }
+  // The Employee Overview opens only when somebody asks for it - a click on a row name or a board card - and never on its own. It closes with its X, Escape, a click outside, and when
+  // the cycle changes. `opener` is what gets focus back when it closes.
+  const openPanel = React.useCallback(
+    (reviewId: number, opener?: Element | null) => {
+      rememberOpener(opener)
+      setActiveReviewId(reviewId)
+      setOverviewTab('overview')
+    },
+    [rememberOpener],
+  )
 
-  const openPanel = React.useCallback((reviewId: number) => {
-    setPanelDismissed(false)
-    setActiveReviewId(reviewId)
-    setSidebarTab('overview')
-  }, [])
-
-  const closePanel = React.useCallback(() => {
-    setPanelDismissed(true)
-    setActiveReviewId(null)
-  }, [])
+  const closePanel = React.useCallback(() => setActiveReviewId(null), [])
 
   const detailState = useReviewDetail(activeReviewId, refreshKey)
   const activityState = useReviewActivity(activeReviewId, activityTab, refreshKey)
 
-  // Sidebar panel data, loaded only for the tab that is open.
+  // The overview sheet's panel data, loaded only for the tab that is open.
   const sidebarGoals = usePerformanceGoals(
     React.useMemo(
       () =>
@@ -503,7 +632,7 @@ export function PerformanceManagementCenter() {
         }),
       [detailState.detail, effectiveCycleId],
     ),
-    sidebarTab === 'goals' && Boolean(detailState.detail),
+    overviewTab === 'goals' && Boolean(detailState.detail),
     refreshKey,
   )
 
@@ -516,12 +645,12 @@ export function PerformanceManagementCenter() {
         }),
       [detailState.detail],
     ),
-    sidebarTab === 'compensation' && Boolean(detailState.detail),
+    overviewTab === 'compensation' && Boolean(detailState.detail),
     refreshKey,
   )
 
   const sidebarAttachments = useReviewActivity(
-    sidebarTab === 'docs' ? activeReviewId : null,
+    overviewTab === 'docs' ? activeReviewId : null,
     'attachments',
     refreshKey,
   )
@@ -533,11 +662,44 @@ export function PerformanceManagementCenter() {
    * name it does not know. The grid keeps whichever tab's views were last
    * loaded, which nothing on that tab reads.
    */
-  const savedViewsTab: PerfTab = activeTab === 'nine-box' || activeTab === 'workflows' ? 'reviews' : activeTab
+  const savedViewsTab: PerfTab = activeTab === 'nine-box' ? 'reviews' : activeTab
   const savedViewsState = useSavedViews(savedViewsTab, refreshKey)
   const mutations = usePerformanceMutations()
 
   const activeCycle = options?.cycles.find((cycle) => cycle.value === effectiveCycleId)
+  // A closed cycle is locked on the server (its reviews, goals, appraisals, pay and bonus): the buttons that would change it are switched off and a banner says why.
+  const cycleClosed = activeCycle?.status === 'closed'
+
+  const askReopen = () => {
+    const prompt = reopenCyclePrompt(activeCycle?.label)
+    confirmThen(prompt.title, prompt.description, () => reportCycle(mutations.reopenCycle(Number(effectiveCycleId))), prompt.confirmLabel, false)
+  }
+
+  const askEdit = async () => {
+    setEditTarget({ state: 'loading' })
+    try {
+      const response = await performanceService.getCycle(getLaravelContext(user), Number(effectiveCycleId))
+      setEditTarget({ state: 'ready', cycle: response.data })
+    } catch (error) {
+      setEditTarget(null)
+      setResult({ ok: false, message: error instanceof Error ? error.message : 'The review cycle could not be loaded.' })
+    }
+  }
+
+  /** "Open review" on the 9-Box: the person's review in the cycle the grid read (else their latest rated one), in the Employee Overview. */
+  const openReviewOf = async (person: { userId: number; name: string; cycleId: string | null }) => {
+    try {
+      const response = await performanceService.getReviews(getLaravelContext(user), { user_id_filter: String(person.userId), per_page: 50 })
+      const rows = response.data
+      const inCycle = person.cycleId ? rows.find((row) => String(row.cycle_id) === person.cycleId) : undefined
+      const latestRated = [...rows].filter((row) => row.manager_rating !== null).sort((a, b) => b.id - a.id)[0]
+      const chosen = inCycle ?? latestRated ?? rows[0]
+      if (chosen) openPanel(chosen.id)
+      else setResult({ ok: false, message: `No review of ${person.name} was found.` })
+    } catch (error) {
+      setResult({ ok: false, message: error instanceof Error ? error.message : `The review of ${person.name} could not be loaded.` })
+    }
+  }
 
   /* -- Handlers -- */
 
@@ -610,24 +772,20 @@ export function PerformanceManagementCenter() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="w-[240px]">
-              {optionsLoading ? (
+            <div className="w-full sm:w-[320px]">
+              {optionsLoading && !options ? (
                 <Skeleton className="h-10 w-full" />
               ) : (
                 <Select
                   value={effectiveCycleId}
                   placeholder="Select review cycle"
-                  options={
-                    options?.cycles.map((cycle) => ({
-                      value: cycle.value,
-                      label: cycle.period_label ? `${cycle.label} (${cycle.period_label})` : cycle.label,
-                    })) ?? []
-                  }
+                  options={options?.cycles.map((cycle) => ({ value: cycle.value, label: cycleOptionLabel(cycle) })) ?? []}
                   onChange={(value) => {
                     setCycleTouched(true)
                     setCycleId(value)
                     setActiveReviewId(null)
                     setSelectedIds([])
+                    setAddressKey('cycle', value)
                   }}
                   aria-label="Review cycle"
                 />
@@ -642,41 +800,57 @@ export function PerformanceManagementCenter() {
               {actionsOpen && (
                 <>
                   <div className="fixed inset-0 z-20" onClick={() => setActionsOpen(false)} />
-                  <div className="absolute right-0 top-11 z-30 w-60 overflow-hidden rounded-lg border bg-background shadow-lg">
+                  <div className="absolute right-0 top-11 z-30 w-64 overflow-hidden rounded-lg border bg-background shadow-lg">
                     <MenuItem
                       label="Launch reviews for this cycle"
-                      disabled={!effectiveCycleId}
+                      disabled={!effectiveCycleId || cycleClosed}
                       onSelect={() => {
                         setActionsOpen(false)
                         setLaunchDialogOpen(true)
                       }}
                     />
                     <MenuItem
-                      label="Close this cycle"
+                      label="Edit this cycle"
                       disabled={!effectiveCycleId || mutations.saving}
                       onSelect={() => {
                         setActionsOpen(false)
+                        void askEdit()
+                      }}
+                    />
+                    <MenuItem
+                      label="Close this cycle"
+                      disabled={!effectiveCycleId || cycleClosed || mutations.saving}
+                      onSelect={() => {
+                        setActionsOpen(false)
+                        const prompt = closeCyclePrompt(activeCycle?.label, false)
                         confirmThen(
-                          'Close this review cycle?',
-                          `${activeCycle?.label ?? 'The cycle'} is closed to further changes. `
-                            + 'It is refused while reviews are still open; nothing is deleted.',
-                          () => report(mutations.closeCycle(Number(effectiveCycleId))),
-                          'Close cycle',
+                          prompt.title,
+                          prompt.description,
+                          () => reportCycle(mutations.closeCycle(Number(effectiveCycleId))),
+                          prompt.confirmLabel,
                         )
                       }}
                     />
                     <MenuItem
                       label="Close this cycle (force)"
-                      disabled={!effectiveCycleId || mutations.saving}
+                      disabled={!effectiveCycleId || cycleClosed || mutations.saving}
                       onSelect={() => {
                         setActionsOpen(false)
+                        const prompt = closeCyclePrompt(activeCycle?.label, true)
                         confirmThen(
-                          'Force-close this review cycle?',
-                          `${activeCycle?.label ?? 'The cycle'} is closed even though reviews in it are `
-                            + 'still unfinished. Those reviews stay as they are and can no longer move forward.',
-                          () => report(mutations.closeCycle(Number(effectiveCycleId), true)),
-                          'Force close cycle',
+                          prompt.title,
+                          prompt.description,
+                          () => reportCycle(mutations.closeCycle(Number(effectiveCycleId), true)),
+                          prompt.confirmLabel,
                         )
+                      }}
+                    />
+                    <MenuItem
+                      label="Reopen this cycle"
+                      disabled={!cycleClosed || mutations.saving}
+                      onSelect={() => {
+                        setActionsOpen(false)
+                        askReopen()
                       }}
                     />
                     <MenuItem
@@ -684,6 +858,7 @@ export function PerformanceManagementCenter() {
                       onSelect={() => {
                         setActionsOpen(false)
                         bumpRefresh()
+                        setCyclesKey((value) => value + 1)
                       }}
                     />
                     <MenuItem
@@ -692,16 +867,19 @@ export function PerformanceManagementCenter() {
                       disabled={!effectiveCycleId || mutations.saving}
                       onSelect={() => {
                         setActionsOpen(false)
+                        const prompt = deleteCyclePrompt(activeCycle?.label)
                         confirmThen(
-                          'Delete this review cycle?',
-                          'The cycle and the reviews, goals and appraisals recorded against it '
-                            + 'are removed. This cannot be undone.',
-                          () => report(mutations.deleteCycle(Number(effectiveCycleId))).then((outcome) => {
+                          prompt.title,
+                          prompt.description,
+                          () => reportCycle(mutations.deleteCycle(Number(effectiveCycleId)), false).then((outcome) => {
                             if (outcome.ok) {
                               setCycleTouched(false)
                               setCycleId('')
+                              setActiveReviewId(null)
+                              setAddressKey('cycle', null)
                             }
                           }),
+                          prompt.confirmLabel,
                         )
                       }}
                     />
@@ -717,6 +895,24 @@ export function PerformanceManagementCenter() {
         </div>
 
         {result && <div className="mb-4"><ResultBanner result={result} onDismiss={() => setResult(null)} /></div>}
+
+        {cycleClosed && (
+          <div
+            role="status"
+            data-testid="cycle-closed-banner"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
+          >
+            <p className="flex items-start gap-2 text-sm text-foreground">
+              <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>
+                <span className="font-medium">{activeCycle?.label} is closed.</span> Its reviews, goals, appraisals, pay and bonus are locked. Reopen it to make changes.
+              </span>
+            </p>
+            <Button variant="outline" size="sm" disabled={mutations.saving} onClick={askReopen}>
+              Reopen cycle
+            </Button>
+          </div>
+        )}
 
         {optionsError && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card px-4 py-3">
@@ -782,13 +978,15 @@ export function PerformanceManagementCenter() {
 
         {/* ============================ Main layout =========================== */}
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          <div className={cn('flex flex-col gap-5', activeReviewId ? 'xl:col-span-9' : 'xl:col-span-12')}>
+          <div className="flex flex-col gap-5 xl:col-span-12">
             {/* Domain tabs */}
-            <div className="flex items-center gap-6 overflow-x-auto border-b border-border custom-scrollbar">
+            <div role="tablist" aria-label="Performance sections" className="flex items-center gap-6 overflow-x-auto border-b border-border custom-scrollbar">
               {MAIN_TABS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
                     'flex shrink-0 items-center gap-2 pb-3 text-sm font-semibold transition-colors',
@@ -946,6 +1144,7 @@ export function PerformanceManagementCenter() {
                     managers={options?.managers ?? []}
                     stages={options?.stages ?? []}
                     saving={mutations.saving}
+                    locked={cycleClosed}
                     onRun={(action, extra) =>
                       report(mutations.bulkReviews(selectedIds, action, extra)).then((outcome) => {
                         if (outcome.ok) setSelectedIds([])
@@ -1082,8 +1281,9 @@ export function PerformanceManagementCenter() {
                                 selected={selectedIds.includes(review.id)}
                                 isActive={review.id === activeReviewId}
                                 saving={mutations.saving}
+                                locked={cycleClosed}
                                 onToggle={() => toggleRow(review.id)}
-                                onOpen={() => openPanel(review.id)}
+                                onOpen={(opener) => openPanel(review.id, opener)}
                                 onAdvance={() => report(mutations.advanceReview(review.id))}
                                 onRemind={() => report(mutations.sendReminder(review.id))}
                                 onComplete={() => report(mutations.advanceReview(review.id, { stage: 'completed' }))}
@@ -1117,6 +1317,7 @@ export function PerformanceManagementCenter() {
                     retry={retryBoard}
                     activeReviewId={activeReviewId}
                     saving={mutations.saving}
+                    locked={cycleClosed}
                     onOpen={openPanel}
                     onAdvance={(id) => report(mutations.advanceReview(id))}
                   />
@@ -1133,6 +1334,7 @@ export function PerformanceManagementCenter() {
                       setCycleTouched(true)
                       setCycleId(id)
                       setActiveReviewId(null)
+                      setAddressKey('cycle', id)
                     }}
                   />
                 )}
@@ -1266,6 +1468,9 @@ export function PerformanceManagementCenter() {
                     filters, cycle or pagination with the review tabs. */}
                 <NineBoxGrid
                   names={Object.fromEntries((options?.employees ?? []).map((employee) => [employee.value, employee.label]))}
+                  cycleId={effectiveCycleId || undefined}
+                  cycleName={activeCycle?.label}
+                  onOpenReview={(person) => void openReviewOf(person)}
                 />
               </div>
             )}
@@ -1307,47 +1512,7 @@ export function PerformanceManagementCenter() {
                 cycleId={effectiveCycleId || undefined}
               />
             )}
-            {activeTab === 'workflows' && <PerformanceWorkflowsPanel />}
           </div>
-
-          {/* ============================== Sidebar ============================== */}
-          {activeReviewId && (
-            <div className="flex h-full flex-col gap-4 xl:col-span-3">
-              <PerformanceSidebar
-                detail={detailState.detail}
-                team={detailState.team}
-                loading={detailState.loading}
-                error={detailState.error}
-                activeTab={sidebarTab}
-                onTabChange={setSidebarTab}
-                onClose={closePanel}
-                goals={sidebarGoals.goals}
-                goalsLoading={sidebarGoals.loading}
-                compensation={sidebarComp.revisions}
-                compensationLoading={sidebarComp.loading}
-                attachments={sidebarAttachments.attachments}
-                attachmentsLoading={sidebarAttachments.loading}
-                notes={activityState.notes.filter((note) => note.note_type === 'note')}
-                onSendReminder={() => activeReviewId && report(mutations.sendReminder(activeReviewId))}
-                onViewReview={() => {
-                  setActivityTab('feed')
-                  setSidebarTab('reviews')
-                }}
-                onAddNote={(body) => activeReviewId && report(mutations.createNote(activeReviewId, body, 'note'))}
-                onAdvanceStage={() => activeReviewId && report(mutations.advanceReview(activeReviewId))}
-                onOpenTeamDetails={() => setTeamDetailsOpen(true)}
-                onSelectReview={openPanel}
-                onSaveRatings={async (payload) => {
-                  if (!activeReviewId) return
-                  // mutations.updateReview has existed since the module was built
-                  // with nothing calling it - PUT /performance/reviews/{id} is the
-                  // only path that can set a self or manager rating.
-                  await report(mutations.updateReview(activeReviewId, payload))
-                }}
-                saving={mutations.saving}
-              />
-            </div>
-          )}
         </div>
       </div>
 
@@ -1377,7 +1542,7 @@ export function PerformanceManagementCenter() {
           <AlertDialogFooter>
             <Button variant="outline" onClick={() => setConfirmation(null)}>Cancel</Button>
             <Button
-              variant="destructive"
+              variant={confirmation?.danger === false ? 'default' : 'destructive'}
               onClick={() => {
                 const action = confirmation?.run
                 // Closed BEFORE running, so a slow delete cannot be confirmed twice.
@@ -1390,6 +1555,42 @@ export function PerformanceManagementCenter() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <EmployeeOverviewSheet
+        open={activeReviewId !== null}
+        detail={detailState.detail}
+        team={detailState.team}
+        loading={detailState.loading}
+        error={detailState.error}
+        activeTab={overviewTab}
+        onTabChange={setOverviewTab}
+        onClose={closePanel}
+        onCloseAutoFocus={onCloseAutoFocus}
+        goals={sidebarGoals.goals}
+        goalsLoading={sidebarGoals.loading}
+        compensation={sidebarComp.revisions}
+        compensationLoading={sidebarComp.loading}
+        attachments={sidebarAttachments.attachments}
+        attachmentsLoading={sidebarAttachments.loading}
+        notes={activityState.notes.filter((note) => note.note_type === 'note')}
+        onSendReminder={() => activeReviewId && report(mutations.sendReminder(activeReviewId))}
+        onAddNote={(body) => activeReviewId && report(mutations.createNote(activeReviewId, body, 'note'))}
+        onAdvanceStage={() => activeReviewId && report(mutations.advanceReview(activeReviewId))}
+        onOpenTeamDetails={() => setTeamDetailsOpen(true)}
+        onSelectReview={(reviewId) => {
+          setActiveReviewId(reviewId)
+          setOverviewTab('overview')
+        }}
+        onSaveRatings={async (payload) => {
+          if (!activeReviewId) return
+          // mutations.updateReview has existed since the module was built
+          // with nothing calling it - PUT /performance/reviews/{id} is the
+          // only path that can set a self or manager rating.
+          await report(mutations.updateReview(activeReviewId, payload))
+        }}
+        saving={mutations.saving}
+        locked={cycleClosed}
+      />
 
       <CreateCycleDialog
         open={cycleDialogOpen}
@@ -1417,8 +1618,9 @@ export function PerformanceManagementCenter() {
             setCycleTouched(true)
             setCycleId(String(newCycleId))
             setActiveReviewId(null)
+            setAddressKey('cycle', String(newCycleId))
             bumpRefresh()
-            retryOptions()
+            setCyclesKey((value) => value + 1)
           } catch (error) {
             setResult({
               ok: false,
@@ -1430,6 +1632,21 @@ export function PerformanceManagementCenter() {
         }}
       />
 
+      <CreateCycleDialog
+        open={editTarget?.state === 'ready'}
+        cycle={editTarget?.cycle ?? null}
+        cycleTypes={options?.cycle_types ?? []}
+        defaultPoints={scaleOf(options?.default_rating_scale_max)}
+        saving={mutations.saving}
+        onClose={() => setEditTarget(null)}
+        onSubmit={async (payload) => {
+          const outcome = await reportCycle(mutations.updateCycle(Number(editTarget?.cycle?.id), payload))
+          // The server's own sentence for a refusal stays in the dialog, where the person is looking; a saved cycle closes it.
+          if (outcome.ok) setEditTarget(null)
+          return outcome
+        }}
+      />
+
       <LaunchDialog
         open={launchDialogOpen}
         cycleName={activeCycle?.label ?? ''}
@@ -1438,7 +1655,7 @@ export function PerformanceManagementCenter() {
         saving={mutations.saving}
         onClose={() => setLaunchDialogOpen(false)}
         onSubmit={(payload) => {
-          report(mutations.launchCycle(Number(effectiveCycleId), payload))
+          void reportCycle(mutations.launchCycle(Number(effectiveCycleId), payload))
           setLaunchDialogOpen(false)
         }}
       />
@@ -1487,6 +1704,7 @@ function ReviewRow({
   selected,
   isActive,
   saving,
+  locked,
   onToggle,
   onOpen,
   onAdvance,
@@ -1498,29 +1716,44 @@ function ReviewRow({
   selected: boolean
   isActive: boolean
   saving: boolean
+  /** The review's cycle is closed: nothing on it can be changed. */
+  locked: boolean
   onToggle: () => void
-  onOpen: () => void
+  /** `opener` is the name button of the row: it gets focus back when the overview closes. */
+  onOpen: (opener?: Element | null) => void
   onAdvance: () => void
   onRemind: () => void
   onComplete: () => void
   onRemove: () => void
 }) {
   const [menuOpen, setMenuOpen] = React.useState(false)
+  const nameButton = React.useRef<HTMLButtonElement>(null)
 
   return (
     <TableRow
       className={cn('cursor-pointer hover:bg-muted/10', isActive && 'bg-primary/5')}
-      onClick={onOpen}
+      onClick={() => onOpen(nameButton.current)}
     >
       <TableCell className="pl-4" onClick={(event) => event.stopPropagation()}>
         <Checkbox checked={selected} onCheckedChange={onToggle} aria-label={`Select ${review.employee.name}`} />
       </TableCell>
       <TableCell>
-        <EmployeeCell
-          name={review.employee.name}
-          initials={review.employee.initials}
-          employeeNo={review.employee.employee_no}
-        />
+        <button
+          ref={nameButton}
+          type="button"
+          aria-label={`Open the overview of ${review.employee.name}`}
+          onClick={(event) => {
+            event.stopPropagation()
+            onOpen(event.currentTarget)
+          }}
+          className="rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <EmployeeCell
+            name={review.employee.name}
+            initials={review.employee.initials}
+            employeeNo={review.employee.employee_no}
+          />
+        </button>
       </TableCell>
       <TableCell className="text-sm text-foreground/80">{review.department ?? '—'}</TableCell>
       <TableCell className="text-sm text-foreground/80">{review.manager ?? 'Not assigned'}</TableCell>
@@ -1568,12 +1801,12 @@ function ReviewRow({
                   label="Open employee overview"
                   onSelect={() => {
                     setMenuOpen(false)
-                    onOpen()
+                    onOpen(nameButton.current)
                   }}
                 />
                 <MenuItem
                   label="Advance to next stage"
-                  disabled={review.stage === 'completed' || saving}
+                  disabled={review.stage === 'completed' || saving || locked}
                   onSelect={() => {
                     setMenuOpen(false)
                     onAdvance()
@@ -1581,7 +1814,7 @@ function ReviewRow({
                 />
                 <MenuItem
                   label="Mark completed"
-                  disabled={review.stage === 'completed' || saving}
+                  disabled={review.stage === 'completed' || saving || locked}
                   onSelect={() => {
                     setMenuOpen(false)
                     onComplete()
@@ -1589,7 +1822,7 @@ function ReviewRow({
                 />
                 <MenuItem
                   label="Record reminder activity"
-                  disabled={saving}
+                  disabled={saving || locked}
                   onSelect={() => {
                     setMenuOpen(false)
                     onRemind()
@@ -1598,7 +1831,7 @@ function ReviewRow({
                 <MenuItem
                   label="Remove from cycle"
                   danger
-                  disabled={saving}
+                  disabled={saving || locked}
                   onSelect={() => {
                     setMenuOpen(false)
                     onRemove()
@@ -1618,12 +1851,15 @@ export function BulkActionsBar({
   managers,
   stages,
   saving,
+  locked = false,
   onRun,
 }: {
   selectedIds: number[]
   managers: Array<{ value: string; label: string }>
   stages: Array<{ value: string; label: string }>
   saving: boolean
+  /** The selected cycle is closed: no bulk action can run. */
+  locked?: boolean
   onRun: (
     action: 'advance' | 'remind' | 'assign_manager' | 'set_due_date' | 'complete',
     extra?: { stage?: ReviewStage; manager_id?: number; due_date?: string },
@@ -1635,7 +1871,7 @@ export function BulkActionsBar({
   const [targetStage, setTargetStage] = React.useState('')
   const [moreOpen, setMoreOpen] = React.useState(false)
 
-  const disabled = selectedIds.length === 0 || saving
+  const disabled = selectedIds.length === 0 || saving || locked
 
   const run = () => {
     if (!action) return
@@ -1765,6 +2001,7 @@ function ReviewBoard({
   retry,
   activeReviewId,
   saving,
+  locked,
   onOpen,
   onAdvance,
 }: {
@@ -1780,7 +2017,8 @@ function ReviewBoard({
   retry: () => void
   activeReviewId: number | null
   saving: boolean
-  onOpen: (id: number) => void
+  locked: boolean
+  onOpen: (id: number, opener?: Element | null) => void
   onAdvance: (id: number) => void
 }) {
   if (loading) {
@@ -1827,7 +2065,7 @@ function ReviewBoard({
             <button
               key={card.id}
               type="button"
-              onClick={() => onOpen(card.id)}
+              onClick={(event) => onOpen(card.id, event.currentTarget)}
               className={cn(
                 'flex flex-col gap-2 rounded-lg border bg-background p-2.5 text-left transition-colors hover:border-primary/40',
                 card.id === activeReviewId && 'border-primary/50 ring-1 ring-primary/20',
@@ -1850,13 +2088,13 @@ function ReviewBoard({
                 <span
                   role="button"
                   tabIndex={0}
-                  aria-disabled={saving}
+                  aria-disabled={saving || locked}
                   onClick={(event) => {
                     event.stopPropagation()
-                    if (!saving) onAdvance(card.id)
+                    if (!saving && !locked) onAdvance(card.id)
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !saving) {
+                    if (event.key === 'Enter' && !saving && !locked) {
                       event.stopPropagation()
                       onAdvance(card.id)
                     }
@@ -2622,8 +2860,33 @@ function MoreFiltersSheet({
   )
 }
 
+/** A day the server sent ("2026-01-05" or "2026-01-05 00:00:00") as the "YYYY-MM-DD" text the date fields keep. */
+const dayOf = (value: string | null | undefined) => (value ?? '').slice(0, 10)
+
+/** The form of a cycle: blank for a new one, the cycle's own values for one being edited. */
+function cycleForm(cycle: PerfCycle | null | undefined, defaultPoints: number) {
+  return {
+    name: cycle?.name ?? '',
+    code: cycle?.code ?? '',
+    cycle_type: (cycle?.cycle_type ?? 'annual') as string,
+    description: cycle?.description ?? '',
+    period_start: dayOf(cycle?.period_start),
+    period_end: dayOf(cycle?.period_end),
+    self_review_due: dayOf(cycle?.self_review_due),
+    manager_review_due: dayOf(cycle?.manager_review_due),
+    calibration_due: dayOf(cycle?.calibration_due),
+    final_review_due: dayOf(cycle?.final_review_due),
+    rating_scale_max: String(cycle?.rating_scale_max ?? defaultPoints),
+  }
+}
+
+/**
+ * Create a review cycle, or - with `cycle` - edit one: its name, code, type, dates, scale and description. The status is not here: a cycle moves between draft, active and closed only
+ * through Launch, Close and Reopen. `onSubmit` may answer `{ ok: false, message }` (a refusal from the server, in its own words): the dialog stays open and says it.
+ */
 export function CreateCycleDialog({
   open,
+  cycle = null,
   cycleTypes,
   defaultPoints,
   saving,
@@ -2631,26 +2894,17 @@ export function CreateCycleDialog({
   onSubmit,
 }: {
   open: boolean
+  /** The cycle being edited; absent for a new one. */
+  cycle?: PerfCycle | null
   cycleTypes: Array<{ value: string; label: string }>
   /** The points a new cycle starts on: the organisation's own number (Master setup > Performance rating scale), which the server sends with the options. */
   defaultPoints: number
   saving: boolean
   onClose: () => void
-  onSubmit: (payload: CyclePayload, launchNow: boolean) => void
+  onSubmit: (payload: CyclePayload, launchNow: boolean) => void | Promise<{ ok: boolean; message: string } | void>
 }) {
-  const [form, setForm] = React.useState({
-    name: '',
-    code: '',
-    cycle_type: 'annual',
-    description: '',
-    period_start: '',
-    period_end: '',
-    self_review_due: '',
-    manager_review_due: '',
-    calibration_due: '',
-    final_review_due: '',
-    rating_scale_max: String(defaultPoints),
-  })
+  const editing = cycle !== null
+  const [form, setForm] = React.useState(() => cycleForm(cycle, defaultPoints))
   const [launchNow, setLaunchNow] = React.useState(true)
   const [validationError, setValidationError] = React.useState<string | null>(null)
   const [lastOpen, setLastOpen] = React.useState(open)
@@ -2660,23 +2914,11 @@ export function CreateCycleDialog({
     if (open) {
       setValidationError(null)
       setLaunchNow(true)
-      setForm({
-        name: '',
-        code: '',
-        cycle_type: 'annual',
-        description: '',
-        period_start: '',
-        period_end: '',
-        self_review_due: '',
-        manager_review_due: '',
-        calibration_due: '',
-        final_review_due: '',
-        rating_scale_max: String(defaultPoints),
-      })
+      setForm(cycleForm(cycle, defaultPoints))
     }
   }
 
-  const submit = () => {
+  const submit = async () => {
     if (!form.name.trim()) {
       setValidationError('A cycle name is required.')
       return
@@ -2687,30 +2929,34 @@ export function CreateCycleDialog({
       return
     }
 
-    onSubmit(
+    const outcome = await onSubmit(
       {
         name: form.name.trim(),
         code: form.code || null,
         cycle_type: form.cycle_type as CyclePayload['cycle_type'],
         description: form.description || null,
-        period_start: form.period_start || null,
-        period_end: form.period_end || null,
-        self_review_due: form.self_review_due || null,
-        manager_review_due: form.manager_review_due || null,
-        calibration_due: form.calibration_due || null,
-        final_review_due: form.final_review_due || null,
+        period_start: dayOf(form.period_start) || null,
+        period_end: dayOf(form.period_end) || null,
+        self_review_due: dayOf(form.self_review_due) || null,
+        manager_review_due: dayOf(form.manager_review_due) || null,
+        calibration_due: dayOf(form.calibration_due) || null,
+        final_review_due: dayOf(form.final_review_due) || null,
         rating_scale_max: Number(form.rating_scale_max || defaultPoints),
-        status: launchNow ? 'active' : 'draft',
+        // Only a new cycle names its status; an edit leaves it to Launch, Close and Reopen.
+        ...(editing ? {} : { status: launchNow ? ('active' as const) : ('draft' as const) }),
       },
-      launchNow,
+      editing ? false : launchNow,
     )
+
+    // A refusal from the server (a 422 carries its own sentence) is shown here, where the person is looking, and the dialog stays open.
+    if (outcome && outcome.ok === false) setValidationError(outcome.message)
   }
 
   return (
     <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Create Review Cycle</DialogTitle>
+          <DialogTitle>{editing ? 'Edit review cycle' : 'Create Review Cycle'}</DialogTitle>
         </DialogHeader>
 
         <div className="grid max-h-[60vh] gap-4 overflow-y-auto py-2 sm:grid-cols-2 custom-scrollbar">
@@ -2789,10 +3035,16 @@ export function CreateCycleDialog({
             />
           </div>
 
-          <label className="flex items-center gap-2 text-sm text-foreground sm:col-span-2">
-            <Checkbox checked={launchNow} onCheckedChange={() => setLaunchNow((value) => !value)} />
-            Launch immediately to every employee (creates one review per employee)
-          </label>
+          {editing ? (
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              The status is not changed here: a cycle becomes active when it is launched and closed or reopened from the Actions menu. A cycle that already has ratings keeps its scale.
+            </p>
+          ) : (
+            <label className="flex items-center gap-2 text-sm text-foreground sm:col-span-2">
+              <Checkbox checked={launchNow} onCheckedChange={() => setLaunchNow((value) => !value)} />
+              Launch immediately to every employee (creates one review per employee)
+            </label>
+          )}
         </div>
 
         {validationError && <p className="text-xs font-semibold text-destructive">{validationError}</p>}
@@ -2801,8 +3053,8 @@ export function CreateCycleDialog({
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={saving}>
-            {launchNow ? 'Create & Launch' : 'Create Draft'}
+          <Button onClick={() => void submit()} disabled={saving}>
+            {editing ? 'Save changes' : launchNow ? 'Create & Launch' : 'Create Draft'}
           </Button>
         </DialogFooter>
       </DialogContent>

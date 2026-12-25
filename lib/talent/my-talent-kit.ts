@@ -47,9 +47,10 @@ export const ALL_LINKS = [
   '/module/talent-management/performance-reviews-and-appraisals',
 ]
 
-export async function myTalentScreen(opts: { role?: string; respond?: Responder; links?: string[]; pathname?: string; userId?: number } = {}) {
+export async function myTalentScreen(opts: { role?: string; respond?: Responder; links?: string[]; pathname?: string; search?: string; userId?: number } = {}) {
   const k = await kit()
-  const router = await routerHarness('', opts.pathname ?? '/module/talent-management/onboarding')
+  // `search` is the address's query ("tab=candidates"): a screen that reads ?tab= or ?action= is opened the way a link opens it. Empty unless a test says otherwise.
+  const router = await routerHarness(opts.search ?? '', opts.pathname ?? '/module/talent-management/onboarding')
   // `require`, not `import()`: the screens load these through the same loader, and a dynamic import would give this file a second copy of each module.
   /* eslint-disable @typescript-eslint/no-require-imports */
   const { AuthContext } = require('../../components/auth/gtg-auth') as typeof import('../../components/auth/gtg-auth')

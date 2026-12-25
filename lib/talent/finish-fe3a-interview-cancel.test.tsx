@@ -182,6 +182,7 @@ async function openScreen(role: string, options: { interviews?: () => unknown[];
   const screen = await myTalentScreen({
     role,
     pathname: '/module/talent-management/recruitment',
+    search: 'tab=candidates',
     respond: async (call) => {
       if (call.method === 'GET' && call.path.endsWith('/interview-details')) return { message: 'ok', data: interviews() }
       const own = options.respond ? await options.respond(call) : undefined

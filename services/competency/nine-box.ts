@@ -49,6 +49,15 @@ export interface NineBoxEmployee {
    */
   competencies_unverified?: number
   competencies_stale?: number
+  /**
+   * Where the person works, for the Department / Center / Role filters (UI rework, 25 Dec 2026). A current back end always sends all five (null when it does not know); an older
+   * one sends none of them, which reads as null too, which is why they are optional here. `center_id` is the id the Center filter compares, `center` its name.
+   */
+  department_id?: number | null
+  department?: string | null
+  jobrole?: string | null
+  center_id?: number | null
+  center?: string | null
 }
 
 export interface NineBox {
@@ -81,6 +90,10 @@ export const nineBoxService = {
    * performance rating, so it is not a self-service view. The UI does not
    * police that; the server returns 403.
    */
-  get: (context: LaravelContext) =>
-    apiClient.get<Envelope>('/competency/nine-box', withLaravelParams(context)),
+  get: (context: LaravelContext, options: { cycleId?: string | number | null } = {}) =>
+    apiClient.get<Envelope>(
+      '/competency/nine-box',
+      // "Rating from: Selected cycle" asks for that cycle's review of each person; without it the answer is the latest rated review, as it always was.
+      withLaravelParams(context, options.cycleId ? { cycle_id: String(options.cycleId) } : undefined),
+    ),
 }

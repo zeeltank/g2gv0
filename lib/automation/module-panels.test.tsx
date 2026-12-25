@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { afterEach, describe, it, mock } from 'node:test'
 import { disposeAll } from '../scaffolds/dom-test-kit'
 import { automationRow } from './fixtures'
@@ -15,7 +15,6 @@ afterEach(async () => {
 const PANELS = [
   { name: 'HrWorkflowsPanel', file: '../../components/domain/main-dashboard/hr/hr-workflows-panel', module: 'hrms', other: 'lms', host: 'components/domain/main-dashboard/hr/hr-dashboard.tsx', tag: '<HrWorkflowsPanel />' },
   { name: 'CapabilityWorkflowsPanel', file: '../../components/domain/competency/capability-workflows-panel', module: 'competency', other: 'hrms', host: 'components/domain/competency/cm-command-center.tsx', tag: '<CapabilityWorkflowsPanel />' },
-  { name: 'PerformanceWorkflowsPanel', file: '../../components/domain/talent/performance/performance-workflows-panel', module: 'talent', other: 'lms', host: 'components/domain/talent/performance/performance-center.tsx', tag: '<PerformanceWorkflowsPanel />' },
   { name: 'LmsWorkflowsPanel', file: '../../components/domain/lms/dashboard/lms-workflows-panel', module: 'lms', other: 'hrms', host: 'components/domain/lms/dashboard/lms-dashboard.tsx', tag: '<LmsWorkflowsPanel />' },
 ] as const
 
@@ -68,10 +67,10 @@ describe('module screens embed the one workflow panel', () => {
     })
   }
 
-  it('the Performance centre offers the panel as the Workflows tab and keeps saved views on the reviews list', () => {
+  it('the Performance centre has no Workflows tab (the central Workflows module owns them) and keeps saved views on the reviews list', () => {
     const source = readFileSync(new URL('../../components/domain/talent/performance/performance-center.tsx', import.meta.url), 'utf8')
-    assert.match(source, /\{ id: 'workflows', label: 'Workflows' \}/)
-    assert.match(source, /activeTab === 'workflows' && <PerformanceWorkflowsPanel \/>/)
-    assert.match(source, /activeTab === 'nine-box' \|\| activeTab === 'workflows' \? 'reviews' : activeTab/)
+    assert.doesNotMatch(source, /id: 'workflows'|label: 'Workflows'|PerformanceWorkflowsPanel|performance-workflows-panel/)
+    assert.match(source, /activeTab === 'nine-box' \? 'reviews' : activeTab/)
+    assert.equal(existsSync(new URL('../../components/domain/talent/performance/performance-workflows-panel.tsx', import.meta.url)), false, 'the panel file is gone')
   })
 })

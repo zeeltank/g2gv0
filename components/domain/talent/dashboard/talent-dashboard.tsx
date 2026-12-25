@@ -3,28 +3,18 @@
 import React from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  Briefcase,
-  Users,
   UserPlus,
-  TrendingUp,
-  ArrowRightLeft,
-  LogOut,
   MoreHorizontal,
   ChevronRight,
   Clock,
   Calendar,
-  FileText,
   Filter,
-  CheckCircle2,
-  AlertCircle,
   RefreshCw,
   RotateCcw,
-  Link as LinkIcon,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/error-state'
 import { DatePicker } from '@/components/ui/date-picker'
@@ -36,8 +26,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useAuth } from '@/hooks/use-auth'
+import { useCenterOptions } from '@/hooks/use-center-options'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
+import { centerSelectOptions } from '@/lib/talent/center-options'
+import { centerNote, type DashboardTarget } from '@/lib/talent/dashboard-cards'
+import { isHrAdmin } from '@/types/role'
 import {
   TALENT_MOBILITY_ACCESS_LINK,
   TALENT_OFFBOARDING_ACCESS_LINK,
@@ -47,14 +41,10 @@ import {
 } from '@/lib/gtg-navigation'
 import { useTalentDashboard, toDateParam } from '@/hooks/use-talent-dashboard'
 import { isAccessDeniedMessage } from '@/services/talent/recruitment'
-import type {
-  TalentActionItem,
-  TalentActivityEntry,
-  TalentPipelineStage,
-  TalentTone,
-} from '@/types/talent-dashboard'
+import type { TalentPipelineStage } from '@/types/talent-dashboard'
 import { cn } from '@/lib/utils'
 import { MyTalent } from './my-talent'
+import { TalentDashboardCards } from './talent-dashboard-cards'
 
 /* ── formatting ───────────────────────────────────────────────────────────── */
 
@@ -63,22 +53,6 @@ const numberFormat = new Intl.NumberFormat('en-IN')
 /** Counts are always real; a null only ever reaches the "no data" branches. */
 function formatCount(value: number | null | undefined) {
   return value === null || value === undefined ? '—' : numberFormat.format(value)
-}
-
-/** "30m ago" / "2h ago" / "5d ago" - the activity feed's timestamp column. */
-function relativeTime(value: string | null) {
-  if (!value) return ''
-
-  const then = new Date(value.replace(' ', 'T'))
-  if (Number.isNaN(then.getTime())) return ''
-
-  const seconds = Math.floor((Date.now() - then.getTime()) / 1000)
-  if (seconds < 60) return 'just now'
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`
-  if (seconds < 2592000) return `${Math.floor(seconds / 86400)}d ago`
-
-  return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short' }).format(then)
 }
 
 function formatPeriod(start: string | null, end: string | null) {
@@ -93,22 +67,6 @@ function formatPeriod(start: string | null, end: string | null) {
   }
 
   return `${format(start)} - ${format(end)}`
-}
-
-const TONE_TEXT: Record<TalentTone, string> = {
-  danger: 'text-destructive',
-  warning: 'text-warning',
-  primary: 'text-primary',
-  success: 'text-success',
-  neutral: 'text-muted-foreground',
-}
-
-const TONE_BADGE: Record<TalentTone, string> = {
-  danger: 'border border-destructive/40 bg-card text-foreground hover:bg-muted',
-  warning: 'bg-warning/10 text-warning hover:bg-warning/20',
-  primary: 'bg-primary/10 text-primary hover:bg-primary/20',
-  success: 'bg-success/10 text-success hover:bg-success/20',
-  neutral: 'bg-muted text-muted-foreground hover:bg-muted/80',
 }
 
 /* ── donut ────────────────────────────────────────────────────────────────── */
@@ -255,21 +213,10 @@ const TARGET: Record<string, string> = {
   offboarding: TALENT_OFFBOARDING_ACCESS_LINK,
 }
 
-/**
- * Which tab of Recruitment a My Action Items row belongs on. Without it every row
- * opened the default tab (Candidates), whatever the row was about: "Offer Approvals"
- * landed on candidates. Rows for other modules need no tab.
+/*
+ * Which tab an action row opens, the sentence of each row, the quick links and who sees which: lib/talent/dashboard-cards.ts. The three cards at the foot of the page:
+ * ./talent-dashboard-cards.tsx.
  */
-const RECRUITMENT_ACTION_TAB: Record<string, string> = {
-  requisitions: 'job-openings', // "Job Openings Closing This Week"
-  interviews: 'interviews', // "Interview Feedback Pending"
-  offers: 'offers', // "Offer Approvals"
-}
-
-function actionQuery(item: TalentActionItem) {
-  const tab = item.menu === 'recruitment' ? RECRUITMENT_ACTION_TAB[item.key] : undefined
-  return tab ? `tab=${tab}` : undefined
-}
 
 /**
  * The Talent Dashboard screen. An ordinary employee gets "My Talent" (their own onboarding, exit, reviews and goals); everybody who runs hiring, onboarding and
@@ -282,9 +229,13 @@ export function TalentDashboard() {
 
 export function TalentManagementDashboard() {
   const router = useRouter()
+  const { user } = useAuth()
   const { resolveAccessLink } = useSidebarNavigation()
+  // The organisation's centers, for the Center filter. Only this (management) screen asks: an employee's own screen, My Talent, never does.
+  const centerChoices = useCenterOptions()
   const {
     data,
+    meta,
     options,
     filters,
     setFilter,
@@ -293,6 +244,7 @@ export function TalentManagementDashboard() {
     rangeLabel,
     loading,
     fetching,
+    stale,
     optionsLoading,
     error,
     unauthenticated,
@@ -325,29 +277,22 @@ export function TalentManagementDashboard() {
     [options],
   )
 
-  const locationOptions = React.useMemo(
+  // The Center filter: the organisation's own centers (value = the center id, sent as `location_id`). The free-text Location of job postings is gone: a posting's typed place is not a center.
+  const centerOptions = React.useMemo(
     () => [
-      { label: 'All', value: 'all' },
-      ...(options?.locations ?? []).map((location) => ({ label: location, value: location })),
+      { label: centerChoices.available ? 'All' : 'None set up', value: 'all' },
+      ...centerSelectOptions(centerChoices.centers, 'id'),
     ],
-    [options],
+    [centerChoices.available, centerChoices.centers],
   )
 
-  const quickLinks: { label: string; icon: React.ReactNode; run: () => void }[] = React.useMemo(
-    () => [
-      // Requisitions and job openings are the same entity in this backend
-      // (/talent-acquisition/requisitions reads talent_job_postings), so both
-      // links open the job posting form - they differ only in landing tab.
-      { label: 'Create Requisition', icon: <Briefcase className="size-3.5" />, run: () => go('recruitment', 'tab=requisitions&action=job') },
-      { label: 'Post a Job', icon: <FileText className="size-3.5" />, run: () => go('recruitment', 'tab=job-openings&action=job') },
-      { label: 'Add Candidate', icon: <UserPlus className="size-3.5" />, run: () => go('recruitment', 'tab=candidates&action=candidate') },
-      { label: 'Schedule Interview', icon: <Calendar className="size-3.5" />, run: () => go('recruitment', 'tab=interviews&action=interview') },
-      { label: 'Launch Review Cycle', icon: <TrendingUp className="size-3.5" />, run: () => go('performance') },
-      { label: 'Internal Job Posting', icon: <ArrowRightLeft className="size-3.5" />, run: () => go('mobility-succession') },
-      { label: 'Onboarding Checklist', icon: <CheckCircle2 className="size-3.5" />, run: () => go('onboarding') },
-      { label: 'Initiate Exit', icon: <LogOut className="size-3.5" />, run: () => go('offboarding') },
-    ],
-    [go],
+  /** A screen the person may open: it is in their menu (a link the menu does not hold resolves to the dashboard, which is a dead end). */
+  const canOpen = React.useCallback(
+    (target: DashboardTarget) => {
+      const link = TARGET[target]
+      return Boolean(link) && resolveAccessLink(link) !== '/dashboard'
+    },
+    [resolveAccessLink],
   )
 
   if (unauthenticated) {
@@ -393,6 +338,10 @@ export function TalentManagementDashboard() {
   const pipelineTotal = pipeline.stages.reduce((sum, stage) => sum + stage.value, 0)
   const cyclePeriod = formatPeriod(cycle.period_start, cycle.period_end)
 
+  // The center the answer was built for (null: the whole organisation, which is also what an id that is not one of the organisation's centers gets).
+  const center = meta.center ?? null
+  const note = centerNote(center)
+
   const trendLabel =
     kpis.candidate_trend_pct === null
       ? 'No prior period to compare'
@@ -410,7 +359,7 @@ export function TalentManagementDashboard() {
     pipelineTotal > 0 ? `${(stage.value / pipelineTotal) * 100}%` : '0%'
 
   return (
-    <div className="flex flex-col w-full bg-background pb-12">
+    <div className="flex flex-col w-full bg-background pb-12" aria-busy={stale}>
       {/* Header */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
         <div>
@@ -421,6 +370,11 @@ export function TalentManagementDashboard() {
           <p className="text-sm text-muted-foreground mt-1 font-medium">
             Hiring, onboarding, performance, mobility and exits in one place.
           </p>
+          {note && (
+            <p className="mt-2 max-w-3xl text-sm text-muted-foreground" data-testid="talent-center-note">
+              {note}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {/* There used to be a Business Unit select here, permanently disabled on "Not configured": no business unit master exists in this schema, so it could never do anything. It returns when there is one to filter by. */}
@@ -435,14 +389,14 @@ export function TalentManagementDashboard() {
               className="w-32 h-9"
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Location</span>
+          <div className="flex flex-col gap-1.5" title={!centerChoices.available && !centerChoices.loading ? (centerChoices.reason ?? undefined) : undefined}>
+            <span className="text-xs font-medium text-muted-foreground">Center</span>
             <Select
-              options={locationOptions}
-              value={filters.location}
-              onChange={(value) => setFilter('location', value)}
-              disabled={optionsLoading}
-              aria-label="Filter by location"
+              options={centerOptions}
+              value={filters.centerId}
+              onChange={(value) => setFilter('centerId', value)}
+              disabled={!centerChoices.available}
+              aria-label="Filter by center"
               className="w-32 h-9"
             />
           </div>
@@ -694,157 +648,19 @@ export function TalentManagementDashboard() {
         </Card>
       </div>
 
-      {/* Bottom Dashboard Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Action Items */}
-        <Card className="shadow-sm col-span-1 flex flex-col">
-          <CardHeader className="pb-2 pt-5 px-5 flex flex-row items-center justify-between border-b border-border/40">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-muted-foreground" />
-              <CardTitle className="text-sm font-bold text-foreground">My Action Items</CardTitle>
-            </div>
-            <button
-              type="button"
-              onClick={() => go('recruitment')}
-              className="text-xs font-bold text-primary cursor-pointer hover:underline"
-            >
-              View All
-            </button>
-          </CardHeader>
-          <CardContent className="p-0 flex-1 flex flex-col">
-            <div className="flex flex-col divide-y divide-border/40">
-              {actionItems.map((item: TalentActionItem) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => go(item.menu, actionQuery(item))}
-                  className="flex items-center justify-between p-4 hover:bg-muted/30 transition-colors cursor-pointer group text-left w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                >
-                  <div className="flex items-center gap-3">
-                    <ActionIcon actionKey={item.key} />
-                    <span className="text-sm font-medium text-foreground">{item.label}</span>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <Badge className={cn('font-bold border-0', item.count === 0 ? TONE_BADGE.neutral : TONE_BADGE[item.tone])}>
-                      {numberFormat.format(item.count)}
-                    </Badge>
-                    <span className={cn('text-xs font-bold flex items-center gap-1 group-hover:underline', item.count === 0 ? 'text-muted-foreground' : TONE_TEXT[item.tone])}>
-                      {item.count === 0 ? 'All clear' : 'Open'} <ChevronRight className="size-3" />
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Recent Activities */}
-        <Card className="shadow-sm col-span-1 flex flex-col">
-          <CardHeader className="pb-2 pt-5 px-5 flex flex-row items-center justify-between border-b border-border/40">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="size-4 text-muted-foreground" />
-              <CardTitle className="text-sm font-bold text-foreground">Recent Activities</CardTitle>
-            </div>
-            <button
-              type="button"
-              onClick={() => void refresh()}
-              className="text-xs font-bold text-primary cursor-pointer hover:underline"
-            >
-              Refresh
-            </button>
-          </CardHeader>
-          <CardContent className="p-5 flex-1 flex flex-col gap-6">
-            {activity.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center">
-                <TrendingUp className="size-6 text-muted-foreground/60" />
-                <p className="text-sm font-medium text-foreground">No recent activity</p>
-                <p className="text-xs text-muted-foreground">Actions across the talent modules will appear here.</p>
-              </div>
-            ) : (
-              activity.map((entry: TalentActivityEntry) => (
-                <div key={entry.id} className="flex gap-4">
-                  <div className="mt-0.5 shrink-0">
-                    <ActivityIcon entry={entry} />
-                  </div>
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="text-sm font-medium text-foreground">{entry.text}</span>
-                    {entry.context && <span className="text-xs font-bold text-muted-foreground">{entry.context}</span>}
-                  </div>
-                  <span className="text-[11px] font-bold text-muted-foreground ml-auto whitespace-nowrap">
-                    {relativeTime(entry.at)}
-                  </span>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Quick Links */}
-        <Card className="shadow-sm col-span-1 flex flex-col">
-          <CardHeader className="pb-2 pt-5 px-5 flex flex-row items-center justify-between border-b border-border/40">
-            <div className="flex items-center gap-2">
-              <LinkIcon className="size-4 text-muted-foreground" />
-              <CardTitle className="text-sm font-bold text-foreground">Quick Links</CardTitle>
-            </div>
-          </CardHeader>
-          <CardContent className="p-5 flex-1 flex flex-col justify-center">
-            <div className="grid grid-cols-2 gap-3">
-              {quickLinks.map((link) => (
-                <Button
-                  key={link.label}
-                  variant="outline"
-                  onClick={link.run}
-                  className="h-12 justify-start gap-3 shadow-sm hover:border-primary/40 font-medium"
-                >
-                  {link.icon}
-                  {link.label}
-                </Button>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+      {/* Bottom Dashboard Row: My action items, Recent activity, Quick links (talent-dashboard-cards.tsx) */}
+      <div className={cn(stale && 'opacity-60 transition-opacity')}>
+        <TalentDashboardCards
+          actionItems={actionItems}
+          activity={activity}
+          errors={data.section_errors}
+          centerName={center?.name ?? null}
+          canOpen={canOpen}
+          isHrAdmin={isHrAdmin(user?.role)}
+          onOpen={(target, query) => go(target, query)}
+          onRefresh={() => void refresh()}
+        />
       </div>
     </div>
   )
-}
-
-/* ── small presentational helpers ─────────────────────────────────────────── */
-
-function ActionIcon({ actionKey }: { actionKey: string }) {
-  const className = 'size-4 text-muted-foreground'
-
-  switch (actionKey) {
-    case 'requisitions':
-      return <FileText className={className} />
-    case 'interviews':
-      return <Briefcase className={className} />
-    case 'offers':
-      return <LogOut className={className} />
-    case 'reviews':
-      return <Users className={className} />
-    case 'onboarding':
-      return <UserPlus className={className} />
-    default:
-      return <CheckCircle2 className={className} />
-  }
-}
-
-function ActivityIcon({ entry }: { entry: TalentActivityEntry }) {
-  if (entry.tone === 'success') return <CheckCircle2 className="size-3.5 text-success" />
-  if (entry.tone === 'danger') return <AlertCircle className="size-3.5 text-destructive" />
-
-  switch (entry.type) {
-    case 'application':
-      return <Users className="size-3.5 text-muted-foreground" />
-    case 'offer':
-      return <Briefcase className="size-3.5 text-muted-foreground" />
-    case 'performance':
-      return <FileText className="size-3.5 text-muted-foreground" />
-    case 'onboarding':
-      return <UserPlus className="size-3.5 text-muted-foreground" />
-    case 'mobility':
-      return <ArrowRightLeft className="size-3.5 text-muted-foreground" />
-    default:
-      return <LogOut className="size-3.5 text-muted-foreground" />
-  }
 }

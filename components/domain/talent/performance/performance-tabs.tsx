@@ -2436,6 +2436,21 @@ export function CalibrationTab({
   )
 }
 
+/** The form keeps a session's moment as "YYYY-MM-DDTHH:mm" (and the dialog sends "YYYY-MM-DD HH:mm:00", as it always did): a day from the picker and a time from the list put it together. */
+function sessionMoment(day: string, time: string) {
+  return day ? `${day}T${time || '09:00'}` : ''
+}
+
+/** Every quarter of an hour of the day; a time the session already has that is not on the quarter (an older record) is added, so nothing it holds is lost on opening. */
+function quarterHours(current: string) {
+  const times: string[] = []
+  for (let hour = 0; hour < 24; hour += 1) {
+    for (const minute of [0, 15, 30, 45]) times.push(`${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`)
+  }
+  if (current && !times.includes(current)) times.push(current)
+  return times.sort().map((time) => ({ value: time, label: time }))
+}
+
 function CalibrationSessionDialog({
   open,
   session,
@@ -2481,7 +2496,7 @@ function CalibrationSessionDialog({
       name: session?.name ?? '',
       department_id: session?.department_id ? String(session.department_id) : '',
       facilitator_id: session?.facilitator_id ? String(session.facilitator_id) : '',
-      // datetime-local wants "YYYY-MM-DDTHH:mm"; the API returns a space.
+      // The form keeps "YYYY-MM-DDTHH:mm"; the API returns a space.
       scheduled_at: session?.scheduled_at ? session.scheduled_at.replace(' ', 'T').slice(0, 16) : '',
       status: session?.status ?? 'scheduled',
       notes: session?.notes ?? '',
@@ -2572,11 +2587,23 @@ function CalibrationSessionDialog({
           </Field>
 
           <Field label="Scheduled at">
-            <Input
-              type="datetime-local"
-              value={form.scheduled_at}
-              onChange={(event) => setForm((state) => ({ ...state, scheduled_at: event.target.value }))}
-            />
+            <div className="flex gap-2">
+              <DatePicker
+                className="min-w-0 flex-1"
+                value={form.scheduled_at.slice(0, 10) || undefined}
+                onChange={(day) => setForm((state) => ({ ...state, scheduled_at: sessionMoment(toIsoDate(day), state.scheduled_at.slice(11, 16)) }))}
+              />
+              <div className="w-28 shrink-0">
+                <Select
+                  value={form.scheduled_at.slice(11, 16)}
+                  placeholder="Time"
+                  disabled={!form.scheduled_at}
+                  options={quarterHours(form.scheduled_at.slice(11, 16))}
+                  onChange={(time) => setForm((state) => ({ ...state, scheduled_at: sessionMoment(state.scheduled_at.slice(0, 10), time) }))}
+                  aria-label="Time"
+                />
+              </div>
+            </div>
           </Field>
 
           <Field label="Status">

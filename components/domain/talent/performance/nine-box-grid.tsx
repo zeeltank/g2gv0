@@ -1,11 +1,31 @@
 'use client'
 
 import * as React from 'react'
-import { AlertCircle, Loader2, Users } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Loader2, Users } from 'lucide-react'
+import { DashboardFilters, SegmentedControl } from '@/components/shared/dashboard'
+import { useCenterOptions } from '@/hooks/use-center-options'
+import { useReturnFocus } from '@/hooks/use-return-focus'
+import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { getLaravelContext } from '@/lib/laravel-context'
+import {
+  COMPETENCY_FRAMEWORK_ACCESS_LINK,
+  LMS_ASSESSMENTS_ACCESS_LINK,
+  TALENT_EMPLOYEE_PROFILES_ACCESS_LINK,
+} from '@/lib/gtg-navigation'
+import { centerSelectOptions } from '@/lib/talent/center-options'
 import { nineBoxService, type NineBox, type NineBoxEmployee } from '@/services/competency/nine-box'
 import { ScreenLoadError } from '../onboarding/screen-access'
+import { NineBoxSheet, type NineBoxSelection } from './nine-box-sheet'
+import { NineBoxView } from './nine-box-view'
+import {
+  NO_FILTERS,
+  departmentOptions,
+  filterPeople,
+  isFiltered,
+  placeEmployees,
+  roleOptions,
+  type NineBoxFilterState,
+} from './nine-box-model'
 
 /**
  * PERFORMANCE x CAPABILITY, and the capability axis is the capability chain.
@@ -26,23 +46,6 @@ import { ScreenLoadError } from '../onboarding/screen-access'
  *    describes, and the server returns `unplaced` precisely so this cannot
  *    happen by accident.
  */
-
-/** Rows are capability high→low so the grid reads like the conventional 9-box. */
-const CAPABILITY_ROWS = ['high', 'medium', 'low'] as const
-const PERFORMANCE_COLS = ['low', 'medium', 'high'] as const
-
-/** The conventional names. Shown so a box is more than a coordinate. */
-const BOX_LABELS: Record<string, string> = {
-  'high:high':     'Star',
-  'high:medium':   'High performer',
-  'high:low':      'High impact, low capability',
-  'medium:high':   'High potential',
-  'medium:medium': 'Core',
-  'medium:low':    'Inconsistent',
-  'low:high':      'Under-used capability',
-  'low:medium':    'Developing',
-  'low:low':       'Needs attention',
-}
 
 /**
  * What the list under the grid calls a person it cannot place.
@@ -68,28 +71,72 @@ export function nineBoxPeopleLabels(people: Array<Pick<NineBoxEmployee, 'user_id
   return labels.map((label, index) => ((counts.get(label) ?? 0) > 1 ? `${label} (employee ${people[index].user_id})` : label))
 }
 
-export function NineBoxGrid({ names = {} }: { names?: Record<string, string> } = {}) {
+export interface NineBoxGridProps {
+  /** The names the Performance filters know (an older back end sends none of its own). */
+  names?: Record<string, string>
+  /** The review cycle selected in the Performance header, for "Rating from: Selected cycle". */
+  cycleId?: string
+  /** That cycle's name, printed beside the choice. */
+  cycleName?: string
+  /** Opens one person's review (the one in `cycleId` when the grid read a cycle, else their latest rated one). Absent: the sheet offers no such button. */
+  onOpenReview?: (person: { userId: number; name: string; cycleId: string | null }) => void
+}
+
+type RatingFrom = 'latest' | 'cycle'
+
+/**
+ * The 9-Box screen: the filters (Department, Center, Role and where the rating is read from), the matrix, the people who cannot be placed, and the sheet that opens when a box or a person
+ * is clicked. It owns its own fetch because it shares no filters or paging with the review tabs; everything it prints is worked out by `nine-box-model.ts`.
+ */
+export function NineBoxGrid({ names = {}, cycleId, cycleName, onOpenReview }: NineBoxGridProps = {}) {
+  const [ratingFrom, setRatingFrom] = React.useState<RatingFrom>('latest')
   const [data, setData] = React.useState<NineBox | null>(null)
   const [loading, setLoading] = React.useState(true)
+  const [refreshing, setRefreshing] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [filters, setFilters] = React.useState<NineBoxFilterState>(NO_FILTERS)
+  const [selection, setSelection] = React.useState<NineBoxSelection | null>(null)
+  const centers = useCenterOptions()
+  const { resolveAccessLink } = useSidebarNavigation()
+  const { remember, onCloseAutoFocus } = useReturnFocus()
+
+  // The cycle is read only when the person asked for it and one is selected; otherwise the answer is the latest rated review of everybody, as it always was.
+  const readCycle = ratingFrom === 'cycle' && cycleId ? cycleId : null
 
   React.useEffect(() => {
     let cancelled = false
     ;(async () => {
+      setRefreshing(true)
       try {
-        const res = await nineBoxService.get(getLaravelContext())
-        if (!cancelled) setData(res.data)
+        const res = await nineBoxService.get(getLaravelContext(), { cycleId: readCycle })
+        if (!cancelled) {
+          setData(res.data)
+          setError(null)
+        }
       } catch (e) {
         // A REFUSAL IS NOT AN EMPTY GRID. The endpoint is admin/HR only and
         // returns 403 to anyone else; rendering that as "nobody to show" would
         // read as a fact about the workforce.
         if (!cancelled) setError(e instanceof Error ? e.message : 'Unable to load the 9-box grid.')
       } finally {
-        if (!cancelled) setLoading(false)
+        if (!cancelled) {
+          setLoading(false)
+          setRefreshing(false)
+        }
       }
     })()
     return () => { cancelled = true }
-  }, [])
+  }, [readCycle])
+
+  const everyone = React.useMemo(() => data?.employees ?? [], [data])
+
+  // One text per person for the whole grid, so two people who share a name are told apart wherever they are printed.
+  const labels = React.useMemo(() => {
+    const texts = nineBoxPeopleLabels(everyone, names)
+    return Object.fromEntries(everyone.map((person, index) => [person.user_id, texts[index]]))
+  }, [everyone, names])
+
+  const placement = React.useMemo(() => placeEmployees(filterPeople(everyone, filters), labels), [everyone, filters, labels])
 
   if (loading) {
     return (
@@ -100,155 +147,115 @@ export function NineBoxGrid({ names = {} }: { names?: Record<string, string> } =
     )
   }
 
-  if (error) {
+  if (error && !data) {
     // A refusal reads as one ("You do not have access to the 9-box grid..."), not as a fault.
     return <ScreenLoadError screen="the 9-box grid" message={error} />
   }
 
   if (!data) return null
 
-  // The endpoint's own words for why there is nothing to draw, not reworded.
-  if (data.note) {
-    return (
-      <div className="rounded-xl border border-dashed border-border bg-muted/10 p-8 text-center">
-        <Users className="mx-auto size-8 text-muted-foreground/50" aria-hidden="true" />
-        <p className="mt-3 text-sm font-semibold text-foreground">No grid to draw yet</p>
-        <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">{data.note}</p>
-      </div>
-    )
+  const asLink = (target: string) => {
+    const href = resolveAccessLink(target)
+    return href && href !== '/dashboard' ? href : null
+  }
+  const requirements = asLink(COMPETENCY_FRAMEWORK_ACCESS_LINK)
+  const leftOut = everyone.filter((person) => (person.competencies_unverified ?? 0) + (person.competencies_stale ?? 0) > 0).length
+  const departments = departmentOptions(everyone)
+  const roles = roleOptions(everyone)
+  const open = (next: NineBoxSelection, opener?: Element) => {
+    remember(opener)
+    setSelection(next)
   }
 
-  const unplacedEmployees = data.employees.filter((e) => e.box === null)
-  // The list names the first twelve; the rest are counted. Each line's text is worked out for the twelve together, so two people with one name are told apart.
-  const shownUnplaced = unplacedEmployees.slice(0, 12)
-  const unplacedLabels = nineBoxPeopleLabels(shownUnplaced, names)
-  const leftOut = data.employees.filter((e) => (e.competencies_unverified ?? 0) + (e.competencies_stale ?? 0) > 0).length
-  const max = Math.max(1, ...Object.values(data.grid))
-
-  return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-foreground">Performance × Capability</h3>
-          <p className="text-xs text-muted-foreground">
-            Capability is the weighted roll-up of each employee&apos;s assessed competencies against their role.
-          </p>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          <span className="font-bold text-foreground">{data.placed}</span> placed
-          {data.unplaced > 0 && <> · <span className="font-bold text-amber-600">{data.unplaced}</span> not placeable</>}
-        </p>
-      </div>
-
-      <div className="flex gap-3">
-        {/* Axis label, rotated, so the grid itself stays uncluttered. */}
-        <div className="flex w-6 shrink-0 items-center justify-center">
-          <span className="whitespace-nowrap text-[10px] font-semibold text-muted-foreground [writing-mode:vertical-rl] rotate-180">
-            Capability →
-          </span>
-        </div>
-
-        <div className="min-w-0 flex-1 overflow-x-auto">
-          <div className="grid min-w-[420px] grid-cols-3 gap-2">
-            {CAPABILITY_ROWS.map((cap) =>
-              PERFORMANCE_COLS.map((perf) => {
-                const key = `${perf}:${cap}`
-                const n = data.grid[key] ?? 0
-                return (
-                  <div
-                    key={key}
-                    className={cn(
-                      'rounded-xl border p-3 transition-colors',
-                      n > 0 ? 'border-primary/20 bg-primary/5' : 'border-dashed border-border bg-muted/10',
-                    )}
-                    /*
-                     * THE DENSITY TINT, WHICH HAS NEVER RENDERED.
-                     *
-                     * This read `hsl(var(--primary) / ...)`, but --primary is
-                     * already a complete colour - `hsl(221 83% 53%)` in
-                     * globals.css - so it expanded to
-                     *
-                     *     hsl(hsl(221 83% 53%) / 0.1)
-                     *
-                     * which is not valid CSS. The browser drops an invalid
-                     * declaration silently, so every populated box fell back to
-                     * the flat bg-primary/5 from the className and the grid
-                     * showed no density at all. A heat map with one colour is
-                     * just a table - which is the whole point of this component.
-                     *
-                     * color-mix is what the rest of this codebase uses against
-                     * these tokens, and it takes the token as-is.
-                     */
-                    style={n > 0
-                      ? { backgroundColor: `color-mix(in srgb, var(--primary) ${Math.round((0.04 + (n / max) * 0.12) * 100)}%, transparent)` }
-                      : undefined}
-                  >
-                    <p className="text-lg font-bold text-foreground">{n}</p>
-                    <p className="mt-0.5 text-[10px] font-semibold leading-tight text-muted-foreground">
-                      {BOX_LABELS[key] ?? key}
-                    </p>
-                  </div>
-                )
-              }),
-            )}
-          </div>
-
-          <div className="mt-2 grid min-w-[420px] grid-cols-3 gap-2">
-            {PERFORMANCE_COLS.map((p) => (
-              <p key={p} className="text-center text-[10px] font-semibold text-muted-foreground">
-                {p} performance
-              </p>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* THE BANDS THAT PRODUCED EACH POSITION. Returned by the server for
-          exactly this reason: a box is a conclusion, and a reader should be
-          able to see the rule behind it rather than trusting the square. */}
-      <p className="text-[11px] text-muted-foreground">
-        Bands — performance: low &lt; {data.bands.performance.low}, medium &lt; {data.bands.performance.medium}, then high.
-        Capability uses the same 1–5 space: low &lt; {data.bands.capability.low}, medium &lt; {data.bands.capability.medium}.
-        The two axes are <span className="font-semibold text-foreground">not rescaled to match</span> — one is a typed
-        rating, the other a weighted roll-up.
-      </p>
-
-      {/* FO1d: with an engine switch on, a level that rests only on the person's own rating (and would pass) or is too old is left out of the capability axis. Said, not hidden. */}
-      {leftOut > 0 && (
-        <p className="text-[11px] text-muted-foreground" data-testid="nine-box-left-out">
-          <span className="font-semibold text-foreground">{leftOut}</span> {leftOut === 1 ? 'person has' : 'people have'} a level left out of the capability axis because it rests only on their
-          own rating or is out of date.
-        </p>
-      )}
-
-      {/* NOT PLACEABLE — rendered, never dropped. */}
-      {unplacedEmployees.length > 0 && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-          <p className="text-xs font-semibold text-amber-600">
-            {unplacedEmployees.length} employee{unplacedEmployees.length === 1 ? '' : 's'} cannot be placed
-          </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-            They have a performance rating but no capability measurement, so the grid has nothing to place them
-            against. They are <span className="font-semibold text-foreground">not</span> shown at low capability —
-            that would assert an assessment nobody made. Assess them against their role&apos;s competencies, or map
-            competencies to their role if none are set.
-          </p>
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-            {shownUnplaced.map((e, index) => (
-              <li key={e.user_id} className="text-[11px] text-foreground/80">
-                {unplacedLabels[index]}
-                <span className="text-muted-foreground">
-                  {' '}— performance {e.performance},{' '}
-                  {e.competencies_required === 0 ? 'no competencies set for their role' : 'no competency assessed'}
-                </span>
-              </li>
-            ))}
-            {unplacedEmployees.length > 12 && (
-              <li className="text-[11px] text-muted-foreground">…and {unplacedEmployees.length - 12} more</li>
-            )}
-          </ul>
+  const filterBar = (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <DashboardFilters
+        ariaLabel="9-Box filters"
+        canReset={isFiltered(filters)}
+        onReset={() => setFilters(NO_FILTERS)}
+        fields={[
+          {
+            key: 'department', label: 'Department', value: filters.department, options: departments, allLabel: departments.length > 0 ? 'All departments' : 'None recorded',
+            disabled: departments.length === 0, title: departments.length === 0 ? 'No department is recorded for these people.' : undefined,
+            onChange: (value) => setFilters((state) => ({ ...state, department: value })),
+          },
+          {
+            key: 'center', label: 'Center', value: filters.center, options: centerSelectOptions(centers.centers, 'id'), allLabel: centers.available ? 'All centers' : 'None set up',
+            disabled: !centers.available, title: centers.reason ?? undefined,
+            onChange: (value) => setFilters((state) => ({ ...state, center: value })),
+          },
+          {
+            key: 'role', label: 'Role', value: filters.role, options: roles, allLabel: roles.length > 0 ? 'All roles' : 'None recorded',
+            disabled: roles.length === 0, title: roles.length === 0 ? 'No job role is recorded for these people.' : undefined,
+            onChange: (value) => setFilters((state) => ({ ...state, role: value })),
+          },
+        ]}
+      />
+      {cycleId && (
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">Rating from{ratingFrom === 'cycle' && cycleName ? `: ${cycleName}` : ''}</span>
+          <SegmentedControl<RatingFrom>
+            ariaLabel="Rating from"
+            value={ratingFrom}
+            onChange={setRatingFrom}
+            options={[{ value: 'latest', label: 'Latest rating' }, { value: 'cycle', label: 'Selected cycle' }]}
+          />
         </div>
       )}
     </div>
   )
+
+  // The endpoint's own words for why there is nothing to draw, not reworded.
+  if (data.note) {
+    return (
+      <div className="flex flex-col gap-5">
+        {cycleId && filterBar}
+        <div className="rounded-xl border border-dashed border-border bg-muted/10 p-8 text-center">
+          <Users className="mx-auto size-8 text-muted-foreground/50" aria-hidden="true" />
+          <p className="mt-3 text-sm font-medium text-foreground">No grid to draw yet</p>
+          <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">{data.note}</p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-5" aria-busy={refreshing}>
+      <div>
+        <h3 className="text-base font-medium text-foreground">Performance and capability</h3>
+        <p className="text-xs text-muted-foreground">
+          Where each rated person stands on the manager&apos;s rating and on the competencies assessed against their role.
+        </p>
+      </div>
+
+      {filterBar}
+
+      {error && <p className="text-sm text-foreground" role="alert">{error}</p>}
+
+      <NineBoxView
+        placement={placement}
+        bands={data.bands}
+        labels={labels}
+        filtered={isFiltered(filters)}
+        leftOut={leftOut}
+        nextSteps={{ noRole: requirements ? `${requirements}?tab=requirements` : null, notAssessed: asLink(LMS_ASSESSMENTS_ACCESS_LINK) }}
+        onOpenBox={(key, opener) => open({ kind: 'box', key }, opener)}
+        onOpenPerson={(userId, opener) => open({ kind: 'person', userId, fromBox: null }, opener)}
+      />
+
+      <NineBoxSheet
+        selection={selection}
+        placement={placement}
+        bands={data.bands}
+        labels={labels}
+        onClose={() => setSelection(null)}
+        onOpenPerson={(userId, fromBox) => setSelection({ kind: 'person', userId, fromBox })}
+        onBackToBox={(key) => setSelection({ kind: 'box', key })}
+        onOpenReview={onOpenReview ? (person: NineBoxEmployee) => onOpenReview({ userId: person.user_id, name: labels[person.user_id] ?? `Employee ${person.user_id}`, cycleId: readCycle }) : undefined}
+        profileHref={asLink(TALENT_EMPLOYEE_PROFILES_ACCESS_LINK)}
+        onCloseAutoFocus={onCloseAutoFocus}
+      />
+    </div>
+  )
 }
+

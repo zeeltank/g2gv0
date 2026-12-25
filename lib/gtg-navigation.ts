@@ -47,6 +47,8 @@ export const SHIFT_MASTER_ACCESS_LINK = '/module/organizational-management/organ
 /** Centers (the places inside one institute). Must match the `access_link` seeded by database/migrations/2027_01_10_090400_add_centers_menu_row.php in the backend repo exactly. */
 export const CENTERS_ACCESS_LINK = '/module/organizational-management/organization-setup/centers'
 export const EMPLOYEE_DIRECTORY_ACCESS_LINK = '/module/organizational-management/user-management/employee-directory'
+/** HRIT > Payroll Management > Salary Structure: where a new hire's pay heads are set (the Onboarding payroll step links here). Resolve with resolveAccessLink() and show the link only when it does not fall back to '/dashboard'. */
+export const HRIT_SALARY_STRUCTURE_ACCESS_LINK = '/module/hrit-solutions/payroll-management/salary-structure'
 export const ROLE_PERMISSIONS_ACCESS_LINK = '/module/organizational-management/user-management/role-and-permissions'
 export const COMPLIANCE_LIBRARY_ACCESS_LINK = '/module/organizational-management/compliance-and-discipline/compliance-library'
 export const DISCIPLINARY_LIBRARY_ACCESS_LINK = '/module/organizational-management/compliance-and-discipline/disciplinary-library'

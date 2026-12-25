@@ -6,7 +6,7 @@
  *   - the New journey sheet: Position is chosen from the organisation's job roles (a value the journey already holds that is not one of them stays visible, a
  *     tenant with no roles types it), and a journey that came from an offer keeps the fields the offer owns locked, while the ones onboarding owns stay open;
  *   - Performance: locking a calibration session, with or without force, asks first and says what locking does;
- *   - Onboarding: the trail at the top of the screen is plain text, and the button beside the employee opens the Employee Directory and says so.
+ *   - Onboarding: no trail of crumbs above the title (it looked like navigation and was not), and the button beside the employee opens the Employee Directory and says so.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -35,7 +35,7 @@ function raw(path: string): string {
 
 const MOBILITY = 'components/domain/talent/mobility-succession/mobility-center.tsx'
 const ONBOARDING_CENTER = 'components/domain/talent/onboarding/onboarding-center.tsx'
-const ONBOARDING_SIDEBAR = 'components/domain/talent/onboarding/onboarding-sidebar.tsx'
+const ONBOARDING_HIRE_STRIP = 'components/domain/talent/onboarding/onboarding-hire-strip.tsx'
 const PERFORMANCE_CENTER = 'components/domain/talent/performance/performance-center.tsx'
 
 describe('Mobility: nothing that looks like a control and does nothing', () => {
@@ -47,11 +47,11 @@ describe('Mobility: nothing that looks like a control and does nothing', () => {
     assert.ok(!source.includes('All Critical Roles'), '"All Critical Roles" is back')
   })
 
-  it('calls the button that prints the page "Print", and nothing in the file is called "Export"', () => {
+  it('has no Print button (the owner, 25 Dec: it printed the whole screen, what was it for?), no settings gear, and nothing in the file is called "Export"', () => {
     const source = code(MOBILITY)
-    const button = /<Button[^>]*onClick=\{\(\) => window\.print\(\)\}[^>]*>([\s\S]*?)<\/Button>/.exec(source)
-    assert.ok(button, 'the print button is there')
-    assert.equal(button[1].replace(/<[^>]*>/g, '').trim(), 'Print')
+    assert.ok(!/window\.print/.test(source), 'a button that prints the whole screen is back')
+    assert.ok(!/<Printer\b/.test(source) && !/>\s*Print\s*</.test(source), 'a Print button is back')
+    assert.ok(!/<Settings\b/.test(source), 'the settings gear (it only reset the view and the sort) is back')
     assert.ok(!/>\s*Export\b/.test(source), 'a button called Export that only prints is back')
   })
 })
@@ -203,23 +203,16 @@ describe('Performance: locking a calibration session asks first', () => {
   })
 })
 
-describe('Onboarding: the trail and the Employee Directory button', () => {
-  it('is plain text from Home to the journey code: no crumb is a button', () => {
+describe('Onboarding: no fake trail, and the button beside the employee opens the Employee Directory', () => {
+  it('has no trail of crumbs above the title (Home > Onboarding & Lifecycle > New Hire Journey > code was text that looked like navigation)', () => {
     const source = raw(ONBOARDING_CENTER)
-    const start = source.indexOf('<span>Home</span>')
-    const end = source.indexOf('{journey?.journey_code', start)
-    assert.ok(start > 0 && end > start, 'the trail is found')
-    const trail = source.slice(start, end)
-
-    assert.ok(!/<button/.test(trail), 'a crumb is a button')
-    assert.ok(/<span>New Hire Journey<\/span>/.test(trail), '"New Hire Journey" is plain text like the others')
-    assert.ok(/<span>Onboarding &amp; Lifecycle<\/span>|<span>Onboarding & Lifecycle<\/span>/.test(trail))
+    assert.ok(!/<span>Home<\/span>/.test(source) && !/<span>New Hire Journey<\/span>/.test(source), 'the trail is back')
   })
 
   it('says "Open Employee Directory" on the button that opens the directory, and promises no profile', () => {
-    const sidebar = raw(ONBOARDING_SIDEBAR)
-    assert.ok(sidebar.includes('Open Employee Directory'), 'the button says what it does')
-    assert.ok(!/View Employee Profile/.test(sidebar), 'the old promise is back')
+    const strip = raw(ONBOARDING_HIRE_STRIP)
+    assert.ok(strip.includes('Open Employee Directory'), 'the button says what it does')
+    assert.ok(!/View Employee Profile/.test(strip), 'the old promise is back')
     // And the centre still sends it to the directory's list, which is what the label now says.
     assert.ok(/onViewEmployee=\{\(\) => router\.push\(resolveAccessLink\(EMPLOYEE_DIRECTORY_ACCESS_LINK\)\)\}/.test(raw(ONBOARDING_CENTER)))
   })

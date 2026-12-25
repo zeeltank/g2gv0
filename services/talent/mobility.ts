@@ -66,6 +66,61 @@ export interface MobilityTransfer {
   } | null
   /** The internal sign-off, when talent.mobility.transfer has an active chain. */
   approval?: { pending: boolean; step_name: string | null; approver_role: string | null; step: number | null; of: number | null } | null
+  /** Who recorded it and who last changed it (user ids), and when. The list sends them; the detail answer below replaces `updated_by` with the person. */
+  created_by?: number | null
+  updated_by?: number | null
+  created_at?: string | null
+  updated_at?: string | null
+  /** The centers, only on a host that has the columns (the name stored when the transfer was recorded). */
+  from_location?: string | null
+  to_location?: string | null
+}
+
+/** One side of a transfer in the detail answer. `center_id` and `center` are present only on a host that has the center columns. */
+export interface MobilityTransferSide {
+  department_id: number | null
+  department: string | null
+  jobrole: string | null
+  center_id?: number | null
+  center?: string | null
+}
+
+/** One thing that happened to a transfer, derived by the server from the row itself (there is no event log for transfers). */
+export interface MobilityTransferEvent {
+  label: string
+  /** An ISO timestamp. */
+  at: string
+  by?: string | null
+}
+
+/** One step of the approval chain frozen on a transfer (`talent.mobility.transfer`). */
+export interface MobilityTransferStep {
+  step: number
+  step_name: string | null
+  /** A role key such as `hr_manager`. */
+  approver_role: string | null
+  /** Who decided it; before a decision, the person the step names, when it names one. */
+  approver_name: string | null
+  /** pending | waiting | approved | rejected | sent_back | skipped */
+  status: string | null
+  decision: string | null
+  comment: string | null
+  decided_at: string | null
+}
+
+/**
+ * `GET /mobility/transfers/{id}`: one transfer in full, for the drawer a row of the Transfers tab opens.
+ *
+ * `chain` is sent to the people who read the whole organisation (administrator, HR, executive, auditor) and is ABSENT for everybody else: an empty list means "no approval chain is set",
+ * a missing key means "you may not read it". `updated_by` is the person here, not the bare id the list carries.
+ */
+export interface MobilityTransferDetail extends Omit<MobilityTransfer, 'updated_by'> {
+  from: MobilityTransferSide
+  to: MobilityTransferSide
+  requested_by: { id: number; name: string } | null
+  updated_by: { id: number; name: string } | null
+  events: MobilityTransferEvent[]
+  chain?: MobilityTransferStep[]
 }
 
 export interface MobilityPromotion {
@@ -298,6 +353,10 @@ export const mobilityService = {
 
   getTransfers(filters?: Record<string, string>) {
     return apiClient.get<{ status: number; data: MobilityTransfer[]; total: number }>('/mobility/transfers', contextParams(filters))
+  },
+  /** One transfer in full (404 "Transfer record not found" for one that is not the caller's to read, of another organisation, deleted or unknown: the client throws an Error with that sentence). */
+  getTransfer(id: number) {
+    return apiClient.get<{ status: number; message?: string; data: MobilityTransferDetail }>(`/mobility/transfers/${id}`, contextParams())
   },
   createTransfer(data: Partial<MobilityTransfer>) {
     return apiClient.post<{ status: number; data: MobilityTransfer }>('/mobility/transfers', { ...contextParams(), ...data })

@@ -74,7 +74,8 @@ const EMPTY_PAGINATION: PerfPagination = { page: 1, per_page: 25, total: 0, last
  * Header: KPI cards
  * ------------------------------------------------------------------ */
 
-export function usePerformanceOverview(cycleId: string | undefined, refreshKey: number) {
+/** `enabled` is false until the screen knows which cycle is selected, so the cards are never read for "every cycle" for an instant first. */
+export function usePerformanceOverview(cycleId: string | undefined, refreshKey: number, enabled = true) {
   const resolveContext = useLaravelContext()
 
   const [kpis, setKpis] = useState<PerfKpi[]>([])
@@ -83,6 +84,7 @@ export function usePerformanceOverview(cycleId: string | undefined, refreshKey: 
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
+    if (!enabled) return
     setLoading(true)
     setError(null)
     try {
@@ -96,7 +98,7 @@ export function usePerformanceOverview(cycleId: string | undefined, refreshKey: 
     } finally {
       setLoading(false)
     }
-  }, [resolveContext, cycleId])
+  }, [resolveContext, cycleId, enabled])
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -111,7 +113,8 @@ export function usePerformanceOverview(cycleId: string | undefined, refreshKey: 
  * Header: filter options + cycles (one fetch, both consumers)
  * ------------------------------------------------------------------ */
 
-export function usePerformanceFilters() {
+/** `refreshKey` is bumped by the screen after it creates, launches, edits, closes, reopens or deletes a cycle, so the selector never lists a cycle as it was. */
+export function usePerformanceFilters(refreshKey = 0) {
   const resolveContext = useLaravelContext()
 
   const [options, setOptions] = useState<PerfFilterOptions | null>(null)
@@ -136,7 +139,7 @@ export function usePerformanceFilters() {
     queueMicrotask(() => {
       load()
     })
-  }, [load])
+  }, [load, refreshKey])
 
   /** The cycle that should be selected when the screen opens. */
   const defaultCycleId = useMemo(() => {
@@ -152,7 +155,7 @@ export function usePerformanceFilters() {
  * Reviews: the main table
  * ------------------------------------------------------------------ */
 
-export function usePerformanceReviews(filters: ReviewFilters, refreshKey: number) {
+export function usePerformanceReviews(filters: ReviewFilters, refreshKey: number, enabled = true) {
   const resolveContext = useLaravelContext()
 
   const [reviews, setReviews] = useState<PerfReview[]>([])
@@ -164,6 +167,7 @@ export function usePerformanceReviews(filters: ReviewFilters, refreshKey: number
   const filterKey = JSON.stringify(filters)
 
   const load = useCallback(async () => {
+    if (!enabled) return
     setLoading(true)
     setError(null)
     try {
@@ -177,7 +181,7 @@ export function usePerformanceReviews(filters: ReviewFilters, refreshKey: number
     } finally {
       setLoading(false)
     }
-  }, [resolveContext, filterKey])
+  }, [resolveContext, filterKey, enabled])
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -802,6 +806,12 @@ export function usePerformanceMutations() {
     [run, resolveContext],
   )
 
+  /** A closed cycle made active again. The server's own sentence is the answer, including the one it gives while it has no such route yet. */
+  const reopenCycle = useCallback(
+    (id: number) => run(() => performanceService.reopenCycle(resolveContext(), id), 'Review cycle reopened'),
+    [run, resolveContext],
+  )
+
   const deleteCycle = useCallback(
     (id: number) => run(() => performanceService.deleteCycle(resolveContext(), id), 'Review cycle deleted'),
     [run, resolveContext],
@@ -1053,6 +1063,7 @@ export function usePerformanceMutations() {
     updateCycle,
     launchCycle,
     closeCycle,
+    reopenCycle,
     deleteCycle,
     updateReview,
     advanceReview,
