@@ -316,7 +316,7 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
      */
     id: 'platform.decentralized-knowledge-graph',
     slug: 'decentralized-knowledge-graph',
-    name: 'Knowledge Graph',
+    name: 'Decentralized Knowledge Graph',
     section: 'setup',
     icon: 'Network',
     purpose:
