@@ -161,7 +161,7 @@ export function CustomerProductPanel({ context, recordId, canEdit, employees, on
             {!detail.portalVisible && <Chip tone="muted">Hidden from the customer</Chip>}
           </div>
           <div className="space-y-1">
-            <ProgressBar value={detail.progress.percent} size="sm" />
+            <ProgressBar aria-hidden="true" value={detail.progress.percent} size="sm" />
             <p className="text-sm text-muted-foreground">
               {progressText(detail.progress)}
               {detail.work.total > 0 ? ` · Project tasks: ${detail.work.done} of ${detail.work.total} done` : ''}

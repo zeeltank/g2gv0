@@ -2,13 +2,16 @@
 
 /** The product as the customer is shown it in the portal, read from the same rules the portal uses. Nothing here can be changed. */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { StepGantt } from '@/components/portal/ui/step-gantt'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ErrorState } from '@/components/ui/error-state'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { errorMessage, ITEM_STATE, PRODUCT_STATUS, progressText, shownDay } from '@/lib/customer-products/format'
+import { todayDay } from '@/lib/gantt/dates'
+import { buildPlan } from '@/lib/portal/timeline'
 import { customerProductsService } from '@/services/crm/customer-products'
 import { ApiError } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
@@ -24,7 +27,7 @@ export function CustomerViewDialog({ open, onOpenChange, context, customerProduc
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-2xl">
+      <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-3xl">
         <DialogHeader className="shrink-0">
           <DialogTitle>What the customer sees</DialogTitle>
           <DialogDescription>A preview of this product in their portal. Nothing here can be changed.</DialogDescription>
@@ -51,6 +54,8 @@ function Preview({ context, customerProductId }: { context: LaravelContext; cust
 
   useEffect(() => { queueMicrotask(load) }, [load])
 
+  const plan = useMemo(() => (state.phase === 'ready' ? buildPlan(state.view, todayDay()) : null), [state])
+
   if (state.phase === 'loading') {
     return (
       <div role="status" aria-label="Loading preview" className="space-y-3">
@@ -75,7 +80,7 @@ function Preview({ context, customerProductId }: { context: LaravelContext; cust
           <h3 className="text-base font-semibold text-foreground">{view.productName}</h3>
           <StatusBadge size="sm" variant={PRODUCT_STATUS[view.status]?.variant ?? 'inactive'}>{view.statusLabel}</StatusBadge>
         </div>
-        <ProgressBar value={view.progress.percent} size="sm" />
+        <ProgressBar aria-hidden="true" value={view.progress.percent} size="sm" />
         <p className="text-sm text-muted-foreground">{progressText(view.progress)}</p>
       </div>
 
@@ -98,6 +103,13 @@ function Preview({ context, customerProductId }: { context: LaravelContext; cust
         </div>
       </dl>
       {view.delayReason && <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-foreground">Reason for the delay: {view.delayReason}</p>}
+
+      {plan && (
+        <section aria-labelledby="preview-timeline">
+          <h3 id="preview-timeline" className="mb-2 text-sm font-semibold text-foreground">Timeline</h3>
+          <StepGantt plan={plan} />
+        </section>
+      )}
 
       <section aria-labelledby="preview-steps">
         <h3 id="preview-steps" className="mb-2 text-sm font-semibold text-foreground">Steps</h3>

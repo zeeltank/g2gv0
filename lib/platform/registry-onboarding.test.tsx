@@ -154,6 +154,16 @@ describe('the launcher', () => {
     assert.equal(asksFor('releases', ALL_RIGHTS), true)
   })
 
+  it('draws no Knowledge Graph and no What\'s coming tile for anyone, while both stay in the registry for the strip and their own pages', async () => {
+    const { isPlatformServiceVisible } = await import('../../components/shell/gtg-platform-services-launcher')
+    const asksFor = (slug: string, access = ALL_RIGHTS) => isPlatformServiceVisible(PLATFORM_SERVICES.find((service) => service.slug === slug)!, access, () => ({ isRealScreen: true }))
+
+    for (const slug of ['decentralized-knowledge-graph', 'whats-coming']) {
+      assert.equal(asksFor(slug), false, `${slug} has no tile, even for a person holding every right`)
+    }
+    assert.ok(stripFor('hrms').includes('Knowledge Graph'), 'the strip keeps its Knowledge Graph pill')
+  })
+
   it('does not decide Onboarding from where the screen is: the Talent hiring screen being in or out of the person\'s menu changes nothing', async () => {
     const { isPlatformServiceVisible } = await import('../../components/shell/gtg-platform-services-launcher')
     const onboarding = byId('platform.onboarding')

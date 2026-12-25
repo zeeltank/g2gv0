@@ -80,7 +80,7 @@ const product: ProductDetail = {
   latestUpdate: { title: 'Training is booked', date: '2026-12-20' },
   steps: [
     { id: 1, title: 'Kick-off call', note: null, state: 'done', dueDate: null, doneOn: '2026-11-10', needsYou: 0 },
-    { id: 2, title: 'Set up pay rules', note: 'We are adding your pay rules.', state: 'in_progress', dueDate: '2027-01-20', doneOn: null, needsYou: 0 },
+    { id: 2, title: 'Set up pay rules', note: 'We are adding your pay rules.', state: 'in_progress', startDate: '2027-01-11', dueDate: '2027-01-20', doneOn: null, needsYou: 0 },
     { id: 3, title: 'Send your holiday list', note: 'An Excel file is fine.', state: 'upcoming', dueDate: '2027-01-10', doneOn: null, needsYou: 1 },
   ],
   updates: [
@@ -190,7 +190,12 @@ describe('Products', () => {
     const { html, text } = await draw(<ProductView id="4" />, { data: [ME, [['portal', 'product', '4'], product]] })
     before(text, 'Waiting on you', 'When will it be ready?')
     before(text, 'When will it be ready?', 'What is happening now')
-    before(text, 'What is happening now', 'All steps')
+    before(text, 'What is happening now', 'Timeline')
+    before(text, 'Timeline', 'All steps')
+    // The Gantt: a bar for the step with a window, one mark for the step with only a date, and the go-live beside the promise.
+    assert.match(html, /data-step-mark="bar" aria-label="Set up pay rules, Happening now, Planned 11\sJan\s2027 to 20\sJan\s2027"/)
+    assert.match(html, /data-step-mark="date" aria-label="Send your holiday list, Coming up, Due 10\sJan\s2027(, \d+ days? late)?, Needs you"/)
+    assert.match(text, /Go live 15\sFeb\s2027, Promised 1\sFeb\s2027/)
     assert.match(text, /Promised 1 Feb 2027 Now expected 15 Feb 2027 14 days later/)
     assert.match(text, /Why the date moved: +The employee list arrived later/)
     assert.match(text, /Done on 10 Nov 2026/)

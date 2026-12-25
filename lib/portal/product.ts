@@ -1,6 +1,14 @@
 /** The questions a customer asks about something they bought, answered from the fields the API sends. */
 import { daysBetween } from './format'
-import type { ProductSummary } from './types'
+import type { ProductSummary, StepState } from './types'
+
+/** The word for each state of a step, the same in the list, on the timeline and to a screen reader. */
+export const STEP_LABEL: Record<StepState, string> = {
+  done: 'Done',
+  in_progress: 'Happening now',
+  on_hold: 'On hold',
+  upcoming: 'Coming up',
+}
 
 export type ReadyStory =
   | { kind: 'live'; date: string | null }

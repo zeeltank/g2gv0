@@ -1,16 +1,21 @@
 'use client'
 
-import { Circle, CircleCheck, CirclePause, CircleDot, ClipboardList, type LucideIcon } from 'lucide-react'
+import { ClipboardList } from 'lucide-react'
 import Link from 'next/link'
+import { useMemo } from 'react'
+import { todayDay } from '@/lib/gantt/dates'
 import { dueText, flag, formatDate, isPast, plural } from '@/lib/portal/format'
 import { productTitle, readyStory } from '@/lib/portal/product'
 import { useMe, useProduct } from '@/lib/portal/queries'
-import type { ProductDetail, ProductStep, StepState } from '@/lib/portal/types'
+import { buildPlan } from '@/lib/portal/timeline'
+import type { ProductDetail, ProductStep } from '@/lib/portal/types'
 import { cn } from '@/lib/utils'
 import { UpdateList } from '../products'
 import { PortalButton } from '../ui/controls'
 import { StepMeter } from '../ui/meter'
 import { PageHeader, Section, SURFACE, TextLink } from '../ui/page'
+import { StepGantt } from '../ui/step-gantt'
+import { STEP_STATE } from '../ui/step-state'
 import { ErrorBlock, LoadingBlock, Notice } from '../ui/states'
 import { ProductStatusBadge, WaitingBadge } from '../ui/status'
 import { WaitingLink, WaitingOnYou } from '../waiting'
@@ -27,6 +32,7 @@ function requestHref(product: ProductDetail, subject?: string): string {
 export function ProductView({ id }: { id: string }) {
   const product = useProduct(id)
   const me = useMe()
+  const plan = useMemo(() => (product.data ? buildPlan(product.data, todayDay()) : null), [product.data])
 
   if (!product.data) {
     return (
@@ -77,6 +83,12 @@ export function ProductView({ id }: { id: string }) {
 
       <ReadyPanel product={data} />
       <HappeningNow product={data} />
+
+      {plan && (
+        <Section title="Timeline">
+          <StepGantt plan={plan} askHref={canAsk ? (row) => requestHref(data, `About: ${row.title}`) : undefined} />
+        </Section>
+      )}
 
       {steps.length > 0 && (
         <div id="all-steps">
@@ -217,15 +229,8 @@ function HappeningNow({ product }: { product: ProductDetail }) {
   )
 }
 
-const STATE: Record<StepState, { label: string; icon: LucideIcon; ink: string }> = {
-  done: { label: 'Done', icon: CircleCheck, ink: 'text-[color-mix(in_oklab,var(--success)_65%,var(--foreground))]' },
-  in_progress: { label: 'Happening now', icon: CircleDot, ink: 'text-primary' },
-  on_hold: { label: 'On hold', icon: CirclePause, ink: 'text-[color-mix(in_oklab,var(--warning)_55%,var(--foreground))]' },
-  upcoming: { label: 'Coming up', icon: Circle, ink: 'text-muted-foreground' },
-}
-
 function Step({ step }: { step: ProductStep }) {
-  const { label, icon: Icon, ink } = STATE[step.state] ?? STATE.upcoming
+  const { label, icon: Icon, ink } = STEP_STATE[step.state] ?? STEP_STATE.upcoming
   const due = step.state === 'done' ? null : dueText(step.dueDate)
   return (
     <li className="flex gap-3 p-4">

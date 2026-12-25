@@ -177,7 +177,6 @@ export function isPlatformServiceVisible(
     case 'communication':
     case 'fields-configuration':
     case 'master-setup':
-    case 'decentralized-knowledge-graph':
       return access.anyModule
     case 'add-process':
       // The module rows say who may work on a module's processes; the Process builder's own row says who may open the screen, so a holder of that row alone finds the tile too.
@@ -190,8 +189,10 @@ export function isPlatformServiceVisible(
       return access.audit
     case 'platform-administration':
       return access.platformAdministration
+    case 'decentralized-knowledge-graph':
     case 'whats-coming':
-      return access.whatsComing
+      // No tile in the nine-grid any more (owner request, 25 Dec 2026). Both keep their route, their rights and their pill in the Platform Services strip; the AI and insights section keeps its own Knowledge Graph rows.
+      return false
     default:
       return false
   }
@@ -253,12 +254,8 @@ function useMenuSections(): MenuSection[] {
            * service's page — which explains it — rather than to a 404.
            */
           href: resolveService(service).href,
-          badge:
-            service.status === 'live'
-              ? undefined
-              : service.status === 'in-progress'
-                ? 'WIP'
-                : 'Soon',
+          // No `WIP` badge on any button (owner request, 25 Dec 2026): only a service that is not built at all says so.
+          badge: service.status === 'coming-soon' ? 'Soon' : undefined,
         })),
     }))
     // A column every one of whose items is filtered out would render a bare
@@ -271,8 +268,7 @@ function useMenuSections(): MenuSection[] {
   const capabilityRows: MenuLinkItem[] = AI_CAPABILITIES.filter((c) => c.id !== 'ai.agents')
     .filter(isCapabilityVisible)
     .flatMap((capability) => {
-      const badge =
-        capability.status === 'live' ? undefined : capability.status === 'in-progress' ? 'WIP' : 'Soon'
+      const badge = capability.status === 'coming-soon' ? 'Soon' : undefined
 
       if (capability.id === 'ai.knowledge-graph') {
         return KNOWLEDGE_GRAPH_SCREENS.map((screen) => ({

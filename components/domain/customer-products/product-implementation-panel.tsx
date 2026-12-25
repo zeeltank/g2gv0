@@ -185,7 +185,7 @@ function ProjectsSection({ context, productId, canEdit }: { context: LaravelCont
                       {[project.projectCode, project.startDate ? `Starts ${shownDay(project.startDate)}` : null, project.dueDate ? `Due ${shownDay(project.dueDate)}` : null].filter(Boolean).join(' · ')}
                     </p>
                     <div className="flex max-w-xs items-center gap-2">
-                      <ProgressBar className="flex-1" value={project.progress} size="sm" />
+                      <ProgressBar aria-hidden="true" className="flex-1" value={project.progress} size="sm" />
                       <span className="text-xs tabular-nums text-muted-foreground">{project.progress}%</span>
                     </div>
                   </div>

@@ -179,6 +179,7 @@ export interface CustomerViewStep {
   title: string
   note: string | null
   state: ImplementationItemState
+  startDate: string | null
   dueDate: string | null
   doneOn: string | null
   needsYou: boolean
