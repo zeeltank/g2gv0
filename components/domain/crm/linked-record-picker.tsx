@@ -19,6 +19,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { fetchAllPages } from '@/lib/crm/fetch-all'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { SearchableSelect } from '@/components/ui/searchable-select'
@@ -51,8 +52,8 @@ function useLeadOptions(context: LaravelContext, enabled: boolean): Lead[] {
   useEffect(() => {
     if (!enabled || !isLaravelContextReady(context)) return
     let active = true
-    crmService.getLeads(context, { perPage: 100 })
-      .then((response) => { if (active) setLeads(response.data.items) })
+    fetchAllPages((page, perPage) => crmService.getLeads(context, { page, perPage }))
+      .then((items) => { if (active) setLeads(items) })
       .catch(() => { /* the picker still works, just empty */ })
     return () => { active = false }
   }, [context, enabled])
@@ -64,8 +65,8 @@ function useOpportunityOptions(context: LaravelContext, enabled: boolean): CrmOp
   useEffect(() => {
     if (!enabled || !isLaravelContextReady(context)) return
     let active = true
-    crmService.getOpportunities(context, { perPage: 100 })
-      .then((response) => { if (active) setOpportunities(response.data.items) })
+    fetchAllPages((page, perPage) => crmService.getOpportunities(context, { page, perPage }))
+      .then((items) => { if (active) setOpportunities(items) })
       .catch(() => { /* the picker still works, just empty */ })
     return () => { active = false }
   }, [context, enabled])
@@ -77,8 +78,8 @@ function useTicketOptions(context: LaravelContext, enabled: boolean): CrmTicket[
   useEffect(() => {
     if (!enabled || !isLaravelContextReady(context)) return
     let active = true
-    crmService.getTickets(context, { perPage: 100 })
-      .then((response) => { if (active) setTickets(response.data.items) })
+    fetchAllPages((page, perPage) => crmService.getTickets(context, { page, perPage }))
+      .then((items) => { if (active) setTickets(items) })
       .catch(() => { /* the picker still works, just empty */ })
     return () => { active = false }
   }, [context, enabled])

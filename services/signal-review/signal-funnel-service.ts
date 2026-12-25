@@ -9,6 +9,8 @@ export interface SignalConvertBody {
   industry?: string
   existingOrganizationId?: number
   existingContactId?: number
+  /** The person found at the company that `person` was filled from: the server keeps their opt-out. */
+  signalContactId?: number
   person?: { firstName?: string; lastName?: string; email?: string; phone?: string; title?: string }
   makePrimary?: boolean
   contactRole?: string
@@ -16,9 +18,13 @@ export interface SignalConvertBody {
   assignedTo?: number
 }
 
+/** A person found at the signal's company. */
+export interface SignalCompanyPerson { id: number; full_name: string | null; designation: string | null; email: string | null; phone: string | null }
+
 /** The signal action that belongs to the funnel after the signal itself. Components take this shape, so a test can hand them a fake. */
 export interface SignalFunnelApi {
   convertToOpportunity(id: number, body: SignalConvertBody): Promise<SignalConvertResponse>
+  convertPeople?(id: number): Promise<{ status: number; data: SignalCompanyPerson[] }>
 }
 
 const base = (id: number) => `/signals/opportunities/${encodeURIComponent(String(id))}`
@@ -28,6 +34,9 @@ const base = (id: number) => `/signals/opportunities/${encodeURIComponent(String
  * (403 a right is missing, 404 not found, 422 something to correct, 503 the server's database is not updated yet).
  */
 export const signalFunnelService: SignalFunnelApi = {
+  convertPeople(id) {
+    return apiClient.get(`${base(id)}/convert-people`)
+  },
   convertToOpportunity(id, body) {
     return apiClient.post(`${base(id)}/convert-to-opportunity`, body)
   },
