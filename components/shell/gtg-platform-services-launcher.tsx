@@ -204,7 +204,8 @@ export function isPlatformServiceVisible(
  */
 const AI_ENGINE_SCREENS = [
   { id: 'ai-engine.ask', label: 'Ask the AI engine (any module)', href: '/ai/engine' },
-  { id: 'ai-engine.autopilot', label: 'Competency course autopilot', href: '/ai/competency-autopilot' },
+  { id: 'ai-engine.autopilot', label: 'Course autopilot (competencies)', href: '/ai/competency-autopilot' },
+  { id: 'ai-engine.autopilot-skills', label: 'Course autopilot (skills)', href: '/ai/competency-autopilot?source=skill' },
   { id: 'ai-engine.guide', label: 'How to use AI (guide)', href: '/ai/guide' },
   { id: 'ai-engine.agents', label: 'All AI agents', href: '/ai/agent-engine' },
 ] as const
