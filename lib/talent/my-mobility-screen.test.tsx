@@ -212,26 +212,33 @@ describe('the open jobs', () => {
     assert.equal(call.query.get('per_page'), '200')
   })
 
-  it('searches by title, department or place, says how many are shown, and offers a way back', async () => {
+  it('searches by title, department or place (once typing pauses), says how many are shown, and offers a way back through "Clear filters"', async () => {
     const t = await mountEmployee()
     const box = t.k.one('input[type="search"]')!
-    assert.ok(t.k.all('label').some((label) => label.textContent === 'Search jobs'), 'the box has a visible label')
+    assert.equal(box.getAttribute('aria-label'), 'Search jobs', 'the box is named for a screen reader')
+    assert.equal(buttonNamed(t, 'Clear filters'), null, 'nothing is filtered: nothing to clear')
     await typeInto(t, box, 'teacher')
+    await t.k.tick(400)
     let text = pageText(t)
     assert.ok(text.includes('Maths Teacher') && !text.includes('Senior Accountant'))
     assert.ok(text.includes('Showing 1 of 3 open jobs'))
 
     await typeInto(t, box, 'ahmedabad')
+    await t.k.tick(400)
     assert.ok(pageText(t).includes('Maths Teacher'), 'by place')
 
     await typeInto(t, box, 'zzzz')
+    await t.k.tick(400)
     text = pageText(t)
     assert.ok(text.includes('No open job matches'))
-    const clear = buttonNamed(t, 'Clear the search and department')
-    assert.ok(clear, 'a way back')
+    assert.equal(buttonNamed(t, 'Clear the search and department'), null, 'the empty state has no Clear of its own')
+    const clear = buttonNamed(t, 'Clear filters')
+    assert.ok(clear, 'a way back, drawn by the filter row')
     await t.k.click(clear!)
+    await t.k.tick(400)
     assert.ok(pageText(t).includes('3 open jobs'))
     assert.equal((t.k.one('input[type="search"]') as HTMLInputElement).value, '')
+    assert.equal(buttonNamed(t, 'Clear filters'), null, 'and it goes away again')
   })
 
   it('filters by department, with the departments taken from the jobs themselves', async () => {
@@ -241,7 +248,7 @@ describe('the open jobs', () => {
     await t.k.click(box)
     await t.k.tick(30)
     const names = t.k.all('[role="option"]').map((option) => option.textContent?.trim())
-    assert.deepEqual(names, ['All departments', 'Academics', 'Finance'], 'only departments an open job belongs to')
+    assert.deepEqual(names, ['All', 'Academics', 'Finance'], 'only departments an open job belongs to')
     const academics = t.k.all('[role="option"]').find((option) => option.textContent?.trim() === 'Academics')!
     await t.k.act(async () => { academics.dispatchEvent(new t.k.w.Event('pointerdown', { bubbles: true, cancelable: true })) })
     await t.k.tick(30)
@@ -417,7 +424,7 @@ describe('my applications', () => {
     const see = buttonNamed(t, 'See open jobs')
     assert.ok(see)
     await t.k.click(see!)
-    assert.ok(pageText(t).includes('Search jobs'), 'back on the jobs')
+    assert.ok(t.k.one('input[type="search"][aria-label="Search jobs"]'), 'back on the jobs')
   })
 
   it('says what went wrong and offers Try again', async () => {

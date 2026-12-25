@@ -9,11 +9,11 @@
  */
 
 import * as React from 'react'
-import { AlertTriangle, FileText, Search, Trash2, Upload } from 'lucide-react'
+import { AlertTriangle, FileText, Trash2, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { DatePicker } from '@/components/ui/date-picker'
+import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
 import {
   Dialog,
   DialogContent,
@@ -44,6 +44,7 @@ import {
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { countActive, selectField } from '@/lib/talent/filter-state'
 import type { MutationResult } from '@/hooks/use-onboarding'
 import { preselectableOffer } from './onboarding-offer-param'
 import { labelFor, type OrgOption, type OrgReferenceState } from './org-reference'
@@ -968,31 +969,16 @@ export function JourneyListSheet({
         </SheetHeader>
 
         <div className="flex flex-col gap-3 py-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px] flex-1">
-              <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="pl-9"
-                placeholder="Search hires, codes, positions..."
-                value={filters.search ?? ''}
-                onChange={(event) => onFilterChange({ search: event.target.value, page: 1 })}
-              />
-            </div>
-            <div className="w-[170px]">
-              <Select
-                value={filters.stage ?? ALL}
-                options={withAll(options?.stages ?? [], 'All Stages')}
-                onChange={(value) => onFilterChange({ stage: value, page: 1 })}
-              />
-            </div>
-            <div className="w-[170px]">
-              <Select
-                value={filters.status ?? ALL}
-                options={withAll(options?.journey_statuses ?? [], 'All Statuses')}
-                onChange={(value) => onFilterChange({ status: value, page: 1 })}
-              />
-            </div>
-          </div>
+          <DashboardFilters
+            ariaLabel="Journey filters"
+            search={{ value: filters.search ?? '', onSearch: (search) => onFilterChange({ search, page: 1 }), placeholder: 'Search hires, codes, positions', label: 'Search journeys' }}
+            fields={[
+              selectField({ key: 'stage', label: 'Stage', value: filters.stage, options: options?.stages ?? [], onChange: (stage) => onFilterChange({ stage, page: 1 }), empty: ALL }),
+              selectField({ key: 'status', label: 'Status', value: filters.status, options: options?.journey_statuses ?? [], onChange: (status) => onFilterChange({ status, page: 1 }), empty: ALL }),
+            ]}
+            canReset={countActive([filters.search, filters.stage, filters.status]) > 0}
+            onReset={() => onFilterChange({ search: '', stage: ALL, status: ALL, page: 1 })}
+          />
 
           <div className="rounded-lg border">
             <Table>
@@ -1102,105 +1088,6 @@ export function JourneyListSheet({
             />
           </div>
         </div>
-      </SheetContent>
-    </Sheet>
-  )
-}
-
-/* ------------------------------------------------------------------ *
- * More Filters (the funnel button next to the task filters)
- * ------------------------------------------------------------------ */
-
-export interface TaskMoreFilters {
-  owner_id: string
-  status: string
-  due_from: string
-  due_to: string
-  overdue_only: boolean
-}
-
-export function TaskFiltersSheet({
-  open,
-  value,
-  options,
-  onApply,
-  onReset,
-  onClose,
-}: {
-  open: boolean
-  value: TaskMoreFilters
-  options: OnbFilterOptions | null
-  onApply: (filters: TaskMoreFilters) => void
-  onReset: () => void
-  onClose: () => void
-}) {
-  const [draft, setDraft] = React.useState(value)
-  const [lastOpen, setLastOpen] = React.useState(open)
-
-  // Re-seed the draft each time the sheet opens, so a cancelled edit is dropped.
-  if (open !== lastOpen) {
-    setLastOpen(open)
-    if (open) setDraft(value)
-  }
-
-  return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      <SheetContent side="right" className="w-full max-w-md sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>More Filters</SheetTitle>
-        </SheetHeader>
-
-        <div className="flex flex-col gap-4 py-4">
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Owner</Label>
-            <Select
-              value={draft.owner_id}
-              options={withAll(options?.owners ?? [], 'All Owners')}
-              onChange={(next) => setDraft((state) => ({ ...state, owner_id: next }))}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Status</Label>
-            <Select
-              value={draft.status}
-              options={withAll(options?.task_statuses ?? [], 'All Statuses')}
-              onChange={(next) => setDraft((state) => ({ ...state, status: next }))}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Due from</Label>
-              <DatePicker
-                value={draft.due_from || undefined}
-                onChange={(next) => setDraft((state) => ({ ...state, due_from: dateValue(next) }))}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Due to</Label>
-              <DatePicker
-                value={draft.due_to || undefined}
-                onChange={(next) => setDraft((state) => ({ ...state, due_to: dateValue(next) }))}
-              />
-            </div>
-          </div>
-
-          <label className="flex items-center gap-2 text-sm text-foreground">
-            <Checkbox
-              checked={draft.overdue_only}
-              onCheckedChange={(checked) => setDraft((state) => ({ ...state, overdue_only: checked === true }))}
-            />
-            Overdue tasks only
-          </label>
-        </div>
-
-        <SheetFooter>
-          <Button variant="outline" onClick={onReset}>
-            Reset all
-          </Button>
-          <Button onClick={() => onApply(draft)}>Apply filters</Button>
-        </SheetFooter>
       </SheetContent>
     </Sheet>
   )

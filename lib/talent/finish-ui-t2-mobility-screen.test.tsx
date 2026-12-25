@@ -4,9 +4,9 @@
  *   - the job panel is CLOSED when the screen opens and stays closed (no auto-selected first job, no "Select a job..." text), opens on a click of a row, a board card or a timeline card, closes
  *     with its X and with Escape (but not when Escape is meant for a drawer in front of it), gives focus back to what opened it, and selecting never reads the list again;
  *   - the pencil in a row edits THAT row's job with nothing selected, and with another job's panel open; "Edit Job" and "Apply Internally" in the panel act on the panel's own job;
- *   - the Location filter lists the organisation's centers (the center's name is the value), then the typed locations that match none, marked; it is disabled with the reason when there is
- *     nothing at all, and the screen still works where no query client is mounted;
- *   - the Grade filter writes "G2 - Executive" and the "What is Grade?" answer is one click away; "Clear N Filters" clears the status too;
+ *   - the filter row (round 2, 25 Dec 2026): the Center filter lists the organisation's centers (the center's name is the value), then the typed locations that match none, marked; it is
+ *     disabled with the reason when there is nothing at all, and the screen still works where no query client is mounted;
+ *   - Grade is under "More filters" and writes "G2 - Executive", the "What is Grade?" answer is one click away; "Clear filters" clears the status too;
  *   - a row of the Transfers tab opens a drawer with the person, the move, the dates, who recorded it, the approval chain (only when the server sent it), the remarks and what happened;
  *     its footer acts through the table's own handlers and reads again; a 404 and a refusal are said in the drawer; focus returns to the row;
  *   - `?action=create-job` opens the create form once and comes out of the address; an unknown key does nothing.
@@ -216,7 +216,7 @@ describe('the job panel', () => {
   it('opens on a board card and on a timeline card too, and Escape closes it there as well', async () => {
     const t = await mountCentre(server())
 
-    await t.k.click(buttonNamed(t, 'board')!)
+    await t.k.click(buttonNamed(t, 'Board')!)
     const card = t.k.all('button').find((button) => textOf(button).startsWith('Data Analyst'))
     assert.ok(card, 'the board has a card for the job')
     await t.k.click(card)
@@ -226,7 +226,7 @@ describe('the job panel', () => {
     assert.equal(panel(t), null)
     assert.ok(t.k.w.document.activeElement === card, 'focus is back on the card')
 
-    await t.k.click(buttonNamed(t, 'timeline')!)
+    await t.k.click(buttonNamed(t, 'Timeline')!)
     const entry = t.k.all('button').find((button) => textOf(button).startsWith('Platform Engineer'))
     assert.ok(entry, 'the timeline has an entry for the job')
     await t.k.click(entry)
@@ -319,13 +319,30 @@ describe('the filters', () => {
 
     return options
   }
+  /** Picks an option of one of the row's dropdowns the way the other tests of this screen do (the list answers a pointer-down). */
+  const choose = async (t: Centre, label: string, text: string) => {
+    await t.k.click(triggerOf(t, label)!)
+    await t.k.tick(10)
+    const option = t.k.all('[role="option"]').find((candidate) => textOf(candidate) === text)
+    assert.ok(option, `${text} is offered by ${label}`)
+    await t.k.act(async () => { option.dispatchEvent(new t.k.w.Event('pointerdown', { bubbles: true, cancelable: true })) })
+  }
+  /** Opens "More filters" and returns its dialog. */
+  const openMore = async (t: Centre) => {
+    await t.k.click(t.k.one('button[aria-label^="More filters"]')!)
+    await t.k.tick(20)
+    const dialog = t.k.one('[role="dialog"][aria-label="More filters"]')
+    assert.ok(dialog, 'the More filters popover is open')
 
-  it('Location lists the organisation\'s centers, then the typed locations that match none, marked', async () => {
+    return dialog
+  }
+
+  it('Center lists the organisation\'s centers, then the typed locations that match none, marked', async () => {
     const t = await mountCentre(server({ centers: [{ id: 4, name: 'Surat Campus', status: 1 }, { id: 5, name: 'Bopal Campus', status: 1 }] }))
     await waitFor(t.k, () => callsTo(t, 'GET', '/org-locations').length > 0, 'the centers', 60)
     await t.k.tick(60)
 
-    assert.deepEqual(await optionsOf(t, 'Location'), ['Location: All', 'Location: Surat Campus', 'Location: Bopal Campus', 'Location: Old Annex (not a configured center)'])
+    assert.deepEqual(await optionsOf(t, 'Center'), ['All', 'Surat Campus', 'Bopal Campus', 'Old Annex (not a configured center)'])
     assert.equal(callsTo(t, 'GET', '/org-locations')[0].query.get('status'), '1', 'only the active centers are asked for')
   })
 
@@ -334,11 +351,7 @@ describe('the filters', () => {
     await waitFor(t.k, () => callsTo(t, 'GET', '/org-locations').length > 0, 'the centers', 60)
     await t.k.tick(60)
 
-    await t.k.click(triggerOf(t, 'Location')!)
-    await t.k.tick(10)
-    const option = t.k.all('[role="option"]').find((candidate) => textOf(candidate) === 'Location: Bopal Campus')
-    assert.ok(option)
-    await t.k.act(async () => { option.dispatchEvent(new t.k.w.Event('pointerdown', { bubbles: true, cancelable: true })) })
+    await choose(t, 'Center', 'Bopal Campus')
     await waitFor(t.k, () => jobsCalls(t).some((call) => call.query.get('location') === 'Bopal Campus'), 'the list to be read for the center', 80)
   })
 
@@ -347,48 +360,50 @@ describe('the filters', () => {
     await waitFor(t.k, () => callsTo(t, 'GET', '/org-locations').length > 0, 'the centers', 60)
     await t.k.tick(80)
 
-    const trigger = triggerOf(t, 'Location')
+    const trigger = triggerOf(t, 'Center')
     assert.ok(trigger)
     assert.equal(trigger.disabled, true)
     assert.match(trigger.closest('[title]')?.getAttribute('title') ?? '', /No centers are set up for this organisation yet/)
+    assert.equal(textOf(trigger), 'None set up', 'and it says there is nothing to choose')
   })
 
   it('without a query client above it the screen still works and offers the typed locations only (no request for centers)', async () => {
     const t = await mountCentre(server(), { query: false })
 
-    assert.deepEqual(await optionsOf(t, 'Location'), ['Location: All', 'Location: Surat Campus', 'Location: Old Annex'])
+    assert.deepEqual(await optionsOf(t, 'Center'), ['All', 'Surat Campus', 'Old Annex'])
     assert.equal(callsTo(t, 'GET', '/org-locations').length, 0)
   })
 
-  it('Grade writes each grade as the forms do, and the answer to "what is Grade?" is one click away', async () => {
+  it('Grade is under "More filters", writes each grade as the forms do, and the answer to "what is Grade?" is one click away', async () => {
     const t = await mountCentre(server())
+    assert.equal(triggerOf(t, 'Grade'), null, 'Grade is not one of the dropdowns of the row')
 
-    assert.deepEqual(await optionsOf(t, 'Grade'), ['Grade: All', 'Grade: G1 - Trainee', 'Grade: G2 - Executive'])
+    const dialog = await openMore(t)
+    const select = dialog.querySelector('select') as HTMLSelectElement
+    assert.ok(select, 'a Grade choice')
+    assert.deepEqual(Array.from(select.options).map((option) => option.textContent), ['All', 'G1 - Trainee', 'G2 - Executive'])
+    assert.match(select.closest('[title]')?.getAttribute('title') ?? '', /level of the job/, 'the explanation is on the field')
 
     const help = t.k.all('button[aria-label="What is Grade?"]')
-    assert.equal(help.length, 2, 'one beside the filter and one in the column header')
+    assert.equal(help.length, 1, 'the answer stays one click away in the column header')
     await t.k.click(help[0])
     await waitFor(t.k, () => pageText(t).includes('It is not the employee\'s pay.'), 'the answer', 60)
     assert.match(pageText(t), /level of the job/)
   })
 
-  it('"Clear N Filters" clears the status filter too', async () => {
+  it('"Clear filters" is drawn only while something is filtered, and clears the status filter too', async () => {
     const t = await mountCentre(server())
-    const status = t.k.all('button[role="combobox"]').find((button) => textOf(button).includes('Status: All'))
-    assert.ok(status, 'the status filter is there')
+    assert.equal(buttonNamed(t, 'Clear filters'), null, 'a quiet row has nothing to clear')
+    assert.equal(triggerOf(t, 'Status')!.textContent?.trim(), 'All')
 
-    await t.k.click(status)
-    await t.k.tick(10)
-    const open = t.k.all('[role="option"]').find((option) => textOf(option) === 'Open')
-    assert.ok(open)
-    await t.k.act(async () => { open.dispatchEvent(new t.k.w.Event('pointerdown', { bubbles: true, cancelable: true })) })
-    await waitFor(t.k, () => Boolean(buttonNamed(t, 'Clear 1 Filter')), 'the clear button to count the status', 60)
+    await choose(t, 'Status', 'Open')
+    await waitFor(t.k, () => Boolean(buttonNamed(t, 'Clear filters')), 'the clear button', 60)
     await waitFor(t.k, () => jobsCalls(t).some((call) => call.query.get('status') === 'Open'), 'the list to be read for Open', 60)
 
-    await t.k.click(buttonNamed(t, 'Clear 1 Filter')!)
-    await waitFor(t.k, () => Boolean(buttonNamed(t, 'No Filters')), 'every filter to be cleared', 60)
+    await t.k.click(buttonNamed(t, 'Clear filters')!)
+    await waitFor(t.k, () => !buttonNamed(t, 'Clear filters'), 'every filter to be cleared', 60)
     await waitFor(t.k, () => jobsCalls(t)[jobsCalls(t).length - 1].query.get('status') === 'All', 'the list to be read for every status', 60)
-    assert.ok(t.k.all('button[role="combobox"]').some((button) => textOf(button).includes('Status: All')), 'the status filter reads "All" again')
+    assert.equal(triggerOf(t, 'Status')!.textContent?.trim(), 'All', 'the status filter reads "All" again')
   })
 
   it('has no "Apply Filters" button: the list is read on every change', async () => {

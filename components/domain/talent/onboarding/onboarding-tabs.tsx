@@ -9,7 +9,7 @@
  */
 
 import * as React from 'react'
-import { BookOpen, CheckCircle2, Circle, Pencil, RotateCcw, Search, ShieldCheck } from 'lucide-react'
+import { BookOpen, CheckCircle2, Circle, Pencil, RotateCcw, ShieldCheck } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -28,10 +28,12 @@ import {
 } from '@/components/ui/table'
 import { EmployeeHireTerms } from '@/components/domain/organization/employee-hire-terms'
 import { GlanceStrip } from '@/components/shared/dashboard/glance-strip'
+import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
 import { Meter } from '@/components/shared/dashboard/meter'
 import { Panel } from '@/components/shared/dashboard/panel'
 import { SegmentedControl } from '@/components/shared/dashboard/segmented-control'
 import { cn } from '@/lib/utils'
+import { countActive, moreSelect, selectField } from '@/lib/talent/filter-state'
 import {
   ALL,
   Initials,
@@ -45,7 +47,6 @@ import {
   timelineMonths,
   type TimelineSource,
 } from './onboarding-shared'
-import { withAll } from './onboarding-sheets'
 import { toIsoDate } from './date-value'
 import type {
   OnbAssetPayload,
@@ -65,6 +66,13 @@ import type {
 
 /** "1 day", "3 days". */
 const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`
+
+/** The probation due-date choices ("Any due date" is the row's own first choice). */
+const DUE_IN_CHOICES = [
+  { value: '7', label: 'Due in 7 days' },
+  { value: '30', label: 'Due in 30 days' },
+  { value: '90', label: 'Due in 90 days' },
+]
 
 /* ------------------------------------------------------------------ *
  * Onboarding journey
@@ -296,39 +304,33 @@ export function ProbationTab({
       )}
 
       <Panel title="Probation and confirmation" description="Every hire with a probation window, across all journeys." testId="onboarding-probation">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-56">
-            <Search aria-hidden="true" className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              className="pl-9"
-              placeholder="Search hires"
-              aria-label="Search hires"
-              value={filters.search ?? ''}
-              onChange={(event) => onFilterChange({ search: event.target.value, page: 1 })}
-            />
-          </div>
-          <div className="w-[190px]">
-            <Select
-              value={filters.confirmation_status ?? ALL}
-              options={withAll(options?.confirmation_statuses ?? [], 'All decisions')}
-              onChange={(value) => onFilterChange({ confirmation_status: value, page: 1 })}
-              aria-label="Filter by decision"
-            />
-          </div>
-          <div className="w-[170px]">
-            <Select
-              value={filters.due_in_days ?? ALL}
-              options={[
-                { value: ALL, label: 'Any due date' },
-                { value: '7', label: 'Due in 7 days' },
-                { value: '30', label: 'Due in 30 days' },
-                { value: '90', label: 'Due in 90 days' },
-              ]}
-              onChange={(value) => onFilterChange({ due_in_days: value, page: 1 })}
-              aria-label="Filter by due date"
-            />
-          </div>
-        </div>
+        <DashboardFilters
+          ariaLabel="Probation filters"
+          search={{ value: filters.search ?? '', onSearch: (search) => onFilterChange({ search, page: 1 }), placeholder: 'Search hires', label: 'Search hires' }}
+          fields={[
+            selectField({
+              key: 'decision',
+              label: 'Decision',
+              value: filters.confirmation_status,
+              options: options?.confirmation_statuses ?? [],
+              onChange: (confirmation_status) => onFilterChange({ confirmation_status, page: 1 }),
+              empty: ALL,
+            }),
+          ]}
+          more={[
+            moreSelect({
+              key: 'due',
+              label: 'Due date',
+              value: filters.due_in_days,
+              options: DUE_IN_CHOICES,
+              onChange: (due_in_days) => onFilterChange({ due_in_days, page: 1 }),
+              empty: ALL,
+              allLabel: 'Any due date',
+            }),
+          ]}
+          canReset={countActive([filters.search, filters.confirmation_status, filters.due_in_days]) > 0}
+          onReset={() => onFilterChange({ search: '', confirmation_status: ALL, due_in_days: ALL, page: 1 })}
+        />
 
         <GlanceStrip items={glance} ariaLabel="Show hires by decision" />
 
@@ -491,7 +493,13 @@ export function TimelineTab({
       testId="onboarding-timeline"
     >
       <div className="flex flex-col gap-4">
-        <SegmentedControl options={TIMELINE_SOURCES} value={source} onChange={setSource} ariaLabel="Show on the timeline" className="w-fit" />
+        <DashboardFilters
+          ariaLabel="Timeline view"
+          fields={[]}
+          canReset={false}
+          onReset={() => undefined}
+          trailing={<SegmentedControl options={TIMELINE_SOURCES} value={source} onChange={setSource} ariaLabel="Show on the timeline" />}
+        />
 
         {months.map((month) => (
           <section key={month.key} aria-label={month.label} className="flex flex-col">

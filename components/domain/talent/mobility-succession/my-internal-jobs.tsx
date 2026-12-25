@@ -20,21 +20,22 @@
 import * as React from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
 import { useApplyToJob, useMyApplications, useMyCareerMoves, useMyOpenJobs, type MyCareerMove } from '@/hooks/use-my-mobility'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import type { MyLoad } from '@/hooks/use-my-load'
+import { countActive, selectField } from '@/lib/talent/filter-state'
 import { applicationWords, formatDay, moveStatusWords, todayIso, dayOf } from '@/lib/talent/my-format'
 import type { MobilityApplication, MobilityJob } from '@/services/talent/mobility'
 import { MyBadge, MyEmpty, MyFacts, MySection, MyState, MyTabPanel, MyTabs } from '../my-parts'
 
 type TabId = 'jobs' | 'applications' | 'moves'
 
-const ALL_DEPARTMENTS = '__all__'
+/** This screen's own word for "no department": the empty string (the filter row reads it as "All"). */
+const ALL_DEPARTMENTS = ''
 const PREFIX = 'my-internal-jobs'
 
 /** "Finance · Surat · Grade 4": the parts a row has, in order, with nothing drawn for the ones it has not. */
@@ -129,7 +130,6 @@ function OpenJobs({
   onSent: (jobId: number) => void
   onSeeApplications: () => void
 }) {
-  const searchId = React.useId()
   const [search, setSearch] = React.useState('')
   const [department, setDepartment] = React.useState(ALL_DEPARTMENTS)
   const [openJobId, setOpenJobId] = React.useState<number | null>(null)
@@ -164,38 +164,29 @@ function OpenJobs({
           </MyEmpty>
         ) : (
           <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="flex min-w-[14rem] flex-1 flex-col gap-1.5">
-                <Label htmlFor={searchId}>Search jobs</Label>
-                <Input
-                  id={searchId}
-                  type="search"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Title, department or place"
-                  autoComplete="off"
-                />
-              </div>
-              <div className="flex w-full flex-col gap-1.5 sm:w-60">
-                <span className="text-sm font-medium text-foreground">Department</span>
-                <Select
-                  aria-label="Department"
-                  value={department}
-                  onChange={setDepartment}
-                  options={[{ value: ALL_DEPARTMENTS, label: 'All departments' }, ...departments.map((name) => ({ value: name, label: name }))]}
-                />
-              </div>
-            </div>
+            <DashboardFilters
+              ariaLabel="Open job filters"
+              search={{ value: search, onSearch: setSearch, placeholder: 'Title, department or place', label: 'Search jobs' }}
+              fields={[
+                selectField({
+                  key: 'department',
+                  label: 'Department',
+                  value: department,
+                  options: departments.map((name) => ({ value: name, label: name })),
+                  onChange: setDepartment,
+                  empty: ALL_DEPARTMENTS,
+                }),
+              ]}
+              canReset={countActive([search, department]) > 0}
+              onReset={clear}
+            />
 
             <p aria-live="polite" className="text-sm text-muted-foreground">
               {filtered ? `Showing ${visible.length} of ${all.length} open ${all.length === 1 ? 'job' : 'jobs'}` : `${all.length} open ${all.length === 1 ? 'job' : 'jobs'}`}
             </p>
 
             {visible.length === 0 ? (
-              <MyEmpty
-                title="No open job matches"
-                action={<Button variant="outline" size="sm" onClick={clear}>Clear the search and department</Button>}
-              >
+              <MyEmpty title="No open job matches">
                 Try fewer words, or choose all departments.
               </MyEmpty>
             ) : (

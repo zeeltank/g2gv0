@@ -117,11 +117,11 @@ describe('the Center filter', () => {
   it('offers the organisation\'s centers, and the free-text Location filter is gone', async () => {
     const { screen } = await openDashboard()
 
-    assert.ok(combo(screen, 'Filter by center'), 'a Center filter')
-    assert.equal(combo(screen, 'Filter by location'), null, 'no Location filter')
+    assert.ok(combo(screen, 'Center'), 'a Center filter')
+    assert.equal(combo(screen, 'Location'), null, 'no Location filter')
     assert.doesNotMatch(page(screen), /\bLocation\b/)
 
-    await screen.k.click(combo(screen, 'Filter by center')!)
+    await screen.k.click(combo(screen, 'Center')!)
     await screen.k.tick(10)
     assert.deepEqual(screen.k.all('[role="option"]').map((node) => textOf(node)), ['All', 'Adajan', 'Bopal'])
   })
@@ -147,7 +147,7 @@ describe('the Center filter', () => {
   it('sends the chosen center\'s id as location_id, and never a location', async () => {
     const { screen, dashboardCalls } = await openDashboard()
 
-    await choose(screen, 'Filter by center', 'Adajan')
+    await choose(screen, 'Center', 'Adajan')
 
     const last = dashboardCalls[dashboardCalls.length - 1]
     assert.equal(last.query.get('location_id'), '3', 'the id of Adajan, not its name')
@@ -158,9 +158,9 @@ describe('the Center filter', () => {
   it('goes back to the whole organisation with All, sending no center', async () => {
     const { screen, dashboardCalls } = await openDashboard()
 
-    await choose(screen, 'Filter by center', 'Bopal')
+    await choose(screen, 'Center', 'Bopal')
     assert.equal(dashboardCalls[dashboardCalls.length - 1].query.get('location_id'), '4')
-    await choose(screen, 'Filter by center', 'All')
+    await choose(screen, 'Center', 'All')
 
     assert.equal(dashboardCalls[dashboardCalls.length - 1].query.has('location_id'), false)
   })
@@ -175,8 +175,8 @@ describe('the Center filter', () => {
       },
     })
 
-    await choose(screen, 'Filter by center', 'Adajan')
-    assert.ok(combo(screen, 'Filter by center'), 'the filter is still there while the answer is awaited')
+    await choose(screen, 'Center', 'Adajan')
+    assert.ok(combo(screen, 'Center'), 'the filter is still there while the answer is awaited')
     assert.equal(screen.k.one('[aria-busy="true"][aria-label="Loading talent dashboard"]'), null, 'no whole-page skeleton')
     assert.match(page(screen), /My action items/, 'and so are the cards')
     release()
@@ -185,7 +185,7 @@ describe('the Center filter', () => {
 
   it('is switched off, with the reason, and says "None set up" when the organisation has no centers', async () => {
     const { screen } = await openDashboard({ centers: [] })
-    const trigger = combo(screen, 'Filter by center')!
+    const trigger = combo(screen, 'Center')!
 
     assert.equal((trigger as HTMLButtonElement).disabled, true)
     assert.match(textOf(trigger), /None set up/)
@@ -206,7 +206,7 @@ describe('the Center filter', () => {
         : undefined),
     })
 
-    await choose(screen, 'Filter by center', 'Adajan')
+    await choose(screen, 'Center', 'Adajan')
 
     const note = textOf(region(screen, 'talent-center-note'))
     assert.match(note, /^The Center filter does not apply to hiring figures: open positions, candidates, the hiring pipeline, interviews and offers are for all centers\./)
@@ -217,7 +217,7 @@ describe('the Center filter', () => {
   it('does not draw the note for a center the server did not accept (it answers null)', async () => {
     const { screen } = await openDashboard({ dashboard: () => ({ meta: { center: null } }) })
 
-    await choose(screen, 'Filter by center', 'Adajan')
+    await choose(screen, 'Center', 'Adajan')
     assert.equal(region(screen, 'talent-center-note'), null)
   })
 
@@ -229,7 +229,7 @@ describe('the Center filter', () => {
     })
     assert.match(page(screen), /Kavya Iyer moved to Interview Scheduled/, 'with no center the hiring row is there')
 
-    await choose(screen, 'Filter by center', 'Adajan')
+    await choose(screen, 'Center', 'Adajan')
 
     const feed = textOf(region(screen, 'talent-recent-activity'))
     assert.doesNotMatch(feed, /Kavya Iyer/, 'no candidate rows')

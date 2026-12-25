@@ -8,6 +8,7 @@ import { failure, myTalentScreen, type Call } from './my-talent-kit'
 /**
  * The Offboarding screen after the UI rework of 25 Dec 2026 (track T1): "Export CSV" that exports every page of the current filters as a real, safe file, and the three views of the
  * Exit Cases tab (List, Board, History) as a labelled switch that loads the cases each view shows. The REAL screen, hooks, services and API client; only `fetch` is a stand-in.
+ * Round 2 (25 Dec 2026): the status pills are the Status choice of the ONE filter row, and the switch and the export sit at the right end of that row.
  */
 
 type Screen = Awaited<ReturnType<typeof myTalentScreen>>
@@ -87,6 +88,17 @@ const asked = (screen: Screen) => screen.to('/offboarding/cases', 'GET')
 const bigPages = (screen: Screen) => asked(screen).filter((call) => call.query.get('per_page') === '200')
 const switchOf = (screen: Screen) => screen.k.one('[role="group"][aria-label="Exit case view"]')
 
+/** Picks `text` in one of the filter row's dropdowns (the list answers a pointer-down, as in the other screen tests). */
+async function choose(screen: Screen, label: string, text: string) {
+  const trigger = screen.k.one(`button[role="combobox"][aria-label="${label}"]`)
+  assert.ok(trigger, `the ${label} filter is in the row`)
+  await screen.k.click(trigger)
+  await screen.k.tick(10)
+  const option = screen.k.all('[role="option"]').find((candidate) => textOf(candidate) === text)
+  assert.ok(option, `${text} is offered by ${label}`)
+  await screen.k.act(async () => { option.dispatchEvent(new screen.k.w.Event('pointerdown', { bubbles: true, cancelable: true })) })
+}
+
 async function pressExport(screen: Screen) {
   const exportButton = screen.k.all('button').find((candidate) => /Export CSV|Preparing export/.test(textOf(candidate)))
   assert.ok(exportButton, 'the Export CSV button is drawn')
@@ -136,7 +148,7 @@ describe('Export CSV', () => {
 
   it('asks for the cases the filters on screen show, in the same order', async () => {
     const screen = await openOffboarding({ total: 30 })
-    await screen.k.click(button(screen, 'Clearance')!)
+    await choose(screen, 'Status', 'Clearance')
     await screen.k.tick(80)
     const before = asked(screen).length
 
@@ -276,7 +288,7 @@ describe('the three views of the Exit Cases tab', () => {
     await screen.k.tick(100)
     const before = bigPages(screen).length
 
-    await screen.k.click(screen.k.all('button').find((b) => textOf(b) === 'Closed')!)
+    await choose(screen, 'Status', 'Closed')
     await screen.k.tick(150)
 
     const next = bigPages(screen).slice(before)

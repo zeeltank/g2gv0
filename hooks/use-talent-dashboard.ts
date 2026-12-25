@@ -59,6 +59,9 @@ const DEFAULT_FILTERS: TalentDashboardFilters = {
   to: toDateParam(endOfMonth()),
 }
 
+/** The period the page opens on, this month: an empty date in the "More filters" popover means this one. */
+const DEFAULT_RANGE = { from: DEFAULT_FILTERS.from, to: DEFAULT_FILTERS.to }
+
 function toQuery(filters: TalentDashboardFilters): TalentDashboardQuery {
   return {
     // 'all' is the UI's no-filter sentinel; the service strips it before sending.
@@ -131,6 +134,13 @@ export function useTalentDashboard() {
     setRange,
     resetFilters,
     rangeLabel: formatRangeLabel(filters.from, filters.to),
+    /** True while the page differs from the way it opens (a department, a center, or another period than this month): the filter row draws "Clear filters" only then. */
+    filtered:
+      filters.departmentId !== DEFAULT_FILTERS.departmentId
+      || filters.centerId !== DEFAULT_FILTERS.centerId
+      || filters.from !== DEFAULT_RANGE.from
+      || filters.to !== DEFAULT_RANGE.to,
+    defaultRange: DEFAULT_RANGE,
     /** True only while there is nothing to show - a refetch keeps the old data. */
     loading: query.isPending && ready,
     fetching: query.isFetching,
