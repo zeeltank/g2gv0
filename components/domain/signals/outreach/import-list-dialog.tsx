@@ -83,7 +83,7 @@ export function ImportListDialog({ open, onOpenChange, service = outreachService
   const canRun = table.length > 1 && mapped.has('company')
 
   /** One part; "too many requests" is waited out, because nothing was saved for a refused part. */
-  const send = async (part: Array<Record<string, string>>, dryRun: boolean) => {
+  const postPart = async (part: Array<Record<string, string>>, dryRun: boolean) => {
     for (let attempt = 0; ; attempt++) {
       try {
         return await service.importRows(part, dryRun, scope)
@@ -103,7 +103,7 @@ export function ImportListDialog({ open, onOpenChange, service = outreachService
     try {
       for (const part of parts) {
         setProgress({ done: part.offset, total: rows.length })
-        const response = await send(part.rows, dryRun)
+        const response = await postPart(part.rows, dryRun)
         answers.push({ offset: part.offset, answer: response.data })
       }
       const merged = mergeAnswers(answers)

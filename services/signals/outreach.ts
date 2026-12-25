@@ -23,6 +23,8 @@ export interface OutreachApi {
   assign(body: AssignBody): Promise<{ status: number; data: { companies: number; people: number } }>
   /** Queues the public contact search for the company's latest signal. Information only. */
   findContacts(companyId: number): Promise<FindContactsResponse>
+  /** Many companies at once. No ids and no web search = every company with a website and nobody listed yet. */
+  findContactsBulk(body: { company_ids?: number[]; web_search: boolean }): Promise<FindContactsResponse>
   /** One lead per person (or per company with no people). Idempotent: pressing it again returns the same lead with `created: false`. */
   convertToLead(companyId: number, body?: { person_id?: number }): Promise<ConvertToLeadResponse>
   /** One DRAFT per person. Nothing is submitted, approved or sent. */
@@ -64,6 +66,7 @@ export const outreachService: OutreachApi = {
   deletePerson: (personId) => apiClient.delete(`${BASE}/people/${id(personId)}`),
   setConsent: (personId, body) => apiClient.post(`${BASE}/people/${id(personId)}/consent`, body),
   assign: (body) => apiClient.post(`${BASE}/assign`, body),
+  findContactsBulk: (body) => apiClient.post(`${BASE}/companies/find-contacts`, body),
   findContacts: (companyId) => apiClient.post(`${BASE}/companies/${id(companyId)}/find-contacts`, {}),
   convertToLead: (companyId, body) => apiClient.post(`${BASE}/companies/${id(companyId)}/convert-to-lead`, body ?? {}),
   writeMessages: (body) => apiClient.post(`${BASE}/message-drafts`, body),
