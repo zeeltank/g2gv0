@@ -3,7 +3,7 @@
  * records (the CRM organization, the GTM account and the Signals company) are shown, with the reason each is linked.
  */
 
-export type OrgDetailTab = 'details' | 'people' | 'hierarchy' | 'products' | 'opportunities' | 'quotes' | 'schedule' | 'comments' | 'documents' | 'emails' | 'history' | 'projects' | 'account_360' | 'custom'
+export type OrgDetailTab = 'details' | 'people' | 'hierarchy' | 'products' | 'opportunities' | 'quotes' | 'tickets' | 'schedule' | 'comments' | 'documents' | 'emails' | 'history' | 'projects' | 'account_360' | 'custom'
 
 /** The tabs an organization has, in order (People is for those who may see people). (A "Custom Fields" tab is added after them when the organization has custom fields.) */
 export const ORG_DETAIL_TABS: ReadonlyArray<{ id: OrgDetailTab; label: string }> = [
@@ -15,6 +15,8 @@ export const ORG_DETAIL_TABS: ReadonlyArray<{ id: OrgDetailTab; label: string }>
   { id: 'products', label: 'Products' },
   { id: 'opportunities', label: 'Opportunities' },
   { id: 'quotes', label: 'Quotes' },
+  // The customer's support tickets (chain effort W6). The page shows this tab only to a person who holds the Support Tickets menu row (it drops it from the list for anyone else).
+  { id: 'tickets', label: 'Tickets' },
   { id: 'account_360', label: 'Account 360' },
   { id: 'schedule', label: 'Schedule' },
   { id: 'comments', label: 'Comments' },

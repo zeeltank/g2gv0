@@ -9,8 +9,9 @@ import { cn } from '@/lib/utils'
 import {
   countsText, durationText, formatCost, formatTokens, formatWhen, loadFailure, NO_VALUE, outcomeLabel, refusalText, stepLabel, triggerText,
 } from '@/lib/agent/model'
+import { organisationOf, stepResult, type RunOrganisation } from '@/lib/agent/run-links'
 import type { AgentApi } from '@/services/agent/api-types'
-import type { AgentRunDetail } from '@/services/agent/types'
+import type { AgentRunDetail, AgentTraceStep } from '@/services/agent/types'
 import { ActivityItem, EvidenceList, RunStatePill } from './org-agent-parts'
 
 type Load = { phase: 'loading' } | { phase: 'ready'; run: AgentRunDetail } | { phase: 'error'; kind: 'forbidden' | 'notFound' | 'error'; message: string }
@@ -78,7 +79,30 @@ export function AgentRunDetailDialog({ runId, service, onClose }: { runId: numbe
   )
 }
 
+/**
+ * The last column of the audit trail: why a step was refused, what it did to a record (in words, with a link to where it is when the run knows the page), and how long it took.
+ * A step that only READ rows says so; "wrote" is printed only for a result this screen was not taught that a step really carried out.
+ */
+function StepDetail({ step, organisation }: { step: AgentTraceStep; organisation: RunOrganisation | null }) {
+  const result = stepResult(step.result_ref, step.outcome, organisation)
+  const parts: ReactNode[] = []
+  const refusal = refusalText(step.deny_reason)
+  if (refusal) parts.push(refusal)
+  if (result) {
+    parts.push(
+      <span key="result" data-step-result>
+        {result.text}
+        {result.link && <> <a href={result.link.href} data-step-link className="text-foreground underline underline-offset-2 hover:no-underline">{result.link.label}</a></>}
+      </span>,
+    )
+  }
+  if (step.latency_ms !== null) parts.push(`${step.latency_ms} ms`)
+  if (parts.length === 0) return <>{NO_VALUE}</>
+  return <>{parts.map((part, index) => (index === 0 ? part : <span key={index}>{' · '}{part}</span>))}</>
+}
+
 function RunBody({ run }: { run: AgentRunDetail }) {
+  const organisation = organisationOf(run)
   return (
     <div className="space-y-5 text-sm">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -136,7 +160,7 @@ function RunBody({ run }: { run: AgentRunDetail }) {
                   <td className="px-3 py-2 text-foreground">{stepLabel(step.tool)}</td>
                   <td className="px-3 py-2 text-foreground">{outcomeLabel(step.outcome)}</td>
                   <td className="break-words px-3 py-2 text-muted-foreground">
-                    {[refusalText(step.deny_reason), step.result_ref ? `wrote ${step.result_ref}` : null, step.latency_ms !== null ? `${step.latency_ms} ms` : null].filter(Boolean).join(' · ') || NO_VALUE}
+                    <StepDetail step={step} organisation={organisation} />
                   </td>
                 </tr>
               ))}

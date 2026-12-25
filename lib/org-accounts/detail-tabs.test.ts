@@ -5,7 +5,13 @@ import { ORG_DETAIL_TABS, tabFromSearch } from './detail-tabs'
 describe('the tabs of the Organization detail page', () => {
   // S18 (25 Nov 2026), ON PURPOSE: the People tab sits right after Details. Products (25 Dec 2026) sits after Hierarchy.
   it('keeps the tabs it had, in order, with People right after Details, and Account 360 where it was', () => {
-    assert.deepEqual(ORG_DETAIL_TABS.map((t) => t.label), ['Details', 'People', 'Hierarchy', 'Products', 'Opportunities', 'Quotes', 'Account 360', 'Schedule', 'Comments', 'Documents', 'Emails', 'History', 'Projects'])
+    assert.deepEqual(ORG_DETAIL_TABS.map((t) => t.label), ['Details', 'People', 'Hierarchy', 'Products', 'Opportunities', 'Quotes', 'Tickets', 'Account 360', 'Schedule', 'Comments', 'Documents', 'Emails', 'History', 'Projects'])
+  })
+
+  // Chain effort W6 (25 Dec 2026): the customer's support tickets, right after Quotes. The page draws the tab only for a person who holds the Support Tickets menu row.
+  it('has a Tickets tab a link can open', () => {
+    assert.ok(ORG_DETAIL_TABS.some((t) => t.id === 'tickets' && t.label === 'Tickets'))
+    assert.equal(tabFromSearch('?tab=tickets'), 'tickets')
   })
 
   it('opens the Products tab a link asks for', () => {

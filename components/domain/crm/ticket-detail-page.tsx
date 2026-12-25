@@ -29,6 +29,8 @@ import { Chip } from '@/components/domain/customer-products/states'
 import { TicketPortalCard } from '@/components/domain/customer-products/ticket-portal-card'
 import { TicketReplyBox, TicketThread, type ReplyVisibility } from '@/components/domain/customer-products/ticket-conversation'
 import { finishHoursText, hasFinishTarget, TicketFinishBadge, TicketSlaBadge } from './ticket-sla-badge'
+import { TicketTaskCard } from './ticket-task-card'
+import { TASK_MY_TASKS_ACCESS_LINK } from '@/lib/gtg-navigation'
 
 interface Props {
   ticket: CrmTicket
@@ -324,6 +326,15 @@ export function TicketDetailPage({ ticket, onSaved, onBack, ticketStatuses, tick
               )}
             </dl>
           </SectionCard>
+
+          {/* The task that stands for this ticket in My Tasks, and the pick-up of a ticket nobody holds (chain effort W6). Draws nothing while linked tasks are off. */}
+          <TicketTaskCard
+            context={context}
+            ticketId={ticket.id}
+            refreshKey={`${ticket.assignedTo ?? ''}|${ticket.status ?? ''}`}
+            myTasksBase={resolveAccessLink(TASK_MY_TASKS_ACCESS_LINK)}
+            onPickedUp={() => onSaved()}
+          />
 
           {hasPortal && <TicketPortalCard context={context} ticket={current} onChanged={(next) => setPortalSaved({ base: ticket, next })} />}
 

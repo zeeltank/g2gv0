@@ -41,6 +41,7 @@ import { CrmProjectsTab, type LinkedProject } from './crm-projects-tab'
 import { ORG_DETAIL_TABS, tabFromSearch, type OrgDetailTab } from '@/lib/org-accounts/detail-tabs'
 import { Account360 } from './account-360'
 import { OrganizationProductsTab } from '@/components/domain/customer-products/organization-products-tab'
+import { OpenProductTicketsContext, OrganizationTicketsTab, useTicketRights, type TicketsFilter } from './organization-tickets-tab'
 
 interface Props {
   organization: Organization
@@ -149,8 +150,11 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
   const rights = usePeopleRights()
   // The right to edit this organization (its menu row's `can_edit`, the same one the server asks for on every write): it decides whether the Projects tab may link and unlink projects.
   const organizationRights = useOrganizationRights()
+  // The Tickets tab exists only for a person who holds the Support Tickets row (the server asks for the same row on every ticket read), and may open on one product's open tickets (the chip of a product).
+  const ticketRights = useTicketRights()
+  const [ticketsFilter, setTicketsFilter] = useState<TicketsFilter | null>(null)
   // The People tab exists only for a person who holds the contacts view right: a link to it opens Details for anyone else.
-  const tab: Tab = requestedTab === 'people' && !rights.view ? 'details' : requestedTab
+  const tab: Tab = (requestedTab === 'people' && !rights.view) || (requestedTab === 'tickets' && !ticketRights.view) ? 'details' : requestedTab
   // Everyone (the company's own rows and its people's) is what the tabs open on; a person who may not see people is only ever asked for the company's own.
   const [scope, setScope] = useState<CompanyActivityScope>('people')
   const includeScope: CompanyActivityScope = rights.view ? scope : 'company'
@@ -182,7 +186,7 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
   const [savingCustom, setSavingCustom] = useState(false)
   const [customNotice, setCustomNotice] = useState<string | null>(null)
 
-  const visibleBaseTabs = rights.view ? BASE_TABS : BASE_TABS.filter((t) => t.id !== 'people')
+  const visibleBaseTabs = BASE_TABS.filter((t) => (t.id !== 'people' || rights.view) && (t.id !== 'tickets' || ticketRights.view))
   const tabs = hasCustomFields ? [...visibleBaseTabs, { id: 'custom' as const, label: 'Custom Fields' }] : visibleBaseTabs
   const primaryPerson = peopleSummary?.primary ?? null
   const openPerson = (personId: string) => { setPersonToOpen(personId); setTab('people') }
@@ -354,7 +358,7 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
               type="button"
               data-tab={t.id}
               aria-label={count !== null ? `${t.label} ${count}` : undefined}
-              onClick={() => { setPersonToOpen(null); setTab(t.id) }}
+              onClick={() => { setPersonToOpen(null); setTicketsFilter(null); setTab(t.id) }}
               className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${tab === t.id ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
             >
               {t.label}
@@ -375,7 +379,12 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
         <PeopleTab key={personToOpen ?? 'list'} organization={organization} initialPersonId={personToOpen} onChanged={() => void loadPeopleSummary()} />
       )}
 
-      {tab === 'products' && <OrganizationProductsTab organization={organization} initialProductId={productToOpen} canEdit={organizationRights.edit} />}
+      {tab === 'products' && (
+        // The "Open tickets: N" chip of a product opens the Tickets tab on that product's open tickets (only for a person who may see tickets: for anyone else the chip stays a label).
+        <OpenProductTicketsContext.Provider value={ticketRights.view ? (product) => { setTicketsFilter({ customerProductId: product.id, productName: product.name, open: true }); setTab('tickets') } : null}>
+          <OrganizationProductsTab organization={organization} initialProductId={productToOpen} canEdit={organizationRights.edit} />
+        </OpenProductTicketsContext.Provider>
+      )}
 
       {tab === 'details' && (
         <div className="space-y-4">
@@ -502,6 +511,10 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
             </div>
           )}
         </SectionCard>
+      )}
+
+      {tab === 'tickets' && ticketRights.view && (
+        <OrganizationTicketsTab organization={organization} filter={ticketsFilter} onClearFilter={() => setTicketsFilter(null)} />
       )}
 
       {tab === 'schedule' && (
