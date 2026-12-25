@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { fetchAllPages } from '@/lib/crm/fetch-all'
 import { isLaravelContextReady, type LaravelContext } from '@/lib/laravel-context'
 import { isNoAccess } from '@/lib/opportunities/model'
 import { crmService } from '@/services/crm'
@@ -27,8 +28,8 @@ export function useCampaignOptions(context: LaravelContext, enabled: boolean): C
     if (!enabled || !isLaravelContextReady(context)) return
     let active = true
 
-    crmService.getCampaigns(context, { perPage: 100, sortBy: 'name', sortDir: 'asc' })
-      .then((response) => { if (active) { setCampaigns(response.data.items); setUnavailable(false) } })
+    fetchAllPages((page, perPage) => crmService.getCampaigns(context, { page, perPage, sortBy: 'name', sortDir: 'asc' }))
+      .then((items) => { if (active) { setCampaigns(items); setUnavailable(false) } })
       .catch((reason: unknown) => { if (active && isNoAccess(reason)) setUnavailable(true) /* any other failure: the form still works with an empty picker */ })
 
     return () => { active = false }

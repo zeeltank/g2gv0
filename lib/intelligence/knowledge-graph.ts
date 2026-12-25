@@ -69,6 +69,9 @@ export interface NodeDetailPayload {
   edges: GraphEdge[]
   total_incoming: number
   total_outgoing: number
+  /** True once the backend's own count stopped early (a hub node with thousands of edges) — `total_incoming` is then a floor, not an exact count. */
+  total_incoming_capped?: boolean
+  total_outgoing_capped?: boolean
   has_more: boolean
   error?: string
 }

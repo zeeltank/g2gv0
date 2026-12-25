@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { fetchAllPages } from '@/lib/crm/fetch-all'
 import { isLaravelContextReady, type LaravelContext } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
 import type { CrmAsset, CrmServiceContract } from '@/types/crm'
@@ -24,8 +25,8 @@ export function useAssetOptions(context: LaravelContext, enabled: boolean): CrmA
     if (!enabled || !isLaravelContextReady(context)) return
     let active = true
 
-    crmService.getAssets(context, { perPage: 100, sortBy: 'asset_name', sortDir: 'asc' })
-      .then((response) => { if (active) setAssets(response.data.items) })
+    fetchAllPages((page, perPage) => crmService.getAssets(context, { page, perPage, sortBy: 'asset_name', sortDir: 'asc' }))
+      .then((items) => { if (active) setAssets(items) })
       .catch(() => { /* the form still works with an empty picker */ })
 
     return () => { active = false }
@@ -41,8 +42,8 @@ export function useServiceContractOptions(context: LaravelContext, enabled: bool
     if (!enabled || !isLaravelContextReady(context)) return
     let active = true
 
-    crmService.getServiceContracts(context, { perPage: 100, sortBy: 'created_at', sortDir: 'desc' })
-      .then((response) => { if (active) setContracts(response.data.items) })
+    fetchAllPages((page, perPage) => crmService.getServiceContracts(context, { page, perPage, sortBy: 'created_at', sortDir: 'desc' }))
+      .then((items) => { if (active) setContracts(items) })
       .catch(() => { /* the form still works with an empty picker */ })
 
     return () => { active = false }

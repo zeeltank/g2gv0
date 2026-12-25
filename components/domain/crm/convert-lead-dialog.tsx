@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { fetchAllPages } from '@/lib/crm/fetch-all'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -82,8 +83,8 @@ export function ConvertLeadDialog({ isOpen, onClose, onConverted, lead }: Props)
 
   useEffect(() => {
     if (!isOpen || !form.linkExisting || !isLaravelContextReady(context)) return
-    crmService.getContacts(context, { perPage: 100, sortBy: 'last_name', sortDir: 'asc' })
-      .then((response) => setContacts(response.data.items.map((c) => ({ id: c.id, label: `${c.firstName ?? ''} ${c.lastName}`.trim() }))))
+    fetchAllPages((page, perPage) => crmService.getContacts(context, { page, perPage, sortBy: 'last_name', sortDir: 'asc' }))
+      .then((items) => setContacts(items.map((c) => ({ id: c.id, label: `${c.firstName ?? ''} ${c.lastName}`.trim() }))))
       .catch(() => { /* the picker still renders empty */ })
   }, [isOpen, form.linkExisting, context])
 

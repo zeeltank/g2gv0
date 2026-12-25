@@ -235,8 +235,8 @@ function unlistedLabel(key: SelectFilterKey, value: string): string {
 }
 
 /**
- * The options of one filter, in the order they are drawn: "All ...", the options the server counted as "Name (count)", then "Not recorded (count)". An option with no rows is left out
- * unless it is the chosen one, which always stays so a person can see (and undo) what is applied. The Sub-product options are the ones of the chosen product when a real product is
+ * The options of one filter, in the order they are drawn: "All ...", every option the server listed as "Name (count)", then "Not recorded (count)". The server lists the whole
+ * catalogue, so a Product no row has yet is offered with (0). The Sub-product options are the ones of the chosen product when a real product is
  * chosen. The server's order is kept: names for Product and Sub-product, B2B then B2C then B2G, the most common first for Region.
  */
 export function filterOptions(key: SelectFilterKey, facets: OutreachFacets | null | undefined, filters: OutreachFilters): FilterOption[] {
@@ -247,7 +247,7 @@ export function filterOptions(key: SelectFilterKey, facets: OutreachFacets | nul
     : listed
   const options: FilterOption[] = [{ value: '', label: FILTER_ALL_LABEL[key] }]
   for (const option of own) {
-    if (option.count > 0 || same(option.value, chosen)) options.push({ value: String(option.value), label: optionText(option.label, option.count) })
+    options.push({ value: String(option.value), label: optionText(option.label, option.count) })
   }
   if (chosen && chosen !== NOT_RECORDED && !options.some((option) => option.value === chosen)) options.push({ value: chosen, label: optionText(unlistedLabel(key, chosen), 0) })
   const none = facets?.notRecorded[NOT_RECORDED_COUNT[key]] ?? 0

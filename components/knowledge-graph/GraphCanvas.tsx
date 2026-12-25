@@ -105,7 +105,7 @@ export interface GraphCanvasProps {
   selectedNodeId: string | null
   selectedEdgeId: string | null
   /** What the caller already knows about each node's own relationships, from its own nodeDetail fetches — absent means "not yet probed". */
-  nodeMeta?: Map<string, { totalCount: number; open: boolean }>
+  nodeMeta?: Map<string, { totalCount: number; capped: boolean; open: boolean }>
   /** The node currently being fetched — shows a small spinner badge in its place. */
   loadingNodeId?: string | null
   onNodeClick?: (node: GraphNode) => void
@@ -645,7 +645,7 @@ export default function GraphCanvas({
                   <g transform={`translate(${r * 0.74},${-r * 0.74})`} style={{ pointerEvents: 'none' }}>
                     <circle r={12} fill={open ? s.bg : '#ffffff'} stroke={color} strokeWidth={2} />
                     <text y={4} textAnchor="middle" fontSize={open ? 15 : meta ? 10 : 13} fontWeight={800} fill={open ? s.text : color}>
-                      {open ? '−' : meta ? `+${meta.totalCount}` : '+'}
+                      {open ? '−' : meta ? `+${meta.totalCount}${meta.capped ? '+' : ''}` : '+'}
                     </text>
                   </g>
                 ) : null}

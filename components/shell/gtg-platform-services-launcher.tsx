@@ -142,6 +142,18 @@ const KNOWLEDGE_GRAPH_SCREENS = [
     label: 'Reasoning Detectors (Live)',
     href: '/ai/graph-reasoning',
   },
+  /*
+   * An eighth row, Intelligence Quality, is `/ai/graph-intelligence-quality` — Engine 8
+   * ("Graph Intelligence Evaluation and Controlled Self-Improvement"), the exam board that
+   * scores how well Engines 1, 2, 4, 5, 6 and 7 are doing against a committed baseline.
+   * Read-only: the evaluation itself only ever runs from the command line
+   * (`php artisan intelligence:evaluate`), never from this screen.
+   */
+  {
+    id: 'knowledge-graph.quality',
+    label: 'Intelligence Quality',
+    href: '/ai/graph-intelligence-quality',
+  },
 ] as const
 
 /**
