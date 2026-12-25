@@ -1770,6 +1770,28 @@ export interface CrmTicket {
   assignedToName: string | null
   createdAt: string | null
   updatedAt: string | null
+  /**
+   * The Customer Portal (25 Dec 2026). A back end that has not run the portal migration sends none of these, and the page then looks as it did before.
+   * `source` is 'portal' for a ticket the customer raised there; `portalVisible` says the customer sees this ticket (title, description and replies to them).
+   */
+  source?: string | null
+  portalVisible?: boolean
+  customerProductId?: string | null
+  customerProductName?: string | null
+  lastCustomerReplyAt?: string | null
+  /** Files attached to the ticket itself (only on the answer for one ticket); the files of a reply are on the reply. */
+  files?: CrmTicketFile[]
+}
+
+/** A file on a ticket, or on one of its comments. */
+export interface CrmTicketFile {
+  id: string
+  commentId?: string | null
+  name: string
+  size: number
+  mimeType: string | null
+  visibility?: 'internal' | 'customer'
+  createdAt?: string | null
 }
 
 export type CrmTicketPayload = Partial<
@@ -1778,6 +1800,7 @@ export type CrmTicketPayload = Partial<
     'id' | 'legacyId' | 'ticketNo' | 'organizationName' | 'contactName' | 'productName'
     | 'assetName' | 'serviceContractNo' | 'assignedToName' | 'firstResponseAt' | 'slaDueAt' | 'slaStatus' | 'slaResponseHours'
     | 'slaEscalatedAt' | 'slaResolutionDueAt' | 'slaResolutionStatus' | 'slaResolutionHours' | 'createdAt' | 'updatedAt'
+    | 'source' | 'portalVisible' | 'customerProductId' | 'customerProductName' | 'lastCustomerReplyAt' | 'files'
   >
 >
 
@@ -1841,6 +1864,11 @@ export interface CrmTicketComment {
   createdBy: string | null
   createdByName: string | null
   createdAt: string | null
+  /** Customer Portal: absent from a back end that has not run the portal migration. */
+  visibility?: 'internal' | 'customer'
+  authorType?: 'staff' | 'customer'
+  authorName?: string | null
+  files?: CrmTicketFile[]
 }
 
 export interface CrmTicketCommentsResponse {
@@ -1880,10 +1908,14 @@ export interface CrmFaq {
   assignedToName: string | null
   createdAt: string | null
   updatedAt: string | null
+  /** The Customer Portal: whether customers see it (only while Published), and the product it is for (none = every customer). */
+  portalVisible?: boolean
+  productMasterId?: string | null
+  productMasterName?: string | null
 }
 
 export type CrmFaqPayload = Partial<
-  Omit<CrmFaq, 'id' | 'legacyId' | 'faqNo' | 'productName' | 'assignedToName' | 'createdAt' | 'updatedAt'>
+  Omit<CrmFaq, 'id' | 'legacyId' | 'faqNo' | 'productName' | 'productMasterName' | 'assignedToName' | 'createdAt' | 'updatedAt'>
 >
 
 export interface CrmFaqListResponse {

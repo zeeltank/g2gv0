@@ -14,7 +14,8 @@ import { describePlatformError } from '@/lib/platform/client'
 import { saveCustomFieldValues } from '@/lib/platform/custom-field-values'
 import { NOTICE_TONE } from '@/lib/org-accounts/tones'
 import { icpStatesFromOffer, type IcpStates } from '@/lib/portfolio/icp-state'
-import { SUB_TAB_LABELS, sellWord, subProductTabs, type SubTabId } from '@/lib/portfolio/page-model'
+import { SUB_TAB_LABELS, sellWord, subProductTabs, withImplementationTab, type SubTabId } from '@/lib/portfolio/page-model'
+import { ProductImplementationPanel } from '@/components/domain/customer-products/product-implementation-panel'
 import { ApiError } from '@/services/core'
 import { crmService } from '@/services/crm'
 import { portfolioService } from '@/services/portfolio/portfolio-service'
@@ -54,9 +55,11 @@ interface Facts { row: PmListRow | null; can: PmListCan | null }
  * Overview and Signals & ICP: no price, cost, commission, stock, bundle, usage or history). The record is read once; each tab reads its own data when it
  * is opened. A Product (level 1) opens its own page instead.
  */
-export function SubProductPage({ id, onBack, onNameKnown, hrefs = DEFAULT_HREFS }: {
+export function SubProductPage({ id, onBack, onNameKnown, hrefs = DEFAULT_HREFS, implementation = null }: {
   id: string
   onBack: () => void
+  /** Given by a route whose caller may view Products: the Implementation tab (linked projects, steps, customers) is then drawn. */
+  implementation?: { canEdit: boolean } | null
   /** Reports the record's name once it is known, for the breadcrumb. */
   onNameKnown?: (name: string) => void
   hrefs?: SubProductHrefs
@@ -93,7 +96,12 @@ export function SubProductPage({ id, onBack, onNameKnown, hrefs = DEFAULT_HREFS 
   const employees = useAssignableEmployees(context, record?.sell != null)
 
   const viewSell = record?.sell != null || facts.can?.viewSell === true
-  const tabIds = useMemo<SubTabId[]>(() => subProductTabs({ sell: record?.sell ?? null, viewSell, hasCustomFields }), [record?.sell, viewSell, hasCustomFields])
+  // A shared built-in record belongs to no organisation of ours, so it has no implementation of its own.
+  const implementationTab = implementation !== null && record !== null && !record.shared
+  const tabIds = useMemo<SubTabId[]>(() => {
+    const tabs = subProductTabs({ sell: record?.sell ?? null, viewSell, hasCustomFields })
+    return implementationTab ? withImplementationTab(tabs) : tabs
+  }, [record?.sell, viewSell, hasCustomFields, implementationTab])
   const [tab, setTab] = useUrlTab(tabIds)
 
   // Only the newest request for the record may change what is shown: opening another record while the first loads must not let the first one's answer replace it.
@@ -353,6 +361,11 @@ export function SubProductPage({ id, onBack, onNameKnown, hrefs = DEFAULT_HREFS 
             {tabIds.includes('history') && (
               <TabPanel id="history" active={tab} idPrefix={ID_PREFIX}>
                 <HistoryTab rows={history?.rows ?? null} paging={history?.paging ?? null} error={historyError} loading={historyBusy} onPage={(p) => void loadHistory(p)} />
+              </TabPanel>
+            )}
+            {implementationTab && (
+              <TabPanel id="implementation" active={tab} idPrefix={ID_PREFIX}>
+                <ProductImplementationPanel productId={String(record.id)} canEdit={implementation.canEdit} />
               </TabPanel>
             )}
             <TabPanel id="signals" active={tab} idPrefix={ID_PREFIX}>

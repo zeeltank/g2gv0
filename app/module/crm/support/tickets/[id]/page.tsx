@@ -38,9 +38,10 @@ export default function CrmTicketDetailRoute() {
   const [ticketStatuses, setTicketStatuses] = useState<CrmPicklistValue[]>([])
   const [ticketPriorities, setTicketPriorities] = useState<CrmPicklistValue[]>([])
 
-  const load = useCallback(async () => {
+  // `quiet` reads the ticket again after a change without taking the page away, so the open tab and a half-written reply stay.
+  const load = useCallback(async (quiet = false) => {
     if (!isLaravelContextReady(context)) { setError('Your ERP session is unavailable. Please sign in again.'); setIsLoading(false); return }
-    setIsLoading(true)
+    if (!quiet) setIsLoading(true)
     setError('')
     try {
       const response = await crmService.getTicket(context, id)
@@ -104,7 +105,7 @@ export default function CrmTicketDetailRoute() {
             {!isLoading && !error && ticket && (
               <TicketDetailPage
                 ticket={ticket}
-                onSaved={() => void load()}
+                onSaved={() => void load(true)}
                 onBack={backToTickets}
                 ticketStatuses={ticketStatuses}
                 ticketPriorities={ticketPriorities}

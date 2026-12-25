@@ -9,6 +9,7 @@ import { GtgBreadcrumbFromContext } from '@/components/shell/gtg-breadcrumb'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { ProductDetailView } from '@/components/domain/portfolio/product-detail-view'
+import { useImplementationAccess } from '@/components/domain/customer-products/product-rights'
 
 const PORTFOLIO_ACCESS_LINK = '/portfolio'
 
@@ -19,6 +20,7 @@ export default function ProductDetailPage() {
   const context = getLaravelContext(user)
   const { parseRoutePath } = useSidebarNavigation()
   const activeNav = parseRoutePath(PORTFOLIO_ACCESS_LINK) ?? undefined
+  const implementation = useImplementationAccess()
 
   const rawParam = params?.product ? String(params.product) : ''
   const productKey = rawParam ? decodeURIComponent(rawParam) : ''
@@ -28,7 +30,7 @@ export default function ProductDetailPage() {
       <GtgPageShell initialActive={activeNav}>
         <GtgBreadcrumbFromContext />
         <PremiumPage>
-          <ProductDetailView context={context} productKey={productKey} />
+          <ProductDetailView context={context} productKey={productKey} implementation={implementation} />
         </PremiumPage>
       </GtgPageShell>
     </ProtectedLayout>

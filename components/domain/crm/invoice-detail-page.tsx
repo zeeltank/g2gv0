@@ -31,6 +31,7 @@ import { QuoteLineItemTable } from './quote-line-item-table'
 import { RecordInvoicePaymentDialog } from './record-invoice-payment-dialog'
 import { SendEmailDialog } from './send-email-dialog'
 import { useAssignableEmployees } from './lead-employees'
+import { PortalDocumentNote } from '@/components/domain/customer-products/portal-document-note'
 
 interface Props {
   invoice: CrmInvoice
@@ -261,6 +262,7 @@ export function InvoiceDetailPage({ invoice, onSaved, onBack, invoiceStages }: P
 
       {notice && <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm text-success">{notice}</div>}
       {pdfDownload.error && <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{pdfDownload.error}</div>}
+      <PortalDocumentNote kind="invoice" stage={invoice.invoiceStage} organizationId={invoice.organizationId} />
 
       <div className="flex gap-1 border-b border-border">
         {tabs.map((t) => (

@@ -25,6 +25,9 @@ import { CrmEmailTab } from './crm-email-tab'
 import { ProductPageLink } from '@/components/domain/portfolio/product-page-link'
 import { SendEmailDialog } from './send-email-dialog'
 import { CrmScheduleTab } from './crm-schedule-tab'
+import { Chip } from '@/components/domain/customer-products/states'
+import { TicketPortalCard } from '@/components/domain/customer-products/ticket-portal-card'
+import { TicketReplyBox, TicketThread, type ReplyVisibility } from '@/components/domain/customer-products/ticket-conversation'
 import { finishHoursText, hasFinishTarget, TicketFinishBadge, TicketSlaBadge } from './ticket-sla-badge'
 
 interface Props {
@@ -78,8 +81,15 @@ export function TicketDetailPage({ ticket, onSaved, onBack, ticketStatuses, tick
   const [notice, setNotice] = useState('')
   const [changingStatus, setChangingStatus] = useState(false)
 
+  // The portal card saves on its own and gets the ticket back; that copy stands until the page reads the ticket again.
+  const [portalSaved, setPortalSaved] = useState<{ base: CrmTicket; next: CrmTicket } | null>(null)
+  const current = portalSaved && portalSaved.base === ticket ? portalSaved.next : ticket
+  // Only a back end with the Customer Portal sends this; without it the page is as it was.
+  const hasPortal = current.portalVisible !== undefined
+
   const [comments, setComments] = useState<CrmTicketComment[]>([])
   const [commentsLoading, setCommentsLoading] = useState(true)
+  const [commentsFailed, setCommentsFailed] = useState(false)
   const [newComment, setNewComment] = useState('')
   const [postingComment, setPostingComment] = useState(false)
 
@@ -101,11 +111,12 @@ export function TicketDetailPage({ ticket, onSaved, onBack, ticketStatuses, tick
 
   const loadComments = useCallback(async () => {
     setCommentsLoading(true)
+    setCommentsFailed(false)
     try {
       const response = await crmService.getTicketComments(context, ticket.id)
       setComments(response.data)
     } catch {
-      /* the tab still renders, just empty */
+      setCommentsFailed(true)
     } finally {
       setCommentsLoading(false)
     }
@@ -187,6 +198,21 @@ export function TicketDetailPage({ ticket, onSaved, onBack, ticketStatuses, tick
     }
   }
 
+  /** A note or a reply from the portal-aware box: null when saved, else the server's reason. */
+  const sendReply = async (text: string, options: { visibility: ReplyVisibility; files: File[] }) => {
+    setPostingComment(true)
+    try {
+      await crmService.addTicketComment(context, ticket.id, text, options)
+      void loadComments()
+      onSaved()
+      return null
+    } catch (reason) {
+      return reason instanceof Error ? reason.message : 'Unable to add that comment.'
+    } finally {
+      setPostingComment(false)
+    }
+  }
+
   const saveCustomFields = async () => {
     setSavingCustom(true)
     setCustomNotice(null)
@@ -215,6 +241,12 @@ export function TicketDetailPage({ ticket, onSaved, onBack, ticketStatuses, tick
           <div>
             <h1 className="text-xl font-semibold text-foreground">{ticket.title}</h1>
             <p className="text-sm text-muted-foreground">{ticket.status || 'Ticket'} · {ticket.ticketNo}</p>
+            {hasPortal && (current.source === 'portal' || current.portalVisible) && (
+              <p className="mt-1 flex flex-wrap gap-1.5">
+                {current.source === 'portal' && <Chip tone="info">Raised in portal</Chip>}
+                {current.portalVisible && <Chip tone="positive">Customer can see it</Chip>}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -293,6 +325,8 @@ export function TicketDetailPage({ ticket, onSaved, onBack, ticketStatuses, tick
             </dl>
           </SectionCard>
 
+          {hasPortal && <TicketPortalCard context={context} ticket={current} onChanged={(next) => setPortalSaved({ base: ticket, next })} />}
+
           <SectionCard title="Description">
             <p className="whitespace-pre-wrap text-sm text-foreground">{ticket.description || 'No description yet.'}</p>
           </SectionCard>
@@ -306,20 +340,29 @@ export function TicketDetailPage({ ticket, onSaved, onBack, ticketStatuses, tick
       {tab === 'comments' && (
         <SectionCard title="Comments">
           <div className="space-y-4">
-            <div className="space-y-2">
-              <Textarea
-                rows={3}
-                value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                placeholder="Add a comment…"
+            {hasPortal ? (
+              <TicketReplyBox
+                shownToCustomer={current.portalVisible === true}
+                busy={postingComment}
+                onSend={sendReply}
+                onOpenPortalSettings={() => setTab('details')}
               />
-              <div className="flex justify-end">
-                <Button size="sm" disabled={postingComment || !newComment.trim()} onClick={() => void postComment()}>
-                  {postingComment ? <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" /> : <Send className="mr-1.5 size-3.5" aria-hidden="true" />}
-                  Post Comment
-                </Button>
+            ) : (
+              <div className="space-y-2">
+                <Textarea
+                  rows={3}
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  placeholder="Add a comment…"
+                />
+                <div className="flex justify-end">
+                  <Button size="sm" disabled={postingComment || !newComment.trim()} onClick={() => void postComment()}>
+                    {postingComment ? <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" /> : <Send className="mr-1.5 size-3.5" aria-hidden="true" />}
+                    Post Comment
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
 
             {commentsLoading && (
               <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
@@ -327,10 +370,17 @@ export function TicketDetailPage({ ticket, onSaved, onBack, ticketStatuses, tick
                 Loading comments…
               </div>
             )}
-            {!commentsLoading && comments.length === 0 && (
+            {!commentsLoading && commentsFailed && (
+              <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+                Could not load the comments.
+                <Button variant="outline" size="sm" onClick={() => void loadComments()}>Try again</Button>
+              </p>
+            )}
+            {!commentsLoading && !commentsFailed && comments.length === 0 && (
               <EmptyState icon={<MessageSquare className="size-8" aria-hidden="true" />} title="No comments yet" />
             )}
-            {!commentsLoading && comments.length > 0 && (
+            {!commentsLoading && comments.length > 0 && hasPortal && <TicketThread context={context} ticketId={ticket.id} comments={comments} />}
+            {!commentsLoading && comments.length > 0 && !hasPortal && (
               <div className="divide-y divide-border rounded-lg border border-border">
                 {comments.map((row) => (
                   <div key={row.id} className="p-3">

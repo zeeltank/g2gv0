@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
+import { Chip } from '@/components/domain/customer-products/states'
 import { useBulkSelection } from '@/hooks/use-bulk-selection'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
@@ -209,6 +210,7 @@ export function FaqListView() {
                   {faq.status
                     ? <StatusBadge variant={STATUS_VARIANT[faq.status] ?? 'default'}>{faq.status}</StatusBadge>
                     : '—'}
+                  {faq.portalVisible && <Chip tone="info" className="ml-2">In portal</Chip>}
                 </TableCell>
                 <TableCell>{faq.productName || '—'}</TableCell>
               </TableRow>
