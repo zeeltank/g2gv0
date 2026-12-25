@@ -8,7 +8,7 @@ export {
   AXIS_TICK, ChartKey, ChartLegend, ChartTable, ChartTooltip, StripePattern, Swatch, nf as formatCount, seriesFill, usePatternPrefix, type ChartSeries, type ChartTexture,
 } from './chart-parts'
 export { ColumnChart, type ColumnChartProps, type ColumnDatum } from './column-chart'
-export { ALL_VALUE, DashboardFilters, type DashboardFiltersProps, type FilterField } from './dashboard-filters'
+export { ALL_VALUE, DashboardFilters, moreFilterActive, moreFilterCount, type DashboardFiltersProps, type FilterField, type FilterSearch, type MoreFilterField } from './dashboard-filters'
 export { DASHBOARD_GRID, DashboardPage, type DashboardPageProps } from './dashboard-page'
 export { GlanceStrip, type GlanceItem, type GlanceStripProps } from './glance-strip'
 export { DonutChart, type DonutChartProps, type DonutSlice } from './donut-chart'
