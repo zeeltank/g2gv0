@@ -34,6 +34,12 @@ export function fmtDate(value?: string | null, withTime = false): string {
   })
 }
 
+/** One line per currency. Amounts in different currencies are never added together. */
+export function money(byCurrency: Record<string, number> | undefined): string {
+  const parts = Object.entries(byCurrency ?? {}).map(([c, v]) => `${c} ${v.toLocaleString('en-IN')}`)
+  return parts.length ? parts.join(' · ') : '—'
+}
+
 /** Only Administrators can change GTM data (Executives read). The server enforces it; this just hides controls that would be refused. */
 export function useGtmCanWrite(): boolean {
   const { user } = useAuth()

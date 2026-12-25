@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { disposeAll, kit } from '../scaffolds/dom-test-kit'
-import { routerHarness } from '../signal-review/router-harness'
+import { routerHarness } from '../signals/router-harness'
 import { axeViolations } from '../agent/a11y'
 import type { DetectorSummary, Insight, IntelligenceApi } from '../../services/intelligence/types'
 import { allModuleLinks, areaById, domainById, insightHref, insightPageFor } from './domains'
@@ -146,7 +146,7 @@ describe('Intelligence home', () => {
     assert.equal(k.one('[data-summary="attention"]')?.textContent, 'Needs a look1')
     assert.equal(k.one('[data-summary="info"]')?.textContent, 'For information1')
     assert.match(k.one('[data-domain-tally]')?.textContent ?? '', /need attention/)
-    assert.match(k.one('[data-confidence]')?.textContent ?? '', /This picture rests on 15 of 15 checks that had enough data/)
+    assert.match(k.one('[data-confidence]')?.textContent ?? '', /This picture rests on 14 of 14 checks that had enough data/)
     assert.equal(k.all('[data-domain-card]').length, 7)
     assert.deepEqual(k.all('[data-domain-card] h3').map((h) => h.textContent), [
       'People & Workforce Health', 'Talent Acquisition & Onboarding', 'Capability, Learning & Certification', 'Work Execution', 'Sales, CRM & Revenue', 'Market Signals', 'Platform, AI & Governance',
@@ -199,7 +199,7 @@ describe('Intelligence home', () => {
     assert.equal(k.one('[data-connected-views] ol'), null, 'no numbered list')
     assert.doesNotMatch(k.one('#connected')?.textContent ?? '', /chain|sequence|^\d/i)
     assert.equal(k.one('#connected h2')?.textContent, 'Related screens')
-    assert.deepEqual(k.all('[data-chain="revenue-related"] [data-stage]').map((s) => s.getAttribute('data-stage')), ['Market signals', 'CRM opportunities', 'GTM deals', 'Customers & renewals', 'Invoices'])
+    assert.deepEqual(k.all('[data-chain="revenue-related"] [data-stage]').map((s) => s.getAttribute('data-stage')), ['Market signals', 'CRM opportunities', 'GTM deals', 'Invoices'])
     assert.deepEqual(k.all('[data-chain="people-capacity-related"] [data-stage]').map((s) => s.getAttribute('data-stage')), ['Recruitment', 'Onboarding', 'Attendance', 'Leave', 'Tasks'])
     for (const stage of k.all('[data-stage]')) {
       assert.ok(stage.querySelector('a[href^="/intelligence/"]'), stage.getAttribute('data-stage') ?? '')
@@ -239,7 +239,7 @@ describe('Intelligence home', () => {
     assert.match(text(), /Not enough data to assess yet/)
     assert.doesNotMatch(text(), /Nothing needs attention/)
     assert.doesNotMatch(k.one('[data-domain-cards]')?.textContent ?? '', /Healthy/)
-    assert.match(k.one('[data-confidence]')?.textContent ?? '', /0 of 15 checks/)
+    assert.match(k.one('[data-confidence]')?.textContent ?? '', /0 of 14 checks/)
   })
 
   it('not available for the role: domains with no authorised check say so, distinct from not connected and not enough data', async () => {
@@ -352,7 +352,7 @@ describe('Intelligence domain page', () => {
     assert.match(blocks, /2 open findings: 1 high priority or critical, 1 needs a look\./)
     assert.match(blocks, /Why it matters/)
     assert.match(blocks, /Quiet opportunities tend to be forgotten\./)
-    assert.deepEqual(k.all('[data-area-card]').map((c) => c.getAttribute('data-area-card')), ['crm-opportunities', 'gtm-deals-pipeline', 'customers-renewals', 'invoices'])
+    assert.deepEqual(k.all('[data-area-card]').map((c) => c.getAttribute('data-area-card')), ['crm-opportunities', 'gtm-deals-pipeline', 'invoices'])
     assert.equal(k.one('[data-area-card="crm-opportunities"]')?.getAttribute('data-condition'), 'needs_attention')
     assert.equal(k.one('[data-area-card="invoices"]')?.getAttribute('data-condition'), 'healthy')
     assert.ok(k.one('[data-coverage-block]'))

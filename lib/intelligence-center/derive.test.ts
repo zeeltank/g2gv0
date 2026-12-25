@@ -300,7 +300,7 @@ describe('coverage aggregation', () => {
   it('the overview says what the whole picture rests on, without a percentage the server did not send', () => {
     const detectors = detectorList({ 'hr.leave_attention': { state: 'insufficient_data' }, 'hr.task_workflow': { state: 'error' } })
     const o = buildOverview(snap([], detectors))
-    assert.equal(o.confidence, 'This picture rests on 13 of 15 checks that had enough data; 1 did not have enough data and 1 could not run.')
+    assert.equal(o.confidence, 'This picture rests on 12 of 14 checks that had enough data; 1 did not have enough data and 1 could not run.')
     assert.equal(buildOverview(snap([], [])).confidence, 'No checks are open to your role, so nothing here can be assessed.')
   })
 })
@@ -327,7 +327,7 @@ describe('overview', () => {
     assert.equal(o.clear.some((d) => d.detector === 'hr.leave_attention'), false)
     assert.equal(o.clear.some((d) => d.detector === 'hr.attendance_health'), false)
     assert.equal(o.clear.some((d) => d.detector === 'hr.task_workflow'), false)
-    assert.equal(o.clear.length, 12)
+    assert.equal(o.clear.length, 11)
   })
 
   it('last updated is the server generated_at, else the newest as_of', () => {
@@ -401,8 +401,8 @@ describe('loading every page', () => {
 })
 
 describe('fixtures', () => {
-  it('the 15 detector ids the backend registers are the ones used in tests', () => {
-    assert.equal(ALL_DETECTOR_IDS.length, 15)
+  it('the 14 detector ids the backend registers are the ones used in tests', () => {
+    assert.equal(ALL_DETECTOR_IDS.length, 14)
   })
 })
 

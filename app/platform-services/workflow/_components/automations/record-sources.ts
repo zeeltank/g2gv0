@@ -1,7 +1,6 @@
 import { getLaravelContext } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
 import { dealService, gtmService } from '@/services/gtm/gtm'
-import { renewalService } from '@/services/gtm/customers'
 
 /** A real record an automation can be tried on, named the way a person knows it. */
 export interface RecordChoice {
@@ -16,8 +15,8 @@ const numeric = (id: string | number): number => Number(id)
 const named = (...parts: Array<string | null | undefined>): string => parts.map((p) => (p ?? '').trim()).filter(Boolean).join(' ')
 
 /**
- * Where to find the records of each kind an automation can be about. Leads, opportunities, quotes, sales orders and invoices come from the CRM, accounts,
- * deals and renewals from the GTM screens. A kind not listed here (a contact, an outreach message) has no list to pick from, and the person types the
+ * Where to find the records of each kind an automation can be about. Leads, opportunities, quotes, sales orders and invoices come from the CRM, accounts and
+ * deals from the GTM screens. A kind not listed here (a contact, an outreach message) has no list to pick from, and the person types the
  * record's number instead.
  */
 const SOURCES: Readonly<Record<string, (search: string) => Promise<RecordChoice[]>>> = {
@@ -48,14 +47,6 @@ const SOURCES: Readonly<Record<string, (search: string) => Promise<RecordChoice[
   gtm_deals: async (search) => {
     const r = await dealService.list({ q: search || undefined })
     return r.data.items.slice(0, PER_PAGE).map((d) => ({ id: d.id, label: d.name, hint: d.account_name }))
-  },
-  gtm_renewals: async (search) => {
-    const r = await renewalService.list()
-    const q = search.trim().toLowerCase()
-    return r.data.items
-      .filter((x) => q === '' || x.name.toLowerCase().includes(q) || (x.account_name ?? '').toLowerCase().includes(q))
-      .slice(0, PER_PAGE)
-      .map((x) => ({ id: x.id, label: x.name, hint: x.account_name }))
   },
 }
 

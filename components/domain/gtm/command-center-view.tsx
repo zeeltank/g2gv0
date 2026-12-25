@@ -7,13 +7,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/error-state'
 import { gtmService, type GtmOverview } from '@/services/gtm/gtm'
 import { AUTOMATIONS_HREF } from '@/lib/platform/workflow-tabs'
-import { money } from './deals-view'
 import { ContextualInsights } from '@/components/domain/intelligence'
-import { EstimateTag, GtmPageHeader, MeasuredTag, StatTile, errMsg, useGtmReady } from './gtm-shared'
+import { EstimateTag, GtmPageHeader, MeasuredTag, StatTile, errMsg, money, useGtmReady } from './gtm-shared'
 
 const MORE_PAGES: [string, string][] = [
-  ['/gtm/campaigns', 'Campaigns'], ['/gtm/customers', 'Customers'],
-  [AUTOMATIONS_HREF, 'Workflows'], ['/gtm/reports', 'Reports'], ['/gtm/monitoring', 'Monitoring'],
+  ['/gtm/campaigns', 'Campaigns'],
+  [AUTOMATIONS_HREF, 'Workflows'], ['/gtm/reports', 'Reports'],
 ]
 
 const STAGE_LABEL: Record<string, string> = {
@@ -137,7 +136,7 @@ export function CommandCenterView() {
       </section>
 
       <p className="text-xs text-muted-foreground">
-        Renewals and customer health live on their own pages (links above); nothing on this page is estimated except the labelled AI figures.
+        Nothing on this page is estimated except the labelled AI figures.
       </p>
     </div>
   )

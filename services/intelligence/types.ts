@@ -25,7 +25,6 @@ export type InsightSurface =
   | 'gtm_command_center'
   | 'gtm_deals'
   | 'gtm_forecast'
-  | 'gtm_customers'
   | 'crm_opportunities'
   | 'crm_invoices'
   | 'organisation'

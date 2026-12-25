@@ -75,7 +75,7 @@ export function overviewData(top: Insight[] = [insight()], meta: InsightsMeta = 
 
 export const TEST_ONLY = 'Test data only: nothing here is shown by the product.'
 
-/** The 15 detector ids the backend registers. */
+/** The 14 detector ids the backend registers. */
 export const ALL_DETECTOR_IDS: readonly string[] = [
   'hr.attendance_health',
   'hr.leave_attention',
@@ -90,11 +90,10 @@ export const ALL_DETECTOR_IDS: readonly string[] = [
   'commercial.signal_yield',
   'commercial.deal_health',
   'commercial.pipeline_attention',
-  'commercial.customer_renewals',
   'commercial.invoice_attention',
 ]
 
-/** The detectors the backend is adding for Platform Services and Agentic AI (a contract; they are not in ALL_DETECTOR_IDS, which is the original 15). */
+/** The detectors the backend is adding for Platform Services and Agentic AI (a contract; they are not in ALL_DETECTOR_IDS, which is the original 14). */
 export const PLATFORM_DETECTOR_IDS: readonly string[] = [
   'platform.scheduler_reliability',
   'platform.integration_status',

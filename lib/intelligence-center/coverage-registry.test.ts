@@ -57,20 +57,22 @@ describe('the coverage registry reconciles with the matrix', () => {
     for (const r of COVERAGE_REGISTRY) assert.match(r.id, new RegExp(`^${prefix[r.module]}\\d+$`), `${r.id} is in ${r.module}`)
   })
 
-  it('splits as 36 partial + 12 excluded + 83 not yet assessed (29 + 7 platform/agentic partial rows by contract; 29/12/90 before the new detectors report)', () => {
+  it('splits as 35 partial + 12 excluded + 84 not yet assessed (28 + 7 platform/agentic partial rows by contract; 28/12/91 before the new detectors report)', () => {
     const s = summarise(COVERAGE_REGISTRY)
-    assert.deepEqual(s, { total: 131, partial: 36, not_assessed: 83, excluded: 12 })
+    assert.deepEqual(s, { total: 131, partial: 35, not_assessed: 84, excluded: 12 })
     assert.equal(s.partial + s.not_assessed + s.excluded, s.total)
-    // Matrix baseline: the rows that depend only on pre-existing detectors are exactly the 29 the matrix counts as partially covered.
+    // Matrix baseline: the rows that depend only on pre-existing detectors are the 29 the matrix counts as partially covered, less S22 (GTM customers and renewals),
+    // whose detector went with Customer Success on 25 Dec 2026.
     const baseline = COVERAGE_REGISTRY.filter((r) => r.state === 'partial' && !r.detectors.some(isPendingDetector))
-    assert.equal(baseline.length, 29)
+    assert.equal(baseline.length, 28)
+    assert.equal(COVERAGE_REGISTRY.find((r) => r.id === 'S22')?.state, 'not_assessed')
     const reportedNothing = new Set<string>()
     const shown = COVERAGE_REGISTRY.map((r) => displayState(r, reportedNothing))
-    assert.equal(shown.filter((x) => x === 'partial').length, 29)
+    assert.equal(shown.filter((x) => x === 'partial').length, 28)
     assert.equal(shown.filter((x) => x === 'excluded').length, 12)
-    assert.equal(shown.filter((x) => x === 'not_assessed').length, 90)
+    assert.equal(shown.filter((x) => x === 'not_assessed').length, 91)
     const reportedAll = new Set(PLATFORM_DETECTOR_IDS)
-    assert.equal(COVERAGE_REGISTRY.filter((r) => displayState(r, reportedAll) === 'partial').length, 36)
+    assert.equal(COVERAGE_REGISTRY.filter((r) => displayState(r, reportedAll) === 'partial').length, 35)
   })
 
   it('per-module totals match the matrix section 3.10 (with the platform/agentic rows counted as not yet assessed until they report)', () => {
@@ -82,7 +84,7 @@ describe('the coverage registry reconciles with the matrix', () => {
     assert.deepEqual(by('lms'), { total: 15, partial: 5, not_assessed: 10, excluded: 0 })
     assert.deepEqual(by('competency'), { total: 8, partial: 0, not_assessed: 8, excluded: 0 })
     assert.deepEqual(by('task'), { total: 14, partial: 2, not_assessed: 12, excluded: 0 })
-    assert.deepEqual(by('crm'), { total: 32, partial: 9, not_assessed: 23, excluded: 0 })
+    assert.deepEqual(by('crm'), { total: 32, partial: 8, not_assessed: 24, excluded: 0 })
     assert.deepEqual(by('platform-services'), { total: 11, partial: 0, not_assessed: 11, excluded: 0 })
     assert.deepEqual(by('agentic-ai'), { total: 2, partial: 0, not_assessed: 2, excluded: 0 })
   })

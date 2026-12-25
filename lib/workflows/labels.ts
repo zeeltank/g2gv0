@@ -102,7 +102,6 @@ export const ENTITY_NAMES: Readonly<Record<string, EntityName>> = {
   gtm_contacts: { singular: 'contact', plural: 'contacts' },
   gtm_deals: { singular: 'deal', plural: 'deals' },
   gtm_outreach_messages: { singular: 'outreach message', plural: 'outreach messages' },
-  gtm_renewals: { singular: 'renewal', plural: 'renewals' },
 }
 
 /** "lead", "opportunity" ... or "record" when the table is not one of those. */
@@ -119,7 +118,7 @@ export function recordName(table: string | null | undefined, id: number | string
 
 /** The order the groups of a picker come in: the sales steps first, in the order a sale goes. */
 export const GROUP_ORDER: readonly string[] = [
-  'Leads', 'Opportunities', 'Quotes', 'Sales orders', 'Invoices', 'Accounts', 'Contacts', 'Deals', 'Outreach', 'Renewals', 'General', 'Other',
+  'Leads', 'Opportunities', 'Quotes', 'Sales orders', 'Invoices', 'Accounts', 'Contacts', 'Deals', 'Outreach', 'General', 'Other',
 ]
 
 const TRIGGER_GROUPS: Readonly<Record<string, string>> = {
@@ -132,7 +131,6 @@ const TRIGGER_GROUPS: Readonly<Record<string, string>> = {
   gtm_contacts: 'Contacts',
   gtm_deals: 'Deals',
   gtm_outreach_messages: 'Outreach',
-  gtm_renewals: 'Renewals',
 }
 
 const ACTION_GROUPS: Readonly<Record<string, string>> = {
@@ -145,7 +143,6 @@ const ACTION_GROUPS: Readonly<Record<string, string>> = {
   contact: 'Contacts',
   deal: 'Deals',
   message: 'Outreach',
-  renewal: 'Renewals',
 }
 
 /** The group an event is listed under: the kind of record it is about. */
