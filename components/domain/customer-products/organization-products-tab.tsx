@@ -29,11 +29,16 @@ type Loaded =
   | { phase: 'forbidden' }
   | { phase: 'error'; message: string }
 
-export function OrganizationProductsTab({ organization, initialProductId = null, canEdit }: {
+export function OrganizationProductsTab({ organization, initialProductId = null, canEdit, onProducts }: {
   organization: Pick<Organization, 'id' | 'name'>
   /** A link asks for one product (`?tab=products&product=7`). */
   initialProductId?: string | null
   canEdit: boolean
+  /**
+   * The page that holds this tab (the organization's Products & Projects tab) is told what the products are once they are known, and again after each change (a product added, removed, or
+   * started: its delivery project is then known): the list, or `null` when it could not be read (no right, or an error). It is not called while the list is loading.
+   */
+  onProducts?: (products: CustomerProduct[] | null) => void
 }) {
   const context = useMemo(() => getLaravelContext(), [])
   const employees = useAssignableEmployees(context, canEdit)
@@ -52,6 +57,11 @@ export function OrganizationProductsTab({ organization, initialProductId = null,
   }, [context, organization.id])
 
   useEffect(() => { queueMicrotask(load) }, [load])
+
+  useEffect(() => {
+    if (state.phase === 'ready') onProducts?.(state.rows)
+    else if (state.phase !== 'loading') onProducts?.(null)
+  }, [state, onProducts])
 
   if (state.phase === 'loading') return <ListSkeleton label="Loading products" />
   if (state.phase === 'forbidden') return <NoRight title="You cannot see bought products" body="Your role does not include View on Organizations. Ask an administrator to give it in Role & Permissions." />

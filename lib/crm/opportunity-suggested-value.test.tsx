@@ -30,7 +30,8 @@ async function open(rows: unknown[], over: Record<string, unknown> = {}) {
   const read = withOpportunityExtras(opportunity({ id: '31', ...over }) as unknown as CrmOpportunity)
   const picklists = { salesStage: [], leadSource: [], potentialType: [], forecastCategory: [] }
   await screen.mount(screen.k.h(OpportunityDetailPage, { opportunity: read, onSaved: () => undefined, onBack: () => undefined, picklists }), 40)
-  await screen.k.click(screen.k.withText('Sub-products')!)
+  // The Sub-products are the first section of the "Products & Projects" tab (chain effort W11).
+  await screen.k.click(screen.k.withText('Products & Projects')!)
   const { k } = screen
   // The Sub-products are read from the server: wait (up to about 3 seconds, in short steps) until the tab has drawn them or said there are none.
   for (let i = 0; i < 120 && (k.bodyText().includes('Loading Sub-products') || !/Nothing tagged yet|Qty \d/.test(k.bodyText())); i++) await k.tick(25)

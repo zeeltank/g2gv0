@@ -41,6 +41,7 @@ import { CrmProjectsTab, type LinkedProject } from './crm-projects-tab'
 import { ORG_DETAIL_TABS, tabFromSearch, type OrgDetailTab } from '@/lib/org-accounts/detail-tabs'
 import { Account360 } from './account-360'
 import { OrganizationProductsTab } from '@/components/domain/customer-products/organization-products-tab'
+import type { CustomerProduct } from '@/types/customer-products'
 import { OpenProductTicketsContext, OrganizationTicketsTab, useTicketRights, type TicketsFilter } from './organization-tickets-tab'
 
 interface Props {
@@ -148,7 +149,7 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
   const [personToOpen, setPersonToOpen] = useState<string | null>(personFromAddress)
   const [productToOpen] = useState<string | null>(productFromAddress)
   const rights = usePeopleRights()
-  // The right to edit this organization (its menu row's `can_edit`, the same one the server asks for on every write): it decides whether the Projects tab may link and unlink projects.
+  // The right to edit this organization (its menu row's `can_edit`, the same one the server asks for on every write): it decides whether the Products & Projects tab may link and unlink projects.
   const organizationRights = useOrganizationRights()
   // The Tickets tab exists only for a person who holds the Support Tickets row (the server asks for the same row on every ticket read), and may open on one product's open tickets (the chip of a product).
   const ticketRights = useTicketRights()
@@ -180,6 +181,13 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
   const [historyLoading, setHistoryLoading] = useState(true)
   const [linkedProjects, setLinkedProjects] = useState<LinkedProject[]>([])
   const [linkedProjectsLoading, setLinkedProjectsLoading] = useState(true)
+  // What the Products & Projects tab learned about the bought products: `undefined` until it has read them, `null` when it could not (no right, or an error), else the list.
+  const [products, setProducts] = useState<CustomerProduct[] | null | undefined>(undefined)
+  // The delivery project of a bought product is shown by its product (with Open and Gantt): "Other projects" holds the rest. The list the server answers is not changed, the page leaves them out.
+  const otherProjects = useMemo(() => {
+    const delivery = new Set((products ?? []).map((product) => product.projectId).filter((id): id is string => id !== null))
+    return linkedProjects.filter((project) => !delivery.has(String(project.id)))
+  }, [linkedProjects, products])
 
   const [customValues, setCustomValues] = useState<Record<number, string | null>>({})
   const [hasCustomFields, setHasCustomFields] = useState(false)
@@ -380,10 +388,24 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
       )}
 
       {tab === 'products' && (
-        // The "Open tickets: N" chip of a product opens the Tickets tab on that product's open tickets (only for a person who may see tickets: for anyone else the chip stays a label).
-        <OpenProductTicketsContext.Provider value={ticketRights.view ? (product) => { setTicketsFilter({ customerProductId: product.id, productName: product.name, open: true }); setTab('tickets') } : null}>
-          <OrganizationProductsTab organization={organization} initialProductId={productToOpen} canEdit={organizationRights.edit} />
-        </OpenProductTicketsContext.Provider>
+        <>
+          {/* The "Open tickets: N" chip of a product opens the Tickets tab on that product's open tickets (only for a person who may see tickets: for anyone else the chip stays a label). */}
+          <OpenProductTicketsContext.Provider value={ticketRights.view ? (product) => { setTicketsFilter({ customerProductId: product.id, productName: product.name, open: true }); setTab('tickets') } : null}>
+            <OrganizationProductsTab organization={organization} initialProductId={productToOpen} canEdit={organizationRights.edit} onProducts={setProducts} />
+          </OpenProductTicketsContext.Provider>
+
+          {/* In the page, not in the products component: that one stops at "loading", "no right" and "error", and these projects are there with no product at all. Nothing is drawn from the list
+              until the products have said which projects they deliver, so a delivery project never shows here with an Unlink for a moment. */}
+          <SectionCard title="Other projects" description="Task Management projects tied to this organization, apart from the delivery projects of its products.">
+            <CrmProjectsTab
+              projects={products === undefined ? [] : otherProjects}
+              loading={linkedProjectsLoading || products === undefined}
+              canEdit={organizationRights.edit}
+              owner={{ kind: 'organization', id: organization.id }}
+              onChanged={() => loadLinkedProjects(true)}
+            />
+          </SectionCard>
+        </>
       )}
 
       {tab === 'details' && (
@@ -550,18 +572,6 @@ export function OrganizationDetailPage({ organization, onSaved, onBack, picklist
       )}
 
       {tab === 'history' && <CrmHistoryTab entries={history} loading={historyLoading} />}
-
-      {tab === 'projects' && (
-        <SectionCard title="Linked Projects" description="Task Management projects tied to this organization.">
-          <CrmProjectsTab
-            projects={linkedProjects}
-            loading={linkedProjectsLoading}
-            canEdit={organizationRights.edit}
-            organizationId={organization.id}
-            onChanged={() => loadLinkedProjects(true)}
-          />
-        </SectionCard>
-      )}
 
       {tab === 'account_360' && (
         <SectionCard title="Account 360" description="This organization as one record across the CRM, GTM and Signals: why it matters now, the records it is linked to and why, its signals, contacts and open deals, and its campaigns, knowledge sources and relationships.">

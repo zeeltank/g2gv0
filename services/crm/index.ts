@@ -1410,6 +1410,21 @@ export const crmService = {
   unlinkOrganizationProject: (context: LaravelContext, id: string, projectId: string) =>
     apiClient.delete<{ status: number; message: string; data: { id: number | string } }>(`/crm/organizations/${id}/projects/${projectId}`, baseParams(context)),
 
+  /**
+   * The same three calls from a deal's side (the Products & Projects tab of an opportunity). The server refuses (422, with a sentence) a project that is archived, held by ANOTHER opportunity,
+   * that belongs to an Organization that is not the deal's own, or that delivers a product the customer bought (that one cannot be unlinked either); and refuses (403) a person who may not edit
+   * opportunities. The picker's rows say `linked_to` (the deal that holds the project) and `other_organization` (the Organization it belongs to, when that is not the deal's).
+   */
+  getOpportunityProjectOptions: (context: LaravelContext, id: string, search?: string) =>
+    apiClient.get<{ status: number; message: string; data: LinkedProjectOption[] }>(`/crm/opportunities/${id}/projects/options`, {
+      ...baseParams(context),
+      ...(search?.trim() ? { search: search.trim() } : {}),
+    }),
+  linkOpportunityProject: (context: LaravelContext, id: string, projectId: string) =>
+    apiClient.post<{ status: number; message: string; data: LinkedProject }>(`/crm/opportunities/${id}/projects`, { project_id: Number(projectId), ...baseParams(context) }),
+  unlinkOpportunityProject: (context: LaravelContext, id: string, projectId: string) =>
+    apiClient.delete<{ status: number; message: string; data: { id: number | string } }>(`/crm/opportunities/${id}/projects/${projectId}`, baseParams(context)),
+
   // Sales & Marketing unification, Phase 7.
   getOrganizationCrossModuleLinks: (context: LaravelContext, id: string) =>
     apiClient.get<{ status: number; message: string; data: OrganizationCrossModuleLinks }>(`/crm/organizations/${id}/cross-module-links`, baseParams(context)),

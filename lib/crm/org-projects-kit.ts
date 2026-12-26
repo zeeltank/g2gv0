@@ -2,15 +2,24 @@ import { screenKit, type Call } from '../facts/screen-kit'
 import { crmApi, organization, type World } from '../people-tab/kit'
 
 /**
- * Test support for the Projects tab of an organization: a fake browser signed in with a menu whose Organizations row carries the `can_*` flags the server sends, and a stand-in for the part
- * of the CRM API that connects projects (the list, the options with `linked_to`, link and unlink), with a little state and a record of every call. Everything else the organization page asks
- * for is answered by the People tab's stand-in (lib/people-tab/kit.ts). It has no tests of its own and never touches the network.
+ * Test support for the Products & Projects tab of an organization (its "Other projects" section): a fake browser signed in with a menu whose Organizations row carries the `can_*` flags the
+ * server sends, and a stand-in for the part of the CRM API that connects projects (the list, the options with `linked_to`, link and unlink) and for the bought products the tab lists, with a
+ * little state and a record of every call. Everything else the organization page asks for is answered by the People tab's stand-in (lib/people-tab/kit.ts). It has no tests of its own and never
+ * touches the network.
  */
 
 export type { Call }
 
 export interface Project { id: number; code: string; name: string; status: string; priority: string | null }
 export interface Option extends Project { linked_to: null | { id: number; name: string } }
+
+/** One bought product as `GET /crm/customer-products` answers it; `projectId` is its delivery project, if its implementation was started. */
+export const productRow = (over: Record<string, unknown> = {}) => ({
+  id: '5', organizationId: '135', organizationName: 'Hillcrest Academy', productId: '3', productName: 'Attendance Suite', status: 'in_progress', statusLabel: 'Being set up', ownerId: null, ownerName: null,
+  purchasedOn: '2026-12-01', startDate: null, promisedDate: null, targetDate: null, delayReason: null, wentLiveOn: null, projectId: null, projectName: null, projectCode: null, opportunityId: null,
+  opportunityName: null, progress: { done: 0, total: 0, percent: 0 }, work: { done: 0, total: 0, percent: 0 }, openTickets: 0, waitingOnCustomer: 0, overdue: false, portalVisible: true, notes: null,
+  createdAt: null, ...over,
+})
 
 export const ORG = { id: 135, name: 'Hillcrest Academy' }
 export const OTHER = { id: 200, name: 'Sunrise Academy' }
@@ -25,6 +34,12 @@ export interface ProjectsWorld {
   /** What the next link or unlink answers instead of success, as `[status, sentence]`. */
   refuseLink?: [number, string]
   refuseUnlink?: [number, string]
+  /** The bought products the tab lists (`GET /crm/customer-products`). None by default. */
+  products?: Array<ReturnType<typeof productRow>>
+  /** What the products list answers instead of the rows, as `[status, sentence]` (a person with no right gets 403, a broken server 500). */
+  refuseProducts?: [number, string]
+  /** Held back until this promise settles: the products list that has not arrived yet. */
+  holdProducts?: Promise<unknown>
 }
 
 /** The part of the menu these screens use: Sales & Marketing with the Organizations row and the rights on it (`null`: no Organizations row at all). */
@@ -67,6 +82,19 @@ export function projectsApi(world: ProjectsWorld) {
       world.linked.push(project(found.id, found.name, { status: found.status, priority: found.priority }))
       return { status: 1, message: 'Project linked.', data: world.linked[world.linked.length - 1] }
     }
+    if (call.method === 'GET' && path === '/crm/customer-products') {
+      const answer = () => {
+        if (world.refuseProducts) { const [status, message] = world.refuseProducts; return refused(status, message) }
+        const items = world.products ?? []
+        return { status: 1, message: 'ok', data: { items, pagination: { current_page: 1, last_page: 1, per_page: 100, total: items.length } } }
+      }
+      return world.holdProducts ? world.holdProducts.then(answer) : answer()
+    }
+    const product = /^\/crm\/customer-products\/(\d+)$/.exec(path)
+    if (call.method === 'GET' && product) {
+      const found = (world.products ?? []).find((row) => row.id === product[1])
+      return found ? { status: 1, message: 'ok', data: { ...found, items: [], updates: [] } } : refused(404, 'Customer product not found.')
+    }
     const one = new RegExp(`^/crm/organizations/${ORG.id}/projects/(\\d+)$`).exec(path)
     if (call.method === 'DELETE' && one) {
       if (world.refuseUnlink) { const [status, message] = world.refuseUnlink; return refused(status, message) }
@@ -79,21 +107,25 @@ export function projectsApi(world: ProjectsWorld) {
   }
 }
 
-/** Opens the organization page in a fake browser; `rights` are the person's rights on the Organizations menu rows. */
-export async function organizationKit(options: { rights?: { view?: boolean; edit?: boolean } | null; projects: ProjectsWorld; world?: Partial<World> }) {
+/** Opens the organization page in a fake browser; `rights` are the person's rights on the Organizations menu rows, `search` the address's query (`?tab=projects`). */
+export async function organizationKit(options: { rights?: { view?: boolean; edit?: boolean } | null; projects: ProjectsWorld; world?: Partial<World>; search?: string }) {
   const world: World = { people: [], ...options.world }
   const projects = projectsApi(options.projects)
   const people = crmApi(world)
   const screen = await screenKit({
     pathname: `/module/crm/marketing/organizations/${ORG.id}`,
+    search: options.search,
     respond: (call) => projects(call) ?? people(call),
   })
   const rights = options.rights === undefined ? { view: true, edit: true } : options.rights
   screen.k.w.sessionStorage.setItem('gtg-sidebar-cache-v3:1:16', JSON.stringify({ status_code: 200, message: 'ok', data: menuWithOrganizations(rights) }))
+  // The page reads its tab from the address once, when it opens.
+  if (options.search) screen.k.w.history.replaceState({}, '', `/module/crm/marketing/organizations/${ORG.id}${options.search}`)
   const callsTo = (pattern: RegExp, method?: string) => screen.calls.filter((c) => pattern.test(c.path) && (!method || c.method === method))
   const { OrganizationDetailPage } = await import('../../components/domain/crm/organization-detail-page')
   await screen.mount(screen.k.h(OrganizationDetailPage, { organization: organization({ id: String(ORG.id), name: ORG.name }), onSaved: () => undefined, onBack: () => undefined, picklists: { accountType: [], industry: [], rating: [] } }), 80)
   const { k } = screen
-  const openTab = async () => { await k.click(k.one('[data-tab="projects"]')!); await k.tick(60) }
+  // The Projects tab is part of Products & Projects now: opening it reads the bought products first (the section waits for them), then draws "Other projects".
+  const openTab = async () => { await k.click(k.one('[data-tab="products"]')!); await k.tick(80) }
   return { ...screen, world, callsTo, openTab }
 }

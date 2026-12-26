@@ -1,12 +1,13 @@
 'use client'
 
 /**
- * "Link project": the popover on an organization's Projects tab that connects a Task Management project to the organization.
+ * "Link project": the popover on the Projects tab of an organization, or of a deal, that connects a Task Management project to it (`owner`).
  *
- * The person types part of a name or a code (the server searches, 250 ms after the last key) and chooses a project. The server's answer says which organization already holds each
- * project (`linked_to`): a project held by ANOTHER organization is shown, with the sentence "Linked to <name>", and cannot be chosen (a project belongs to one organization, so the
- * person can see why it is not on offer); one this organization already holds says so too. A refusal of the link itself (archived, taken by another organization a moment ago, no right to
- * edit) is the server's own sentence, shown inside the popover, which stays open with the list asked for again.
+ * The person types part of a name or a code (the server searches, 250 ms after the last key) and chooses a project. The server's answer says which record already holds each
+ * project (`linked_to`): a project held by ANOTHER organization (or deal) is shown, with the sentence "Linked to <name>", and cannot be chosen (a project belongs to one organization and to
+ * one deal, so the person can see why it is not on offer); one this record already holds says so too. On a deal a project that belongs to an Organization that is not the deal's own is
+ * shown with "Belongs to <name>" and cannot be chosen either. A refusal of the link itself (archived, taken by another record a moment ago, no right to edit) is the server's own
+ * sentence, shown inside the popover, which stays open with the list asked for again.
  *
  * It is drawn in place (not through a portal), the way `SearchableSelect` is: a portalled list fights the focus trap of any dialog the page is later shown in. Keys: Down from the
  * search box moves into the list, Up and Down move between projects, Escape closes and returns to the button, Tab leaves.
@@ -22,7 +23,7 @@ import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { cn } from '@/lib/utils'
 import { crmService } from '@/services/crm'
 import type { ProjectStatus } from '@/types/task-management'
-import type { LinkedProject, LinkedProjectOption } from './crm-projects-tab'
+import type { LinkedProject, LinkedProjectOption, ProjectOwner } from './crm-projects-tab'
 
 /** How long the person must stop typing before the server is asked. */
 const WAIT_MS = 250
@@ -30,19 +31,26 @@ const WAIT_MS = 250
 /** How many projects the server sends at most (it says nothing when there were more, so a full list is read as "there may be more"). */
 const SERVER_CAP = 50
 
-/** What a project's row says about its connection: free, held by this organization, or held by another one (and which). */
-export type ProjectOptionState = { kind: 'free' } | { kind: 'here' } | { kind: 'taken'; by: string }
+/** What a project's row says about its connection: free, held by this record, held by another one (and which), or (on a deal) belonging to an Organization that is not the deal's. */
+export type ProjectOptionState = { kind: 'free' } | { kind: 'here' } | { kind: 'taken'; by: string } | { kind: 'elsewhere'; organization: string }
 
-export function optionState(option: LinkedProjectOption, organizationId: string): ProjectOptionState {
-  if (!option.linked_to) return { kind: 'free' }
-  return String(option.linked_to.id) === String(organizationId) ? { kind: 'here' } : { kind: 'taken', by: option.linked_to.name }
+export function optionState(option: LinkedProjectOption, ownerId: string): ProjectOptionState {
+  if (option.linked_to) return String(option.linked_to.id) === String(ownerId) ? { kind: 'here' } : { kind: 'taken', by: option.linked_to.name }
+  if (option.other_organization) return { kind: 'elsewhere', organization: option.other_organization.name }
+  return { kind: 'free' }
 }
+
+/** The three calls that connect and disconnect projects, for an organization or for a deal: the same rules and the same answers, at two addresses. */
+export const projectCalls = (kind: ProjectOwner['kind']) => (kind === 'organization'
+  ? { options: crmService.getOrganizationProjectOptions, link: crmService.linkOrganizationProject, unlink: crmService.unlinkOrganizationProject }
+  : { options: crmService.getOpportunityProjectOptions, link: crmService.linkOpportunityProject, unlink: crmService.unlinkOpportunityProject })
 
 /** The server's own sentence for a refusal (a 403, a 422 that says why), or the words to use when it gave none. */
 export const apiSentence = (reason: unknown, fallback: string) => (reason instanceof Error && reason.message.trim() !== '' ? reason.message : fallback)
 
-export function ProjectLinkPicker({ organizationId, onLinked, align = 'end' }: {
-  organizationId: string
+export function ProjectLinkPicker({ owner, onLinked, align = 'end' }: {
+  /** The organization or deal the project is connected to. */
+  owner: ProjectOwner
   /** The project was linked. The tab says so and reads its list again. */
   onLinked: (project: LinkedProject) => void
   /** Which edge of the button the list lines up with: `end` under a button at the right of a row, `center` under one in the middle of the empty state. */
@@ -63,6 +71,7 @@ export function ProjectLinkPicker({ organizationId, onLinked, align = 'end' }: {
   const [asked, setAsked] = useState(0)
 
   const typed = query.trim()
+  const { kind: ownerKind, id: ownerId } = owner
 
   // One search at a time, after a short pause in typing; an answer that arrives after the popover closed or a newer word was typed is dropped.
   useEffect(() => {
@@ -72,13 +81,13 @@ export function ProjectLinkPicker({ organizationId, onLinked, align = 'end' }: {
       if (!isLaravelContextReady(context)) { setFailure('Your session has run out. Sign in again to link a project.'); setOptions([]); return }
       setSearching(true)
       setFailure('')
-      crmService.getOrganizationProjectOptions(context, organizationId, typed)
+      projectCalls(ownerKind).options(context, ownerId, typed)
         .then((response) => { if (active) setOptions(Array.isArray(response.data) ? response.data : []) })
         .catch((reason: unknown) => { if (active) { setOptions([]); setFailure(apiSentence(reason, 'The projects could not be loaded.')) } })
         .finally(() => { if (active) setSearching(false) })
     }, typed === '' ? 0 : WAIT_MS)
     return () => { active = false; clearTimeout(timer) }
-  }, [open, typed, organizationId, context, asked])
+  }, [open, typed, ownerKind, ownerId, context, asked])
 
   const close = useCallback((returnFocus: boolean) => {
     setOpen(false)
@@ -102,7 +111,7 @@ export function ProjectLinkPicker({ organizationId, onLinked, align = 'end' }: {
     setBusyId(String(option.id))
     setProblem('')
     try {
-      const response = await crmService.linkOrganizationProject(context, organizationId, String(option.id))
+      const response = await projectCalls(ownerKind).link(context, ownerId, String(option.id))
       close(false)
       onLinked(response.data ?? { id: String(option.id), code: option.code, name: option.name, status: option.status, priority: option.priority })
     } catch (reason) {
@@ -180,7 +189,7 @@ export function ProjectLinkPicker({ organizationId, onLinked, align = 'end' }: {
             {shown.length > 0 && (
               <ul aria-label="Projects" className="space-y-0.5">
                 {shown.map((option) => {
-                  const state = optionState(option, organizationId)
+                  const state = optionState(option, ownerId)
                   const free = state.kind === 'free'
                   const id = String(option.id)
                   return (
@@ -205,6 +214,7 @@ export function ProjectLinkPicker({ organizationId, onLinked, align = 'end' }: {
                           {option.code}
                           {state.kind === 'taken' && ` · Linked to ${state.by}`}
                           {state.kind === 'here' && ' · Already linked here'}
+                          {state.kind === 'elsewhere' && ` · Belongs to ${state.organization}`}
                         </span>
                       </button>
                     </li>
