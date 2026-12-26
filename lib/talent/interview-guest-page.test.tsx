@@ -284,6 +284,26 @@ describe('later', () => {
     assert.ok(field(t, 'Interview ID') === undefined)
   })
 
+  it('draws the same first page whether or not the tab holds a session, so the server\'s page and the browser\'s agree (no "Hydration failed" on a reload)', async () => {
+    // found in a real browser run (26 Dec 2026): the first render used to read the tab's storage, so a reload drew the "Opening your interview" skeleton where the server had sent the form
+    const { renderToString } = require('react-dom/server') as { renderToString: (element: unknown) => string }
+    const firstPage = async (held: boolean) => {
+      const t = await harness({ session: null, pathname: '/interview', delegate: doorOf({}), tabStorage: held ? { [KEY]: SESSION } : undefined })
+      const Page = (require('../../app/interview/page') as { default: ComponentType }).default
+      const search = await routerHarness(`id=${ID}`, '/interview')
+      const html = renderToString(search.wrap(t.k.h(Page, null)))
+      await cleanup()
+
+      return html
+    }
+
+    const holding = await firstPage(true)
+    const empty = await firstPage(false)
+
+    assert.ok(empty.includes('Type the Interview ID'), 'the form is what the server sends')
+    assert.ok(holding === empty, 'a tab that holds a session draws exactly the same first page')
+  })
+
   it('goes back to the form, with the plain sentence, when the held session no longer works', async () => {
     const t = await mountPage({ held: true, session: refusedReply() })
 

@@ -165,7 +165,9 @@ function InterviewGuest() {
   const searchParams = useSearchParams()
   const initialId = searchParams?.get('id') ?? ''
 
-  const [phase, setPhase] = React.useState<'resuming' | 'form' | 'open'>(() => (guestSessionStore.read() ? 'resuming' : 'form'))
+  // The first render is the form, on the server and in the browser alike. It used to read the tab's storage right here, so a reload (a tab that holds a session) drew something different
+  // from the HTML the server had sent, and React said "Hydration failed" (found in a real browser run, 26 Dec 2026). The held session is noticed once the page has mounted, just below.
+  const [phase, setPhase] = React.useState<'resuming' | 'form' | 'open'>('form')
   const [session, setSession] = React.useState<string | null>(null)
   const [page, setPage] = React.useState<GuestPage | null>(null)
   const [notice, setNotice] = React.useState<string | null>(null)
@@ -182,6 +184,18 @@ function InterviewGuest() {
   }, [])
 
   const ended = React.useCallback(() => backToForm(GUEST_SESSION_ENDED_SENTENCE), [backToForm])
+
+  // once mounted: a tab that holds a session (a reload) goes on to ask for the brief again; a first visit stays on the form and calls nothing
+  React.useEffect(() => {
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled && guestSessionStore.read()) setPhase((current) => (current === 'form' ? 'resuming' : current))
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // a tab that already holds a session asks for the brief again; nothing else is ever called before "Open"
   React.useEffect(() => {
