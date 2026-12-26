@@ -25,18 +25,24 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Textarea } from '@/components/ui/textarea'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
-import type { CrmEmailLinkedType, CrmEmailTemplate } from '@/types/crm'
+import type { CrmEmail, CrmEmailLinkedType, CrmEmailTemplate } from '@/types/crm'
 
 interface Props {
   isOpen: boolean
   onClose: () => void
-  onSent: (message: string) => void
+  /** `email` is the saved email as the server answered (its `status` says Sent, Queued or Failed); a host that only wants the message ignores it. */
+  onSent: (message: string, email?: CrmEmail) => void
   linkedType: CrmEmailLinkedType
   linkedId: string
   defaultToAddress?: string | null
+  /** A starting subject and body (a quote's e-mail starts from its own summary); both are still edited by the person. Without them the dialog starts empty, as it always did. */
+  defaultSubject?: string
+  defaultBody?: string
+  /** ONE more record the email is shown on. The first link stays the email's own: the recipient's opt-out and the unsubscribe link follow it. */
+  alsoLinked?: { linkedType: CrmEmailLinkedType; linkedId: string }
 }
 
-export function SendEmailDialog({ isOpen, onClose, onSent, linkedType, linkedId, defaultToAddress }: Props) {
+export function SendEmailDialog({ isOpen, onClose, onSent, linkedType, linkedId, defaultToAddress, defaultSubject, defaultBody, alsoLinked }: Props) {
   const context = useMemo(() => getLaravelContext(), [])
   const [seeded, setSeeded] = useState(false)
   const [templates, setTemplates] = useState<CrmEmailTemplate[]>([])
@@ -51,8 +57,8 @@ export function SendEmailDialog({ isOpen, onClose, onSent, linkedType, linkedId,
     setSeeded(true)
     setTemplateId('')
     setToAddress(defaultToAddress ?? '')
-    setSubject('')
-    setBody('')
+    setSubject(defaultSubject ?? '')
+    setBody(defaultBody ?? '')
     setError('')
   } else if (!isOpen && seeded) {
     setSeeded(false)
@@ -94,8 +100,9 @@ export function SendEmailDialog({ isOpen, onClose, onSent, linkedType, linkedId,
         templateId: templateId || undefined,
         linkedType,
         linkedId,
+        ...(alsoLinked ? { alsoLinked } : {}),
       })
-      onSent(response.message)
+      onSent(response.message, response.data)
       onClose()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to send this email.')

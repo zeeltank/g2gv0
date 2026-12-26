@@ -193,6 +193,15 @@ describe('The modal asks the rules instead of clearing fields itself', () => {
     assert.doesNotMatch(everyMode, /set(Title|Description|ObserverId|ObserverName)\(/, 'a field is cleared or the observer is written whatever the mode')
   })
 
+  it('applying a template writes the task\'s own fields and never a person', () => {
+    const apply = between('async function applyTemplate(', 'const templatePayload = ')
+    assert.match(apply, /planTemplateFill\(/, 'what is filled in is decided by the rule, not by the modal')
+    assert.doesNotMatch(apply, /setAssignees\(|chooseAssignees\(|setObserverId\(|setObserverName\(|observerTouched/, 'a template has no person in it')
+    // The one thing that could clear the people, choosing a department or job role, is only done while the form has no place, no person and no observer yet.
+    assert.match(apply, /hasPlaceOrPeople: Boolean\(department \|\| jobRole \|\| assignees\.length \|\| observerId\)/)
+    assert.match(apply, /const spot = fill\.place \? resolvePlace\(fill\.place, directory\) : null/)
+  })
+
   it('the edit prefill asks departmentForPrefill when there is no person', () => {
     const prefill = between('taskService.getWorkspaceTask(context, editTaskId)', 'The observer is `task_allocated`')
     assert.match(prefill, /departmentForPrefill\(\{[^}]*assigneeId[^}]*department: task\.department[^}]*directory[^}]*\}\)/)

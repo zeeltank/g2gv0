@@ -1,17 +1,20 @@
 'use client'
 
 /**
- * "Linked Task-Management Projects" list for a CRM record's own Projects tab. One component, used by both Organization and Opportunity detail pages: the row shape is identical on both
- * sides (`GET crm/organizations/{id}/projects` and `GET crm/opportunities/{id}/projects` return the same rows).
+ * "Linked Task-Management Projects" list for a CRM record. One component, used by both Organization and Opportunity detail pages: the row shape is identical on both sides
+ * (`GET crm/organizations/{id}/projects` and `GET crm/opportunities/{id}/projects` return the same rows). It is the "Other projects" section of an organization's Products & Projects tab
+ * and the Projects section of a deal's.
  *
  * A row opens THAT project: the Projects & Workstreams screen reads `?project=<id>` once on mount and opens it (`components/domain/task/project-link.ts`). The screen still keeps the open
  * project in memory (it has no route of its own per project), so the address is only a way in; an id the person may not see leaves them on the list.
  *
- * ── CONNECTING FROM THE ORGANIZATION'S SIDE ─────────────────────────────────
+ * ── CONNECTING ──────────────────────────────────────────────────────────────
  *
- * On an organization the person who may edit it also gets "Link project" (a popover that searches the tenant's open projects, see `crm-project-link-picker.tsx`) and "Unlink" on every row
- * (one inline question first: the project stays, only the connection goes). `canEdit` is off by default and the opportunity page passes nothing, so a tab without an organization to connect
- * to never shows either action. After a change the tab says so (a polite status line for a screen reader, the same words in the header for everyone) and asks its page to read the list again.
+ * The person who may edit the OWNER (the organization or the deal the projects are connected to: `owner`) also gets "Link project" (a popover that searches the tenant's open projects, see
+ * `crm-project-link-picker.tsx`) and "Unlink" on every row (one inline question first: the project stays, only the connection goes). `canEdit` is off by default and a tab with no `owner` to
+ * connect to never shows either action. A project that delivers a product the customer bought (`deliveryProjectIds`) stays linked, so its row has no Unlink and says what it is; the server
+ * refuses the unlink of such a project in any case. After a change the tab says so (a polite status line for a screen reader, the same words in the header for everyone) and asks its page to read
+ * the list again.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -25,9 +28,8 @@ import { projectHref, PROJECTS_ACCESS_LINK } from '@/components/domain/task/proj
 import { projectStatusVariant } from '@/components/domain/task/workstream-health'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { getLaravelContext } from '@/lib/laravel-context'
-import { crmService } from '@/services/crm'
 import type { ProjectStatus } from '@/types/task-management'
-import { ProjectLinkPicker, apiSentence } from './crm-project-link-picker'
+import { ProjectLinkPicker, apiSentence, projectCalls } from './crm-project-link-picker'
 
 /** One row of `GET crm/organizations/{id}/projects` / `GET crm/opportunities/{id}/projects`. */
 export interface LinkedProject {
@@ -38,23 +40,36 @@ export interface LinkedProject {
   priority: string | null
 }
 
-/** One row of `GET crm/organizations/{id}/projects/options`: a project the person may connect, with the organization that already holds it (this one included), if any. */
+/**
+ * One row of `GET crm/organizations/{id}/projects/options` (or of the deal's `GET crm/opportunities/{id}/projects/options`): a project the person may connect, with the organization (or the
+ * deal) that already holds it (this one included), if any.
+ */
 export interface LinkedProjectOption extends LinkedProject {
   linked_to: null | { id: string | number; name: string }
+  /** A deal's picker only: the Organization the project belongs to when that is not the deal's own, which keeps it from being linked to the deal. */
+  other_organization?: null | { id: string | number; name: string }
+}
+
+/** The record the projects are connected to: an organization, or a deal. */
+export interface ProjectOwner {
+  kind: 'organization' | 'opportunity'
+  id: string
 }
 
 interface Props {
   projects: LinkedProject[]
   loading: boolean
-  /** The person may edit the organization: "Link project" and "Unlink" are shown. Off unless the page says so (the opportunity page passes nothing). */
+  /** The person may edit the owner: "Link project" and "Unlink" are shown. Off unless the page says so. */
   canEdit?: boolean
-  /** The organization the projects are connected to; the actions need it. */
-  organizationId?: string
+  /** The organization or deal the projects are connected to; the actions need it. */
+  owner?: ProjectOwner
+  /** Projects that deliver a product the customer bought: they stay linked, so their rows carry no Unlink. */
+  deliveryProjectIds?: ReadonlySet<string>
   /** A project was linked or unlinked: the page reads the list again. */
   onChanged?: () => void | Promise<void>
 }
 
-export function CrmProjectsTab({ projects, loading, canEdit = false, organizationId, onChanged }: Props) {
+export function CrmProjectsTab({ projects, loading, canEdit = false, owner, deliveryProjectIds, onChanged }: Props) {
   const { resolveAccessLink } = useSidebarNavigation()
   const root = useRef<HTMLDivElement>(null)
   // Where focus goes once the list has been read again (the row that was linked, the button after an unlink): the thing that held it may be gone.
@@ -64,7 +79,8 @@ export function CrmProjectsTab({ projects, loading, canEdit = false, organizatio
   const [unlinking, setUnlinking] = useState<string | null>(null)
   const [unlinkProblem, setUnlinkProblem] = useState('')
 
-  const editable = canEdit && organizationId !== undefined && organizationId !== ''
+  const editable = canEdit && owner !== undefined && owner.id !== ''
+  const delivers = (project: LinkedProject) => deliveryProjectIds?.has(String(project.id)) === true
   const projectsScreen = resolveAccessLink(PROJECTS_ACCESS_LINK)
 
   useEffect(() => {
@@ -89,7 +105,8 @@ export function CrmProjectsTab({ projects, loading, canEdit = false, organizatio
     setUnlinkProblem('')
     let done = false
     try {
-      await crmService.unlinkOrganizationProject(getLaravelContext(), organizationId as string, project.id)
+      const { kind, id } = owner as ProjectOwner
+      await projectCalls(kind).unlink(getLaravelContext(), id, project.id)
       done = true
     } catch (reason) {
       setUnlinkProblem(apiSentence(reason, 'The project could not be unlinked. Try again.'))
@@ -121,8 +138,8 @@ export function CrmProjectsTab({ projects, loading, canEdit = false, organizatio
         <EmptyState
           icon={<Briefcase className="size-8" strokeWidth={1.5} aria-hidden="true" />}
           title="No projects are connected yet."
-          description={editable ? 'Link a Task Management project to this organization, or choose the organization on the project’s own form.' : 'Link this record to a Task Management project from the project’s own edit form.'}
-          action={editable ? <ProjectLinkPicker organizationId={organizationId as string} onLinked={linked} align="center" /> : undefined}
+          description={editable ? (owner?.kind === 'opportunity' ? 'Link a Task Management project to this opportunity.' : 'Link a Task Management project to this organization, or choose the organization on the project’s own form.') : 'Link this record to a Task Management project from the project’s own edit form.'}
+          action={editable ? <ProjectLinkPicker owner={owner as ProjectOwner} onLinked={linked} align="center" /> : undefined}
         />
       )}
 
@@ -132,7 +149,7 @@ export function CrmProjectsTab({ projects, loading, canEdit = false, organizatio
             {projects.length === 1 ? '1 project' : `${projects.length} projects`}
             {notice !== '' && <span aria-hidden="true" className="text-success"> · {notice}</span>}
           </p>
-          <ProjectLinkPicker organizationId={organizationId as string} onLinked={linked} />
+          <ProjectLinkPicker owner={owner as ProjectOwner} onLinked={linked} />
         </div>
       )}
 
@@ -170,11 +187,11 @@ export function CrmProjectsTab({ projects, loading, canEdit = false, organizatio
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-foreground">{project.name}</p>
-                      <p className="truncate text-xs text-muted-foreground">{project.code}{project.priority ? ` · ${project.priority} priority` : ''}</p>
+                      <p className="truncate text-xs text-muted-foreground">{project.code}{project.priority ? ` · ${project.priority} priority` : ''}{delivers(project) ? ' · Delivery project' : ''}</p>
                     </div>
                     <StatusBadge status={project.status} variant={projectStatusVariant(project.status as ProjectStatus)} size="sm">{project.status}</StatusBadge>
                   </Link>
-                  {editable && (
+                  {editable && !delivers(project) && (
                     <Button
                       type="button"
                       variant="ghost"

@@ -340,7 +340,12 @@ describe('the Create Task form after a rename', () => {
     const source = readFileSync(join(process.cwd(), 'components', 'domain', 'task', 'create-task-modal.tsx'), 'utf8')
     assert.doesNotMatch(source, /priorityLabel|usePriorityText|usePriorityLabels|optionLabel|choice\.label/, 'a label is for reading: nothing in the form that is saved or posted can come from one')
     assert.match(source, /skills: \[\], priority, kras/, 'the webhook to the outside carries the held key')
-    assert.match(source, /priority, repeatDays, dueDate/, 'and so does the save')
+    assert.match(source, /priority, repeatDays: send\.repeatDays, dueDate: send\.dueDate/, 'and so does the save, beside the repeat and the date that lib/task/create-repeat.ts decides')
+    // A saved template keeps the KEY too (Chain C2 / W9): the held `priority` goes in as it is, never as a word read from the choices.
+    const template = source.slice(source.indexOf('const templatePayload = '), source.indexOf('  function close() {'))
+    assert.ok(template.length > 100, 'the template payload was found')
+    assert.match(template, /title, description, priority, kra, kpa/, 'a template keeps the held priority key')
+    assert.doesNotMatch(template, /priority:/, 'and nothing replaces it with another value')
   })
 })
 

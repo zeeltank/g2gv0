@@ -152,6 +152,7 @@ import type {
   CrmTicketResponse,
   CrmTicketStatusChangePayload,
   CrmTicketStatusHistoryResponse,
+  CrmTicketTaskResponse,
   CrmFaq,
   CrmFaqListQuery,
   CrmFaqListResponse,
@@ -646,6 +647,7 @@ export const crmService = {
       ...(query.sortBy ? { sort_by: query.sortBy } : {}),
       ...(query.sortDir ? { sort_dir: query.sortDir } : {}),
       ...(query.quoteStage ? { quote_stage: query.quoteStage } : {}),
+      ...(query.withoutOrder ? { without_order: '1' } : {}),
       ...(query.organizationId ? { organization_id: query.organizationId } : {}),
       ...(query.contactId ? { contact_id: query.contactId } : {}),
       ...(query.opportunityId ? { opportunity_id: query.opportunityId } : {}),
@@ -928,6 +930,8 @@ export const crmService = {
       ...(query.contactId ? { contact_id: query.contactId } : {}),
       ...(query.assetId ? { asset_id: query.assetId } : {}),
       ...(query.serviceContractId ? { service_contract_id: query.serviceContractId } : {}),
+      ...(query.customerProductId ? { customer_product_id: query.customerProductId } : {}),
+      ...(query.open ? { open: '1' } : {}),
       ...(query.assignedTo ? { assigned_to: query.assignedTo } : {}),
     }),
 
@@ -942,6 +946,10 @@ export const crmService = {
 
   changeTicketStatus: (context: LaravelContext, id: string, payload: CrmTicketStatusChangePayload) =>
     apiClient.put<CrmTicketResponse>(`/crm/tickets/${id}/status`, { ...payload, ...baseParams(context) }),
+
+  /** The task that stands for this ticket, for the card on the ticket page (W6). Read only; the ticket's own view right. */
+  getTicketTask: (context: LaravelContext, id: string) =>
+    apiClient.get<CrmTicketTaskResponse>(`/crm/tickets/${id}/task`, baseParams(context)),
 
   getTicketStatusHistory: (context: LaravelContext, id: string) =>
     apiClient.get<CrmTicketStatusHistoryResponse>(`/crm/tickets/${id}/status-history`, baseParams(context)),
@@ -1401,6 +1409,21 @@ export const crmService = {
     apiClient.post<{ status: number; message: string; data: LinkedProject }>(`/crm/organizations/${id}/projects`, { project_id: Number(projectId), ...baseParams(context) }),
   unlinkOrganizationProject: (context: LaravelContext, id: string, projectId: string) =>
     apiClient.delete<{ status: number; message: string; data: { id: number | string } }>(`/crm/organizations/${id}/projects/${projectId}`, baseParams(context)),
+
+  /**
+   * The same three calls from a deal's side (the Products & Projects tab of an opportunity). The server refuses (422, with a sentence) a project that is archived, held by ANOTHER opportunity,
+   * that belongs to an Organization that is not the deal's own, or that delivers a product the customer bought (that one cannot be unlinked either); and refuses (403) a person who may not edit
+   * opportunities. The picker's rows say `linked_to` (the deal that holds the project) and `other_organization` (the Organization it belongs to, when that is not the deal's).
+   */
+  getOpportunityProjectOptions: (context: LaravelContext, id: string, search?: string) =>
+    apiClient.get<{ status: number; message: string; data: LinkedProjectOption[] }>(`/crm/opportunities/${id}/projects/options`, {
+      ...baseParams(context),
+      ...(search?.trim() ? { search: search.trim() } : {}),
+    }),
+  linkOpportunityProject: (context: LaravelContext, id: string, projectId: string) =>
+    apiClient.post<{ status: number; message: string; data: LinkedProject }>(`/crm/opportunities/${id}/projects`, { project_id: Number(projectId), ...baseParams(context) }),
+  unlinkOpportunityProject: (context: LaravelContext, id: string, projectId: string) =>
+    apiClient.delete<{ status: number; message: string; data: { id: number | string } }>(`/crm/opportunities/${id}/projects/${projectId}`, baseParams(context)),
 
   // Sales & Marketing unification, Phase 7.
   getOrganizationCrossModuleLinks: (context: LaravelContext, id: string) =>

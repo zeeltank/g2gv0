@@ -80,7 +80,7 @@ describe('the domain taxonomy', () => {
   })
 
   it('places every known detector, each in exactly one DOMAIN (deal health is split across two areas of one domain, by surface)', () => {
-    // The 15 original detectors plus the 6 platform/agentic detectors named by contract with the backend.
+    // The 14 original detectors plus the 6 platform/agentic detectors named by contract with the backend.
     const EVERY = [...ALL_DETECTOR_IDS, ...PLATFORM_DETECTOR_IDS]
     assert.deepEqual([...KNOWN_DETECTORS].sort(), [...EVERY].sort())
     for (const id of EVERY) {
@@ -104,7 +104,7 @@ describe('the domain taxonomy', () => {
     assert.deepEqual(feeds('capability-learning', 'capability-development'), ['hr.capability_development'])
     assert.deepEqual(feeds('work-execution', 'tasks-workflow'), ['hr.task_workflow'])
     assert.deepEqual(feeds('revenue-pipeline', 'gtm-deals-pipeline'), ['commercial.deal_health', 'commercial.pipeline_attention'])
-    assert.deepEqual(feeds('revenue-pipeline', 'customers-renewals'), ['commercial.customer_renewals'])
+    assert.equal(areaById('revenue-pipeline', 'customers-renewals'), null, 'Customer Success is gone: no area, no detector')
     assert.deepEqual(feeds('revenue-pipeline', 'invoices'), ['commercial.invoice_attention'])
     assert.deepEqual(feeds('market-signals', 'evidence-quality'), ['commercial.signal_evidence_quality'])
     assert.deepEqual(feeds('market-signals', 'research-yield'), ['commercial.signal_yield'])
@@ -147,8 +147,8 @@ describe('the domain taxonomy', () => {
   })
 
   it('the connected views name only areas that exist', () => {
+    assert.deepEqual(CONNECTED_VIEWS.map((c) => c.stages.length), [4, 5], 'revenue: signals, opportunities, deals, invoices (Customer Success is gone); people: five')
     for (const chain of CONNECTED_VIEWS) {
-      assert.equal(chain.stages.length, 5)
       for (const stage of chain.stages) {
         assert.ok(domainById(stage.domain), stage.label)
         if (stage.area) assert.ok(areaById(stage.domain, stage.area), stage.label)

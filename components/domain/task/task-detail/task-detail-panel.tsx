@@ -27,6 +27,7 @@ import { DueChip, PropertiesList } from './properties-list'
 import { PriorityLabelsGate } from '../priority-labels'
 import { StatusControl, type StatusMenuView } from './status-control'
 import { SubtasksTab } from './subtasks-tab'
+import { TimeTab } from './time-tab'
 import { useTaskDetail } from './use-task-detail'
 
 interface Props {
@@ -140,6 +141,7 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
   const tabs: PageTab[] = [
     { id: 'activity', label: 'Activity' },
     { id: 'subtasks', label: 'Subtasks', count: subtasks.length || null },
+    { id: 'time', label: 'Time' },
     { id: 'files', label: 'Files' },
     { id: 'how', label: 'How to do it' },
     // Nothing to ask for on a responsibility; the tab stays only if there is a request in its history.
@@ -392,6 +394,15 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
                           canManage={canManage}
                           onChange={setSubtasks}
                           onTouched={detail.touchActivity}
+                        />
+                      </TabPanel>
+                      <TabPanel id="time" active={tab} idPrefix="task-detail">
+                        {/* A tab, not a row of the properties list: that list is mounted twice, and a running clock must exist once. Start is the assignee's (the server's update_status). */}
+                        <TimeTab
+                          taskId={taskId}
+                          canTrack={Boolean(can?.update_status)}
+                          completed={finished}
+                          onChanged={() => { void detail.refreshTask(); detail.touchActivity() }}
                         />
                       </TabPanel>
                       <TabPanel id="files" active={tab} idPrefix="task-detail">

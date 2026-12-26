@@ -1,6 +1,6 @@
 'use client'
 
-/** Shared "pick a quote" option list - the Sales Order list view's "Create from Quote" entry point. */
+/** Shared "pick a quote" option list - the Sales Order list view's "Create from Quote" entry point. A quote that already has its order is not offered (one order per quote). */
 
 import { useEffect, useState } from 'react'
 import { fetchAllPages } from '@/lib/crm/fetch-all'
@@ -15,7 +15,7 @@ export function useQuoteOptions(context: LaravelContext, enabled: boolean): CrmQ
     if (!enabled || !isLaravelContextReady(context)) return
     let active = true
 
-    fetchAllPages((page, perPage) => crmService.getQuotes(context, { page, perPage, sortBy: 'subject', sortDir: 'asc' }))
+    fetchAllPages((page, perPage) => crmService.getQuotes(context, { page, perPage, sortBy: 'subject', sortDir: 'asc', withoutOrder: true }))
       .then((items) => { if (active) setQuotes(items) })
       .catch(() => { /* the picker still works empty */ })
 

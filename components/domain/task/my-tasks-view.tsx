@@ -24,6 +24,7 @@ import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { cardQuery, columnCountText, dueDisplay, formatDueDay, groupFromSearch, type MyTaskCard } from '@/lib/task/ongoing-display'
 import { priorityChoices } from '@/lib/task/priority-choices'
 import { ongoingLast } from '@/lib/task/task-kind'
+import { readTaskParam, withoutTaskParam } from '@/lib/task/task-link'
 import { taskService } from '@/services/task'
 import { OngoingBadge } from './ongoing-badge'
 import { PriorityBadge } from './priority-badge'
@@ -110,6 +111,12 @@ export function MyTasksView() {
     queueMicrotask(() => {
       const named = groupFromSearch(window.location.search)
       if (named) setGroup(named)
+      // `?task=<id>` (a ticket's task card and a CRM record's "Task in My Tasks" link here) opens that task's panel. Read once, then taken out of the address, so a refresh returns to the list.
+      const wanted = readTaskParam(window.location.search)
+      if (wanted) {
+        window.history.replaceState(window.history.state, '', withoutTaskParam(window.location.href))
+        setSelectedTaskId(wanted)
+      }
       setAddressRead(true)
     })
   }, [])

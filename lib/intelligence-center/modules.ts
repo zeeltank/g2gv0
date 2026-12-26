@@ -28,7 +28,7 @@ const area = (domain: DomainId, id: string): ModuleAreaRef => ({ domain, area: i
  *   lms                learning-assignments
  *   competency         none: its eight screens have no detector (Not Yet Assessed)
  *   task               tasks-workflow
- *   crm                crm-opportunities, gtm-deals-pipeline, customers-renewals, invoices, evidence-quality, research-yield
+ *   crm                crm-opportunities, gtm-deals-pipeline, invoices, evidence-quality, research-yield
  *   platform-services  scheduler-reliability, integration-status, event-delivery, ai-usage, governance
  *   agentic-ai         agentic-runs
  */
@@ -88,7 +88,6 @@ export const MODULE_INTELLIGENCE: readonly ModuleIntelligenceDef[] = [
     areas: [
       area('revenue-pipeline', 'crm-opportunities'),
       area('revenue-pipeline', 'gtm-deals-pipeline'),
-      area('revenue-pipeline', 'customers-renewals'),
       area('revenue-pipeline', 'invoices'),
       area('market-signals', 'evidence-quality'),
       area('market-signals', 'research-yield'),

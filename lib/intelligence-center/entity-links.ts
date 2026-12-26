@@ -24,8 +24,6 @@ const KINDS: Readonly<Record<string, EntityKind>> = {
   crm_invoice: { singular: 'invoice', plural: 'invoices', route: (id) => `/module/crm/sales/invoices/${id}`, module: { label: 'Invoices', href: '/module/crm/sales/invoices' } },
   department: { singular: 'department', plural: 'departments', route: (id) => `/organization/departments/${id}`, module: { label: 'Departments', href: '/organization/departments' } },
   gtm_deal: { singular: 'deal', plural: 'deals', module: { label: 'GTM Deals', href: '/gtm/deals' } },
-  gtm_account: { singular: 'account', plural: 'accounts', module: { label: 'Customer Success', href: '/gtm/customers' } },
-  gtm_renewal: { singular: 'renewal', plural: 'renewals', module: { label: 'Customer Success', href: '/gtm/customers' } },
   leave_request: { singular: 'leave request', plural: 'leave requests', module: { label: 'Leave Management', href: '/dashboard/leave-management' } },
   certification: { singular: 'certification', plural: 'certifications', module: { label: 'Certifications', href: '/module/talent-management/certifications' } },
   lms_certificate: { singular: 'certificate', plural: 'certificates', module: { label: 'Certifications', href: '/module/talent-management/certifications' } },

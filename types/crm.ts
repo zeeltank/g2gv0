@@ -1047,6 +1047,19 @@ export interface CrmOpportunity {
    */
   product?: OpportunityProductRef | null
   lossReason?: OpportunityLossReasonRef | null
+  /**
+   * Where the deal came from (chain effort, W2). `sourceSignalId` is on every answer, `null` when the deal carries no signal; `sourceSignalTitle` and `sourceLead` come only with the deal's own
+   * page. A server that does not send a key leaves it out (lib/opportunities/model.ts reads them).
+   */
+  sourceSignalId?: string | null
+  sourceSignalTitle?: string | null
+  sourceLead?: OpportunitySourceLead | null
+}
+
+/** The lead a deal was converted from: its id and its number. */
+export interface OpportunitySourceLead {
+  id: string
+  leadNo: string | null
 }
 
 /** The product (a Product Master record) an opportunity is for. */
@@ -1207,6 +1220,8 @@ export interface CrmQuote extends PersonTag {
   opportunityName: string | null
   quoteStage: string | null
   validTill: string | null
+  /** The live sales order this quote has already led to: said by the quote's own page answer (`null` when none), left out of a list answer. */
+  salesOrderId?: string | null
   currency: string | null
   subtotal: number
   discountPercent: number | null
@@ -1245,7 +1260,7 @@ export interface CrmQuote extends PersonTag {
 export type CrmQuotePayload = Partial<
   Omit<
     CrmQuote,
-    'id' | 'quoteNo' | 'organizationName' | 'contactName' | 'opportunityName'
+    'id' | 'quoteNo' | 'organizationName' | 'contactName' | 'opportunityName' | 'salesOrderId'
     | 'subtotal' | 'discountAmount' | 'taxTotal' | 'total'
     | 'createdAt' | 'updatedAt' | 'createdBy'
   >
@@ -1270,6 +1285,8 @@ export interface CrmQuoteListQuery {
   sortBy?: string
   sortDir?: 'asc' | 'desc'
   quoteStage?: string
+  /** Only the quotes that have no live sales order (the Sales Orders "Create from Quote" picker). */
+  withoutOrder?: boolean
   organizationId?: string
   contactId?: string
   opportunityId?: string
@@ -1851,7 +1868,39 @@ export interface CrmTicketListQuery {
   contactId?: string
   assetId?: string
   serviceContractId?: string
+  /** The tickets about one product a customer bought (the Tickets tab of an organisation, opened from the "Open tickets" chip of a product). */
+  customerProductId?: string
+  /** Only the tickets that are not Closed. */
+  open?: boolean
   assignedTo?: string
+}
+
+/**
+ * `GET /crm/tickets/{id}/task` (chain effort W6): the task that stands for a ticket, for the card on the ticket page. `task` carries no description. `canOpen` says whether this person may
+ * open it in My Tasks (a task they may not open is shown, not opened). `canPickUp`: the ticket has nobody and is not Closed, so the existing "pick up" call is offered. `enabled: false`:
+ * linked tasks are switched off, and the page draws no card.
+ */
+export interface CrmTicketTask {
+  id: number
+  title: string
+  status: string
+  priority: string | null
+  /** `yyyy-MM-dd`, or null for a task with no date. */
+  due: string | null
+  assignee: string | null
+  canOpen: boolean
+}
+
+export interface CrmTicketTaskState {
+  enabled: boolean
+  task: CrmTicketTask | null
+  canPickUp: boolean
+}
+
+export interface CrmTicketTaskResponse {
+  status: number
+  message?: string
+  data: CrmTicketTaskState
 }
 
 export interface CrmTicketStatusChangePayload {
@@ -2067,6 +2116,8 @@ export type CrmEmailPayload = {
   assignedTo?: string
   linkedType: CrmEmailLinkedType
   linkedId: string
+  /** ONE more record the same email is shown on (a quote's e-mail: the contact first, the opportunity second). The first link stays the email's own: opt-out and unsubscribe follow it. */
+  alsoLinked?: { linkedType: CrmEmailLinkedType; linkedId: string }
 }
 
 export interface CrmEmailListResponse {

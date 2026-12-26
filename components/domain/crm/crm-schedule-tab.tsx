@@ -12,13 +12,17 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarClock, Plus } from 'lucide-react'
+import Link from 'next/link'
+import { CalendarClock, ListPlus, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Spinner } from '@/components/ui/spinner'
 import { CreateEventModal } from '@/components/domain/task/create-event-modal'
 import { EventDetailsDrawer } from '@/components/domain/task/event-details-drawer'
+import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { TASK_MY_TASKS_ACCESS_LINK } from '@/lib/gtg-navigation'
+import { myTasksTaskHref } from '@/lib/task/task-link'
 import { taskService } from '@/services/task'
 import { companyActivityService } from '@/services/crm/contacts'
 import type { CompanyActivityScope, PersonTag } from '@/types/crm'
@@ -51,12 +55,21 @@ function statusClasses(status: CalendarEvent['status']): string {
   return 'bg-muted text-muted-foreground'
 }
 
+/** An event of the record as the server lists it: with the id of the task it already has in its owner's My Tasks (chain effort W5), or null. */
+type ScheduleRow = CalendarEvent & PersonTag & { task_id?: string | null }
+
 export function CrmScheduleTab({ linkedType, linkedId, recordLabel, include }: Props) {
-  const [events, setEvents] = useState<Array<CalendarEvent & PersonTag>>([])
+  const [events, setEvents] = useState<ScheduleRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  // What the person asked to add: a meeting or call (an event), or a task. The mode outlives the form closing, so the form does not change under its own closing animation.
   const [createOpen, setCreateOpen] = useState(false)
+  const [createMode, setCreateMode] = useState<'event' | 'task'>('event')
+  const startCreate = (mode: 'event' | 'task') => { setCreateMode(mode); setCreateOpen(true) }
   const [openEventId, setOpenEventId] = useState<string | null>(null)
+  const { resolveAccessLink } = useSidebarNavigation()
+  const myTasks = resolveAccessLink(TASK_MY_TASKS_ACCESS_LINK)
+  const me = getLaravelContext().userId
 
   const load = useCallback(async () => {
     const context = getLaravelContext()
@@ -87,12 +100,18 @@ export function CrmScheduleTab({ linkedType, linkedId, recordLabel, include }: P
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">Scheduled Activities</h3>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="mr-1.5 size-4" aria-hidden="true" />
-          Schedule
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => startCreate('task')}>
+            <ListPlus className="mr-1.5 size-4" aria-hidden="true" />
+            Add task
+          </Button>
+          <Button size="sm" onClick={() => startCreate('event')}>
+            <Plus className="mr-1.5 size-4" aria-hidden="true" />
+            Schedule meeting/call
+          </Button>
+        </div>
       </div>
 
       {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
@@ -108,42 +127,59 @@ export function CrmScheduleTab({ linkedType, linkedId, recordLabel, include }: P
         <EmptyState
           icon={<CalendarClock className="size-8" aria-hidden="true" />}
           title="Nothing scheduled yet"
-          description="Book a call, meeting, or follow-up against this record."
+          description="Add a task, or book a call or meeting, against this record."
           action={(
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-1.5 size-4" aria-hidden="true" />
-              Schedule
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => startCreate('task')}>
+                <ListPlus className="mr-1.5 size-4" aria-hidden="true" />
+                Add task
+              </Button>
+              <Button size="sm" onClick={() => startCreate('event')}>
+                <Plus className="mr-1.5 size-4" aria-hidden="true" />
+                Schedule meeting/call
+              </Button>
+            </div>
           )}
         />
       )}
 
       {!loading && events.length > 0 && (
         <div className="divide-y divide-border rounded-lg border border-border">
-          {events.map((event) => (
-            <button
-              key={event.id}
-              type="button"
-              onClick={() => setOpenEventId(event.id)}
-              className="flex w-full items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-accent"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-foreground">{event.title}</p>
-                <p className="truncate text-xs text-muted-foreground">{formatWhen(event)}</p>
+          {events.map((event) => {
+            // The task this event already has in its owner's My Tasks. A link only for its owner (a task is opened by the person it is in the list of); anyone else is told it exists.
+            const taskHref = event.task_id && event.owner_id === me ? myTasksTaskHref(myTasks, event.task_id) : null
+            return (
+              <div key={event.id} data-schedule-row={event.id} className="flex flex-wrap items-center transition-colors hover:bg-accent">
+                <button
+                  type="button"
+                  onClick={() => setOpenEventId(event.id)}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-3 p-3 text-left"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">{event.title}</p>
+                    <p className="truncate text-xs text-muted-foreground">{formatWhen(event)}</p>
+                  </div>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <WhoChip row={event} />
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusClasses(event.status)}`}>
+                      {event.status}
+                    </span>
+                  </span>
+                </button>
+                {event.task_id && (
+                  taskHref
+                    ? <Link href={taskHref} data-task-link className="shrink-0 px-3 py-2 text-xs font-medium text-primary underline-offset-4 hover:underline">Task in My Tasks</Link>
+                    : <span data-task-badge className="shrink-0 px-3 py-2 text-xs text-muted-foreground">{event.owner_id === me ? 'Task in My Tasks' : 'Task in the owner’s My Tasks'}</span>
+                )}
               </div>
-              <span className="flex shrink-0 items-center gap-2">
-                <WhoChip row={event} />
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusClasses(event.status)}`}>
-                  {event.status}
-                </span>
-              </span>
-            </button>
-          ))}
+            )
+          })}
         </div>
       )}
 
       <CreateEventModal
         isOpen={createOpen}
+        mode={createMode}
         onClose={() => setCreateOpen(false)}
         onCreated={() => { setCreateOpen(false); void load() }}
         initialLink={{ type: linkedType, id: linkedId, label: recordLabel }}

@@ -7,6 +7,8 @@ import { apiClient, webClient, buildApiUrl } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { linkIds } from '@/lib/task/project-link'
 import type { SupportClaim, SupportQueue } from '@/lib/task/support-queue'
+import type { TaskTemplatesData } from '@/lib/task/task-template'
+import type { TimeEntriesData } from '@/lib/task/time-tracking'
 import { ganttFeedQuery } from '@/lib/gantt/feed-query'
 import type {
   GanttFeedParams,
@@ -735,6 +737,40 @@ export const taskService = {
   deleteTaskSubtask: (context: LaravelContext, id: string, subtaskId: string) =>
     apiClient.delete<{ status: 1; message: string }>(
       `/task-management/workspace/${id}/subtasks/${subtaskId}`,
+      { token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear },
+    ),
+
+  /* ── Time tracking (Chain C2 / W8): the timers of a task. Start and stop are the assignee's (an administrator may too); the list is for the people who may open the task ── */
+  getTaskTimeEntries: (context: LaravelContext, id: string) =>
+    apiClient.get<{ status: 1; message: string; data: TimeEntriesData }>(
+      `/task-management/workspace/${id}/time-entries`,
+      { token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear },
+    ),
+  startTaskTimer: (context: LaravelContext, id: string) =>
+    apiClient.post<{ status: 1; message: string; data: { id: string; started_at: string | null } }>(
+      `/task-management/workspace/${id}/time-entries/start`,
+      { token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear },
+    ),
+  stopTaskTimer: (context: LaravelContext, id: string) =>
+    apiClient.post<{ status: 1; message: string; data: { id: string; minutes: number } }>(
+      `/task-management/workspace/${id}/time-entries/stop`,
+      { token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear },
+    ),
+
+  /* ── Task templates (Chain C2 / W9): saved fields the Assign Task form fills in. Saving is any task creator's; deleting is a manager's or an administrator's ── */
+  getTaskTemplates: (context: LaravelContext) =>
+    apiClient.get<{ status: 1; message: string; data: TaskTemplatesData }>(
+      '/task-management/templates',
+      { token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear },
+    ),
+  saveTaskTemplate: (context: LaravelContext, name: string, payload: object) =>
+    apiClient.post<{ status: 1; message: string; data: { id: string } }>(
+      '/task-management/templates',
+      { token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear, name, payload },
+    ),
+  deleteTaskTemplate: (context: LaravelContext, id: string) =>
+    apiClient.delete<{ status: 1; message: string }>(
+      `/task-management/templates/${id}`,
       { token: context.token, sub_institute_id: context.subInstituteId, syear: context.syear },
     ),
 

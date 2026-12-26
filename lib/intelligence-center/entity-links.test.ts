@@ -12,7 +12,7 @@ describe('record links', () => {
   })
 
   it('never builds a URL for any other kind, known or not', () => {
-    for (const type of ['gtm_deal', 'gtm_account', 'gtm_renewal', 'leave_request', 'certification', 'lms_certificate', 'job_application', 'job_offer', 'onboarding_journey', 'employee', 'task', 'learning_assignment', 'course_enrolment', 'something_new', '../../etc']) {
+    for (const type of ['gtm_deal', 'gtm_account', 'leave_request', 'certification', 'lms_certificate', 'job_application', 'job_offer', 'onboarding_journey', 'employee', 'task', 'learning_assignment', 'course_enrolment', 'something_new', '../../etc']) {
       assert.equal(entityHref(type, 5), null, type)
     }
   })

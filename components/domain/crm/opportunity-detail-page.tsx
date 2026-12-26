@@ -24,6 +24,7 @@ import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { describePlatformError } from '@/lib/platform/client'
 import { saveCustomFieldValues } from '@/lib/platform/custom-field-values'
 import { crmService } from '@/services/crm'
+import { customerProductsService } from '@/services/crm/customer-products'
 import type { CrmComment, CrmEmailLinkEntry, CrmLinkedDocument, CrmOpportunity, CrmOpportunityContact, CrmOpportunityProduct, CrmOpportunityStageHistoryEntry, CrmPicklistValue, CrmQuote } from '@/types/crm'
 import { CreateOpportunityModal } from './create-opportunity-modal'
 import { CreateQuoteModal } from './create-quote-modal'
@@ -37,7 +38,9 @@ import { CrmScheduleTab } from './crm-schedule-tab'
 import { CrmProjectsTab, type LinkedProject } from './crm-projects-tab'
 import { OpportunityAiCoachTab } from './opportunity-ai-coach-tab'
 import { OpportunityProductLine, ReasonLostCard } from './opportunity-parts'
+import { OpportunitySourceFields } from './opportunity-source-fields'
 import { OpportunitySuggestedValue } from './opportunity-suggested-value'
+import { menuRightsFrom, useRawMenu } from './people/people-rights'
 
 interface Props {
   opportunity: CrmOpportunity
@@ -46,20 +49,29 @@ interface Props {
   picklists: { salesStage: CrmPicklistValue[]; leadSource: CrmPicklistValue[]; potentialType: CrmPicklistValue[]; forecastCategory: CrmPicklistValue[] }
 }
 
-type Tab = 'details' | 'ai-coach' | 'contacts' | 'products' | 'quotes' | 'history' | 'schedule' | 'comments' | 'documents' | 'emails' | 'projects' | 'custom'
+type Tab = 'details' | 'ai-coach' | 'contacts' | 'products' | 'quotes' | 'history' | 'schedule' | 'comments' | 'documents' | 'emails' | 'custom'
+// Products & Projects (chain effort W11, 25 Dec 2026): the Sub-products of interest and the Task Management projects tied to the deal, in one tab (the Projects tab is folded in).
 const BASE_TABS: Array<{ id: Tab; label: string }> = [
   { id: 'details', label: 'Details' },
   { id: 'ai-coach', label: 'AI Deal Coach & MEDDPICC' },
   { id: 'contacts', label: 'Contacts' },
-  { id: 'products', label: 'Sub-products' },
+  { id: 'products', label: 'Products & Projects' },
   { id: 'quotes', label: 'Quotes' },
   { id: 'history', label: 'Stage History' },
   { id: 'schedule', label: 'Schedule' },
   { id: 'comments', label: 'Comments' },
   { id: 'documents', label: 'Documents' },
   { id: 'emails', label: 'Emails' },
-  { id: 'projects', label: 'Projects' },
 ]
+
+/** The Opportunities menu row: its `can_edit` is the right the server asks for on every write of a deal, the project connection included (the Organizations row is not this right). */
+const OPPORTUNITY_ACCESS_LINKS: readonly string[] = ['/module/crm/sales/opportunities']
+
+/** The ids of the projects that deliver a product a customer bought, from the customer products list (what a person who may not read it never gets: an empty set). */
+function deliveryProjectIdsOf(items: unknown): ReadonlySet<string> {
+  const ids = (Array.isArray(items) ? items : []).map((row: { projectId?: string | null }) => row?.projectId).filter((id): id is string => typeof id === 'string' && id !== '')
+  return new Set(ids)
+}
 
 function IconValue({ icon: Icon, children }: { icon: typeof Tag; children: React.ReactNode }) {
   return (
@@ -212,6 +224,11 @@ export function OpportunityDetailPage({ opportunity, onSaved, onBack, picklists 
   const [composeEmailOpen, setComposeEmailOpen] = useState(false)
   const [linkedProjects, setLinkedProjects] = useState<LinkedProject[]>([])
   const [linkedProjectsLoading, setLinkedProjectsLoading] = useState(true)
+  // The projects that deliver a product the customer bought stay on their deal: their rows carry no Unlink. Known only to a person who may read the customer's products (others get none marked;
+  // the server refuses the unlink of such a project in any case).
+  const [deliveryProjectIds, setDeliveryProjectIds] = useState<ReadonlySet<string>>(() => new Set())
+  const { nodes: menuNodes } = useRawMenu()
+  const canEditOpportunity = useMemo(() => menuRightsFrom(menuNodes, OPPORTUNITY_ACCESS_LINKS).edit, [menuNodes])
 
   const [customValues, setCustomValues] = useState<Record<number, string | null>>({})
   const [hasCustomFields, setHasCustomFields] = useState(false)
@@ -304,8 +321,9 @@ export function OpportunityDetailPage({ opportunity, onSaved, onBack, picklists 
     }
   }, [context, opportunity.id])
 
-  const loadLinkedProjects = useCallback(async () => {
-    setLinkedProjectsLoading(true)
+  // `quiet`: read again without putting the section back to "Loading" (after the person linked or unlinked a project, the list stays where it is until the new one arrives).
+  const loadLinkedProjects = useCallback(async (quiet = false) => {
+    if (!quiet) setLinkedProjectsLoading(true)
     try {
       const response = await crmService.getOpportunityProjects(context, opportunity.id)
       setLinkedProjects(response.data)
@@ -322,6 +340,18 @@ export function OpportunityDetailPage({ opportunity, onSaved, onBack, picklists 
       void loadComments(); void loadDocuments(); void loadEmails(); void loadLinkedProjects()
     })
   }, [loadContacts, loadProducts, loadQuotes, loadStageHistory, loadComments, loadDocuments, loadEmails, loadLinkedProjects])
+
+  // Asked when the Products & Projects tab is opened, for the deal's organization only (a deal with none has no products to deliver). A person who may not read the customer products (a 403)
+  // or any other failure leaves the set empty, and the tab says nothing about it.
+  const productsTabOpen = tab === 'products'
+  useEffect(() => {
+    if (!productsTabOpen || !opportunity.organizationId || !isLaravelContextReady(context)) return
+    let active = true
+    customerProductsService.list(context, { organizationId: opportunity.organizationId, perPage: 100 })
+      .then((response) => { if (active) setDeliveryProjectIds(deliveryProjectIdsOf(response.data?.items)) })
+      .catch(() => { /* no markers: the tab is as it is without them */ })
+    return () => { active = false }
+  }, [productsTabOpen, context, opportunity.organizationId])
 
   useEffect(() => {
     if (!isLaravelContextReady(context)) return
@@ -470,6 +500,7 @@ export function OpportunityDetailPage({ opportunity, onSaved, onBack, picklists 
               <ReadField label="Forecast Category" value={opportunity.forecastCategory} />
               <ReadField label="Next Step" value={opportunity.nextStep} />
               <ReadField label="Assigned To" value={assignedToName && <IconValue icon={User}>{assignedToName}</IconValue>} />
+              <OpportunitySourceFields opportunity={opportunity} />
               {opportunity.convertedFromGtmDealId && (
                 <ReadField label="Source" value={`Converted from GTM Deal #${opportunity.convertedFromGtmDealId}`} />
               )}
@@ -534,6 +565,7 @@ export function OpportunityDetailPage({ opportunity, onSaved, onBack, picklists 
       )}
 
       {tab === 'products' && (
+        <>
         <SectionCard
           title="Sub-products of Interest"
           actions={(
@@ -587,6 +619,18 @@ export function OpportunityDetailPage({ opportunity, onSaved, onBack, picklists 
             </>
           )}
         </SectionCard>
+
+        <SectionCard title="Projects" description="Task Management projects tied to this opportunity.">
+          <CrmProjectsTab
+            projects={linkedProjects}
+            loading={linkedProjectsLoading}
+            canEdit={canEditOpportunity}
+            owner={{ kind: 'opportunity', id: opportunity.id }}
+            deliveryProjectIds={deliveryProjectIds}
+            onChanged={() => loadLinkedProjects(true)}
+          />
+        </SectionCard>
+        </>
       )}
 
       {tab === 'quotes' && (
@@ -699,12 +743,6 @@ export function OpportunityDetailPage({ opportunity, onSaved, onBack, picklists 
 
       {tab === 'emails' && (
         <CrmEmailTab emails={emails} loading={emailsLoading} onCompose={() => setComposeEmailOpen(true)} />
-      )}
-
-      {tab === 'projects' && (
-        <SectionCard title="Linked Projects" description="Task Management projects tied to this opportunity.">
-          <CrmProjectsTab projects={linkedProjects} loading={linkedProjectsLoading} />
-        </SectionCard>
       )}
 
       {/* Always mounted (hidden, not unmounted) so onFieldsLoaded can populate hasCustomFields before that tab is even clickable. */}

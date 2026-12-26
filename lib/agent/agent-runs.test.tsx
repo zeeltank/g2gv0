@@ -242,7 +242,9 @@ describe('Agent Run History: one run', () => {
     assert.ok(d.textContent!.includes('Audit trail (5 steps)'))
     assert.ok(d.textContent!.includes('“send_email” (not an action that exists)'))
     assert.ok(d.textContent!.includes('Not an action the agent has.'))
-    assert.ok(d.textContent!.includes('wrote task_management_calendar_events:470'))
+    // W10: a step that wrote a task says so in words and links to the organisation's Schedule tab; the table name is not printed (details: run-result-links.test.tsx).
+    assert.ok(d.textContent!.includes('added a task Open task'))
+    assert.ok(!d.textContent!.includes('task_management_calendar_events'))
     assert.ok(d.textContent!.includes('Proposals that are waiting are accepted or dismissed on the organisation’s own page.'))
   })
 

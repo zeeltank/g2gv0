@@ -13,14 +13,18 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import {
-  Calendar, CalendarClock, CheckSquare, Mail, Phone,
+  Calendar, CalendarClock, CheckSquare, ListPlus, Mail, Phone,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
+import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { TASK_MY_TASKS_ACCESS_LINK } from '@/lib/gtg-navigation'
+import { myTasksTaskHref } from '@/lib/task/task-link'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { isLaravelContextReady } from '@/lib/laravel-context'
 import { crmService } from '@/services/crm'
@@ -48,6 +52,9 @@ interface TimelineItem {
   date: string | null
   status?: string | null
   isInbound?: boolean
+  /** An event only: whose it is, and the task it already has in that person's My Tasks (chain effort W5). */
+  ownerId?: string | null
+  taskId?: string | null
 }
 
 function toLinkedType(entityType: ActivityEntityType): LinkedRecordType {
@@ -92,7 +99,7 @@ function eventStatusVariant(status?: string | null): string {
   return 'bg-muted text-muted-foreground'
 }
 
-function toItems(events: CalendarEvent[], emails: CrmEmailLinkEntry[]): TimelineItem[] {
+function toItems(events: Array<CalendarEvent & { task_id?: string | null }>, emails: CrmEmailLinkEntry[]): TimelineItem[] {
   const fromEvents: TimelineItem[] = events.map((e) => ({
     id: `ev-${e.id}`,
     kind: 'event' as const,
@@ -100,6 +107,8 @@ function toItems(events: CalendarEvent[], emails: CrmEmailLinkEntry[]): Timeline
     subLabel: e.location ?? null,
     date: e.start_at,
     status: e.status,
+    ownerId: e.owner_id,
+    taskId: e.task_id ?? null,
   }))
 
   const fromEmails: TimelineItem[] = emails.map((e) => ({
@@ -123,7 +132,12 @@ export function CrmActivityTimeline({ entityType, entityId, context }: Props) {
   const [items, setItems] = useState<TimelineItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  // What the person asked to add: a meeting or call, or a task (chain effort W5). The mode outlives the form closing, so the form does not change under its own closing animation.
   const [createOpen, setCreateOpen] = useState(false)
+  const [createMode, setCreateMode] = useState<'event' | 'task'>('event')
+  const startCreate = (mode: 'event' | 'task') => { setCreateMode(mode); setCreateOpen(true) }
+  const { resolveAccessLink } = useSidebarNavigation()
+  const myTasks = resolveAccessLink(TASK_MY_TASKS_ACCESS_LINK)
 
   const load = useCallback(async () => {
     if (!isLaravelContextReady(context)) {
@@ -154,12 +168,18 @@ export function CrmActivityTimeline({ entityType, entityId, context }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">Activity Timeline</h3>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Calendar className="mr-1.5 size-4" aria-hidden="true" />
-          Schedule
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => startCreate('task')}>
+            <ListPlus className="mr-1.5 size-4" aria-hidden="true" />
+            Add task
+          </Button>
+          <Button size="sm" onClick={() => startCreate('event')}>
+            <Calendar className="mr-1.5 size-4" aria-hidden="true" />
+            Schedule meeting/call
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -186,12 +206,18 @@ export function CrmActivityTimeline({ entityType, entityId, context }: Props) {
         <EmptyState
           icon={<CalendarClock className="size-8" aria-hidden="true" />}
           title="No activity yet"
-          description="Schedule a call, meeting, or follow-up, or send an email to start the timeline."
+          description="Add a task, schedule a call or meeting, or send an email to start the timeline."
           action={(
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Calendar className="mr-1.5 size-4" aria-hidden="true" />
-              Schedule
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => startCreate('task')}>
+                <ListPlus className="mr-1.5 size-4" aria-hidden="true" />
+                Add task
+              </Button>
+              <Button size="sm" onClick={() => startCreate('event')}>
+                <Calendar className="mr-1.5 size-4" aria-hidden="true" />
+                Schedule meeting/call
+              </Button>
+            </div>
           )}
         />
       )}
@@ -203,6 +229,9 @@ export function CrmActivityTimeline({ entityType, entityId, context }: Props) {
 
           {items.map((item) => {
             const Icon = item.kind === 'email' ? Mail : eventIcon(item.title)
+            // The task this event already has in its owner's My Tasks. A link only for its owner; anyone else is told it exists.
+            const mine = item.ownerId === context.userId
+            const taskHref = item.kind === 'event' && item.taskId && mine ? myTasksTaskHref(myTasks, item.taskId) : null
             return (
               <div key={item.id} className="relative flex items-start gap-3 py-3">
                 <span
@@ -234,6 +263,9 @@ export function CrmActivityTimeline({ entityType, entityId, context }: Props) {
                     {item.subLabel && item.date && <span>·</span>}
                     {item.date && <span>{formatDate(item.date)}</span>}
                   </div>
+                  {item.kind === 'event' && item.taskId && (taskHref
+                    ? <Link href={taskHref} data-task-link className="mt-0.5 inline-block text-xs font-medium text-primary underline-offset-4 hover:underline">Task in My Tasks</Link>
+                    : <span data-task-badge className="mt-0.5 block text-xs text-muted-foreground">{mine ? 'Task in My Tasks' : 'Task in the owner’s My Tasks'}</span>)}
                 </div>
               </div>
             )
@@ -243,6 +275,7 @@ export function CrmActivityTimeline({ entityType, entityId, context }: Props) {
 
       <CreateEventModal
         isOpen={createOpen}
+        mode={createMode}
         onClose={() => setCreateOpen(false)}
         onCreated={() => { setCreateOpen(false); void load() }}
         initialLink={{ type: linkedType, id: entityId, label: entityType }}

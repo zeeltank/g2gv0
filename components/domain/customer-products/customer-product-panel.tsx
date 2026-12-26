@@ -5,7 +5,7 @@
  * edit organisations; everything else is read.
  */
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { Eye, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Field, NativeSelect, useConfirm } from '@/components/shared/scaffolds'
 import { ReadField, SectionCard } from '@/components/shared/business/shared'
 import { projectHref, PROJECTS_ACCESS_LINK } from '@/components/domain/task/project-link'
+import { OpenProductTicketsContext } from '@/components/domain/crm/organization-tickets-tab'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { errorMessage, isForbidden, ITEM_STATE, ITEM_STATE_OPTIONS, PRODUCT_STATUS, PRODUCT_STATUS_OPTIONS, productLabel, progressText, shownDay } from '@/lib/customer-products/format'
 import { customerProductsService } from '@/services/crm/customer-products'
@@ -53,6 +54,7 @@ export function CustomerProductPanel({ context, recordId, canEdit, employees, on
   const [busyItem, setBusyItem] = useState<string | null>(null)
   const { confirm, confirmDialog } = useConfirm()
   const { resolveAccessLink } = useSidebarNavigation()
+  const openTickets = useContext(OpenProductTicketsContext)
 
   const load = useCallback(() => {
     setState({ phase: 'loading' })
@@ -157,7 +159,18 @@ export function CustomerProductPanel({ context, recordId, canEdit, employees, on
             <StatusBadge size="sm" variant={PRODUCT_STATUS[detail.status]?.variant ?? 'inactive'}>{detail.statusLabel}</StatusBadge>
             {detail.overdue && <Chip tone="caution">Past its expected date</Chip>}
             {detail.waitingOnCustomer > 0 && <Chip tone="info">Waiting on the customer: {detail.waitingOnCustomer}</Chip>}
-            {detail.openTickets > 0 && <Chip>Open tickets: {detail.openTickets}</Chip>}
+            {detail.openTickets > 0 && (openTickets ? (
+              // On an organization's page the chip opens that organization's Tickets tab on this product's open tickets.
+              <button
+                type="button"
+                data-open-tickets
+                aria-label={`Open tickets: ${detail.openTickets}. Show them in the Tickets tab`}
+                onClick={() => openTickets({ id: detail.id, name: detail.productName })}
+                className="rounded-full focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <Chip className="cursor-pointer underline underline-offset-2 hover:bg-muted">Open tickets: {detail.openTickets}</Chip>
+              </button>
+            ) : <Chip>Open tickets: {detail.openTickets}</Chip>)}
             {!detail.portalVisible && <Chip tone="muted">Hidden from the customer</Chip>}
           </div>
           <div className="space-y-1">

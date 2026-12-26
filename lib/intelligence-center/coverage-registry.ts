@@ -54,7 +54,6 @@ const LEARN = 'hr.learning_assignments'
 const TASKWF = 'hr.task_workflow'
 const DEAL = 'commercial.deal_health'
 const PIPE = 'commercial.pipeline_attention'
-const RENEW = 'commercial.customer_renewals'
 const INVOICE = 'commercial.invoice_attention'
 const SIGEV = 'commercial.signal_evidence_quality'
 const SIGYIELD = 'commercial.signal_yield'
@@ -184,7 +183,8 @@ export const COVERAGE_REGISTRY: readonly CoverageRow[] = [
   partial('crm', 'S20', 'GTM deals and pipeline', '/gtm/deals', DEAL, PIPE),
   // S21 and S23: the GTM Forecast and Prospecting screens were retired (26 Nov 2026); the pipeline-attention detector still assesses open deals.
   partial('crm', 'S21', 'GTM forecast', null, PIPE),
-  partial('crm', 'S22', 'GTM customers and renewals', '/gtm/customers', RENEW),
+  // S22: Customer Success was removed (25 Dec 2026; an organisation is the customer); the matrix row stays (the matrix is source-derived), with no screen and no detector.
+  row('crm', 'S22', 'GTM customers and renewals', null),
   row('crm', 'S23', 'GTM prospecting (accounts and contacts)', null),
   row('crm', 'S24', 'GTM campaigns, segments and outreach', '/gtm/campaigns'),
   row('crm', 'S25', 'GTM playbooks, agents and workflows', '/gtm/playbooks'),

@@ -42,7 +42,7 @@ export function AgentsView() {
 
   return (
     <div className="p-6">
-      <GtmPageHeader title="Agents" description="Five GTM agents that analyse your own records and draft work for you to review. They read data and return results; they never change records or send messages." />
+      <GtmPageHeader title="Agents" description="Four GTM agents that analyse your own records and draft work for you to review. They read data and return results; they never change records or send messages." />
       {!aiConfigured && (
         <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">No AI provider is configured for GTM. Set one under AI &amp; Intelligence → AI Providers before running an agent.</div>
       )}
@@ -256,42 +256,6 @@ function AgentResult({ slug, out }: { slug: string; out: GtmAgentOutput }) {
             </Block>
           )}
           <SaveDraft analysisId={out.analysis_id} />
-        </>
-      )}
-
-      {slug === 'gtm-customer-success' && (
-        <>
-          {r.mode === 'expansion' ? (
-            <Block title="Expansion opportunities (each rests on a recorded signal)">
-              {arr(r.opportunities).length === 0 ? <p className="text-muted-foreground">No opportunity is backed by a recorded signal.</p> : (
-                <ul className="space-y-2">{arr(r.opportunities).map((o, i) => (
-                  <li key={i}><span className="font-medium">{String(o.opportunity)}</span><p className="text-muted-foreground">{String(o.evidence)}</p>
-                    {o.signal_title ? <p className="text-xs text-muted-foreground">Signal: {String(o.signal_title)}</p> : null}<Src urls={o.source_urls} /></li>
-                ))}</ul>
-              )}
-            </Block>
-          ) : (
-            <>
-              <Block title="Measured health and renewals (rules, from your records)">
-                <div className="overflow-x-auto"><table className="w-full text-xs"><thead className="text-left text-muted-foreground"><tr><th className="pr-3">Account</th><th className="pr-3">Health</th><th className="pr-3">Risks</th><th className="pr-3">Renewal</th><th>Not recorded</th></tr></thead>
-                  <tbody>{arr(r.facts).map((f) => {
-                    const ren = f.renewal as Row | null | undefined
-                    return (
-                      <tr key={String(f.account_id)} className="align-top">
-                        <td className="pr-3">{String(f.name)}</td>
-                        <td className="pr-3">{f.score == null ? 'n/a' : `${String(f.score)}`}{f.band ? ` (${String(f.band)})` : ''}</td>
-                        <td className="pr-3">{strs(f.risks).join('; ') || '—'}</td>
-                        <td className="pr-3">{ren ? `${String(ren.name ?? 'Renewal')} · ${fmtDate(String(ren.date))}${ren.days_until != null ? ` (${String(ren.days_until)}d)` : ''}${ren.amount ? ` · ${String(ren.currency ?? '')} ${String(ren.amount)}` : ''}` : 'none recorded'}</td>
-                        <td>{strs(f.missing).join(', ') || '—'}</td>
-                      </tr>
-                    )
-                  })}</tbody></table></div>
-              </Block>
-              <Block title="Assessment (AI estimate)">
-                <ul className="space-y-2">{arr(r.accounts).map((a) => <li key={String(a.account_id)}><span className="font-medium">{String(arr(r.facts).find((f) => f.account_id === a.account_id)?.name ?? `Account #${a.account_id}`)}: {String(a.risk)}</span><p className="text-muted-foreground">{String(a.evidence)}</p><p>→ {String(a.action)}</p></li>)}</ul>
-              </Block>
-            </>
-          )}
         </>
       )}
 

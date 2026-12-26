@@ -35,7 +35,6 @@ export interface GtmOverview {
     no_next_step_count: number
     won_30d: { count: number; value_by_currency: Record<string, number> }
     lost_30d: { count: number }
-    customers: number
   } | null
   estimates: { icp_fit_avg: number | null; icp_fit_scored_accounts: number }
   readiness: {
@@ -146,7 +145,7 @@ export const gtmService = {
 
   overview: () => apiClient.get<Env<GtmOverview>>('/gtm/overview'),
 
-  /** The accounts of this organisation, for the pickers of Agents, Campaigns, Customers, Deals and Outreach. */
+  /** The accounts of this organisation, for the pickers of Agents, Campaigns, Deals and Outreach. */
   listAccounts: (q: { q?: string; page?: number } = {}) => {
     const params: Record<string, string> = { page: String(q.page ?? 1) }
     if (q.q) params.q = q.q

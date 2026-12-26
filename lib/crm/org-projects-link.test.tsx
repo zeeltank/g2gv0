@@ -2,14 +2,17 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { disposeAll } from '../scaffolds/dom-test-kit'
 import { absent, same, says } from '../agent/assertions'
-import { OTHER, organizationKit, project, type ProjectsWorld } from './org-projects-kit'
+import { OTHER, organizationKit, productRow, project, type ProjectsWorld } from './org-projects-kit'
 
 /**
- * Connecting a Task Management project to an organization from the organization's own Projects tab. The real organization page, tab, popover, sidebar hook and service client in the repo's
- * fake browser; only the network is replaced by a small server that keeps the projects it was given and records every call.
+ * Connecting a Task Management project to an organization from the "Other projects" section of the organization's Products & Projects tab (chain effort W11: the Projects tab it used to have is
+ * folded into it). The real organization page, tab, popover, sidebar hook and service client in the repo's fake browser; only the network is replaced by a small server that keeps the projects it
+ * was given and records every call.
  *
  * The rules that matter here: the actions ("Link project", "Unlink") exist only for a person who may edit the organization; a project another organization holds is shown with its holder and
- * cannot be chosen; a refusal of the server is its own sentence inside the popover or the question; a change is announced and the list is read again.
+ * cannot be chosen; a refusal of the server is its own sentence inside the popover or the question; a change is announced and the list is read again. The section itself: it is in the page, so
+ * it is there with no product at all and when the products cannot be read; the delivery project of a bought product is left out of it (the product shows it); and nothing is drawn from the list
+ * until the products have answered.
  */
 
 const world = (over: Partial<ProjectsWorld> = {}): ProjectsWorld => ({
@@ -37,7 +40,7 @@ async function type(s: Awaited<ReturnType<typeof organizationKit>>, value: strin
   })
 }
 
-describe('the Projects tab of an organization: Link project', () => {
+describe('the "Other projects" section of the Products & Projects tab of an organization: Link project', () => {
   afterEach(async () => { await disposeAll() })
 
   it('lists the connected projects, with a header that counts them and a Link project button for a person who may edit', async () => {
@@ -143,7 +146,7 @@ describe('the Projects tab of an organization: Link project', () => {
   })
 })
 
-describe('the Projects tab of an organization: Unlink', () => {
+describe('the "Other projects" section of the Products & Projects tab of an organization: Unlink', () => {
   afterEach(async () => { await disposeAll() })
 
   it('asks first, in one line, and changes nothing on Cancel', async () => {
@@ -196,7 +199,7 @@ describe('the Projects tab of an organization: Unlink', () => {
   })
 })
 
-describe('the Projects tab of an organization: who gets the actions', () => {
+describe('the "Other projects" section of the Products & Projects tab of an organization: who gets the actions', () => {
   afterEach(async () => { await disposeAll() })
 
   it('shows neither Link project nor Unlink to a person who may only view the organization', async () => {
@@ -233,6 +236,96 @@ describe('the Projects tab of an organization: who gets the actions', () => {
     assert.equal(row.tagName, 'A', 'a link, not a button that navigates')
     assert.equal(row.getAttribute('href'), '/module/task-management/projects-and-workstreams?project=12', 'the screen’s own route from the menu, with the project in it')
     assert.equal(s.k.one('[data-project-row="7"]')!.getAttribute('href'), '/module/task-management/projects-and-workstreams?project=7')
+    s.restore()
+  })
+})
+
+/** The ordinary project 7 beside project 30, which is the delivery project of a bought product (the product row names it). */
+const withDelivery = (over: Partial<ProjectsWorld> = {}): ProjectsWorld => world({
+  linked: [project(7, 'Kiosk rollout'), project(30, 'Attendance Suite - Hillcrest')],
+  products: [productRow({ projectId: '30', projectName: 'Attendance Suite - Hillcrest', projectCode: 'PRJ-00030' })],
+  ...over,
+})
+
+describe('the Products & Projects tab of an organization', () => {
+  afterEach(async () => { await disposeAll() })
+
+  it('is one tab named Products & Projects, with no Projects tab beside it', async () => {
+    const s = await organizationKit({ projects: world() })
+    const tabs = s.k.all('[data-tab]').map((t) => [t.getAttribute('data-tab'), t.textContent])
+    assert.ok(tabs.some(([id, label]) => id === 'products' && label === 'Products & Projects'), JSON.stringify(tabs))
+    assert.ok(!tabs.some(([id, label]) => id === 'projects' || label === 'Projects'), `no Projects tab: ${JSON.stringify(tabs)}`)
+    s.restore()
+  })
+
+  it('shows "Other projects" under the products, and also when the company has no product at all', async () => {
+    const s = await organizationKit({ projects: world({ products: [] }) })
+    await s.openTab()
+    says(s.k.bodyText(), 'No products yet')
+    says(s.k.bodyText(), 'Other projects')
+    assert.deepEqual(rows(s), ['Kiosk rollout'])
+    assert.ok(trigger(s), 'and the person who may edit can still link a project')
+    s.restore()
+  })
+
+  it('leaves a bought product\'s delivery project out of "Other projects": its product shows it, with Open project and Gantt', async () => {
+    const w = withDelivery()
+    const s = await organizationKit({ projects: w })
+    await s.openTab()
+    assert.deepEqual(rows(s), ['Kiosk rollout'], 'the delivery project is not listed in this section')
+    says(s.k.bodyText(), '1 project')
+    assert.deepEqual(s.k.all('[data-unlink]').map((b) => b.getAttribute('data-unlink')), ['7'], 'only the ordinary project can be unlinked here')
+    await s.k.tick(60)
+    const hrefs = s.k.all('a').map((a) => a.getAttribute('href') ?? '')
+    assert.ok(hrefs.includes('/module/task-management/projects-and-workstreams?project=30'), `the product opens its delivery project: ${hrefs.join(' ')}`)
+    assert.ok(hrefs.includes('/module/task-management/projects-and-workstreams?project=30&tab=timeline'), 'and its Gantt')
+    assert.equal(w.linked.length, 2, 'the server still lists both: the page, not the list, leaves the delivery project out')
+    s.restore()
+  })
+
+  it('lists every linked project when the products cannot be read, because then nothing is known to leave out', async () => {
+    const s = await organizationKit({ projects: withDelivery({ refuseProducts: [403, 'Your role does not have access to this screen.'] }) })
+    await s.openTab()
+    says(s.k.bodyText(), 'You cannot see bought products')
+    assert.deepEqual(rows(s), ['Kiosk rollout', 'Attendance Suite - Hillcrest'], 'the section does not wait for products that will not come')
+    says(s.k.bodyText(), '2 projects')
+    s.restore()
+  })
+
+  it('draws nothing of the list until the products have answered, so a delivery project never shows with an Unlink even for a moment', async () => {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const s = await organizationKit({ projects: withDelivery({ holdProducts: held }) })
+    await s.k.click(s.k.one('[data-tab="products"]')!)
+    await s.k.tick(80)
+    assert.equal(s.k.all('[data-project-row]').length, 0, 'no project row while the products are on their way')
+    assert.equal(s.k.all('[data-unlink]').length, 0, 'and no Unlink')
+    says(s.k.bodyText(), 'Loading projects')
+    release()
+    await s.k.tick(120)
+    assert.deepEqual(rows(s), ['Kiosk rollout'])
+    s.restore()
+  })
+
+  it('links a project into "Other projects" and still leaves the delivery project out', async () => {
+    const w = withDelivery({ catalog: [project(7, 'Kiosk rollout'), project(30, 'Attendance Suite - Hillcrest'), project(12, 'Mobile app', { status: 'PLANNING' })] })
+    const s = await organizationKit({ projects: w })
+    await s.openTab()
+    await s.k.click(trigger(s)!)
+    await s.k.tick(40)
+    await s.k.click(option(s, 12)!)
+    await s.k.tick(100)
+    assert.deepEqual(rows(s), ['Kiosk rollout', 'Mobile app'])
+    says(s.k.bodyText(), '2 projects')
+    s.restore()
+  })
+
+  it('opens on this tab for an old link to ?tab=projects', async () => {
+    const s = await organizationKit({ projects: world(), search: '?tab=projects' })
+    await s.k.tick(100)
+    assert.ok(s.k.one('[data-tab="products"]')!.className.includes('border-primary'), 'the Products & Projects tab is the open one')
+    says(s.k.bodyText(), 'Other projects')
+    assert.deepEqual(rows(s), ['Kiosk rollout'])
     s.restore()
   })
 })

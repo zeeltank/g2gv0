@@ -1,7 +1,8 @@
 import type {
-  AgentEnvelope, AgentEvidenceRef, AgentOrgState, AgentProposal, AgentRunDetail, AgentRunsResponse, AgentRunSummary, AgentTraceStep, AutonomyAction, AutonomyCounts, AutonomyState,
+  AgentEnvelope, AgentEvidenceRef, AgentOrgState, AgentProposal, AgentRunsResponse, AgentRunSummary, AgentTraceStep, AutonomyAction, AutonomyCounts, AutonomyState,
   ProposalCounts, ProposalsPage, QueuedProposal,
 } from '../../services/agent/types'
+import type { RunOrganisation, RunWithOrganisation } from './run-links'
 
 /** Data for the agent screens' tests, shaped exactly as hp_erp's AgentPresenter writes it. */
 
@@ -62,9 +63,12 @@ export function runSummary(over: Partial<AgentRunSummary> = {}): AgentRunSummary
   }
 }
 
-export function run(over: Partial<AgentRunDetail> = {}): AgentRunDetail {
+/** The organisation the run is about, as hp_erp's AgentPresenter::runDetail writes it: the identity id, and the page of the CRM organisation (a different number, 135). */
+export const RUN_ORGANISATION: RunOrganisation = { id: ORG_ID, name: 'Hillcrest Academy', href_hint: '/module/crm/marketing/organizations/135', removed: false }
+
+export function run(over: Partial<RunWithOrganisation> = {}): RunWithOrganisation {
   return {
-    ...runSummary(), brief: 'Hillcrest is opening a new campus and has an open deal with no next step. The only signal is fresh.', brief_evidence: [SIGNAL, DEAL],
+    ...runSummary(), organisation: RUN_ORGANISATION, brief: 'Hillcrest is opening a new campus and has an open deal with no next step. The only signal is fresh.', brief_evidence: [SIGNAL, DEAL],
     proposals: [taskApplied(), proposal(), linkPending()], trace: TRACE, ...over,
   }
 }

@@ -3,7 +3,6 @@ import { createLazyComponent, type ContentRoute } from './use-content-map-utils'
 // Phase 1-4 Automation CRM screens
 const SignalInboxListView = createLazyComponent(() => import('@/domain/crm/signal-inbox-list-view').then((m) => ({ default: m.SignalInboxListView })))
 const AgentRunListView = createLazyComponent(() => import('@/domain/crm/agent-run-list-view').then((m) => ({ default: m.AgentRunListView })))
-const ConsentListView = createLazyComponent(() => import('@/domain/crm/consent-list-view').then((m) => ({ default: m.ConsentListView })))
 
 const LeadListView = createLazyComponent(() => import('@/domain/crm/lead-list-view').then((m) => ({ default: m.LeadListView })))
 const OrganizationListView = createLazyComponent(() => import('@/domain/crm/organization-list-view').then((m) => ({ default: m.OrganizationListView })))
@@ -35,9 +34,7 @@ const MarketSignalsView = createLazyComponent(() => import('@/domain/crm/market-
 const CommandCenterView = createLazyComponent(() => import('@/domain/gtm/command-center-view').then((m) => ({ default: m.CommandCenterView })))
 const PlaybooksView = createLazyComponent(() => import('@/domain/gtm/playbooks-view').then((m) => ({ default: m.PlaybooksView })))
 const CampaignsView = createLazyComponent(() => import('@/domain/gtm/campaigns-view').then((m) => ({ default: m.CampaignsView })))
-const CustomersView = createLazyComponent(() => import('@/domain/gtm/customers-view').then((m) => ({ default: m.CustomersView })))
 const AgentsView = createLazyComponent(() => import('@/domain/gtm/agents-view').then((m) => ({ default: m.AgentsView })))
-const MonitoringView = createLazyComponent(() => import('@/domain/gtm/monitoring-view').then((m) => ({ default: m.MonitoringView })))
 
 export const CRM_CONTENT: ContentRoute[] = [
   // 1. Command Center
@@ -92,9 +89,7 @@ export const CRM_CONTENT: ContentRoute[] = [
   // 18. Billing: Invoices
   { accessLink: '/module/crm/sales/invoices', component: InvoiceListView },
 
-  // 21. Customer Success & Renewals
-  { accessLink: '/gtm/customers', component: CustomersView },
-  { accessLink: '/module/crm/customers', component: CustomersView },
+  // 21. Customer Success & Renewals was removed (25 Dec 2026): an organization is the customer. The old address is a redirect page under app/, so nothing is mapped here.
 
   // 22. SMS Notifier is the SMS log section of the Messages view of the Outreach tab (27 Nov 2026). Both old addresses (Sales and Support) are redirect pages under
   // app/module/crm/{sales,support}/sms-notifier, so nothing is mapped here.
@@ -114,14 +109,11 @@ export const CRM_CONTENT: ContentRoute[] = [
   { accessLink: '/gtm/reports', component: CrmReportsShell },
   { accessLink: '/module/crm/support/reports', component: CrmReportsView },
 
-  // 27. Monitoring & Telemetry
-  { accessLink: '/gtm/monitoring', component: MonitoringView },
-  { accessLink: '/module/crm/monitoring', component: MonitoringView },
+  // 27. Monitoring & Telemetry was removed (25 Dec 2026): `scheduler:preflight --dns` on the server reports it. The old address is a redirect page under app/, so nothing is mapped here.
 
   // 28. Master Fields are tabs of Field settings (26 Nov 2026). The old address is a redirect page under app/module/crm/master-fields, so nothing is mapped here.
 
-  // Fallback for legacy Consent link
-  { accessLink: '/module/crm/marketing/consent', component: ConsentListView },
+  // The legacy Consent placeholder was removed (25 Dec 2026). Its address is a redirect page under app/module/crm/marketing, so nothing is mapped here.
 
   // Support Cross-Links
   { accessLink: '/module/crm/support/assets', component: AssetListView },
