@@ -317,7 +317,7 @@ describe('the template bar of the Assign Task form', () => {
 
   it('offers Delete only when the server says the viewer may, and asks before it deletes', async () => {
     const may = await open(templateServer(true, (call) => (call.method === 'DELETE' && call.path.endsWith('/task-management/templates/1') ? { status: 1, message: 'Template deleted.' } : undefined)))
-    assert.equal(may.k.withText('Delete template'), null, 'nothing is picked yet')
+    assert.ok(may.k.withText('Delete template') === null, 'nothing is picked yet')
     await may.choose('Use a template', 'Weekly stock count')
 
     const remove = may.k.withText('Delete template')
@@ -340,7 +340,7 @@ describe('the template bar of the Assign Task form', () => {
     const may = await open(templateServer(false))
     await may.choose('Use a template', 'Weekly stock count')
 
-    assert.equal(may.k.withText('Delete template'), null)
+    assert.ok(may.k.withText('Delete template') === null, 'no delete control for somebody the server says may not')
     assert.equal(may.k.all('button').filter((button) => /Delete/.test(textOf(button))).length, 0)
     assert.equal(may.sent('/task-management/templates', 'DELETE').length, 0)
   })
