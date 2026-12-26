@@ -21,6 +21,61 @@ import type { LaravelContext } from '@/lib/laravel-context'
  * them a tenant-creation endpoint exists.
  */
 
+/**
+ * ── INDUSTRY PACKS ─────────────────────────────────────────────────────────
+ *
+ * Ready-made starting content for an industry (departments, job roles, tasks,
+ * skills, KASBA items, competencies). The contract is
+ * hp_erp/Docs/industry-packs/API-CONTRACT.md. Creating an organisation never
+ * applies a pack inline: the response names the components and the screen
+ * applies them one request at a time, so each request stays short and a
+ * failure is isolated to one component.
+ */
+export type PackComponentKey = 'departments' | 'roles' | 'tasks' | 'skills' | 'kasba' | 'competencies'
+
+/** `none`: nothing applied. `partial`: some of the pack's components are not yet done. */
+export type IndustryPackOverall = 'none' | 'partial' | 'complete'
+
+export type IndustryPackSummary = {
+  industry: string
+  pack_id: number | null
+  version: number | null
+  /** Rows each component would add to an empty organisation. A component with no content is absent. */
+  components: Partial<Record<PackComponentKey, number>>
+}
+
+export type PackCollision = { name: string; reason: string }
+
+export type PackApplyResult = {
+  component: PackComponentKey
+  status: 'done' | 'dry_run' | 'failed'
+  created: number
+  existing: number
+  collisions: PackCollision[]
+  collisions_total: number
+  run_id?: string | null
+  notes: string[]
+  error?: string | null
+}
+
+export type PackAppliedRow = {
+  component: PackComponentKey
+  status: 'done' | 'failed' | 'skipped'
+  created: number
+  existing: number
+  collisions: number
+  run_id: string | null
+  applied_at: string | null
+  error: string | null
+}
+
+export type IndustryPackApplyInput = {
+  components: PackComponentKey[] | 'all'
+  dry_run: boolean
+  /** The pack to use. Defaults to the organisation's own industry. */
+  industry?: string
+}
+
 export type PlatformOrganization = {
   id: number
   name: string
@@ -33,6 +88,8 @@ export type PlatformOrganization = {
   outbound_email_enabled: boolean
   people: number
   departments: number
+  /** What the organisation has received from its industry pack. Absent on a server that predates packs. */
+  industry_pack_status?: IndustryPackOverall
 }
 
 export type CreateOrganizationInput = {
@@ -47,6 +104,8 @@ export type CreateOrganizationInput = {
   admin_email: string
   admin_mobile?: string
   admin_password: string
+  /** What the person ticked. Absent or empty means no pack. */
+  pack_components?: PackComponentKey[]
 }
 
 export type CreateOrganizationResponse = {
@@ -60,6 +119,35 @@ export type CreateOrganizationResponse = {
     admin_email: string
     profiles: Record<string, number>
     rights_granted: number
+    /** `null` when no pack was asked for or the industry has none. `components` is dependency-ordered. */
+    pack?: {
+      industry: string
+      pack_id: number
+      version: number
+      components: PackComponentKey[]
+    } | null
+  }
+}
+
+export type IndustryPackApplyResponse = {
+  status: boolean
+  data: {
+    tenant_id: number
+    industry: string
+    pack: { pack_id: number; version: number } | null
+    dry_run: boolean
+    results: PackApplyResult[]
+  }
+}
+
+export type OrganizationIndustryPackResponse = {
+  status: boolean
+  data: {
+    tenant_id: number
+    industry: string | null
+    pack: IndustryPackSummary | null
+    applied: PackAppliedRow[]
+    overall: IndustryPackOverall
   }
 }
 
@@ -87,4 +175,28 @@ export const platformOrganizationsService = {
       `/platform/organizations/${id}/outbound-email`,
       { ...params(context), enabled },
     ),
+
+  /** Every industry of the list, with the counts of what its pack offers (`{}` when it offers nothing). */
+  listIndustryPacks: (context: LaravelContext) =>
+    apiClient.get<{ status: boolean; data: { industries: IndustryPackSummary[] } }>(
+      '/platform/industry-packs',
+      params(context),
+    ),
+
+  /** What one organisation has received from its pack, and whether that is `none`, `partial` or `complete`. */
+  getIndustryPack: (context: LaravelContext, tenant: number) =>
+    apiClient.get<OrganizationIndustryPackResponse>(
+      `/platform/organizations/${tenant}/industry-pack`,
+      params(context),
+    ),
+
+  /**
+   * Applies (or, with `dry_run`, previews) components. The screens send ONE component per request in
+   * dependency order. A component that fails comes back as HTTP 200 with `status: 'failed'` on its result.
+   */
+  applyIndustryPack: (context: LaravelContext, tenant: number, input: IndustryPackApplyInput) =>
+    apiClient.post<IndustryPackApplyResponse>(`/platform/organizations/${tenant}/industry-pack/apply`, {
+      ...params(context),
+      ...input,
+    }),
 }
