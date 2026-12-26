@@ -26,7 +26,7 @@ export type PackComponentInfo = {
   needs: PackComponentKey | null
 }
 
-/** The six components, in the order they are always shown and applied. */
+/** The nine components, in the order they are always shown and applied. */
 export const PACK_COMPONENTS: readonly PackComponentInfo[] = [
   { key: 'departments', label: 'Departments', short: 'Departments', needs: null },
   { key: 'roles', label: 'Job roles', short: 'Job roles', needs: 'departments' },
@@ -34,6 +34,9 @@ export const PACK_COMPONENTS: readonly PackComponentInfo[] = [
   { key: 'skills', label: 'Skills (and which role needs which skill)', short: 'Skills', needs: null },
   { key: 'kasba', label: 'KASBA items (knowledge, ability, attitude, behaviour, skill)', short: 'KASBA items', needs: null },
   { key: 'competencies', label: 'Competencies (and which role needs which)', short: 'Competencies', needs: 'kasba' },
+  { key: 'taxonomy', label: 'Competency groups and categories (and where each competency is filed)', short: 'Groups and categories', needs: 'competencies' },
+  { key: 'frameworks', label: 'Frameworks (named sets of competencies)', short: 'Frameworks', needs: 'competencies' },
+  { key: 'levels', label: 'Proficiency levels (the five-level scale and its descriptions)', short: 'Proficiency levels', needs: null },
 ]
 
 const ORDER: readonly PackComponentKey[] = PACK_COMPONENTS.map((component) => component.key)

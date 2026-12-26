@@ -30,7 +30,7 @@ import {
   summarise,
   toggleComponent,
 } from './industry-pack'
-import type { IndustryPackSummary, PackApplyResult } from '@/services/platform/organizations'
+import type { IndustryPackSummary, PackApplyResult, PackComponentKey } from '@/services/platform/organizations'
 
 /**
  * The rules both industry-pack screens share (26 Dec 2026): which components exist, what unticking does, what is sent to the server and the plain sentence for each outcome.
@@ -40,7 +40,7 @@ function result(partial: Partial<PackApplyResult> & Pick<PackApplyResult, 'compo
   return { status: 'dry_run', created: 0, existing: 0, collisions: [], collisions_total: 0, notes: [], ...partial }
 }
 
-describe('the six components', () => {
+describe('the nine components', () => {
   it('come in the contract order with the contract labels and needs', () => {
     assert.deepEqual(
       PACK_COMPONENTS.map((component) => [component.key, component.label, component.needs]),
@@ -51,12 +51,16 @@ describe('the six components', () => {
         ['skills', 'Skills (and which role needs which skill)', null],
         ['kasba', 'KASBA items (knowledge, ability, attitude, behaviour, skill)', null],
         ['competencies', 'Competencies (and which role needs which)', 'kasba'],
+        ['taxonomy', 'Competency groups and categories (and where each competency is filed)', 'competencies'],
+        ['frameworks', 'Frameworks (named sets of competencies)', 'competencies'],
+        ['levels', 'Proficiency levels (the five-level scale and its descriptions)', null],
       ],
     )
   })
 
   it('are put back in order, once each, with an unknown key dropped', () => {
     assert.deepEqual(orderComponents(['competencies', 'roles', 'roles', 'nonsense', 'departments']), ['departments', 'roles', 'competencies'])
+    assert.deepEqual(orderComponents(['levels', 'frameworks', 'taxonomy', 'competencies']), ['competencies', 'taxonomy', 'frameworks', 'levels'])
   })
 })
 
@@ -102,6 +106,19 @@ describe('ticking and unticking', () => {
   it('unticking KASBA items unticks the competencies, and skills stand alone', () => {
     assert.deepEqual(toggleComponent(all, 'kasba', false), ['departments', 'roles', 'tasks', 'skills'])
     assert.deepEqual(toggleComponent(all, 'skills', false), ['departments', 'roles', 'tasks', 'kasba', 'competencies'])
+  })
+
+  it('puts the groups, the frameworks and the proficiency levels where they belong', () => {
+    const nine: PackComponentKey[] = ['departments', 'roles', 'tasks', 'skills', 'kasba', 'competencies', 'taxonomy', 'frameworks', 'levels']
+    // The groups and the frameworks hang on the competencies, and the competencies on the KASBA items.
+    assert.deepEqual(toggleComponent(nine, 'competencies', false), ['departments', 'roles', 'tasks', 'skills', 'kasba', 'levels'])
+    assert.deepEqual(toggleComponent(nine, 'kasba', false), ['departments', 'roles', 'tasks', 'skills', 'levels'])
+    // The proficiency levels need nothing and nothing needs them.
+    assert.deepEqual(toggleComponent(nine, 'levels', false), ['departments', 'roles', 'tasks', 'skills', 'kasba', 'competencies', 'taxonomy', 'frameworks'])
+    assert.deepEqual(toggleComponent([], 'levels', true), ['levels'])
+    assert.equal(isBlocked('taxonomy', ['kasba'], []), true)
+    assert.equal(isBlocked('frameworks', [], ['competencies']), false)
+    assert.deepEqual(requestList(['levels', 'taxonomy', 'competencies', 'kasba'], ['kasba', 'competencies', 'taxonomy', 'levels']), ['kasba', 'competencies', 'taxonomy', 'levels'])
   })
 
   it('does not bring the dependants back when the component is ticked again', () => {

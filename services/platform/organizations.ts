@@ -31,7 +31,16 @@ import type { LaravelContext } from '@/lib/laravel-context'
  * applies them one request at a time, so each request stays short and a
  * failure is isolated to one component.
  */
-export type PackComponentKey = 'departments' | 'roles' | 'tasks' | 'skills' | 'kasba' | 'competencies'
+export type PackComponentKey =
+  | 'departments'
+  | 'roles'
+  | 'tasks'
+  | 'skills'
+  | 'kasba'
+  | 'competencies'
+  | 'taxonomy'
+  | 'frameworks'
+  | 'levels'
 
 /** `none`: nothing applied. `partial`: some of the pack's components are not yet done. */
 export type IndustryPackOverall = 'none' | 'partial' | 'complete'
