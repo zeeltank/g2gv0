@@ -163,6 +163,36 @@ export function industryNames(packs: readonly IndustryPackSummary[], onlyWithCon
     .map((pack) => pack.industry)
 }
 
+/**
+ * The industries the product already serves on `GET /industries` (rows of `{ industries }`, one per department), as pack summaries that offer nothing.
+ *
+ * The create form falls back to this when the pack list cannot be read, for example while the back end that serves it is not yet deployed: the person still picks an industry
+ * from the list instead of typing it, and no starter content is offered because none is known. Names are trimmed, repeated names (any case) are dropped, and the result is
+ * alphabetical, the same order the pack list has.
+ */
+export function industriesFromList(rows: unknown): IndustryPackSummary[] {
+  if (!Array.isArray(rows)) return []
+
+  const seen = new Set<string>()
+  const names: string[] = []
+
+  for (const row of rows) {
+    const value = (row as { industries?: unknown } | null)?.industries
+    if (typeof value !== 'string') continue
+
+    const name = value.trim()
+    const key = name.toLowerCase()
+    if (name === '' || seen.has(key)) continue
+
+    seen.add(key)
+    names.push(name)
+  }
+
+  return names
+    .sort((a, b) => a.localeCompare(b))
+    .map((industry) => ({ industry, pack_id: null, version: null, components: {} }))
+}
+
 /** The create form's dropdown: every industry of the list, then "Other / not listed". */
 export function createIndustryOptions(packs: readonly IndustryPackSummary[]): { label: string; value: string }[] {
   return [

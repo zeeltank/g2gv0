@@ -11,6 +11,7 @@ import {
   failureMessage,
   failureSentence,
   heldComponents,
+  industriesFromList,
   industryLabel,
   initialSteps,
   isBlocked,
@@ -187,6 +188,32 @@ describe('the industries', () => {
 
   it('leave only "Other / not listed" when the list could not be read', () => {
     assert.deepEqual(createIndustryOptions([]), [{ label: 'Other / not listed', value: 'Other' }])
+  })
+
+  it('come from the plain industry list when the pack list cannot be read, so the person still picks one instead of typing', () => {
+    const rows = [
+      { industries: 'Retail', department: 'Sales' },
+      { industries: ' Information Technology ' },
+      { industries: 'retail' },
+      { industries: '' },
+      { industries: null },
+      { department: 'no industry here' },
+      null,
+      { industries: 'Banking' },
+    ]
+    const fallback = industriesFromList(rows)
+    assert.deepEqual(fallback.map((pack) => pack.industry), ['Banking', 'Information Technology', 'Retail'])
+    assert.ok(fallback.every((pack) => offeredComponents(pack.components).length === 0), 'no starter content is offered for a name alone')
+    assert.deepEqual(
+      createIndustryOptions(fallback).map((option) => option.value),
+      ['Banking', 'Information Technology', 'Retail', 'Other'],
+    )
+  })
+
+  it('make an empty list of anything that is not a list', () => {
+    assert.deepEqual(industriesFromList(undefined), [])
+    assert.deepEqual(industriesFromList({ industries: 'Retail' }), [])
+    assert.deepEqual(industriesFromList('Retail'), [])
   })
 
   it('fill the roster dropdown with only the industries that have something to add', () => {

@@ -17,6 +17,7 @@ import {
   createIndustryOptions,
   errorFieldFor,
   formatCount,
+  industriesFromList,
   industryLabel,
   offeredComponents,
   packCounts,
@@ -25,6 +26,7 @@ import {
   summarise,
 } from '@/lib/platform/industry-pack'
 import { ApiError } from '@/services/core'
+import { organizationService } from '@/services/organization'
 import {
   platformOrganizationsService,
   type CreateOrganizationResponse,
@@ -216,9 +218,15 @@ export function CreateOrganizationForm() {
   }, [user])
 
   /*
-   * The industries for the dropdown. A list that will not load leaves only
-   * "Other / not listed" and no starter content; it is never a reason to block
-   * creation.
+   * The industries for the dropdown, with what each one's pack offers.
+   *
+   * When the pack list cannot be read (the back end that serves it is not
+   * deployed yet, or the call failed) the dropdown is filled from the plain
+   * industry list the product has always served, so the person still picks an
+   * industry from the list and never has to type one. Such an industry offers
+   * no starter content, because none is known. A list that will not load at
+   * all leaves only "Other / not listed"; none of this is ever a reason to
+   * block creation.
    */
   const loadPacks = useCallback(async () => {
     const context = getLaravelContext(user)
@@ -227,7 +235,19 @@ export function CreateOrganizationForm() {
 
     try {
       const response = await platformOrganizationsService.listIndustryPacks(context)
-      setPacks(response.data?.industries ?? [])
+      const listed = response.data?.industries ?? []
+
+      if (listed.length > 0) {
+        setPacks(listed)
+        return
+      }
+    } catch {
+      // Falls through to the plain list below.
+    }
+
+    try {
+      const response = await organizationService.getIndustries(context)
+      setPacks(industriesFromList(response.data))
     } catch {
       setPacks([])
     }
