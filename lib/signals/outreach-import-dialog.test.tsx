@@ -188,6 +188,26 @@ describe('Companies: Import list', () => {
     assert.equal(real, 2, 'it stopped at the part that failed')
   })
 
+  it('waits and sends a part again when the server says too many requests', async () => {
+    const big = 'Company\n' + Array.from({ length: 700 }, (_, i) => `Co ${i + 1}`).join('\n') + '\n'
+    let refused = 0
+    const s = await outreachKit({
+      overrides: {
+        importRows: async (rows, dryRun) => {
+          if (!dryRun && refused < 2) { refused++; throw Object.assign(new Error('Too Many Attempts.'), { status: 429 }) }
+          return { status: 1, dry_run: dryRun, data: { summary: { rows: rows.length, companies_created: rows.length, companies_existing: 0, people_created: 0, people_duplicate: 0, skipped: 0, failed: 0 }, rows: rows.map((_, i) => ({ row: i + 1, status: 'added' as const })) } }
+        },
+      },
+    })
+    const { ImportListDialog } = await import('../../components/domain/signals/outreach/import-list-dialog')
+    await s.mount(s.k.h(ImportListDialog, { open: true, onOpenChange: () => {}, service: s.service, onImported: () => {}, retryDelayMs: 1 }))
+    await choose(s as Awaited<ReturnType<typeof open>>, big)
+    await s.press(s.button('Check the file', s.dialog()!), 80)
+    await s.press(s.button('Import now', s.dialog()!), 120)
+    says(s.dialog()!.textContent, 'Added 700 new companies')
+    assert.equal(s.dialog()!.querySelector('[role="alert"]'), null)
+  })
+
   it('offers CSV and Excel files, and says in words what to do with an old .xls or a file that is not a spreadsheet', async () => {
     const s = await open()
     const input = s.dialog()!.querySelector('input[type="file"]') as HTMLInputElement

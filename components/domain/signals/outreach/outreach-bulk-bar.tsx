@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Loader2, Mail, UserCog, UserPlus, X } from 'lucide-react'
+import { Loader2, Mail, Search, UserCog, UserPlus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import type { AssignableEmployee } from '@/components/domain/crm/lead-employees'
@@ -14,7 +14,7 @@ import { SendMessageMenu } from './outreach-send'
  * when the list passes `onSend`; that opens the send box (outreach-send.tsx), which skips people who opted out.
  * `convertHint` says, in words next to the disabled button, why Convert to lead is off (it makes one lead from one company, so two ticked companies cannot use it).
  */
-export function OutreachBulkBar({ count, noun, nounPlural, busy, onWrite, onSend, onConvert, convertHint, employees, onAssign, onClear }: {
+export function OutreachBulkBar({ count, noun, nounPlural, busy, onWrite, onSend, onConvert, convertHint, onFindContacts, employees, onAssign, onClear }: {
   count: number
   noun: string
   nounPlural: string
@@ -25,6 +25,8 @@ export function OutreachBulkBar({ count, noun, nounPlural, busy, onWrite, onSend
   /** Companies only; the people list has no such button. */
   onConvert?: () => void
   convertHint?: string | null
+  /** Companies only: a web search for the ticked companies' contacts. */
+  onFindContacts?: () => void
   employees: AssignableEmployee[]
   onAssign: (userId: number) => void
   onClear: () => void
@@ -54,6 +56,12 @@ export function OutreachBulkBar({ count, noun, nounPlural, busy, onWrite, onSend
           </Button>
           {convertHint && <span role="note" className="max-w-[16rem] text-xs text-muted-foreground">{convertHint}</span>}
         </div>
+      )}
+
+      {onFindContacts && (
+        <Button size="sm" variant="outline" disabled={busy} onClick={onFindContacts}>
+          <Search className="mr-2 size-4" aria-hidden="true" />Find contacts
+        </Button>
       )}
 
       <div className="flex items-center gap-2">

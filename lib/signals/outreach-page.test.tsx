@@ -112,7 +112,7 @@ describe('the Outreach page: the header button and the lists\' memory', () => {
 
   it('draws Import list and Add company above the tabs on Companies, Add person there on All people, and neither on Messages', async () => {
     const s = await open()
-    assert.deepEqual(headerButtons(s), ['Import list', 'Add company'])
+    assert.deepEqual(headerButtons(s), ['Find contacts from websites', 'Import list', 'Add company'])
     await s.press(s.tab('All people'), 40)
     assert.deepEqual(headerButtons(s), ['Add person'])
     await s.press(s.tab('Messages'), 40)

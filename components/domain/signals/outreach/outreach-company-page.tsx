@@ -52,6 +52,8 @@ export function OutreachCompanyPage({ id, service = outreachService, messageDeps
   const [busy, setBusy] = useState(false)
   const [finding, setFinding] = useState(false)
   const [searchedOnce, setSearchedOnce] = useState(false)
+  // Looks still to make for contacts that a background search adds after the button's own answer.
+  const [looks, setLooks] = useState(0)
   const [writeOpen, setWriteOpen] = useState(false)
   const [sending, setSending] = useState<SendRequest | null>(null)
   const [editOpen, setEditOpen] = useState(false)
@@ -73,6 +75,12 @@ export function OutreachCompanyPage({ id, service = outreachService, messageDeps
   }, [service, id])
 
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
+
+  useEffect(() => {
+    if (looks <= 0) return
+    const timer = setTimeout(() => { setLooks((n) => n - 1); void load(true) }, 10000)
+    return () => clearTimeout(timer)
+  }, [looks, load])
 
   const back = (
     <Button variant="ghost" size="icon" className="min-h-6 min-w-6 shrink-0" onClick={() => router.push(OUTREACH_PATH)} aria-label="Back to Outreach" title="Back to Outreach">
@@ -114,6 +122,8 @@ export function OutreachCompanyPage({ id, service = outreachService, messageDeps
       const response = await service.findContacts(detail.id)
       setSearchedOnce(true)
       setNotice({ tone: 'success', text: response.message || 'Looking for contacts. Check back in a minute.' })
+      void load(true)
+      setLooks(9)
     } catch (cause) {
       setNotice({ tone: 'error', text: errorText(cause, 'The contact search could not be started.') })
     } finally {

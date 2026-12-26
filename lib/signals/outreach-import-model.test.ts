@@ -30,7 +30,7 @@ describe('guessing which column is which', () => {
   it("reads a school directory's headers: the school's NAME is the company, a code or number is nothing, the principal is the person", () => {
     assert.deepEqual(
       guessMapping(['Affiliation No', 'School Code', 'School Name', 'State', 'District', 'Address', 'Pin Code', 'Phone', 'Email', 'Principal Name']),
-      [null, null, 'company', 'state', 'city', null, null, 'phone', 'email', 'name'],
+      [null, null, 'company', 'state', 'city', 'address', null, 'phone', 'email', 'name'],
     )
     assert.deepEqual(guessMapping(['Organisation Name', 'Contact Number', 'Website URL']), ['company', 'phone', 'website'])
   })

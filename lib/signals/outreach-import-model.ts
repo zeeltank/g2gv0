@@ -5,7 +5,7 @@
 
 export type ImportField =
   | 'company' | 'website' | 'industry' | 'state' | 'city' | 'company_phone' | 'company_email'
-  | 'name' | 'designation' | 'department' | 'email' | 'phone' | 'linkedin'
+  | 'name' | 'designation' | 'department' | 'email' | 'phone' | 'linkedin' | 'address'
 
 export const IMPORT_FIELDS: ReadonlyArray<{ key: ImportField; label: string; words: readonly string[] }> = [
   { key: 'company', label: 'Company', words: ['company', 'company name', 'organisation', 'organization', 'organisation name', 'organization name', 'org', 'org name', 'school', 'school name', 'name of school', 'institute', 'institute name', 'institution', 'institution name', 'college', 'college name', 'account', 'account name', 'business', 'business name', 'firm', 'firm name'] },
@@ -21,6 +21,8 @@ export const IMPORT_FIELDS: ReadonlyArray<{ key: ImportField; label: string; wor
   { key: 'email', label: 'Email', words: ['email', 'e mail', 'email id', 'email address', 'mail', 'work email', 'contact email'] },
   { key: 'phone', label: 'Phone', words: ['phone', 'telephone', 'tel', 'mobile', 'mobile no', 'mobile number', 'phone number', 'phone no', 'contact number', 'contact no', 'cell', 'whatsapp'] },
   { key: 'linkedin', label: 'LinkedIn', words: ['linkedin', 'linkedin url', 'linkedin profile'] },
+  // Last, so that an "Email address" or "Website address" column is taken by its own field first.
+  { key: 'address', label: 'Address', words: ['address', 'full address', 'school address', 'company address', 'street address'] },
 ]
 
 /** One header word, lower-cased with punctuation as spaces ("E-mail ID" -> "e mail id"). */

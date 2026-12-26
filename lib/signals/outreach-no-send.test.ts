@@ -49,7 +49,7 @@ const DIRECT_NETWORK = /\bfetch\s*\(|\bapiClient\b|\bwebClient\b|XMLHttpRequest|
 
 /** Every `something.method(` call on the Outreach API object, by the object's usual names. */
 const API_CALL = /\b(?:service|api)\.([A-Za-z]+)\s*\(/g
-const OUTREACH_API_METHODS = ['companies', 'company', 'addCompany', 'updateCompany', 'deleteCompany', 'people', 'person', 'addPerson', 'updatePerson', 'deletePerson', 'setConsent', 'assign', 'findContacts', 'convertToLead', 'writeMessages', 'personMessages']
+const OUTREACH_API_METHODS = ['companies', 'company', 'addCompany', 'updateCompany', 'deleteCompany', 'people', 'person', 'addPerson', 'updatePerson', 'deletePerson', 'setConsent', 'assign', 'findContacts', 'findContactsBulk', 'importRows', 'convertToLead', 'writeMessages', 'personMessages']
 
 describe('the Outreach screens cannot send, approve or schedule anything', () => {
   it('reads the files it is meant to scan, and not the Messages panel\'s own', () => {

@@ -16,6 +16,9 @@ import { errorText } from './outreach-parts'
 const NOT_DEPLOYED = 'The server you are connected to does not have the import feature yet. Ask your developer to deploy the latest backend (then run php artisan route:clear) and try again. Nothing was saved.'
 const importError = (cause: unknown, fallback: string) => ((cause as { status?: unknown } | null)?.status === 404 ? NOT_DEPLOYED : errorText(cause, fallback))
 
+/** How often a part the server refused as "too many" is sent again, and how long to wait each time: together longer than the server's one-minute window. */
+const BUSY_RETRIES = 5
+
 function download(filename: string, csv: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
   const link = document.createElement('a')
@@ -31,7 +34,7 @@ function download(filename: string, csv: string) {
  * and each part is saved on its own, so one bad part never undoes the others. Companies and people go in by the same rules as adding them by hand; people are saved as "unverified",
  * and nothing is sent. Rows the server refuses can be downloaded with the reason, fixed and uploaded again.
  */
-export function ImportListDialog({ open, onOpenChange, service = outreachService, filters = {}, facets = null, onImported }: {
+export function ImportListDialog({ open, onOpenChange, service = outreachService, filters = {}, facets = null, onImported, retryDelayMs = 15000 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   service?: OutreachApi
@@ -39,6 +42,7 @@ export function ImportListDialog({ open, onOpenChange, service = outreachService
   filters?: OutreachFilters
   facets?: OutreachFacets | null
   onImported: (summary: ImportAnswer['summary']) => void
+  retryDelayMs?: number
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState('')
@@ -78,6 +82,18 @@ export function ImportListDialog({ open, onOpenChange, service = outreachService
   const mapped = new Set(mapping.filter(Boolean))
   const canRun = table.length > 1 && mapped.has('company')
 
+  /** One part; "too many requests" is waited out, because nothing was saved for a refused part. */
+  const postPart = async (part: Array<Record<string, string>>, dryRun: boolean) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await service.importRows(part, dryRun, scope)
+      } catch (cause) {
+        if ((cause as { status?: unknown } | null)?.status !== 429 || attempt >= BUSY_RETRIES) throw cause
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
+      }
+    }
+  }
+
   /** Sends the file in parts, one after the other, and gives back what was done. A real import that fails part-way keeps what the earlier parts saved and says where it stopped. */
   const run = async (dryRun: boolean) => {
     setBusy(true); setProblem(''); setProgress(null)
@@ -87,7 +103,7 @@ export function ImportListDialog({ open, onOpenChange, service = outreachService
     try {
       for (const part of parts) {
         setProgress({ done: part.offset, total: rows.length })
-        const response = await service.importRows(part.rows, dryRun, scope)
+        const response = await postPart(part.rows, dryRun)
         answers.push({ offset: part.offset, answer: response.data })
       }
       const merged = mergeAnswers(answers)
