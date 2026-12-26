@@ -153,6 +153,23 @@ describe('the access details', () => {
     }
   })
 
+  it('shows no dead link, ID, passcode or hand-out button once the access is switched off, and still offers new details', async () => {
+    // seen in a real browser run (26 Dec 2026): after "Switch off" the dialog kept showing the old details and the buttons that hand them out, none of which can work any more
+    const t = await accessDialog({ details: { state: 'revoked' } })
+    const body = text(t)
+
+    assert.ok(body.includes('The access is switched off. Make new details to switch it on again.'))
+    assert.equal(t.k.one('[data-testid="guest-link"]'), null)
+    assert.equal(t.k.one('[data-testid="guest-id"]'), null)
+    assert.equal(t.k.one('[data-testid="guest-passcode"]'), null)
+    assert.equal(t.k.withText('Copy all'), null, 'nothing to hand out')
+    assert.equal(t.k.withText('Send e-mail'), null)
+    assert.ok(!body.includes('ABCD-2KQ7') && !body.includes('IV-ABCD2345'), 'the dead details are not on the screen')
+    assert.ok(t.k.withText('Make new details') !== null, 'new details bring the access back')
+    assert.equal((t.k.withText('Switch off') as HTMLButtonElement).disabled, true, 'it cannot be switched off twice')
+    assert.ok(body.includes('13 Mar 2027') && body.includes('rao@outside.example.test'), 'the end of the access and the e-mail stay')
+  })
+
   it('prints a plain sentence and offers a second try when it cannot be read, and reads again only when asked', async () => {
     const dropped = await harness({ delegate: () => ({ status: 200, body: {}, dropped: true }) })
     const dialogs = require('../../components/domain/talent/interviews/interview-guest-dialogs') as Dialogs

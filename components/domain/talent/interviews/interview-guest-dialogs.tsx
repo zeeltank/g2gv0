@@ -372,27 +372,32 @@ export function GuestAccessDialog({
           </div>
 
           <dl className="grid grid-cols-1 gap-3">
-            <div>
-              <dt className="text-xs text-muted-foreground">Link</dt>
-              <dd className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-sm text-foreground">
-                <span className="min-w-0 break-all" data-testid="guest-link">{link ?? 'No link: the access was cleared. Make new details.'}</span>
-                {link ? <CopyButton label="the link" value={link} /> : null}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Interview ID</dt>
-              <dd className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-sm text-foreground">
-                <span data-testid="guest-id">{details.access_id ?? 'None'}</span>
-                {details.access_id ? <CopyButton label="the Interview ID" value={details.access_id} /> : null}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Passcode</dt>
-              <dd className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-sm text-foreground">
-                <span className="tabular-nums" data-testid="guest-passcode">{details.passcode ?? 'None'}</span>
-                {details.passcode ? <CopyButton label="the passcode" value={details.passcode} /> : null}
-              </dd>
-            </div>
+            {/* a switched-off access has nothing to hand out: the old link, ID and passcode stop working, so they are not shown (Make new details brings them back) */}
+            {details.state === 'revoked' ? null : (
+              <>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Link</dt>
+                  <dd className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-sm text-foreground">
+                    <span className="min-w-0 break-all" data-testid="guest-link">{link ?? 'No link: the access was cleared. Make new details.'}</span>
+                    {link ? <CopyButton label="the link" value={link} /> : null}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Interview ID</dt>
+                  <dd className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-sm text-foreground">
+                    <span data-testid="guest-id">{details.access_id ?? 'None'}</span>
+                    {details.access_id ? <CopyButton label="the Interview ID" value={details.access_id} /> : null}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Passcode</dt>
+                  <dd className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-sm text-foreground">
+                    <span className="tabular-nums" data-testid="guest-passcode">{details.passcode ?? 'None'}</span>
+                    {details.passcode ? <CopyButton label="the passcode" value={details.passcode} /> : null}
+                  </dd>
+                </div>
+              </>
+            )}
             <div>
               <dt className="text-xs text-muted-foreground">Access ends</dt>
               <dd className="mt-0.5 text-sm text-foreground">{formatDay(details.expires_at) ?? 'Not set'}</dd>
@@ -403,17 +408,21 @@ export function GuestAccessDialog({
             </div>
           </dl>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <CopyButton label="everything" idle="Copy all" primary value={copyAllText(details, origin)} />
-            <Button type="button" variant="outline" size="sm" disabled={busy || mailReason !== null || !live} onClick={() => void sendMail()}>
-              Send e-mail
-            </Button>
-          </div>
-          {mailReason ? (
-            <p role="status" className="text-sm text-muted-foreground" data-testid="mail-reason">
-              The e-mail was not sent. {mailReason}
-            </p>
-          ) : null}
+          {details.state === 'revoked' ? null : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyButton label="everything" idle="Copy all" primary value={copyAllText(details, origin)} />
+                <Button type="button" variant="outline" size="sm" disabled={busy || mailReason !== null || !live} onClick={() => void sendMail()}>
+                  Send e-mail
+                </Button>
+              </div>
+              {mailReason ? (
+                <p role="status" className="text-sm text-muted-foreground" data-testid="mail-reason">
+                  The e-mail was not sent. {mailReason}
+                </p>
+              ) : null}
+            </>
+          )}
 
           {asking === 'none' ? (
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
