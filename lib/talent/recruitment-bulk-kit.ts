@@ -243,9 +243,17 @@ export async function helpers(screen: Screen) {
     await k.click(found)
     await k.tick(wait)
   }
+  /**
+   * The selector with this name. The filter row names its dropdowns by their label ("Job", "Stage", "Source", "Recruiter") and a bulk dialog has a "Recruiter" of its own, so when a dialog is open
+   * the one inside it is meant (the row behind a modal cannot be reached by a person either); with no dialog open it is the first one on the page.
+   */
+  const selectorNamed = (selector: string) => {
+    const named = k.all('button[role="combobox"]').filter((candidate) => candidate.getAttribute('aria-label') === selector)
+    return named.find((candidate) => candidate.closest('[role="dialog"], [role="alertdialog"]')) ?? named[0]
+  }
   /** Opens the selector with this name and picks the option with this label, the way a pointer does. */
   const choose = async (selector: string, option: string) => {
-    const trigger = k.all('button[role="combobox"]').find((candidate) => candidate.getAttribute('aria-label') === selector)
+    const trigger = selectorNamed(selector)
     if (!trigger) throw new Error(`There is no "${selector}" selector on the page.`)
     await k.click(trigger)
     await k.tick(20)
@@ -257,7 +265,7 @@ export async function helpers(screen: Screen) {
     await k.tick(220) // the closed list stays in the page for 150 ms (its exit animation)
   }
   const optionsOf = async (selector: string) => {
-    const trigger = k.all('button[role="combobox"]').find((candidate) => candidate.getAttribute('aria-label') === selector)
+    const trigger = selectorNamed(selector)
     if (!trigger) throw new Error(`There is no "${selector}" selector on the page.`)
     await k.click(trigger)
     await k.tick(20)
@@ -265,6 +273,53 @@ export async function helpers(screen: Screen) {
     await k.click(trigger)
     await k.tick(220)
     return labels
+  }
+
+  /**
+   * The "More filters" popover of the filter row: opened if it is not open yet. The fields in it are native controls (a label above each), not the app's own selector, so they are driven here
+   * the way `lib/dashboard-kit/filter-row.test.tsx` drives them: the box's own value setter, then a `change` event.
+   */
+  const morePopover = async () => {
+    const open = () => k.one('[aria-label="More filters"][role="dialog"]')
+    if (open()) return open()!
+    const trigger = k.all('button').find((candidate) => (candidate.getAttribute('aria-label') ?? '').startsWith('More filters'))
+    if (!trigger) throw new Error('There is no "More filters" button on the page.')
+    await k.click(trigger)
+    await k.tick(20)
+    const popover = open()
+    if (!popover) throw new Error('"More filters" did not open.')
+    return popover
+  }
+  const moreBox = async (field: string) => {
+    const popover = await morePopover()
+    const label = Array.from(popover.querySelectorAll('label')).find((candidate) => textOf(candidate) === field)
+    const box = label ? popover.querySelector(`[id="${(label as HTMLLabelElement).htmlFor}"]`) : null
+    if (!box) throw new Error(`There is no "${field}" field in More filters: ${textOf(popover).slice(0, 300)}`)
+    return box as HTMLSelectElement
+  }
+  /** The names of the fields in "More filters", in the order drawn. */
+  const moreFieldNames = async () => Array.from((await morePopover()).querySelectorAll('label')).map((label) => textOf(label))
+  /** The choices of a "More filters" dropdown, "All" first. */
+  const optionsOfMore = async (field: string) => Array.from((await moreBox(field)).options).map((option) => textOf(option))
+  /** The choice a "More filters" dropdown shows now. */
+  const moreValue = async (field: string) => textOf((await moreBox(field)).selectedOptions[0])
+  /** Picks the choice with this label in a "More filters" dropdown, and leaves the popover open (it is closed by pressing "More filters" again, or Escape). */
+  const chooseMore = async (field: string, option: string) => {
+    const box = await moreBox(field)
+    const found = Array.from(box.options).find((candidate) => textOf(candidate) === option)
+    if (!found) throw new Error(`"${option}" is not offered by ${field}: ${Array.from(box.options).map((candidate) => textOf(candidate)).join(' | ')}`)
+    await k.act(async () => {
+      Object.getOwnPropertyDescriptor(k.w.HTMLSelectElement.prototype, 'value')!.set!.call(box, found.value)
+      box.dispatchEvent(new k.w.Event('change', { bubbles: true }))
+    })
+    await k.tick(20)
+  }
+  /** Closes the "More filters" popover, if it is open. */
+  const closeMore = async () => {
+    if (!k.one('[aria-label="More filters"][role="dialog"]')) return
+    const trigger = k.all('button').find((candidate) => (candidate.getAttribute('aria-label') ?? '').startsWith('More filters'))
+    if (trigger) await k.click(trigger)
+    await k.tick(220)
   }
 
   /** The whole field a box belongs to: the nearest ancestor with a label of its own. A sentence is "beside" a box when this contains it. */
@@ -290,6 +345,11 @@ export async function helpers(screen: Screen) {
     pressInAlert,
     choose,
     optionsOf,
+    chooseMore,
+    moreFieldNames,
+    optionsOfMore,
+    moreValue,
+    closeMore,
     textOf,
     dialog: () => k.one('[role="dialog"]'),
     alertDialog: () => k.one('[role="alertdialog"]'),

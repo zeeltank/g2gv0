@@ -137,7 +137,7 @@ describe('the roles come from the server', () => {
     assert.equal(textOf(card.nextElementSibling), '3', 'with how many hold it')
     assert.equal(textOf(s.k.all('span').find((candidate) => textOf(candidate) === 'Interviewer')?.nextElementSibling), '0', 'every role shows, even at zero')
 
-    assert.deepEqual(await s.optionsOf(s.combo('Filter by role')), ['All roles', 'HR Manager', 'Recruiter', 'Interviewer', 'Panel Chair'])
+    assert.deepEqual(await s.optionsOf(s.combo('Role')), ['All', 'HR Manager', 'Recruiter', 'Interviewer', 'Panel Chair'])
 
     await s.k.click(s.button('Add member') as HTMLElement)
     await settle(s.k, 10)
@@ -330,7 +330,7 @@ describe('a server older than this screen', () => {
   it('shows the three default roles read-only, still adds by the role word, and has no Manage roles or role select', async () => {
     const s = await openPanel({ roster: () => OLD })
 
-    assert.deepEqual(await s.optionsOf(s.combo('Filter by role')), ['All roles', 'HR Manager', 'Recruiter', 'Interviewer'])
+    assert.deepEqual(await s.optionsOf(s.combo('Role')), ['All', 'HR Manager', 'Recruiter', 'Interviewer'])
     assert.equal(s.button('Manage roles'), undefined, 'the roles cannot be changed on a server that does not store them')
     assert.equal(s.combo('Role of Old Member'), null, 'no ids, so no select on the row')
     assert.ok(s.button('Deactivate'), 'what it always had is still drawn: the server decides')

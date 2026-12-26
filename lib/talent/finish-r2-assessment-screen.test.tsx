@@ -351,6 +351,8 @@ describe('Results: the Fit column and the pager', () => {
 
     // a filter starts again at page 1
     await typeInto(t, t.k.one('input[aria-label="Search candidate, email or position"]')!, 'meera')
+    // two waits, because the fake page flushes a React update only when a wait ends: the filter row sends the search once typing pauses (300 ms), then the screen's own 250 ms debounce asks the server
+    await t.k.tick(400)
     await t.k.tick(400)
     assert.equal(t.calls.reports.at(-1)?.page, 1, 'a new search starts again at page 1')
     assert.equal(t.calls.reports.at(-1)?.search, 'meera')

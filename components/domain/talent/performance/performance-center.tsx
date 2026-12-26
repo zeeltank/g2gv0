@@ -6,8 +6,9 @@
  * Fully wired to the /api/performance/* Laravel module (see
  * services/talent/performance.ts). Every element on this screen is live: the
  * cycle selector, the Actions menu, Create / Launch, all 7 KPI cards, the 6
- * domain tabs, the filter bar and More-Filters sheet, Saved Views, the 3 view
- * modes (Employee List / Review Board / Cycle Timeline), bulk actions, server
+ * domain tabs, the one filter row (search, dropdowns, "More filters", "Clear
+ * filters"), Saved views, the 3 view modes (Employee list / Review board /
+ * Cycle timeline), bulk actions, server
  * search + sort + paging, the row action menu, the 5 activity tabs and the whole
  * Employee Overview sheet.
  *
@@ -24,17 +25,12 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
-  Filter,
   Gift,
-  History,
   Info,
-  KanbanSquare,
-  LayoutList,
   Lock,
   MoreHorizontal,
   Plus,
   Scale,
-  Search,
   Send,
   Trash2,
   UserCheck,
@@ -56,12 +52,14 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
-import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { DashboardFilters, SegmentedControl } from '@/components/shared/dashboard'
+import { countActive, moreNumber, moreSelect, moreToggle, selectField } from '@/lib/talent/filter-state'
 
 import {
   useCalibrationGrid,
@@ -159,12 +157,15 @@ export function readPerformanceTab(raw: string | null | undefined): MainTabId | 
 }
 
 const VIEW_MODES = [
-  { id: 'list', label: 'Employee List', icon: LayoutList },
-  { id: 'board', label: 'Review Board', icon: KanbanSquare },
-  { id: 'timeline', label: 'Cycle Timeline', icon: History },
+  { id: 'list', label: 'Employee list' },
+  { id: 'board', label: 'Review board' },
+  { id: 'timeline', label: 'Cycle timeline' },
 ] as const
 
 type ViewModeId = (typeof VIEW_MODES)[number]['id']
+
+/** The three views as the options of the kit's switch at the right end of the filter row. */
+const VIEW_OPTIONS = VIEW_MODES.map((mode) => ({ value: mode.id, label: mode.label }))
 
 const ACTIVITY_TABS: Array<{ id: ActivityTab; label: string }> = [
   { id: 'feed', label: 'Activity Feed' },
@@ -230,8 +231,38 @@ function activeFilters(state: Record<string, string | number>) {
   return result
 }
 
-function withAll(options: Array<{ value: string; label: string }>, allLabel: string) {
-  return [{ value: ALL, label: allLabel }, ...options]
+/**
+ * A number box whose value the screen reads once typing pauses, the way `ListSearch` does for a search box: the box shows every keystroke at once, `commit` is called after `delay`
+ * milliseconds of quiet, and a value the screen changes from outside (a saved view, "Clear filters") shows at once. `reset` empties the box and drops a pending commit.
+ */
+function useSettledText(committed: string, commit: (value: string) => void, delay = 400) {
+  const [text, setText] = React.useState(committed)
+  const lastSent = React.useRef(committed)
+  const send = React.useRef(commit)
+  React.useEffect(() => { send.current = commit })
+
+  React.useEffect(() => {
+    if (committed !== lastSent.current) {
+      lastSent.current = committed
+      setText(committed)
+    }
+  }, [committed])
+
+  React.useEffect(() => {
+    if (text === lastSent.current) return
+    const timer = setTimeout(() => {
+      lastSent.current = text
+      send.current(text)
+    }, delay)
+    return () => clearTimeout(timer)
+  }, [text, delay])
+
+  const reset = React.useCallback(() => {
+    lastSent.current = ''
+    setText('')
+  }, [])
+
+  return { text, setText, reset }
 }
 
 /**
@@ -428,7 +459,6 @@ export function PerformanceManagementCenter() {
 
   /* -- Shared filter bar (Reviews view) -- */
   const [shared, setShared] = React.useState<SharedFilterState>(INITIAL_SHARED)
-  const [moreFiltersOpen, setMoreFiltersOpen] = React.useState(false)
   /*
    * DESTRUCTIVE ACTIONS ASK FIRST.
    *
@@ -720,18 +750,29 @@ export function PerformanceManagementCenter() {
     setSavedViewsOpen(false)
   }
 
-  const activeFilterCount = React.useMemo(() => {
-    let count = 0
-    if (shared.department_id !== ALL) count += 1
-    if (shared.manager_id !== ALL) count += 1
-    if (shared.status !== ALL) count += 1
-    if (shared.stage !== ALL) count += 1
-    if (shared.jobrole !== ALL) count += 1
-    if (shared.rating_min) count += 1
-    if (shared.rating_max) count += 1
-    if (shared.overdue_only) count += 1
-    return count
-  }, [shared])
+  // The two rating boxes of "More filters" show every keystroke at once but ask the server only once typing pauses, so typing 3.5 is one request, not two or three.
+  const ratingFrom = useSettledText(shared.rating_min, (value) => patchShared({ rating_min: value, page: 1 }))
+  const ratingTo = useSettledText(shared.rating_max, (value) => patchShared({ rating_max: value, page: 1 }))
+
+  // What is narrowing the list right now: the search, each dropdown, each field of "More filters". "Clear filters" is drawn while this is above zero.
+  const reviewFilterCount = countActive([
+    shared.search,
+    shared.department_id,
+    shared.manager_id,
+    shared.status,
+    shared.stage,
+    shared.jobrole,
+    ratingFrom.text,
+    ratingTo.text,
+    shared.overdue_only === '1',
+  ])
+
+  // "Clear filters" empties every filter of the row and goes back to page 1. The sort and the page size stay: they are not filters. The ticked rows stay too ("Clear Selection" is theirs).
+  const clearReviewFilters = () => {
+    ratingFrom.reset()
+    ratingTo.reset()
+    patchShared({ search: '', department_id: ALL, manager_id: ALL, status: ALL, stage: ALL, jobrole: ALL, rating_min: '', rating_max: '', overdue_only: '', page: 1 })
+  }
 
   const refusal = [optionsError, kpisError, reviewsError].find((message) => isPermissionRefusal(message))
 
@@ -1003,130 +1044,129 @@ export function PerformanceManagementCenter() {
 
             {activeTab === 'reviews' && (
               <>
-                {/* Filters */}
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="w-[170px]">
-                    <Select
-                      value={shared.department_id}
-                      options={withAll(options?.departments ?? [], 'All Departments')}
-                      onChange={(value) => patchShared({ department_id: value, page: 1 })}
-                      aria-label="Department"
-                    />
-                  </div>
-                  <div className="w-[170px]">
-                    <Select
-                      value={shared.manager_id}
-                      options={withAll(options?.managers ?? [], 'All Managers')}
-                      onChange={(value) => patchShared({ manager_id: value, page: 1 })}
-                      aria-label="Manager"
-                    />
-                  </div>
-                  <div className="w-[160px]">
-                    <Select
-                      value={shared.status}
-                      options={withAll(options?.statuses ?? [], 'All Status')}
-                      onChange={(value) => patchShared({ status: value, page: 1 })}
-                      aria-label="Status"
-                    />
-                  </div>
-                  <div className="relative min-w-[200px] flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Search employee"
-                      className="pl-9"
-                      value={shared.search}
-                      onChange={(event) => patchShared({ search: event.target.value, page: 1 })}
-                    />
-                  </div>
-                  <Button variant="outline" className="gap-2" onClick={() => setMoreFiltersOpen(true)}>
-                    <Filter className="size-4" /> More Filters
-                    {activeFilterCount > 0 && (
-                      <span className="ml-1 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">
-                        {activeFilterCount}
-                      </span>
-                    )}
-                  </Button>
+                {/* One filter row, the same as every Talent screen: search, three dropdowns, "More filters", "Clear filters"; the saved views and the view switch at the right end */}
+                <DashboardFilters
+                  ariaLabel="Review filters"
+                  search={{
+                    value: shared.search,
+                    onSearch: (query) => patchShared({ search: query, page: 1 }),
+                    placeholder: 'Search employee',
+                    label: 'Search employee',
+                  }}
+                  fields={[
+                    selectField({
+                      key: 'department',
+                      label: 'Department',
+                      value: shared.department_id,
+                      options: options?.departments ?? [],
+                      empty: ALL,
+                      onChange: (value) => patchShared({ department_id: value, page: 1 }),
+                    }),
+                    selectField({
+                      key: 'manager',
+                      label: 'Manager',
+                      value: shared.manager_id,
+                      options: options?.managers ?? [],
+                      empty: ALL,
+                      onChange: (value) => patchShared({ manager_id: value, page: 1 }),
+                    }),
+                    selectField({
+                      key: 'status',
+                      label: 'Status',
+                      value: shared.status,
+                      options: options?.statuses ?? [],
+                      empty: ALL,
+                      onChange: (value) => patchShared({ status: value, page: 1 }),
+                    }),
+                  ]}
+                  more={[
+                    moreSelect({
+                      key: 'stage',
+                      label: 'Stage',
+                      value: shared.stage,
+                      options: options?.stages ?? [],
+                      empty: ALL,
+                      onChange: (value) => patchShared({ stage: value, page: 1 }),
+                    }),
+                    moreSelect({
+                      key: 'jobrole',
+                      label: 'Job role',
+                      value: shared.jobrole,
+                      options: options?.jobroles ?? [],
+                      empty: ALL,
+                      onChange: (value) => patchShared({ jobrole: value, page: 1 }),
+                    }),
+                    moreNumber('rating_min', 'Rating from', ratingFrom.text, ratingFrom.setText, { min: 0, max: POINTS_MAX, step: 0.1 }),
+                    moreNumber('rating_max', 'Rating to', ratingTo.text, ratingTo.setText, { min: 0, max: POINTS_MAX, step: 0.1 }),
+                    moreToggle('overdue_only', 'Overdue only', shared.overdue_only === '1', (on) => patchShared({ overdue_only: on ? '1' : '', page: 1 })),
+                  ]}
+                  canReset={reviewFilterCount > 0}
+                  onReset={clearReviewFilters}
+                  trailing={(
+                    <>
+                      <div className="relative">
+                        <Button variant="outline" className="h-9 gap-2" onClick={() => setSavedViewsOpen((value) => !value)}>
+                          <Bookmark className="size-4" /> Saved views <ChevronDown className="size-3" />
+                        </Button>
+                        {savedViewsOpen && (
+                          <>
+                            <div className="fixed inset-0 z-20" onClick={() => setSavedViewsOpen(false)} />
+                            <div className="absolute right-0 top-11 z-30 w-72 overflow-hidden rounded-lg border bg-background shadow-lg">
+                              {savedViewsState.loading && <p className="px-3 py-3 text-xs text-muted-foreground">Loading…</p>}
+                              {!savedViewsState.loading && savedViewsState.views.length === 0 && (
+                                <p className="px-3 py-3 text-xs text-muted-foreground">
+                                  No saved views yet. Set some filters and save the current view.
+                                </p>
+                              )}
+                              {savedViewsState.views.map((view) => (
+                                <SavedViewRow
+                                  key={view.id}
+                                  view={view}
+                                  saving={mutations.saving}
+                                  onApply={() => applySavedView(view.filters)}
+                                  onRename={(name) => report(mutations.updateSavedView(view.id, { name }))}
+                                  onToggleShared={() => report(mutations.updateSavedView(view.id, { is_shared: !view.is_shared }))}
+                                  onMakeDefault={() => report(mutations.updateSavedView(view.id, { is_default: true }))}
+                                  onDelete={() => report(mutations.deleteSavedView(view.id))}
+                                />
+                              ))}
+                              <SaveCurrentView
+                                onSave={(name, shareWithTeam) =>
+                                  report(
+                                    mutations.createSavedView({
+                                      name,
+                                      tab: 'reviews',
+                                      is_shared: shareWithTeam,
+                                      filters: activeFilters({
+                                        department_id: shared.department_id,
+                                        manager_id: shared.manager_id,
+                                        status: shared.status,
+                                        stage: shared.stage,
+                                        jobrole: shared.jobrole,
+                                        rating_min: shared.rating_min,
+                                        rating_max: shared.rating_max,
+                                        overdue_only: shared.overdue_only,
+                                        search: shared.search,
+                                      }) as Record<string, string>,
+                                    }),
+                                  ).then(() => setSavedViewsOpen(false))
+                                }
+                                saving={mutations.saving}
+                              />
+                            </div>
+                          </>
+                        )}
+                      </div>
+                      <SegmentedControl ariaLabel="Reviews view" value={viewMode} onChange={setViewMode} options={VIEW_OPTIONS} />
+                    </>
+                  )}
+                />
 
-                  <div className="relative">
-                    <Button variant="outline" className="gap-2" onClick={() => setSavedViewsOpen((value) => !value)}>
-                      <Bookmark className="size-4" /> Saved Views <ChevronDown className="size-3" />
-                    </Button>
-                    {savedViewsOpen && (
-                      <>
-                        <div className="fixed inset-0 z-20" onClick={() => setSavedViewsOpen(false)} />
-                        <div className="absolute right-0 top-11 z-30 w-72 overflow-hidden rounded-lg border bg-background shadow-lg">
-                          {savedViewsState.loading && <p className="px-3 py-3 text-xs text-muted-foreground">Loading…</p>}
-                          {!savedViewsState.loading && savedViewsState.views.length === 0 && (
-                            <p className="px-3 py-3 text-xs text-muted-foreground">
-                              No saved views yet. Set some filters and save the current view.
-                            </p>
-                          )}
-                          {savedViewsState.views.map((view) => (
-                            <SavedViewRow
-                              key={view.id}
-                              view={view}
-                              saving={mutations.saving}
-                              onApply={() => applySavedView(view.filters)}
-                              onRename={(name) => report(mutations.updateSavedView(view.id, { name }))}
-                              onToggleShared={() => report(mutations.updateSavedView(view.id, { is_shared: !view.is_shared }))}
-                              onMakeDefault={() => report(mutations.updateSavedView(view.id, { is_default: true }))}
-                              onDelete={() => report(mutations.deleteSavedView(view.id))}
-                            />
-                          ))}
-                          <SaveCurrentView
-                            onSave={(name, shareWithTeam) =>
-                              report(
-                                mutations.createSavedView({
-                                  name,
-                                  tab: 'reviews',
-                                  is_shared: shareWithTeam,
-                                  filters: activeFilters({
-                                    department_id: shared.department_id,
-                                    manager_id: shared.manager_id,
-                                    status: shared.status,
-                                    stage: shared.stage,
-                                    jobrole: shared.jobrole,
-                                    rating_min: shared.rating_min,
-                                    rating_max: shared.rating_max,
-                                    overdue_only: shared.overdue_only,
-                                    search: shared.search,
-                                  }) as Record<string, string>,
-                                }),
-                              ).then(() => setSavedViewsOpen(false))
-                            }
-                            saving={mutations.saving}
-                          />
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* View toggle + bulk actions */}
+                {/* Selection + bulk actions: the ticked rows are shared by the three views */}
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex rounded-lg border bg-muted/50 p-1">
-                      {VIEW_MODES.map((mode) => {
-                        const Icon = mode.icon
-                        return (
-                          <Button
-                            key={mode.id}
-                            size="sm"
-                            variant={viewMode === mode.id ? 'default' : 'ghost'}
-                            className={cn(
-                              'gap-2 px-3 py-1.5 text-sm',
-                              viewMode === mode.id ? 'font-semibold' : 'font-medium text-muted-foreground',
-                            )}
-                            onClick={() => setViewMode(mode.id)}
-                          >
-                            <Icon className="size-4" /> {mode.label}
-                          </Button>
-                        )
-                      })}
-                    </div>
-
                     {selectedIds.length > 0 && (
-                      <div className="ml-2 flex items-center gap-2">
+                      <div className="flex items-center gap-2">
                         <span className="text-xs font-semibold text-foreground">{selectedIds.length} selected</span>
                         <button
                           type="button"
@@ -1517,21 +1557,6 @@ export function PerformanceManagementCenter() {
       </div>
 
       {/* =============================== Overlays =============================== */}
-
-      <MoreFiltersSheet
-        open={moreFiltersOpen}
-        onClose={() => setMoreFiltersOpen(false)}
-        shared={shared}
-        options={options}
-        onApply={(patch) => {
-          patchShared({ ...patch, page: 1 })
-          setMoreFiltersOpen(false)
-        }}
-        onReset={() => {
-          setShared(INITIAL_SHARED)
-          setMoreFiltersOpen(false)
-        }}
-      />
 
       <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => !open && setConfirmation(null)}>
         <AlertDialogContent>
@@ -2748,115 +2773,6 @@ function SaveCurrentView({
         Save View
       </Button>
     </div>
-  )
-}
-
-function MoreFiltersSheet({
-  open,
-  onClose,
-  shared,
-  options,
-  onApply,
-  onReset,
-}: {
-  open: boolean
-  onClose: () => void
-  shared: SharedFilterState
-  options: ReturnType<typeof usePerformanceFilters>['options']
-  onApply: (patch: Partial<SharedFilterState>) => void
-  onReset: () => void
-}) {
-  const [draft, setDraft] = React.useState(shared)
-  const [lastOpen, setLastOpen] = React.useState(open)
-
-  // Re-seed the draft each time the sheet opens, so a cancelled edit is dropped.
-  if (open !== lastOpen) {
-    setLastOpen(open)
-    if (open) setDraft(shared)
-  }
-
-  return (
-    <Sheet open={open} onOpenChange={(value) => !value && onClose()}>
-      <SheetContent side="right" className="w-full max-w-md sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>More Filters</SheetTitle>
-        </SheetHeader>
-
-        <div className="flex flex-col gap-4 py-4">
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Stage</Label>
-            <Select
-              value={draft.stage}
-              options={withAll(options?.stages ?? [], 'All Stages')}
-              onChange={(value) => setDraft((state) => ({ ...state, stage: value }))}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground">Job role</Label>
-            <Select
-              value={draft.jobrole}
-              options={withAll(options?.jobroles ?? [], 'All Job Roles')}
-              onChange={(value) => setDraft((state) => ({ ...state, jobrole: value }))}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Min rating</Label>
-              <Input
-                type="number"
-                step="0.1"
-                min={0}
-                max={POINTS_MAX}
-                value={draft.rating_min}
-                onChange={(event) => setDraft((state) => ({ ...state, rating_min: event.target.value }))}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground">Max rating</Label>
-              <Input
-                type="number"
-                step="0.1"
-                min={0}
-                max={POINTS_MAX}
-                value={draft.rating_max}
-                onChange={(event) => setDraft((state) => ({ ...state, rating_max: event.target.value }))}
-              />
-            </div>
-          </div>
-
-          <label className="flex items-center gap-2 text-sm text-foreground">
-            <Checkbox
-              checked={draft.overdue_only === '1'}
-              onCheckedChange={() =>
-                setDraft((state) => ({ ...state, overdue_only: state.overdue_only === '1' ? '' : '1' }))
-              }
-            />
-            Overdue reviews only
-          </label>
-        </div>
-
-        <SheetFooter>
-          <Button variant="outline" onClick={onReset}>
-            Reset all
-          </Button>
-          <Button
-            onClick={() =>
-              onApply({
-                stage: draft.stage,
-                jobrole: draft.jobrole,
-                rating_min: draft.rating_min,
-                rating_max: draft.rating_max,
-                overdue_only: draft.overdue_only,
-              })
-            }
-          >
-            Apply Filters
-          </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
   )
 }
 

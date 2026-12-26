@@ -24,7 +24,7 @@
 
 import React from 'react'
 import Link from 'next/link'
-import { Plus, Search, Users, UserPlus, Trash2, Loader2, AlertCircle, Settings2 } from 'lucide-react'
+import { Plus, Users, UserPlus, Trash2, Loader2, AlertCircle, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -38,6 +38,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { DashboardFilters } from '@/components/shared/dashboard'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -57,6 +58,7 @@ import {
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
+import { countActive, selectField } from '@/lib/talent/filter-state'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { EMPLOYEE_DIRECTORY_ACCESS_LINK, ROLE_PERMISSIONS_ACCESS_LINK } from '@/lib/gtg-navigation'
@@ -105,6 +107,8 @@ export function HiringTeamPanel() {
 
   const [search, setSearch] = React.useState('')
   const [roleFilter, setRoleFilter] = React.useState('all')
+  // 'all', 'active' or 'inactive': whether the person is switched on in the team.
+  const [statusFilter, setStatusFilter] = React.useState('all')
 
   const [isAddOpen, setIsAddOpen] = React.useState(false)
   const [isRolesOpen, setIsRolesOpen] = React.useState(false)
@@ -169,6 +173,8 @@ export function HiringTeamPanel() {
     const term = search.trim().toLowerCase()
     return data.members.filter((m) => {
       if (roleFilter !== 'all' && m.role !== roleFilter) return false
+      if (statusFilter === 'active' && !m.active) return false
+      if (statusFilter === 'inactive' && m.active) return false
       if (!term) return true
       return (
         m.name.toLowerCase().includes(term) ||
@@ -176,7 +182,7 @@ export function HiringTeamPanel() {
         (m.employee_no ?? '').toLowerCase().includes(term)
       )
     })
-  }, [data.members, roleFilter, search])
+  }, [data.members, roleFilter, statusFilter, search])
 
   // The roles the filter offers: the ones that are switched on, then any other role a person still holds (one that has since been switched off).
   const roleNames = React.useMemo(() => {
@@ -234,6 +240,8 @@ export function HiringTeamPanel() {
   }
 
   const { permissions } = data
+  const canManageRoles = permissions.can_manage && data.rolesEditable
+  const filtersOn = countActive([search, roleFilter, statusFilter]) > 0
 
   return (
     <div className="@container/roster flex flex-col gap-6 max-w-[1400px]">
@@ -258,62 +266,68 @@ export function HiringTeamPanel() {
       </div>
 
       <Card className="shadow-sm overflow-hidden border-border/60">
-        <div className="p-4 border-b border-border flex flex-col gap-3 bg-surface @2xl/roster:flex-row @2xl/roster:items-center @2xl/roster:justify-between">
+        <div className="p-4 border-b border-border flex flex-col gap-4 bg-surface">
           <div className="flex flex-col">
             <h2 className="text-base font-bold text-foreground">Hiring team</h2>
             <p className="text-xs text-muted-foreground">
               Who in this institute recruits, screens and interviews.
             </p>
           </div>
-          <div className="flex flex-col gap-2 @lg/roster:flex-row @lg/roster:items-center">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name, department or ID"
-                className="h-9 w-full pl-8 text-xs @lg/roster:w-64"
-                aria-label="Search the hiring team"
-              />
-            </div>
-            <Select
-              value={roleFilter}
-              onChange={setRoleFilter}
-              size="sm"
-              aria-label="Filter by role"
-              options={[
-                { label: 'All roles', value: 'all' },
-                ...roleNames.map((name) => ({ label: name, value: name })),
-              ]}
-            />
-            {permissions.can_manage && data.rolesEditable && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-9 gap-1.5"
-                onClick={(event) => {
-                  rolesFocus.remember(event.currentTarget)
-                  setIsRolesOpen(true)
-                }}
-              >
-                <Settings2 className="size-4" />
-                Manage roles
-              </Button>
-            )}
-            {permissions.can_add && (
-              <Button
-                size="sm"
-                className="h-9 gap-1.5"
-                onClick={(event) => {
-                  addFocus.remember(event.currentTarget)
-                  setIsAddOpen(true)
-                }}
-              >
-                <Plus className="size-4" />
-                Add member
-              </Button>
-            )}
-          </div>
+          {/* The one filter row (kit): search, Role, Status, Clear filters; the two buttons the caller may press sit at the right end. The roles are the server's own list. */}
+          <DashboardFilters
+            ariaLabel="Hiring team filters"
+            search={{ value: search, onSearch: setSearch, placeholder: 'Search name, department or employee number', label: 'Search the hiring team' }}
+            fields={[
+              selectField({ key: 'role', label: 'Role', value: roleFilter, options: roleNames.map((name) => ({ label: name, value: name })), onChange: setRoleFilter, empty: 'all' }),
+              selectField({
+                key: 'status',
+                label: 'Status',
+                value: statusFilter,
+                options: [{ label: 'Active', value: 'active' }, { label: 'Inactive', value: 'inactive' }],
+                onChange: setStatusFilter,
+                empty: 'all',
+              }),
+            ]}
+            canReset={filtersOn}
+            onReset={() => {
+              setSearch('')
+              setRoleFilter('all')
+              setStatusFilter('all')
+            }}
+            trailing={
+              canManageRoles || permissions.can_add ? (
+                <>
+                  {canManageRoles && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-9 gap-1.5"
+                      onClick={(event) => {
+                        rolesFocus.remember(event.currentTarget)
+                        setIsRolesOpen(true)
+                      }}
+                    >
+                      <Settings2 className="size-4" />
+                      Manage roles
+                    </Button>
+                  )}
+                  {permissions.can_add && (
+                    <Button
+                      size="sm"
+                      className="h-9 gap-1.5"
+                      onClick={(event) => {
+                        addFocus.remember(event.currentTarget)
+                        setIsAddOpen(true)
+                      }}
+                    >
+                      <Plus className="size-4" />
+                      Add member
+                    </Button>
+                  )}
+                </>
+              ) : undefined
+            }
+          />
         </div>
 
         {loadError && (

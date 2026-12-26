@@ -8,7 +8,9 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
-import { Search, Plus, X, Users, CalendarDays, Trash2, Pencil } from 'lucide-react'
+import { Plus, X, Users, CalendarDays, Trash2, Pencil } from 'lucide-react'
+import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
+import { countActive, selectField } from '@/lib/talent/filter-state'
 import { recruitmentService } from '@/services/talent'
 import type { FeedbackApi, FeedbackPayload, InterviewerApi, InterviewPanelApi } from '@/types/recruitment'
 import type { Candidate, JobOpening } from './recruitment-data'
@@ -302,17 +304,20 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
             </div>}
 
             {panelTab === 'view' && <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input className="pl-9" aria-label="Search panels" placeholder="Search panels..." value={panelSearch} onChange={(event) => setPanelSearch(event.target.value)} />
-              </div>
-              <Select className="sm:w-40" aria-label="Filter panels by status" value={panelStatus} onChange={setPanelStatus} options={[
-                { label: 'All panels', value: '' }, { label: 'Available', value: 'available' },
-                { label: 'Active', value: 'active' }, { label: 'Assigned', value: 'assigned' },
-                { label: 'Inactive', value: 'inactive' },
-              ]} />
-            </div>
+            {/* The one filter row, inside a drawer: the search and the dropdown only. "More filters" opens a popover, and a popover inside a drawer fights the drawer's focus trap. */}
+            <DashboardFilters
+              ariaLabel="Panel filters"
+              search={{ value: panelSearch, onSearch: setPanelSearch, placeholder: 'Search panels...', label: 'Search panels' }}
+              fields={[selectField({
+                key: 'status',
+                label: 'Status',
+                value: panelStatus,
+                options: [{ label: 'Available', value: 'available' }, { label: 'Active', value: 'active' }, { label: 'Assigned', value: 'assigned' }, { label: 'Inactive', value: 'inactive' }],
+                onChange: setPanelStatus,
+              })]}
+              canReset={(panelSearch ? 1 : 0) + countActive([panelStatus]) > 0}
+              onReset={() => { setPanelSearch(''); setPanelStatus('') }}
+            />
 
             <div className="space-y-3">
               {visiblePanels.map((panel) => {
@@ -417,27 +422,34 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
           </div>}
           {feedbackTab === 'view' && (
             <div className="space-y-4">
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input className="pl-9" aria-label="Search feedback" placeholder="Search feedback..." value={feedbackSearch} onChange={(event) => setFeedbackSearch(event.target.value)} />
-                </div>
-                <Select className="sm:w-40" aria-label="Filter feedback by status" value={feedbackStatus} onChange={setFeedbackStatus} options={[
-                  { label: 'All statuses', value: '' }, { label: 'Submitted', value: 'submitted' },
-                  { label: 'Approved', value: 'approved' }, { label: 'Draft', value: 'draft' },
-                  { label: 'Rejected', value: 'rejected' },
-                  /*
-                   * 'Hired' is here because it is the MAJORITY of the data.
-                   * talent_evaluation_form.status is
-                   * enum('draft','submitted','approved','rejected','Hired') and
-                   * 'Hired' holds 69 of 124 rows on the app database, 70 of 124
-                   * on live - measured. It was absent from this list, from the TS
-                   * union and from both validation rules, so the most common
-                   * outcome was the one value that could not be filtered to.
-                   */
-                  { label: 'Hired', value: 'Hired' },
-                ]} />
-              </div>
+              {/* The one filter row, inside a drawer: the search and the dropdown only (no "More filters": a popover inside a drawer fights the drawer's focus trap). */}
+              <DashboardFilters
+                ariaLabel="Feedback filters"
+                search={{ value: feedbackSearch, onSearch: setFeedbackSearch, placeholder: 'Search feedback...', label: 'Search feedback' }}
+                fields={[selectField({
+                  key: 'status',
+                  label: 'Status',
+                  value: feedbackStatus,
+                  options: [
+                    { label: 'Submitted', value: 'submitted' },
+                    { label: 'Approved', value: 'approved' }, { label: 'Draft', value: 'draft' },
+                    { label: 'Rejected', value: 'rejected' },
+                    /*
+                     * 'Hired' is here because it is the MAJORITY of the data.
+                     * talent_evaluation_form.status is
+                     * enum('draft','submitted','approved','rejected','Hired') and
+                     * 'Hired' holds 69 of 124 rows on the app database, 70 of 124
+                     * on live - measured. It was absent from this list, from the TS
+                     * union and from both validation rules, so the most common
+                     * outcome was the one value that could not be filtered to.
+                     */
+                    { label: 'Hired', value: 'Hired' },
+                  ],
+                  onChange: setFeedbackStatus,
+                })]}
+                canReset={(feedbackSearch ? 1 : 0) + countActive([feedbackStatus]) > 0}
+                onReset={() => { setFeedbackSearch(''); setFeedbackStatus('') }}
+              />
               {visibleFeedback.map((row) => {
                 const rowId = String(row.id)
                 const expanded = expandedFeedbackId === rowId

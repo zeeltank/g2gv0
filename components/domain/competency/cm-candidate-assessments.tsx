@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Search,
   Send,
-  SlidersHorizontal,
   Trash2,
   UserRound,
 } from 'lucide-react'
@@ -36,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
 import { KpiCard } from '@/components/shared/dashboard/kpi-card'
 import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
 import { cn } from '@/lib/utils'
@@ -47,6 +47,7 @@ import { AssessmentRoleRequirements } from '@/components/domain/talent/recruitme
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { roleRequirementsHref } from '@/lib/competency/career-readiness'
+import { countActive, selectField } from '@/lib/talent/filter-state'
 import type {
   AssessmentBlueprintApi,
   AssessmentBlueprintPayload,
@@ -96,8 +97,8 @@ const TH = 'normal-case tracking-normal font-medium'
 /** Rows of the report read at a time. */
 const REPORT_PAGE_SIZE = 50
 
+/** The choices of the Outcome filter (the filter row adds "All" in front). */
 const OUTCOMES = [
-  { value: '', label: 'Any outcome' },
   { value: 'pass', label: 'Qualified' },
   { value: 'fail', label: 'Not qualified' },
   { value: 'pending', label: 'Awaiting result' },
@@ -409,62 +410,23 @@ export function CmCandidateAssessments() {
             ))}
           </div>
 
-          {/* ── Filters ─────────────────────────────────────────────────── */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[220px] flex-1">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                className="h-9 pl-8 text-sm"
-                aria-label="Search candidate, email or position"
-                placeholder="Search candidate, email or position…"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </div>
-            <div className="w-[170px]">
-              <Select
-                value={status}
-                placeholder="Any stage"
-                options={[
-                  { value: '', label: 'Any stage' },
-                  ...statuses.map((value) => ({ value, label: statusLabel(value) })),
-                ]}
-                onChange={setStatus}
-              />
-            </div>
-            <div className="w-[170px]">
-              <Select value={outcome} placeholder="Any outcome" options={OUTCOMES} onChange={setOutcome} />
-            </div>
-            <div className="w-[210px]">
-              <Select
-                value={jobId}
-                placeholder="Any position"
-                options={[
-                  { value: '', label: 'Any position' },
-                  ...jobs.map((job) => ({ value: String(job.id), label: job.title })),
-                ]}
-                onChange={setJobId}
-              />
-            </div>
-            {(search || status || outcome || jobId) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSearch('')
-                  setStatus('')
-                  setOutcome('')
-                  setJobId('')
-                }}
-              >
-                <SlidersHorizontal className="mr-1.5 size-3.5" aria-hidden="true" />
-                Clear
-              </Button>
-            )}
-          </div>
+          {/* ── Filters: the one filter row. The server filters; the search is sent once typing pauses. ─────────────────────────── */}
+          <DashboardFilters
+            ariaLabel="Candidate assessment filters"
+            search={{ value: search, onSearch: setSearch, placeholder: 'Search candidate, email or position…', label: 'Search candidate, email or position' }}
+            fields={[
+              selectField({ key: 'stage', label: 'Stage', value: status, options: statuses.map((value) => ({ value, label: statusLabel(value) })), onChange: setStatus }),
+              selectField({ key: 'outcome', label: 'Outcome', value: outcome, options: OUTCOMES, onChange: setOutcome }),
+              selectField({ key: 'position', label: 'Position', value: jobId, options: jobs.map((job) => ({ value: String(job.id), label: job.title })), onChange: setJobId }),
+            ]}
+            canReset={(search ? 1 : 0) + countActive([status, outcome, jobId]) > 0}
+            onReset={() => {
+              setSearch('')
+              setStatus('')
+              setOutcome('')
+              setJobId('')
+            }}
+          />
 
           {error && (
             <p className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">

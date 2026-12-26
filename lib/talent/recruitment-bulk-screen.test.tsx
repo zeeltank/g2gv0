@@ -206,36 +206,36 @@ describe('the filters', () => {
   it('by tag: the tags on the screen, one each; choosing one narrows the table', async () => {
     const opened = await open()
     await showTable(opened)
-    assert.deepEqual(await opened.ui.optionsOf('Filter by tag'), ['Tag', 'Hold', 'Strong fit'])
+    assert.deepEqual(await opened.ui.optionsOfMore('Tag'), ['All', 'Hold', 'Strong fit'])
 
-    await opened.ui.choose('Filter by tag', 'Hold')
+    await opened.ui.chooseMore('Tag', 'Hold')
     assert.ok(rowOf(opened, 'Kavya Iyer'))
     absent(rowOf(opened, 'Ravi Menon'))
     absent(rowOf(opened, 'Tara Joshi'))
 
-    await opened.ui.choose('Filter by tag', 'Strong fit')
+    await opened.ui.chooseMore('Tag', 'Strong fit')
     assert.ok(rowOf(opened, 'Kavya Iyer'))
     assert.ok(rowOf(opened, 'Tara Joshi'))
     absent(rowOf(opened, 'Ravi Menon'))
-    assert.ok(opened.ui.button('Clear 1 filter'), 'it counts as a filter, and Clear takes it off')
-    await opened.ui.press('Clear 1 filter')
+    assert.ok(opened.ui.button('Clear filters'), 'it counts as a filter, and Clear takes it off')
+    await opened.ui.press('Clear filters')
     assert.ok(rowOf(opened, 'Ravi Menon'))
   })
 
   it('by recruiter: the people assigned, and "No recruiter"; changing the filter drops the ticks', async () => {
     const opened = await open()
     await showTable(opened)
-    assert.deepEqual(await opened.ui.optionsOf('Filter by recruiter'), ['Recruiter', 'Asha Rao', 'No recruiter'])
+    assert.deepEqual(await opened.ui.optionsOf('Recruiter'), ['All', 'Asha Rao', 'No recruiter'])
 
     await tick(opened, 'Select Ravi Menon')
     assert.match(opened.ui.text(), /1 selected/)
-    await opened.ui.choose('Filter by recruiter', 'No recruiter')
+    await opened.ui.choose('Recruiter', 'No recruiter')
     assert.ok(rowOf(opened, 'Kavya Iyer'))
     assert.ok(rowOf(opened, 'Tara Joshi'))
     absent(rowOf(opened, 'Ravi Menon'))
     assert.match(opened.ui.text(), /0 selected/, 'a hidden row is never still ticked')
 
-    await opened.ui.choose('Filter by recruiter', 'Asha Rao')
+    await opened.ui.choose('Recruiter', 'Asha Rao')
     assert.ok(rowOf(opened, 'Ravi Menon'))
     absent(rowOf(opened, 'Kavya Iyer'))
   })
@@ -243,7 +243,7 @@ describe('the filters', () => {
   it('"No recruiter" is not offered when everyone has one', async () => {
     const opened = await open({ backend: fakeBulkBackend({ applications: [RAVI] }) })
     await showTable(opened)
-    assert.deepEqual(await opened.ui.optionsOf('Filter by recruiter'), ['Recruiter', 'Asha Rao'])
+    assert.deepEqual(await opened.ui.optionsOf('Recruiter'), ['All', 'Asha Rao'])
   })
 })
 
@@ -255,7 +255,7 @@ describe('a server that has not been given the recruiter and tags fields', () =>
     assert.ok(rowOf(opened, 'Kavya Iyer'))
     assert.match(opened.ui.textOf(rowOf(opened, 'Kavya Iyer')), new RegExp(JOB_CREATOR.name), 'the screen keeps its older guess where the server says nothing')
     assert.doesNotMatch(opened.ui.textOf(rowOf(opened, 'Kavya Iyer')), /Strong fit/)
-    assert.deepEqual(await opened.ui.optionsOf('Filter by tag'), ['Tag'])
+    assert.deepEqual(await opened.ui.optionsOfMore('Tag'), ['All'])
 
     await tick(opened, 'Select Kavya Iyer')
     assert.equal(barButton(opened, 'Add Tag')?.hasAttribute('disabled'), false)
