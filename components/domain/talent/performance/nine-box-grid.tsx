@@ -167,42 +167,43 @@ export function NineBoxGrid({ names = {}, cycleId, cycleName, onOpenReview }: Ni
     setSelection(next)
   }
 
+  // One row: the three dropdowns, Clear filters while one is on, and where the rating is read from at the right end (only when a cycle is selected in the header).
   const filterBar = (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <DashboardFilters
-        ariaLabel="9-Box filters"
-        canReset={isFiltered(filters)}
-        onReset={() => setFilters(NO_FILTERS)}
-        fields={[
-          {
-            key: 'department', label: 'Department', value: filters.department, options: departments, allLabel: departments.length > 0 ? 'All departments' : 'None recorded',
-            disabled: departments.length === 0, title: departments.length === 0 ? 'No department is recorded for these people.' : undefined,
-            onChange: (value) => setFilters((state) => ({ ...state, department: value })),
-          },
-          {
-            key: 'center', label: 'Center', value: filters.center, options: centerSelectOptions(centers.centers, 'id'), allLabel: centers.available ? 'All centers' : 'None set up',
-            disabled: !centers.available, title: centers.reason ?? undefined,
-            onChange: (value) => setFilters((state) => ({ ...state, center: value })),
-          },
-          {
-            key: 'role', label: 'Role', value: filters.role, options: roles, allLabel: roles.length > 0 ? 'All roles' : 'None recorded',
-            disabled: roles.length === 0, title: roles.length === 0 ? 'No job role is recorded for these people.' : undefined,
-            onChange: (value) => setFilters((state) => ({ ...state, role: value })),
-          },
-        ]}
-      />
-      {cycleId && (
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-muted-foreground">Rating from{ratingFrom === 'cycle' && cycleName ? `: ${cycleName}` : ''}</span>
-          <SegmentedControl<RatingFrom>
-            ariaLabel="Rating from"
-            value={ratingFrom}
-            onChange={setRatingFrom}
-            options={[{ value: 'latest', label: 'Latest rating' }, { value: 'cycle', label: 'Selected cycle' }]}
-          />
-        </div>
-      )}
-    </div>
+    <DashboardFilters
+      ariaLabel="9-Box filters"
+      canReset={isFiltered(filters)}
+      onReset={() => setFilters(NO_FILTERS)}
+      fields={[
+        {
+          key: 'department', label: 'Department', value: filters.department, options: departments, allLabel: departments.length > 0 ? 'All departments' : 'None recorded',
+          disabled: departments.length === 0, title: departments.length === 0 ? 'No department is recorded for these people.' : undefined,
+          onChange: (value) => setFilters((state) => ({ ...state, department: value })),
+        },
+        {
+          key: 'center', label: 'Center', value: filters.center, options: centerSelectOptions(centers.centers, 'id'), allLabel: centers.available ? 'All centers' : 'None set up',
+          disabled: !centers.available, title: centers.reason ?? undefined,
+          onChange: (value) => setFilters((state) => ({ ...state, center: value })),
+        },
+        {
+          key: 'role', label: 'Role', value: filters.role, options: roles, allLabel: roles.length > 0 ? 'All roles' : 'None recorded',
+          disabled: roles.length === 0, title: roles.length === 0 ? 'No job role is recorded for these people.' : undefined,
+          onChange: (value) => setFilters((state) => ({ ...state, role: value })),
+        },
+      ]}
+      trailing={
+        cycleId ? (
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">Rating from{ratingFrom === 'cycle' && cycleName ? `: ${cycleName}` : ''}</span>
+            <SegmentedControl<RatingFrom>
+              ariaLabel="Rating from"
+              value={ratingFrom}
+              onChange={setRatingFrom}
+              options={[{ value: 'latest', label: 'Latest rating' }, { value: 'cycle', label: 'Selected cycle' }]}
+            />
+          </div>
+        ) : undefined
+      }
+    />
   )
 
   // The endpoint's own words for why there is nothing to draw, not reworded.

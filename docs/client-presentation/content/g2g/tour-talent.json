@@ -188,7 +188,7 @@
           },
           {
             "id": "talent-administration",
-            "tagline": "Approval points, hiring team roster, audit trail."
+            "tagline": "Hiring team and offer letter templates."
           }
         ]
       }
@@ -263,7 +263,7 @@
     "intelligence": "Four screens count by fixed rules: the dashboard (what needs attention), certifications (expiring and expired), development plans (target level against current level) and capability progress (each change with its cause). No AI here. People choose the plan.",
     "ai": "Say who decides each time. An AI service scores application details typed in the app; the score moves no candidate and is saved at once. Candidate tests: AI drafts the paper and marks written answers; passing the HR pass mark moves a candidate to interview, failing rejects no one. Skills assessments: AI marks written answers and a person approves any rating change. Never say AI hires.",
     "research": "This tab is hidden: no outside framework is cited by this module. Say nothing about research.",
-    "features": "Three groups: hire and welcome, know your people, grow move and exit. Open Recruitment and the candidate board first. Do not open the Screening tab (it shows a fixed fit figure), the Recruitment Calendar view (a placeholder) or the Administration tabs Templates, Integrations and Configuration (not built).",
+    "features": "Three groups: hire and welcome, know your people, grow move and exit. Open Recruitment and the candidate board first. Do not open the Screening tab (it shows a fixed fit figure) or the Recruitment Calendar view (a placeholder). Administration has two tabs, Hiring team and Templates, and both read live data.",
     "roles": "HR teams run the cycle; recruiters work candidates; reporting managers rate and plan; employees see their own record. Ask: who in your company would own the first onboarding journey?"
   },
   "owner_to_confirm": [
@@ -274,9 +274,10 @@
     "Succession shows nominations and readiness but no capability or role-fit figure; only career pathing (match score, required against current level) uses capability data. G2G-05 \"driven by capability data\" is not supported for succession.",
     "The Competency History tab shows only the current rating, not a change history.",
     "Dev tenant 6 has zero onboarding, exit, certification and succession rows: those screens are built but unexercised there; no count is quoted.",
-    "Held out: Administration tabs Templates, Integrations, Configuration (say Not built), Create New (disabled), the Permissions tab (only the hiring roster), onboarding Send reminders (writes only an activity-log line), offboarding final settlement (not calculated), the Recruitment Calendar view (placeholder), mentor matching (not built).",
+    "Held out: onboarding Send reminders (writes only an activity-log line), offboarding final settlement (not calculated), the Recruitment Calendar view (placeholder), mentor matching (not built).",
+    "Administration holds only the Hiring team roster (it grants no access) and the offer letter Templates since 25 Dec 2026; workflows, the audit trail, integrations and configuration are not on that screen.",
     "Nothing runs automatically (events:react, the certification expiry scan): no claim.",
-    "Security observations (read in source): development plans, certification lists and the audit trail are readable by any signed-in user; career-path writes have no role check; /api/screenCandidate has no sign-in check; job posting creation calls a hard-coded automation address from the browser.",
+    "Security observations (read in source): development plans and certification lists are readable by any signed-in user; career-path writes have no role check; /api/screenCandidate has no sign-in check; job posting creation calls a hard-coded automation address from the browser.",
     "Research tab hidden: no outside framework is cited by this module."
   ]
 }

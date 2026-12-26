@@ -471,11 +471,15 @@ export const recruitmentService = {
     return { status: 1, data: data as unknown as EmployeeOptionApi[] }
   },
 
-  /** The global job-role catalogue: 3,347 roles across 44 sectors. */
-  async getAssessmentJobRoles(params?: { sector?: string; q?: string }) {
-    return apiClient.get<{ status: number; data: AssessmentJobRoleApi[]; sectors: string[] }>(
+  /**
+   * The organisation's OWN job roles - the library a template can really be saved for - each with what an exam for it would stand on (competencies mapped, a skills-catalogue link,
+   * postings, an existing template). `q` searches the role name and the department on the server; nothing is capped. It used to read the global skills catalogue (the first 200 of 3,347
+   * roles), whose ids the save refused. An older server still answers that: its rows read the same, the extra fields are simply absent.
+   */
+  async getAssessmentJobRoles(params?: { q?: string }) {
+    return apiClient.get<{ status: number; data: AssessmentJobRoleApi[]; total?: number; sectors?: string[] }>(
       '/talent/assessment/jobroles',
-      contextParams(params as Record<string, string> | undefined),
+      contextParams(params?.q ? { q: params.q } : undefined),
     )
   },
 }

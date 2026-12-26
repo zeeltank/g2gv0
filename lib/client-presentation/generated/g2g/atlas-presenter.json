@@ -23,7 +23,7 @@
   "intelligence": "Four screens count by fixed rules: the dashboard (what needs attention), certifications (expiring and expired), development plans (target level against current level) and capability progress (each change with its cause). No AI here. People choose the plan.",
   "ai": "Say who decides each time. An AI service scores application details typed in the app; the score moves no candidate and is saved at once. Candidate tests: AI drafts the paper and marks written answers; passing the HR pass mark moves a candidate to interview, failing rejects no one. Skills assessments: AI marks written answers and a person approves any rating change. Never say AI hires.",
   "research": "This tab is hidden: no outside framework is cited by this module. Say nothing about research.",
-  "features": "Three groups: hire and welcome, know your people, grow move and exit. Open Recruitment and the candidate board first. Do not open the Screening tab (it shows a fixed fit figure), the Recruitment Calendar view (a placeholder) or the Administration tabs Templates, Integrations and Configuration (not built).",
+  "features": "Three groups: hire and welcome, know your people, grow move and exit. Open Recruitment and the candidate board first. Do not open the Screening tab (it shows a fixed fit figure) or the Recruitment Calendar view (a placeholder). Administration has two tabs, Hiring team and Templates, and both read live data.",
   "roles": "HR teams run the cycle; recruiters work candidates; reporting managers rate and plan; employees see their own record. Ask: who in your company would own the first onboarding journey?"
  },
  "people": {

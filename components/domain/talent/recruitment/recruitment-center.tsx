@@ -7,16 +7,11 @@ import { useReturnFocus } from '@/hooks/use-return-focus'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { TALENT_ONBOARDING_ACCESS_LINK } from '@/lib/gtg-navigation'
 import {
-  Filter,
-  Search,
   Plus,
   ChevronDown,
   ChevronLeft,
   MoreHorizontal,
   Star,
-  LayoutGrid,
-  List,
-  CalendarDays,
   Mail,
   Tag,
   MoveRight,
@@ -27,8 +22,6 @@ import {
 import { Card, CardContent } from '@/components/ui/card'
 import { PageTabs, tabButtonId, tabPanelId } from '@/components/shared/scaffolds/page-tabs'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -79,6 +72,9 @@ import { BulkRecruiterDialog } from './bulk-recruiter-dialog'
 import { BulkTagDialog } from './bulk-tag-dialog'
 import { BulkEmailDialog } from './bulk-email-dialog'
 import { CandidateTags } from './bulk-tag-chips'
+import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
+import { SegmentedControl, type SegmentedOption } from '@/components/shared/dashboard/segmented-control'
+import { choicesOf, countActive, moreSelect, selectField } from '@/lib/talent/filter-state'
 import type { InterviewApi } from '@/types/recruitment'
 
 /**
@@ -268,6 +264,18 @@ const REQUISITION_PAGE_SIZE = 10
 /** The recruiter filter's "nobody is assigned" choice. It is never printed: the option says "No recruiter". */
 const NO_RECRUITER = '__no-recruiter__'
 
+/** The words each table tab prints in its Status column, and so the choices of that tab's Status filter. */
+const JOB_STATUSES = ['Open', 'Closed']
+const INTERVIEW_STATUSES = ['Scheduled', 'Completed', 'Cancelled']
+const OFFER_STATUSES = ['Draft', 'Sent', 'Accepted', 'Declined', 'Expired']
+
+/** The three ways to look at the candidates: the switch at the right end of the filter row. */
+const CANDIDATE_VIEWS: SegmentedOption<CandidateView>[] = [
+  { value: 'kanban', label: 'Kanban' },
+  { value: 'table', label: 'Table' },
+  { value: 'calendar', label: 'Calendar' },
+]
+
 /** What a message dialog shows: a plain sentence, optionally a link HR has to pass on, optionally one thing to do next. */
 interface Notice {
   title: string
@@ -440,10 +448,8 @@ export function RecruitmentCenter() {
   /** The consent choice that counts: only a server that answers for consent can be filtered by it, so a choice made before it stopped answering narrows nothing. */
   const consentChoice: ConsentChoice = consent.known ? selectedConsent : ''
 
-  /** How many filters are actually narrowing the list, for the clear button. */
-  const activeFilterCount = [
-    searchQuery, selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag, consentChoice,
-  ].filter(Boolean).length
+  /** How many filters are actually narrowing the list, for the clear button. The search is counted by itself: a search for the word "all" is still a search, though the filter row reads that word as "no filter". */
+  const activeFilterCount = (searchQuery ? 1 : 0) + countActive([selectedJob, selectedStage, selectedSource, selectedRecruiter, selectedLocation, selectedTag, consentChoice])
 
   /*
    * A CHANGED FILTER GOES BACK TO PAGE 1 AND DROPS THE TICKED ROWS.
@@ -462,6 +468,18 @@ export function RecruitmentCenter() {
   const changeLocation = (value: string) => { setSelectedLocation(value); afterFilterChange() }
   const changeTag = (value: string) => { setSelectedTag(value); afterFilterChange() }
   const changeConsent = (value: string) => { setSelectedConsent(value as ConsentChoice); afterFilterChange() }
+  /** "Clear filters" on Candidates: the search emptied and every dropdown back to "All", on page 1, with nothing ticked. */
+  const clearCandidateFilters = () => {
+    setSearchQuery('')
+    setSelectedJob('')
+    setSelectedStage('')
+    setSelectedSource('')
+    setSelectedRecruiter('')
+    setSelectedLocation('')
+    setSelectedTag('')
+    setSelectedConsent('')
+    afterFilterChange()
+  }
 
   const tabs: { id: MainTab; label: string }[] = [
     { id: 'requisitions', label: 'Requisitions' },
@@ -472,6 +490,31 @@ export function RecruitmentCenter() {
     { id: 'offers', label: 'Offers' },
     { id: 'signals', label: 'Signals' },
   ]
+
+  /**
+   * THE FILTER ROW OF THE TABLE TABS (Requisitions, Job openings, Interviews, Offers), drawn directly above that tab's list: the search, which the four tabs share (a word typed on one is still there when another opens),
+   * and on Job openings, Interviews and Offers the Status of that tab. Requisitions page on the server and have no status to choose, so their row is the search alone.
+   */
+  const tableFilters = (statuses?: readonly string[]) => {
+    const tabName = tabs.find((tab) => tab.id === activeTab)?.label.toLowerCase() ?? ''
+    return (
+      <div className="mb-4">
+        <DashboardFilters
+          ariaLabel={`Filter ${tabName}`}
+          search={{
+            value: searchQuery,
+            onSearch: changeSearch,
+            // Requisitions come a page at a time, so this narrows the page on screen, and says so.
+            placeholder: activeTab === 'requisitions' ? 'Search requisitions on this page…' : `Search ${tabName}…`,
+            label: `Search ${tabName}`,
+          }}
+          fields={statuses ? [selectField({ key: 'status', label: 'Status', value: tableStatus, options: choicesOf(statuses), onChange: setTableStatus })] : []}
+          canReset={(searchQuery ? 1 : 0) + (statuses ? countActive([tableStatus]) : 0) > 0}
+          onReset={() => { if (statuses) setTableStatus(''); changeSearch('') }}
+        />
+      </div>
+    )
+  }
 
   // Filtered candidates
   const filteredCandidates = useMemo(() => {
@@ -798,32 +841,6 @@ export function RecruitmentCenter() {
         </div>
       </div>
 
-      {activeTab !== 'candidates' && activeTab !== 'candidate-assessments' && activeTab !== 'signals' && (
-        <div className="mb-4 flex items-center gap-2">
-          <div className="relative w-full max-w-sm">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={searchQuery}
-              onChange={(event) => changeSearch(event.target.value)}
-              aria-label={`Search ${tabs.find((tab) => tab.id === activeTab)?.label.toLowerCase()}`}
-              // Requisitions come a page at a time, so this narrows the page on screen, and says so.
-              placeholder={activeTab === 'requisitions' ? 'Search requisitions on this page…' : `Search ${tabs.find((tab) => tab.id === activeTab)?.label.toLowerCase()}…`}
-              className="pl-9"
-            />
-          </div>
-          {(activeTab === 'offers' || activeTab === 'interviews' || activeTab === 'job-openings') && (
-            <Select value={tableStatus} onChange={setTableStatus} aria-label="Filter by status" className="w-40" options={[
-              { label: 'All statuses', value: '' },
-              ...(activeTab === 'offers'
-                ? ['Draft', 'Sent', 'Accepted', 'Declined', 'Expired']
-                : activeTab === 'interviews'
-                  ? ['Scheduled', 'Completed', 'Cancelled']
-                  : ['Open', 'Closed']).map((status) => ({ label: status, value: status })),
-            ]} />
-          )}
-        </div>
-      )}
-
       {/* KPI Row (the Signals and Candidate assessments tabs carry their own figures, so the hiring KPIs are not repeated above them) */}
       <div className={cn('grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6', (activeTab === 'signals' || activeTab === 'candidate-assessments') && 'hidden')}>
         {/* The server's own count of every requisition that is open or awaiting approval - not the length of the page on screen. */}
@@ -857,33 +874,16 @@ export function RecruitmentCenter() {
         <div className="flex flex-col gap-6 flex-1 min-h-0">
           {/* Main content */}
           <div className="flex flex-col flex-1 min-w-0 overflow-visible">
-            {/* Filter / Search Bar */}
-            <div className="flex flex-wrap items-center gap-3 mb-4 overflow-visible pb-1">
-              <div className="min-w-fit flex-shrink-0">
-                <Select
-                  value={selectedJob}
-                  onChange={changeJob}
-                  aria-label="Filter by job"
-                  options={[{ label: 'All Jobs', value: '' }, ...uniqueJobs.map((j) => ({ label: j, value: j }))]}
-                  className="w-28"
-                  size="sm"
-                />
-              </div>
-              <div className="relative min-w-fit flex-shrink-0 w-[180px]">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none z-10" />
-                <Input
-                  placeholder="Search candidates..."
-                  value={searchQuery}
-                  onChange={(e) => changeSearch(e.target.value)}
-                  aria-label="Search candidates"
-                  className="pl-8 h-7 text-xs w-full"
-                />
-              </div>
-              <div className="min-w-fit flex-shrink-0">
-                <Select
-                  value={selectedStage}
-                  onChange={changeStage}
-                  aria-label="Filter by stage"
+            {/*
+              THE ONE FILTER ROW: the search first, then Job, Stage, Source and Recruiter, then "More filters" for Location, Tag and (only when the server answers for it) Consent, then
+              "Clear filters" while anything is on, and the view switch at the right end. Every choice narrows the loaded list on this screen and asks the server for nothing.
+            */}
+            <div className="mb-4">
+              <DashboardFilters
+                ariaLabel="Candidate filters"
+                search={{ value: searchQuery, onSearch: changeSearch, placeholder: 'Search candidates...', label: 'Search candidates' }}
+                fields={[
+                  selectField({ key: 'job', label: 'Job', value: selectedJob, options: uniqueJobs.map((j) => ({ label: j, value: j })), onChange: changeJob }),
                   /*
                    * PIPELINE_STAGES PLUS REJECTED.
                    *
@@ -894,124 +894,43 @@ export function RecruitmentCenter() {
                    * candidates, there was no way to filter for them - the one
                    * stage a recruiter most often wants to review in bulk.
                    */
-                  options={[
-                    { label: 'Stage', value: '' },
-                    ...stages.map((s) => ({ label: s.label, value: s.id })),
-                    { label: stageLabels.Rejected, value: 'Rejected' },
-                  ]}
-                  className="w-24"
-                  size="sm"
-                />
-              </div>
-              <div className="min-w-fit flex-shrink-0">
-                <Select
-                  value={selectedSource}
-                  onChange={changeSource}
-                  aria-label="Filter by source"
-                  options={[{ label: 'Source', value: '' }, ...uniqueSources.map((s) => ({ label: s, value: s }))]}
-                  className="w-24"
-                  size="sm"
-                />
-              </div>
-              <div className="min-w-fit flex-shrink-0">
-                <Select
-                  value={selectedRecruiter}
-                  onChange={changeRecruiter}
-                  aria-label="Filter by recruiter"
-                  options={[
-                    { label: 'Recruiter', value: '' },
-                    ...uniqueRecruiters.map((r) => ({ label: r, value: r })),
-                    ...(someoneHasNoRecruiter ? [{ label: 'No recruiter', value: NO_RECRUITER }] : []),
-                  ]}
-                  className="w-28"
-                  size="sm"
-                />
-              </div>
-              <div className="min-w-fit flex-shrink-0">
-                <Select
-                  value={selectedLocation}
-                  onChange={changeLocation}
-                  aria-label="Filter by location"
-                  options={[{ label: 'Location', value: '' }, ...uniqueLocations.map((l) => ({ label: l, value: l }))]}
-                  className="w-28"
-                  size="sm"
-                />
-              </div>
-              <div className="min-w-fit flex-shrink-0">
-                <Select
-                  value={selectedTag}
-                  onChange={changeTag}
-                  aria-label="Filter by tag"
-                  options={[{ label: 'Tag', value: '' }, ...uniqueTags.map((t) => ({ label: t, value: t }))]}
-                  className="w-24"
-                  size="sm"
-                />
-              </div>
-              {/* READ ONLY, and only when the server answers for consent: the box narrows the list by what the server says is on file, and writes, defaults and sends nothing. */}
-              {consent.known && (
-                <div className="min-w-fit flex-shrink-0">
-                  <Select
-                    value={selectedConsent}
-                    onChange={changeConsent}
-                    aria-label="Filter by consent"
-                    options={[
-                      { label: 'Any consent', value: '' },
-                      { label: 'Not recorded', value: 'not_recorded' },
-                      { label: 'Recorded', value: 'recorded' },
-                    ]}
-                    className="w-32"
-                    size="sm"
-                  />
-                </div>
-              )}
-              {/* WAS "More Filters", WITH NO HANDLER AND NOTHING TO ADD.
-                  All the filters — job, stage, source, recruiter, location, tag —
-                  are already inline to the left, so there were no more filters
-                  to show. Rather than invent a purpose for the button, it now
-                  does the one thing this row was missing: clear them all, and
-                  say how many are active. Disabled when none are. */}
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 text-xs font-semibold lg:ml-auto min-w-fit flex-shrink-0"
-                disabled={activeFilterCount === 0}
-                onClick={() => {
-                  setSearchQuery('')
-                  setSelectedJob('')
-                  setSelectedStage('')
-                  setSelectedSource('')
-                  setSelectedRecruiter('')
-                  setSelectedLocation('')
-                  setSelectedTag('')
-                  setSelectedConsent('')
-                  afterFilterChange()
-                }}
-              >
-                <Filter className="size-3.5" />
-                {activeFilterCount > 0 ? `Clear ${activeFilterCount} filter${activeFilterCount > 1 ? 's' : ''}` : 'No filters'}
-              </Button>
-              {/* View Toggle */}
-              <div className="flex min-w-fit flex-shrink-0 items-center border border-border rounded-lg overflow-hidden">
-                {([
-                  { id: 'kanban' as const, icon: LayoutGrid, label: 'Kanban' },
-                  { id: 'table' as const, icon: List, label: 'Table' },
-                  { id: 'calendar' as const, icon: CalendarDays, label: 'Calendar' },
-                ] as const).map((v) => (
-                  <button
-                    key={v.id}
-                    onClick={() => setCandidateView(v.id)}
-                    className={cn(
-                      'flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-colors',
-                      candidateView === v.id
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    )}
-                  >
-                    <v.icon className="size-3.5" />
-                    {v.label}
-                  </button>
-                ))}
-              </div>
+                  selectField({
+                    key: 'stage',
+                    label: 'Stage',
+                    value: selectedStage,
+                    options: [...stages.map((s) => ({ label: s.label, value: s.id })), { label: stageLabels.Rejected, value: 'Rejected' }],
+                    onChange: changeStage,
+                  }),
+                  selectField({ key: 'source', label: 'Source', value: selectedSource, options: uniqueSources.map((s) => ({ label: s, value: s })), onChange: changeSource }),
+                  selectField({
+                    key: 'recruiter',
+                    label: 'Recruiter',
+                    value: selectedRecruiter,
+                    options: [
+                      ...uniqueRecruiters.map((r) => ({ label: r, value: r })),
+                      ...(someoneHasNoRecruiter ? [{ label: 'No recruiter', value: NO_RECRUITER }] : []),
+                    ],
+                    onChange: changeRecruiter,
+                  }),
+                ]}
+                more={[
+                  moreSelect({ key: 'location', label: 'Location', value: selectedLocation, options: uniqueLocations.map((l) => ({ label: l, value: l })), onChange: changeLocation }),
+                  moreSelect({ key: 'tag', label: 'Tag', value: selectedTag, options: uniqueTags.map((t) => ({ label: t, value: t })), onChange: changeTag }),
+                  // READ ONLY, and only when the server answers for consent: the box narrows the list by what the server says is on file, and writes, defaults and sends nothing.
+                  ...(consent.known
+                    ? [moreSelect({
+                      key: 'consent',
+                      label: 'Consent',
+                      value: selectedConsent,
+                      options: [{ label: 'Not recorded', value: 'not_recorded' }, { label: 'Recorded', value: 'recorded' }],
+                      onChange: changeConsent,
+                    })]
+                    : []),
+                ]}
+                canReset={activeFilterCount > 0}
+                onReset={clearCandidateFilters}
+                trailing={<SegmentedControl ariaLabel="Candidate view" options={CANDIDATE_VIEWS} value={candidateView} onChange={setCandidateView} />}
+              />
             </div>
 
             {/* How many people have no consent recorded: a line to read, nothing to press. It counts the whole list, so it does not move with the filters. */}
@@ -1337,6 +1256,7 @@ export function RecruitmentCenter() {
       {/* TAB: Requisitions */}
       {activeTab === 'requisitions' && (
         <>
+        {tableFilters()}
         {/* The list pages on the server; a refusal or a failure of THIS list is said here, in words, instead of leaving an empty table that looks like "no requisitions". */}
         {requisitionsForbidden && <p role="alert" className="mb-3 text-sm text-muted-foreground">{RECRUITMENT_ACCESS_DENIED_MESSAGE}</p>}
         {!requisitionsForbidden && requisitionsError && <p role="alert" className="mb-3 text-sm text-destructive">Requisitions could not be loaded: {requisitionsError}</p>}
@@ -1476,6 +1396,7 @@ export function RecruitmentCenter() {
       )}
 
       {/* TAB: Job Openings */}
+      {activeTab === 'job-openings' && tableFilters(JOB_STATUSES)}
       {activeTab === 'job-openings' && (
         <div className="rounded-lg border border-border overflow-x-auto">
           <Table className="w-full [&_td]:p-3 [&_th]:p-3">
@@ -1568,6 +1489,7 @@ export function RecruitmentCenter() {
       )}
 
       {/* TAB: Interviews */}
+      {activeTab === 'interviews' && tableFilters(INTERVIEW_STATUSES)}
       {activeTab === 'interviews' && (
         <div className="rounded-lg border border-border overflow-x-auto">
           <Table className="w-full [&_td]:p-3 [&_th]:p-3">
@@ -1652,6 +1574,7 @@ export function RecruitmentCenter() {
           the right-hand ones - including the row actions - could not be reached
           at all. The corners still clip, because a non-visible overflow on one
           axis makes the other clip too. */}
+      {activeTab === 'offers' && tableFilters(OFFER_STATUSES)}
       {activeTab === 'offers' && (
         <div className="rounded-lg border border-border overflow-x-auto">
           <Table className="w-full [&_td]:p-3 [&_th]:p-3">

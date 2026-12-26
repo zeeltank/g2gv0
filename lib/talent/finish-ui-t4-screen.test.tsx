@@ -316,7 +316,7 @@ describe('the screen with a hire chosen', () => {
     const table = one(screen, 'onboarding-tasks')!
     const labels = Array.from(table.querySelectorAll('[aria-label]')).map((node) => node.getAttribute('aria-label'))
 
-    for (const label of ['Filter by category', 'Filter by owner', 'More filters', 'Select all tasks', 'Select Issue a laptop', 'Actions for Issue a laptop']) assert.ok(labels.includes(label), `${label} in: ${labels.join(' | ')}`)
+    for (const label of ['Category', 'Owner', 'More filters', 'Select all tasks', 'Select Issue a laptop', 'Actions for Issue a laptop']) assert.ok(labels.includes(label), `${label} in: ${labels.join(' | ')}`)
     await screen.k.click(table.querySelector('[aria-label="Select all tasks"]')!)
     await screen.k.tick(20)
     const bulk = textOf(one(screen, 'onboarding-tasks'))

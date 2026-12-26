@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Progress } from '@/components/ui/progress'
 import { recruitmentService } from '@/services/talent/recruitment'
+import { AssessmentCompetencyBars } from '@/components/domain/talent/recruitment/assessment-competency-bars'
 import type { CandidateAssessmentResultApi, LaravelId } from '@/types/recruitment'
 
 /**
@@ -246,6 +247,19 @@ export function CandidateAssessmentBlock({
                 ? 'Submitted. Waiting to be marked.'
                 : `Invited${result.expires_at ? `, link open until ${new Date(result.expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}. Not started yet.`}
             </p>
+          )}
+
+          {/* PER COMPETENCY: the level reached against the level the role requires, in words and a bar. A paper written from the skills catalogue says why it has none. */}
+          {(result.competencies?.length ?? 0) > 0 ? (
+            <div className="border-t border-border/40 pt-3">
+              <AssessmentCompetencyBars competencies={result.competencies ?? []} fitPercent={result.fit_percent} awaiting={awaiting} />
+            </div>
+          ) : (
+            result.strategy === 'catalogue' && (
+              <p className="border-t border-border/40 pt-3 text-xs text-muted-foreground">
+                This paper was written from the skills catalogue, so it has no result per competency.
+              </p>
+            )
           )}
 
           {result.answers.length > 0 && (

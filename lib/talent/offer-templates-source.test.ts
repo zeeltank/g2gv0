@@ -84,8 +84,8 @@ describe('Administration > Templates', () => {
     assert.doesNotMatch(center, /Templates: not available yet/)
   })
 
-  it('still says so, honestly, for the two tabs that have no back end', () => {
-    assert.match(center, /Integrations: not available yet/)
-    assert.match(center, /Configuration: not available yet/)
+  it('has no tab left that says it is not available: Integrations and Configuration are gone from the page (25 Dec 2026)', () => {
+    assert.doesNotMatch(center, /Integrations: not available yet/)
+    assert.doesNotMatch(center, /Configuration: not available yet/)
   })
 })

@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Search,
   Send,
-  SlidersHorizontal,
   Trash2,
   UserRound,
 } from 'lucide-react'
@@ -25,7 +24,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -37,15 +35,24 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
 import { KpiCard } from '@/components/shared/dashboard/kpi-card'
 import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
 import { cn } from '@/lib/utils'
 import { recruitmentService } from '@/services/talent/recruitment'
 import { CandidateAssessmentBlock } from '@/components/domain/talent/recruitment/candidate-assessment-block'
+import { FIT_HELP, fitText, pagerText, postingsLine, roleGuidance, templateStrategyLine } from '@/components/domain/talent/recruitment/assessment-format'
+import { AssessmentRolePicker } from '@/components/domain/talent/recruitment/assessment-role-picker'
+import { AssessmentRoleRequirements } from '@/components/domain/talent/recruitment/assessment-role-requirements'
+import { useReturnFocus } from '@/hooks/use-return-focus'
+import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { roleRequirementsHref } from '@/lib/competency/career-readiness'
+import { countActive, selectField } from '@/lib/talent/filter-state'
 import type {
   AssessmentBlueprintApi,
   AssessmentBlueprintPayload,
   AssessmentJobRoleApi,
+  CandidateAssessmentReportApi,
   CandidateAssessmentRowApi,
   CandidateAssessmentSummaryApi,
   InvitableApplicationApi,
@@ -87,8 +94,11 @@ const TH = 'normal-case tracking-normal font-medium'
  * questions — the questions do not exist until somebody is invited.
  */
 
+/** Rows of the report read at a time. */
+const REPORT_PAGE_SIZE = 50
+
+/** The choices of the Outcome filter (the filter row adds "All" in front). */
 const OUTCOMES = [
-  { value: '', label: 'Any outcome' },
   { value: 'pass', label: 'Qualified' },
   { value: 'fail', label: 'Not qualified' },
   { value: 'pending', label: 'Awaiting result' },
@@ -173,6 +183,13 @@ export function CmCandidateAssessments() {
   const [outcome, setOutcome] = useState('')
   const [jobId, setJobId] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
+  /* The page of the report. It is kept with the filters it was chosen under, so changing a filter starts again at page 1 without the filter row having to know about it. */
+  const [pageState, setPageState] = useState({ key: '', page: 1 })
+  const [pagination, setPagination] = useState<CandidateAssessmentReportApi['pagination'] | null>(null)
+  const filterKey = [search, status, outcome, jobId].join('|')
+  const page = pageState.key === filterKey ? pageState.page : 1
+  const returnFocus = useReturnFocus()
+  const { resolveAccessLink } = useSidebarNavigation()
 
   /* -- Templates -- */
   const [blueprints, setBlueprints] = useState<AssessmentBlueprintApi[]>([])
@@ -198,20 +215,24 @@ export function CmCandidateAssessments() {
         status: status || undefined,
         outcome: outcome || undefined,
         job_id: jobId || undefined,
-        per_page: 50,
+        page,
+        per_page: REPORT_PAGE_SIZE,
       })
       setRows(response.data)
       setSummary(response.summary)
       setJobs(response.jobs)
       setStatuses(response.statuses)
+      // a server that sends no pagination (an older one) has sent everything there is: one page
+      setPagination(response.pagination ?? null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The assessment report could not be loaded.')
       setRows([])
       setSummary(null)
+      setPagination(null)
     } finally {
       setLoading(false)
     }
-  }, [search, status, outcome, jobId])
+  }, [search, status, outcome, jobId, page])
 
   useEffect(() => {
     // Debounced, because the search box drives it on every keystroke.
@@ -296,7 +317,13 @@ export function CmCandidateAssessments() {
             <RefreshCw className={cn('mr-1.5 size-3.5', loading && 'animate-spin')} aria-hidden="true" />
             Refresh
           </Button>
-          <Button size="sm" onClick={() => setSendOpen(true)}>
+          <Button
+            size="sm"
+            onClick={(event) => {
+              returnFocus.remember(event.currentTarget)
+              setSendOpen(true)
+            }}
+          >
             <Send className="mr-1.5 size-3.5" aria-hidden="true" />
             Send assessment
           </Button>
@@ -318,7 +345,8 @@ export function CmCandidateAssessments() {
           </div>
           <Button
             size="sm"
-            onClick={() => {
+            onClick={(event) => {
+              returnFocus.remember(event.currentTarget)
               setView('templates')
               setDraft({ ...EMPTY_DRAFT })
             }}
@@ -382,62 +410,23 @@ export function CmCandidateAssessments() {
             ))}
           </div>
 
-          {/* ── Filters ─────────────────────────────────────────────────── */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[220px] flex-1">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                className="h-9 pl-8 text-sm"
-                aria-label="Search candidate, email or position"
-                placeholder="Search candidate, email or position…"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </div>
-            <div className="w-[170px]">
-              <Select
-                value={status}
-                placeholder="Any stage"
-                options={[
-                  { value: '', label: 'Any stage' },
-                  ...statuses.map((value) => ({ value, label: statusLabel(value) })),
-                ]}
-                onChange={setStatus}
-              />
-            </div>
-            <div className="w-[170px]">
-              <Select value={outcome} placeholder="Any outcome" options={OUTCOMES} onChange={setOutcome} />
-            </div>
-            <div className="w-[210px]">
-              <Select
-                value={jobId}
-                placeholder="Any position"
-                options={[
-                  { value: '', label: 'Any position' },
-                  ...jobs.map((job) => ({ value: String(job.id), label: job.title })),
-                ]}
-                onChange={setJobId}
-              />
-            </div>
-            {(search || status || outcome || jobId) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSearch('')
-                  setStatus('')
-                  setOutcome('')
-                  setJobId('')
-                }}
-              >
-                <SlidersHorizontal className="mr-1.5 size-3.5" aria-hidden="true" />
-                Clear
-              </Button>
-            )}
-          </div>
+          {/* ── Filters: the one filter row. The server filters; the search is sent once typing pauses. ─────────────────────────── */}
+          <DashboardFilters
+            ariaLabel="Candidate assessment filters"
+            search={{ value: search, onSearch: setSearch, placeholder: 'Search candidate, email or position…', label: 'Search candidate, email or position' }}
+            fields={[
+              selectField({ key: 'stage', label: 'Stage', value: status, options: statuses.map((value) => ({ value, label: statusLabel(value) })), onChange: setStatus }),
+              selectField({ key: 'outcome', label: 'Outcome', value: outcome, options: OUTCOMES, onChange: setOutcome }),
+              selectField({ key: 'position', label: 'Position', value: jobId, options: jobs.map((job) => ({ value: String(job.id), label: job.title })), onChange: setJobId }),
+            ]}
+            canReset={(search ? 1 : 0) + countActive([status, outcome, jobId]) > 0}
+            onReset={() => {
+              setSearch('')
+              setStatus('')
+              setOutcome('')
+              setJobId('')
+            }}
+          />
 
           {error && (
             <p className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -458,6 +447,9 @@ export function CmCandidateAssessments() {
                   <TableHead className={TH}>Exam</TableHead>
                   <TableHead className={TH}>Stage</TableHead>
                   <TableHead className={cn(TH, 'w-[190px]')}>Score</TableHead>
+                  <TableHead className={TH}>
+                    <span title={FIT_HELP}>Fit</span>
+                  </TableHead>
                   <TableHead className={TH}>Outcome</TableHead>
                   <TableHead className={TH}>Sent by</TableHead>
                   <TableHead className={TH}>Sent</TableHead>
@@ -469,7 +461,7 @@ export function CmCandidateAssessments() {
                   rows.length === 0 &&
                   Array.from({ length: 4 }).map((_, index) => (
                     <TableRow key={index}>
-                      <TableCell colSpan={9}>
+                      <TableCell colSpan={10}>
                         <Skeleton className="h-6 w-full" />
                       </TableCell>
                     </TableRow>
@@ -477,7 +469,7 @@ export function CmCandidateAssessments() {
 
                 {!loading && rows.length === 0 && (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={9} className="py-14 text-center">
+                    <TableCell colSpan={10} className="py-14 text-center">
                       <div className="flex flex-col items-center gap-2">
                         <FileSpreadsheet className="size-8 text-muted-foreground/40" aria-hidden="true" />
                         <p className="text-sm font-semibold text-foreground">Nothing sent yet</p>
@@ -570,6 +562,7 @@ export function CmCandidateAssessments() {
                           </div>
                         )}
                       </TableCell>
+                      <TableCell className="text-sm tabular-nums">{fitText(row.fit_percent)}</TableCell>
                       <TableCell>
                         {/* TRI-STATE. null is "being marked", never a fail. */}
                         {row.qualified === null ? (
@@ -596,11 +589,36 @@ export function CmCandidateAssessments() {
           </div>
 
           {rows.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {rows.length} of {summary?.total ?? rows.length} shown. Click any row to read the paper,
-              the marks and the reasoning behind each one.
-              {rolesWithoutTemplate > 0 && ' Rows with no exam name were sent before their template changed.'}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                {pagerText(page, pagination?.per_page ?? REPORT_PAGE_SIZE, pagination?.total ?? summary?.total ?? rows.length, rows.length) ?? `${rows.length} shown`}.
+                {' '}Click any row to read the paper, the marks and the reasoning behind each one.
+                {rolesWithoutTemplate > 0 && ' Rows with no exam name were sent before their template changed.'}
+              </p>
+              {(pagination?.last_page ?? 1) > 1 && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={loading || page <= 1}
+                    onClick={() => setPageState({ key: filterKey, page: page - 1 })}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    Page {page} of {pagination?.last_page}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={loading || page >= (pagination?.last_page ?? 1)}
+                    onClick={() => setPageState({ key: filterKey, page: page + 1 })}
+                  >
+                    Next
+                  </Button>
+                </div>
+              )}
+            </div>
           )}
         </>
       ) : (
@@ -611,7 +629,13 @@ export function CmCandidateAssessments() {
               One template per job role. It decides what a candidate for that role is asked, and the
               mark they must reach to move on to an interview.
             </p>
-            <Button size="sm" onClick={() => setDraft({ ...EMPTY_DRAFT })}>
+            <Button
+              size="sm"
+              onClick={(event) => {
+                returnFocus.remember(event.currentTarget)
+                setDraft({ ...EMPTY_DRAFT })
+              }}
+            >
               <Plus className="mr-1.5 size-3.5" aria-hidden="true" />
               New template
             </Button>
@@ -681,11 +705,14 @@ export function CmCandidateAssessments() {
                   </span>
                 </div>
 
+                <TemplateFacts blueprint={blueprint} />
+
                 <div className="flex items-center justify-end gap-1">
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() =>
+                    onClick={(event) => {
+                      returnFocus.remember(event.currentTarget)
                       setDraft({
                         id: blueprint.id,
                         department_id: blueprint.department_id,
@@ -698,7 +725,7 @@ export function CmCandidateAssessments() {
                         time_limit_minutes: blueprint.time_limit_minutes,
                         is_active: blueprint.is_active,
                       })
-                    }
+                    }}
                   >
                     <Pencil className="mr-1.5 size-3" aria-hidden="true" />
                     Edit
@@ -744,6 +771,7 @@ export function CmCandidateAssessments() {
 
       <SendAssessmentDialog
         blueprints={blueprints}
+        onCloseAutoFocus={returnFocus.onCloseAutoFocus}
         open={sendOpen}
         onOpenChange={(open) => {
           setSendOpen(open)
@@ -764,6 +792,8 @@ export function CmCandidateAssessments() {
           setFormError(null)
         }}
         onSave={() => void saveDraft()}
+        onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+        resolveAccessLink={resolveAccessLink}
       />
     </div>
   )
@@ -773,14 +803,30 @@ export function CmCandidateAssessments() {
  * Send an assessment
  * ------------------------------------------------------------------ */
 
+/** What a template stands on today and how many postings can use it, on its card. Says nothing the server did not say. */
+function TemplateFacts({ blueprint }: { blueprint: AssessmentBlueprintApi }) {
+  const strategy = templateStrategyLine(blueprint.strategy_today, blueprint.competency_count)
+  const postings = postingsLine(blueprint.open_postings)
+  if (!strategy && !postings) return null
+
+  return (
+    <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+      {strategy && <span>{strategy}</span>}
+      {postings && <span>{postings}</span>}
+    </div>
+  )
+}
+
 function SendAssessmentDialog({
   open,
   onOpenChange,
   blueprints,
+  onCloseAutoFocus,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   blueprints: AssessmentBlueprintApi[]
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   const [applications, setApplications] = useState<InvitableApplicationApi[]>([])
   const [loading, setLoading] = useState(false)
@@ -840,7 +886,7 @@ function SendAssessmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Send an assessment</DialogTitle>
           <DialogDescription>
@@ -899,6 +945,9 @@ function SendAssessmentDialog({
               ? BLOCKERS[application.blocked_reason]
               : null
             const needsPick = blocker !== null && !blocker.fatal
+            // how the paper for THIS candidate would be written today: from the template their posting names, or the one picked by hand
+            const template = blueprints.find((blueprint) => blueprint.id === (application.blueprint_id ?? Number(chosen[application.id] ?? 0)))
+            const strategyLine = template ? templateStrategyLine(template.strategy_today, template.competency_count) : null
 
             return (
             <div
@@ -911,6 +960,7 @@ function SendAssessmentDialog({
                   {application.job_title ?? 'No posting'}
                   {application.email ? ` · ${application.email}` : ''}
                 </span>
+                {strategyLine && <span className="truncate text-xs text-muted-foreground">{strategyLine}</span>}
               </div>
 
               {blocker?.fatal ? (
@@ -1002,6 +1052,8 @@ function TemplateDialog({
   onChange,
   onClose,
   onSave,
+  onCloseAutoFocus,
+  resolveAccessLink,
 }: {
   draft: AssessmentBlueprintPayload | null
   testTypes: Record<string, string>
@@ -1010,9 +1062,16 @@ function TemplateDialog({
   onChange: (draft: AssessmentBlueprintPayload) => void
   onClose: () => void
   onSave: () => void
+  onCloseAutoFocus?: (event: Event) => void
+  resolveAccessLink: (accessLink: string) => string
 }) {
   const [roles, setRoles] = useState<AssessmentJobRoleApi[]>([])
   const [rolesLoading, setRolesLoading] = useState(false)
+  /* A failed load is said, with a way to try again: an empty list would read as "this organisation has no job roles". */
+  const [rolesError, setRolesError] = useState<string | null>(null)
+  const [rolesAttempt, setRolesAttempt] = useState(0)
+  /* While the role list is open, Escape closes the list and not the whole dialog. */
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   useEffect(() => {
     if (!draft) return
@@ -1020,13 +1079,16 @@ function TemplateDialog({
     queueMicrotask(() => {
       if (!active) return
       setRolesLoading(true)
+      setRolesError(null)
       recruitmentService
         .getAssessmentJobRoles()
         .then((response) => {
-          if (active) setRoles(response.data)
+          if (active) setRoles(response.data ?? [])
         })
-        .catch(() => {
-          if (active) setRoles([])
+        .catch((cause: unknown) => {
+          if (!active) return
+          setRoles([])
+          setRolesError(cause instanceof Error ? cause.message : 'The job roles could not be loaded.')
         })
         .finally(() => {
           if (active) setRolesLoading(false)
@@ -1035,10 +1097,13 @@ function TemplateDialog({
     return () => {
       active = false
     }
-    // Loaded when the dialog opens, not on every keystroke in it.
-  }, [draft !== null]) // eslint-disable-line react-hooks/exhaustive-deps
+    // Loaded when the dialog opens (and again on Try again), not on every keystroke in it.
+  }, [draft !== null, rolesAttempt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!draft) return null
+
+  const selectedRole = roles.find((role) => role.id === draft.jobrole_id) ?? null
+  const guidance = roleGuidance(selectedRole)
 
   const set = (patch: Partial<AssessmentBlueprintPayload>) => onChange({ ...draft, ...patch })
 
@@ -1057,7 +1122,13 @@ function TemplateDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+      <DialogContent
+        className="max-h-[85vh] max-w-2xl overflow-y-auto"
+        onCloseAutoFocus={onCloseAutoFocus}
+        onEscapeKeyDown={(event) => {
+          if (pickerOpen) event.preventDefault()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{draft.id ? 'Edit exam template' : 'New exam template'}</DialogTitle>
           <DialogDescription>
@@ -1067,24 +1138,50 @@ function TemplateDialog({
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
-          <label className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-foreground">Job role</span>
-            <SearchableSelect
+            <AssessmentRolePicker
+              roles={roles}
               value={draft.jobrole_id ? String(draft.jobrole_id) : ''}
               onChange={(value) => set({ jobrole_id: Number(value) })}
+              onOpenChange={setPickerOpen}
               disabled={rolesLoading || Boolean(draft.id)}
-              placeholder={rolesLoading ? 'Loading roles…' : 'Search the role catalogue…'}
-              options={roles.map((role) => ({
-                value: String(role.id),
-                label: role.sector ? `${role.jobrole} · ${role.sector}` : role.jobrole,
-              }))}
+              placeholder={rolesLoading ? 'Loading roles…' : 'Search your job roles'}
             />
             <span className="text-xs text-muted-foreground">
               {draft.id
                 ? 'The role cannot be changed on an existing template — create a new one instead.'
-                : 'One template per role. If the role already has one, edit that rather than adding a second.'}
+                : 'Your organisation\'s own job roles. One template per role: if the role already has one, edit that rather than adding a second.'}
             </span>
-          </label>
+
+            {rolesError && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">
+                <span>The job roles could not be loaded. {rolesError}</span>
+                <Button type="button" variant="outline" size="sm" onClick={() => setRolesAttempt((value) => value + 1)}>
+                  Try again
+                </Button>
+              </div>
+            )}
+
+            {guidance && (
+              <p
+                className={cn(
+                  'flex items-start gap-2 rounded-md px-3 py-2 text-xs',
+                  guidance.tone === 'warning' ? 'border border-warning/40 bg-warning/10 text-foreground' : 'bg-muted/40 text-muted-foreground',
+                )}
+              >
+                {guidance.tone === 'warning' && <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning-foreground" aria-hidden="true" />}
+                {guidance.text}
+              </p>
+            )}
+
+            {selectedRole && (
+              <AssessmentRoleRequirements
+                roleId={selectedRole.id}
+                requirementsHref={roleRequirementsHref({ id: selectedRole.id, name: selectedRole.jobrole }, resolveAccessLink)}
+              />
+            )}
+          </div>
 
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-foreground">Name (optional)</span>

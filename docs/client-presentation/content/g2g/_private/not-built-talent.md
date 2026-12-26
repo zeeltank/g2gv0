@@ -11,12 +11,11 @@ Checked 2026-11-28 against g2gv0 (front end) and hp_erp (backend), read-only, pl
 - **Depth if the owner un-hides it later:** dev tenant 6 holds 1 performance review and 0 goals (queried), so depth is unproven on data.
 - **Where else performance appears in Talent (all lead to the hidden screen, so left out):** the Performance headline card, the Performance Cycle Progress card, the "Performance Reviews Pending" row in My Action Items and the "Launch Review Cycle" quick link on the Talent Dashboard (`g2gv0/components/domain/talent/dashboard/talent-dashboard.tsx:320, 502-509, 588`; `hp_erp/app/Http/Controllers/Api/TalentDashboardController.php:295, 427`). No Performance screen sits under any other menu group (the hide migration comment says row 49 is the only row with "performance" in its name).
 
-## B. Talent Administration placeholders (flag from the owner, confirmed)
+## B. Talent Administration: what the page holds now (rewritten 25 Dec 2026)
 
-- **Templates, Integrations and Configuration tabs** render a card that says "Not built - this is a placeholder, not a feature in progress" (`g2gv0/components/domain/talent/administration/admin-center.tsx:690-705`). There is no integrations or configuration endpoint under `/talent/admin`, and the offer template table has no rows (dev `talent_offer_templates`: 0 rows; `hp_erp/app/Http/Controllers/talent/TalentOfferController.php:846` is read only). Do not claim templates, integrations or module configuration.
-- **Create New** on that screen is disabled ("workflows are read-only; there is no create endpoint", `admin-center.tsx:277-281`). Do not claim creating workflows from the screen.
-- **The tab called Permissions is only the hiring team roster** (`admin-center.tsx:662`, `hiring-team-panel.tsx:68`). It does not grant or remove anyone's access. Do not claim permission management on this screen.
-- **KPI tiles Templates and User Roles** link to those tabs; do not cite their numbers.
+- **Two tabs only: Hiring team and Templates** (`g2gv0/components/domain/talent/administration/admin-center.tsx`). The Workflows, Audit, Integrations and Configuration tabs, the Create New and Audit Logs buttons and the three figures above the tabs were removed on 25 Dec 2026. Each already has a home that every module shares (Platform Services > Workflows, the central Audit Log, Communication, Master Setup). Do not claim workflows, an audit trail, integrations or module configuration on this screen.
+- **Templates are built** (`g2gv0/components/domain/talent/administration/offer-templates-panel.tsx`; routes `/talent/admin/offer-templates*`): the list, writing a letter with details that fill in per candidate, a live preview and archive or restore. The older note that the tab was a placeholder with an empty table is out of date. Dev rows were not re-queried for this change, so quote no count.
+- **The Hiring team is only a roster** (`g2gv0/components/domain/talent/administration/hiring-team-panel.tsx`). It does not grant or remove anyone's access. Do not claim permission management on this screen.
 
 ## C. Recruitment
 

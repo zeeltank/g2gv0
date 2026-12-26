@@ -458,37 +458,37 @@
       "name": "Administration",
       "menu": "Talent Management > Administration",
       "screens": [],
-      "summary": "See the approval points Talent uses, keep the hiring team roster, and read the audit trail of talent changes.",
-      "problem": "Who approves a requisition, an offer or an exit is unclear, and changes leave no trail anyone can read.",
+      "summary": "Keep the hiring team and write the offer letter templates that offers are sent from.",
+      "problem": "Who recruits and interviews is unclear, and offer letters are rewritten by hand each time.",
       "features": [
-        "Approval points for requisitions, offers, transfers and exit closure",
-        "Each workflow shows its stages and approvers",
         "Hiring team roster: HR manager, recruiter, interviewer",
-        "Audit trail read from the append-only event record",
-        "Search and filter workflows and audit entries"
+        "Offer letter templates, with how many offers use each",
+        "Insert details that fill in for each candidate",
+        "Live preview of the whole letter",
+        "Archive a template; offers using it keep it"
       ],
       "technology": [
-        "Approval chains from platform workflow settings",
-        "Append-only audit trail",
-        "Role-based access"
+        "Role-based access",
+        "Letter preview shown in a sandboxed frame"
       ],
-      "benefit": "Approvals and changes could become easier to explain when the approval points, the team roster and the audit trail sit on one screen.",
-      "workflow": ["Review approval points", "Keep hiring roster", "Read audit trail"],
-      "data": "mixed",
+      "benefit": "Hiring could become easier to run when the team roster and the offer letters are kept in one place.",
+      "workflow": ["Add hiring team members", "Write an offer template", "Preview the letter", "Archive old templates"],
+      "data": "live",
       "evidence": [
         "g2gv0/components/domain/talent/administration/admin-center.tsx",
         "g2gv0/components/domain/talent/administration/hiring-team-panel.tsx",
+        "g2gv0/components/domain/talent/administration/offer-templates-panel.tsx",
+        "g2gv0/components/domain/talent/administration/offer-templates-editor.tsx",
         "hp_erp/routes/api.php",
-        "hp_erp/app/Http/Controllers/Api/Talent/AdminWorkflowController.php",
+        "hp_erp/app/Http/Controllers/Api/Talent/OfferTemplateController.php",
         "hp_erp/app/Http/Controllers/talent/HiringTeamController.php"
       ],
       "owner_to_confirm": [
-        "Data is marked mixed: the Templates, Integrations and Configuration tabs on this screen are placeholders that say Not built (admin-center.tsx:690-705). They are not described, and Create New is disabled (admin-center.tsx:277-281).",
-        "ROLES (read in source): the workflows list and the audit trail have no role check beyond sign-in (routes/api.php:2896-2897). The hiring team roster can be read by administrator, hr_manager, hr_executive and recruiter and changed by administrator, hr_manager and hr_executive (routes/api.php:392-398).",
-        "Security: the audit trail endpoint returns every event type of the organisation, with its payload, to any signed-in user (AdminWorkflowController.php:185-232), not only Talent events. Confirm before the deck calls the audit trail restricted.",
-        "The tab named Permissions is only the hiring team roster. It does not grant or remove anyone's access; that is set in Role and Permissions under Organizational Management.",
-        "The workflows list is read-only. The four approval points (requisition, offer, transfer, exit closure) are real, but the chains are set in the platform workflow settings; none is configured on dev tenant 6, so all four read as Draft there (AdminWorkflowController.php:54, 118-160).",
-        "The audit trail reads the append-only event record; entries cannot be edited or deleted (admin-center.tsx:655)."
+        "Administration has two tabs since 25 Dec 2026: Hiring team and Templates. The Workflows, Audit, Integrations and Configuration tabs, the Create New and Audit Logs buttons and the three figures above the tabs were removed; workflows, the audit trail, communication settings and configuration are read in Platform Services (Workflows, Audit Log, Communication) and Master Setup. Do not describe any of them on this screen.",
+        "ROLES (read in source): the hiring team roster can be read by administrator, hr_manager, hr_executive and recruiter and changed by administrator, hr_manager and hr_executive (routes/api.php, the talent/hiring-team routes). The offer letter templates can be read by administrator, hr_manager, hr_executive, executive and auditor and written by administrator, hr_manager and hr_executive only (routes/api.php, the talent/admin/offer-templates routes).",
+        "The hiring team roster only lists who recruits, screens and interviews. It does not grant or remove anyone's access; that is set in Role and Permissions under Organizational Management.",
+        "Offer letters: an offer uses the standard letter until the organisation adds a template. A template is plain text with a few marks; the server turns it into the letter, and the preview is shown in a sandboxed frame. An archived template stays usable by the offers already using it (offer-templates-panel.tsx, OfferTemplateController.php).",
+        "No counts are quoted: the template and roster rows on the dev tenant were not re-queried for this change."
       ]
     }
   ]

@@ -1,11 +1,13 @@
 /**
  * MOBILITY, THE PURE PARTS OF THE UI REWORK (25 Dec 2026, track T2): the words and the options, and what the source of the screen may no longer contain.
  *
- *   - the Location filter offers the organisation's centers (value = the center's name), then each different location text typed on a job, marked "(not a configured center)";
+ *   - the Center filter (its choices are `locationFilterOptions`) offers the organisation's centers (value = the center's name), then each different location text typed on a job, marked
+ *     "(not a configured center)";
  *   - the Grade filter writes each grade as the forms do ("G2 - Executive"), stores the grade alone, and the answer to "what is Grade?" is one plain sentence;
  *   - `?action=create-job` is understood, anything else is ignored, and the key comes out of the address;
  *   - a transfer is said in one sentence in the tense its status calls for; days are read as written; a role key is words;
- *   - the file of the screen has no Print button, no settings gear, no "Apply Filters", no auto-selected job and no "Select a job..." text, and the new drawer follows the design rules.
+ *   - the file of the screen has no Print button, no settings gear, no "Apply Filters", no auto-selected job and no "Select a job..." text, and the new drawer follows the design rules;
+ *   - the jobs list has ONE filter row (round 2, 25 Dec 2026): no disabled Business Unit, no "Save View", no hand-made "Clear N Filters" / "No Filters" label, and the kit draws "Clear filters".
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -171,9 +173,17 @@ describe('what the source of the Mobility screen may no longer contain', () => {
     assert.ok(!/job_posting_id: selectedJob\.id/.test(source))
   })
 
-  it('clears the status filter with the others', () => {
+  it('clears the status filter with the others, and counts every filter of the row, the search included', () => {
     assert.match(source, /setFilterStatus\('All'\); setSearch\(''\)/)
-    assert.match(source, /filterStatus !== 'All' \? filterStatus : ''/)
+    assert.match(source, /countActive\(\[search, filterDept, filterLoc, filterGrade, filterJobType, filterStatus\]\)/)
+  })
+
+  it('has ONE filter row: the kit\'s, with no disabled Business Unit, no "Save View" and no hand-made Clear or "No Filters" button', () => {
+    assert.match(source, /<DashboardFilters\b/)
+    assert.ok(!/Business Unit/.test(source), 'the disabled Business Unit is back')
+    assert.ok(!/Save View|Bookmark/.test(source), 'the disabled Save View is back')
+    assert.ok(!/No Filters|Clear \$\{/.test(source), 'a hand-made Clear button is back')
+    assert.ok(!/Search jobs\.\.\./.test(source), 'the separate search box of the list header is back')
   })
 })
 

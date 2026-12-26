@@ -22,7 +22,7 @@
 
 import * as React from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Check, ChevronDown, Filter, MoreHorizontal, Plus, Search } from 'lucide-react'
+import { Check, ChevronDown, MoreHorizontal, Plus, Search } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -34,7 +34,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/ui/status-badge'
 import {
@@ -45,6 +44,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
 import { KpiCard } from '@/components/shared/dashboard/kpi-card'
 import { Meter } from '@/components/shared/dashboard/meter'
 import { Panel } from '@/components/shared/dashboard/panel'
@@ -55,6 +55,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
+import { countActive, moreDate, moreSelect, moreToggle, selectField } from '@/lib/talent/filter-state'
 import {
   EMPLOYEE_DIRECTORY_ACCESS_LINK,
   HRIT_SALARY_STRUCTURE_ACCESS_LINK,
@@ -103,10 +104,7 @@ import {
   ProbationWindowDialog,
   StageDialog,
   StartFromOfferDialog,
-  TaskFiltersSheet,
   TaskSheet,
-  withAll,
-  type TaskMoreFilters,
 } from './onboarding-sheets'
 import { MyOnboarding } from './my-onboarding'
 import { NO_HIRE_TEXT, NO_HIRE_TITLE, NoHireNotice, OnboardingHireStrip } from './onboarding-hire-strip'
@@ -138,8 +136,15 @@ const TABS: Array<{ id: TabId; label: string }> = [
 /** The five key figures sit in one row from a tablet up (the shared KPI_GRID is built for six). */
 const KPI_ROW = 'grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5'
 
+/** What "More filters" of the Preboarding task table holds (the Owner is a dropdown of the row itself). */
+interface TaskMoreFilters {
+  status: string
+  due_from: string
+  due_to: string
+  overdue_only: boolean
+}
+
 const EMPTY_MORE_FILTERS: TaskMoreFilters = {
-  owner_id: ALL,
   status: ALL,
   due_from: '',
   due_to: '',
@@ -219,7 +224,7 @@ export function OnboardingManagementCenter() {
       journey_id: journeyKey,
       search: taskSearch || undefined,
       category: activeFilter(taskCategory),
-      owner_id: activeFilter(taskOwner === ALL ? moreFilters.owner_id : taskOwner),
+      owner_id: activeFilter(taskOwner),
       status: activeFilter(moreFilters.status),
       due_from: moreFilters.due_from || undefined,
       due_to: moreFilters.due_to || undefined,
@@ -254,7 +259,6 @@ export function OnboardingManagementCenter() {
   // ONCE, the parameter is then removed from the URL, and this is cleared when
   // the dialog closes - so reopening the dialog never re-selects a stale offer.
   const [pendingOfferId, setPendingOfferId] = React.useState<string | null>(null)
-  const [filtersSheetOpen, setFiltersSheetOpen] = React.useState(false)
   const [documentsOpen, setDocumentsOpen] = React.useState(false)
   const [contactsOpen, setContactsOpen] = React.useState(false)
   const [notesOpen, setNotesOpen] = React.useState(false)
@@ -441,14 +445,14 @@ export function OnboardingManagementCenter() {
     setTaskPage(1)
   }
 
-  const activeFilterCount =
-    (taskCategory !== ALL ? 1 : 0) +
-    (taskOwner !== ALL ? 1 : 0) +
-    (moreFilters.owner_id !== ALL ? 1 : 0) +
-    (moreFilters.status !== ALL ? 1 : 0) +
-    (moreFilters.due_from ? 1 : 0) +
-    (moreFilters.due_to ? 1 : 0) +
-    (moreFilters.overdue_only ? 1 : 0)
+  /** How many filters narrow the task table: "Clear filters" is drawn while it is more than none (the dropdowns and every field of "More filters"). */
+  const activeFilterCount = countActive([taskCategory, taskOwner, moreFilters.status, moreFilters.due_from, moreFilters.due_to, moreFilters.overdue_only])
+
+  /** A field of "More filters" changed: it applies at once, and the table goes back to its first page. */
+  const changeMore = (patch: Partial<TaskMoreFilters>) => {
+    setMoreFilters((state) => ({ ...state, ...patch }))
+    setTaskPage(1)
+  }
 
   /** Export what the task table currently shows, client-side - no new endpoint. */
   const exportTasks = () => {
@@ -687,45 +691,41 @@ export function OnboardingManagementCenter() {
                 className={journey ? 'lg:col-span-8' : 'lg:col-span-12'}
                 testId="onboarding-tasks"
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="w-[170px]">
-                    <Select
-                      value={taskCategory}
-                      options={withAll(options?.categories ?? [], 'All tasks')}
-                      onChange={(value) => {
+                <DashboardFilters
+                  ariaLabel="Task filters"
+                  fields={[
+                    selectField({
+                      key: 'category',
+                      label: 'Category',
+                      value: taskCategory,
+                      options: options?.categories ?? [],
+                      onChange: (value) => {
                         setTaskCategory(value)
                         setTaskPage(1)
-                      }}
-                      aria-label="Filter by category"
-                    />
-                  </div>
-                  <div className="w-[170px]">
-                    <Select
-                      value={taskOwner}
-                      options={withAll(options?.owners ?? [], 'All owners')}
-                      onChange={(value) => {
+                      },
+                      empty: ALL,
+                    }),
+                    selectField({
+                      key: 'owner',
+                      label: 'Owner',
+                      value: taskOwner,
+                      options: options?.owners ?? [],
+                      onChange: (value) => {
                         setTaskOwner(value)
                         setTaskPage(1)
-                      }}
-                      aria-label="Filter by owner"
-                    />
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setFiltersSheetOpen(true)}
-                    aria-label={activeFilterCount > 0 ? `More filters, ${activeFilterCount} active` : 'More filters'}
-                  >
-                    <Filter className="size-4" />
-                    More filters
-                    {activeFilterCount > 0 && <span className="tabular-nums text-muted-foreground">({activeFilterCount})</span>}
-                  </Button>
-                  {activeFilterCount > 0 && (
-                    <Button variant="ghost" size="sm" onClick={clearFilters}>
-                      Clear filters
-                    </Button>
-                  )}
-                </div>
+                      },
+                      empty: ALL,
+                    }),
+                  ]}
+                  more={[
+                    moreSelect({ key: 'status', label: 'Status', value: moreFilters.status, options: options?.task_statuses ?? [], onChange: (status) => changeMore({ status }), empty: ALL }),
+                    moreDate('due_from', 'Due from', moreFilters.due_from, (due_from) => changeMore({ due_from })),
+                    moreDate('due_to', 'Due to', moreFilters.due_to, (due_to) => changeMore({ due_to })),
+                    moreToggle('overdue_only', 'Overdue only', moreFilters.overdue_only, (overdue_only) => changeMore({ overdue_only })),
+                  ]}
+                  canReset={activeFilterCount > 0}
+                  onReset={clearFilters}
+                />
 
                 {selectedTaskIds.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2">
@@ -843,11 +843,6 @@ export function OnboardingManagementCenter() {
                                 >
                                   Add task
                                 </Button>
-                                {activeFilterCount > 0 && (
-                                  <Button variant="ghost" size="sm" onClick={clearFilters}>
-                                    Clear filters
-                                  </Button>
-                                )}
                               </div>
                             ) : (
                               <div className="flex gap-2">
@@ -1242,22 +1237,6 @@ export function OnboardingManagementCenter() {
         onRetry={retryJourneys}
       />
 
-      <TaskFiltersSheet
-        open={filtersSheetOpen}
-        value={moreFilters}
-        options={options}
-        onApply={(filters) => {
-          setMoreFilters(filters)
-          setTaskPage(1)
-          setFiltersSheetOpen(false)
-        }}
-        onReset={() => {
-          setMoreFilters(EMPTY_MORE_FILTERS)
-          setTaskPage(1)
-          setFiltersSheetOpen(false)
-        }}
-        onClose={() => setFiltersSheetOpen(false)}
-      />
 
       <DocumentsSheet
         open={documentsOpen}

@@ -3,10 +3,10 @@
  *
  * The candidates list answers `consent_status` on every row ('recorded' or 'not_recorded') and a `summary` beside the rows (`consent_not_recorded_people` is the per-PERSON figure,
  * `consent_not_recorded_count` the per-application one). The real Recruitment screen, with only `fetch` replaced. Pinned:
- *   - a "Consent" box (Any / Not recorded / Recorded), Any by default, narrows the list like the other filters: it goes back to page 1, it counts in "Clear N filters", it can be
- *     combined with them, and it SENDS NOTHING: no request carries a consent parameter, whether or not the box is used (the rows already say what is on file);
+ *   - a "Consent" field in "More filters" (All / Not recorded / Recorded), All by default, narrows the list like the other filters: it goes back to page 1, it makes "Clear filters" appear, it can be
+ *     combined with them, and it SENDS NOTHING: no request carries a consent parameter, whether or not the field is used (the rows already say what is on file);
  *   - one plain line above the list says how many people have no consent recorded (the person figure when the answer has it, else the application figure), and says nothing for none;
- *   - a server that does not answer for consent gets no box and no line: the screen is exactly what it was;
+ *   - a server that does not answer for consent gets no Consent field and no line: the screen is exactly what it was;
  *   - nothing is ever assumed to be on file: a row the server said nothing about reads as not recorded.
  */
 import assert from 'node:assert/strict'
@@ -76,8 +76,10 @@ async function openCandidates(options: Options = {}) {
   const has = (...who: string[]) => who.every((name) => names().some((row) => row.includes(name)))
   const range = () => /(\d+-\d+|0) of (\d+)/.exec(textOf(k.w.document.body))?.[0] ?? null
   const line = () => k.all('p').map((node) => textOf(node)).find((text) => /have no consent recorded|has no consent recorded/.test(text)) ?? null
-  const consentBox = () => k.all('button[role="combobox"]').find((node) => node.getAttribute('aria-label') === 'Filter by consent') ?? null
-  return { screen, k, ui, names, has, range, line, consentBox }
+  /** The Consent field lives in "More filters" (a native list), so it is looked for there: whether it is drawn, and the choice it shows. */
+  const hasConsentField = async () => (await ui.moreFieldNames()).includes('Consent')
+  const consentShows = () => ui.moreValue('Consent')
+  return { screen, k, ui, names, has, range, line, hasConsentField, consentShows }
 }
 
 describe('the rules, without a screen', () => {
@@ -111,28 +113,28 @@ describe('the rules, without a screen', () => {
   })
 })
 
-describe('the Consent box', () => {
-  it('is offered as Any consent, Not recorded and Recorded, starts on Any, and shows everybody', async () => {
+describe('the Consent field', () => {
+  it('is offered as All, Not recorded and Recorded, starts on All, and shows everybody', async () => {
     const c = await openCandidates({ summary: SUMMARY })
 
-    assert.ok(c.consentBox(), 'the box is drawn')
-    assert.deepEqual(await c.ui.optionsOf('Filter by consent'), ['Any consent', 'Not recorded', 'Recorded'])
-    assert.equal(textOf(c.consentBox()), 'Any consent')
+    assert.ok(await c.hasConsentField(), 'the field is drawn in More filters')
+    assert.deepEqual(await c.ui.optionsOfMore('Consent'), ['All', 'Not recorded', 'Recorded'])
+    assert.equal(await c.consentShows(), 'All')
     assert.ok(c.has('Kavya Iyer', 'Ravi Menon', 'Tara Joshi'), 'everybody is listed')
   })
 
   it('narrows the list to the people with no consent recorded, or to those with one, and back', async () => {
     const c = await openCandidates({ summary: SUMMARY })
 
-    await c.ui.choose('Filter by consent', 'Not recorded')
+    await c.ui.chooseMore('Consent', 'Not recorded')
     assert.equal(c.names().length, 2)
     assert.ok(c.has('Ravi Menon', 'Tara Joshi'))
 
-    await c.ui.choose('Filter by consent', 'Recorded')
+    await c.ui.chooseMore('Consent', 'Recorded')
     assert.equal(c.names().length, 1)
     assert.ok(c.has('Kavya Iyer'))
 
-    await c.ui.choose('Filter by consent', 'Any consent')
+    await c.ui.chooseMore('Consent', 'All')
     assert.equal(c.names().length, 3)
   })
 
@@ -140,16 +142,16 @@ describe('the Consent box', () => {
     const c = await openCandidates({ summary: SUMMARY })
     const before = c.screen.calls.length
 
-    await c.ui.choose('Filter by consent', 'Not recorded')
-    await c.ui.choose('Filter by consent', 'Recorded')
-    await c.ui.choose('Filter by consent', 'Any consent')
+    await c.ui.chooseMore('Consent', 'Not recorded')
+    await c.ui.chooseMore('Consent', 'Recorded')
+    await c.ui.chooseMore('Consent', 'All')
 
     assert.equal(c.screen.calls.length, before, 'choosing a state made no request')
     assert.ok(c.screen.calls.every((call) => !call.query.has('consent') && !JSON.stringify(call.body ?? '').includes('consent')), 'and no request ever carries consent')
     assert.ok(c.screen.calls.every((call) => call.method === 'GET' || !/consent/i.test(call.path)), 'and nothing is written about consent')
   })
 
-  it('goes back to page 1 like the other filters, counts in "Clear N filters", and is cleared by it', async () => {
+  it('goes back to page 1 like the other filters, makes "Clear filters" appear, and is cleared by it', async () => {
     const rows: AppRow[] = Array.from({ length: 30 }, (_, index) => ({
       id: 6000 + index, job_id: 3, first_name: `Person${index}`, last_name: 'Test', email: `p${index}@candidates.invalid`, mobile: '9000000000', status: 'Pending Review',
       created_at: '2026-12-01 10:00:00', recruiter_id: null, recruiter_name: null, tags: [],
@@ -164,23 +166,25 @@ describe('the Consent box', () => {
     await c.k.tick(40)
     assert.equal(c.range(), '26-30 of 30', 'on page 2')
 
-    await c.ui.choose('Filter by consent', 'Recorded')
+    assert.equal(c.ui.button('Clear filters'), undefined, 'nothing is filtered yet, so there is nothing to clear')
+    await c.ui.chooseMore('Consent', 'Recorded')
     assert.equal(c.range(), '1-15 of 15', 'a changed filter goes back to page 1')
-    assert.ok(c.ui.button('Clear 1 filter'), 'the filter counts')
+    assert.ok(c.ui.button('Clear filters'), 'the filter counts')
+    assert.ok(c.k.all('button').some((node) => node.getAttribute('aria-label') === 'More filters, 1 applied'), 'and More filters says one is applied')
 
-    await c.ui.press('Clear 1 filter')
+    await c.ui.press('Clear filters')
     assert.equal(c.range(), '1-25 of 30')
-    assert.equal(textOf(c.consentBox()), 'Any consent', 'Clear puts the box back on Any')
+    assert.equal(await c.consentShows(), 'All', 'Clear puts the field back on All')
   })
 
   it('is combined with the other filters', async () => {
     const c = await openCandidates({ summary: SUMMARY })
 
-    await c.ui.choose('Filter by consent', 'Not recorded')
+    await c.ui.chooseMore('Consent', 'Not recorded')
     const search = c.k.one('input[aria-label="Search candidates"]') as HTMLInputElement | null
     assert.ok(search)
     await typeInto(c.k, search, 'Tara')
-    await c.k.tick(40)
+    await c.k.tick(400) // the search is sent once typing pauses (300 ms)
     assert.equal(c.names().length, 1)
     assert.ok(c.has('Tara Joshi'))
   })
@@ -188,10 +192,10 @@ describe('the Consent box', () => {
   it('reads a row the server said nothing about as not recorded, and never as recorded', async () => {
     const c = await openCandidates({ consent: { [KAVYA.id]: 'recorded' }, summary: SUMMARY })
 
-    await c.ui.choose('Filter by consent', 'Not recorded')
+    await c.ui.chooseMore('Consent', 'Not recorded')
     assert.ok(c.has('Ravi Menon', 'Tara Joshi'), 'the rows with no consent_status are not recorded')
     assert.ok(!c.has('Kavya Iyer'))
-    await c.ui.choose('Filter by consent', 'Recorded')
+    await c.ui.chooseMore('Consent', 'Recorded')
     assert.ok(c.has('Kavya Iyer'))
     assert.ok(!c.has('Ravi Menon'), 'and are never taken for recorded')
   })
@@ -202,8 +206,8 @@ describe('the line above the list', () => {
     const c = await openCandidates({ summary: SUMMARY })
     assert.equal(c.line(), '2 people have no consent recorded.')
 
-    await c.ui.choose('Filter by consent', 'Recorded')
-    assert.equal(c.line(), '2 people have no consent recorded.', 'it counts the whole list, so it does not move with the box')
+    await c.ui.chooseMore('Consent', 'Recorded')
+    assert.equal(c.line(), '2 people have no consent recorded.', 'it counts the whole list, so it does not move with the field')
   })
 
   it('uses the person figure when the answer has it ("216 legacy candidates"), and the application figure when it does not', async () => {
@@ -217,7 +221,7 @@ describe('the line above the list', () => {
     assert.equal(applications.line(), '2 people have no consent recorded.')
   })
 
-  it('says "1 person has no consent recorded." for one, and says nothing for none (the box stays)', async () => {
+  it('says "1 person has no consent recorded." for one, and says nothing for none (the field stays)', async () => {
     const one = await openCandidates({ summary: { ...SUMMARY, consent_not_recorded_people: 1 } })
     assert.equal(one.line(), '1 person has no consent recorded.')
     await disposeAll()
@@ -229,18 +233,19 @@ describe('the line above the list', () => {
       summary: { total: 3, consent_not_recorded_count: 0, consent_recorded_count: 3, consent_not_recorded_people: 0 },
     })
     assert.equal(none.line(), null, 'no line for zero')
-    assert.ok(none.consentBox(), 'but the box is still there')
+    assert.ok(await none.hasConsentField(), 'but the field is still there')
   })
 })
 
 describe('a server that does not answer for consent', () => {
-  it('gets no Consent box and no line, and the list is as it was', async () => {
+  it('gets no Consent field and no line, and the list is as it was', async () => {
     const c = await openCandidates({ consent: {} })
 
-    assert.equal(c.consentBox(), null, 'no box')
+    assert.equal(await c.hasConsentField(), false, 'no Consent field in More filters (Location and Tag are still there)')
+    assert.deepEqual(await c.ui.moreFieldNames(), ['Location', 'Tag'])
     assert.equal(c.line(), null, 'no line')
     assert.ok(c.has('Kavya Iyer', 'Ravi Menon', 'Tara Joshi'))
-    assert.ok(c.ui.button('No filters'), 'and the filter bar counts nothing')
+    assert.equal(c.ui.button('Clear filters'), undefined, 'and nothing is filtered, so there is no Clear filters')
   })
 })
 
