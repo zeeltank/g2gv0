@@ -1,22 +1,40 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Building2, Check, Copy, Info, ShieldCheck, UserPlus } from 'lucide-react'
+import { ArrowRight, Building2, Check, Copy, Info, Layers, ShieldCheck, UserPlus } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { WizardLayout } from '@/components/shared/wizard/wizard-layout'
 import { WizardFooter } from '@/components/shared/wizard/wizard-footer'
 import type { StepperStep } from '@/components/shared/wizard/setup-stepper'
 import { useAuth } from '@/components/auth/gtg-auth'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import {
+  createIndustryOptions,
+  errorFieldFor,
+  formatCount,
+  industriesFromList,
+  industryLabel,
+  offeredComponents,
+  packCounts,
+  packSummaryText,
+  requestList,
+  summarise,
+} from '@/lib/platform/industry-pack'
 import { ApiError } from '@/services/core'
+import { organizationService } from '@/services/organization'
 import {
   platformOrganizationsService,
   type CreateOrganizationResponse,
+  type IndustryPackSummary,
+  type PackComponentKey,
   type PlatformOrganization,
 } from '@/services/platform/organizations'
+import { IndustryPackChecklist, IndustryPackProgress, useIndustryPackRun } from './industry-pack-progress'
 
 /**
  * CREATE AN ORGANISATION — the internal operator's screen.
@@ -50,6 +68,15 @@ import {
  * `tbluser.email` is UNIQUE across every organisation, so an address already
  * used elsewhere cannot be an administrator here. The form says so before you
  * type, and the server's 422 lands on the field rather than in a banner.
+ *
+ * ── STARTER CONTENT IS APPLIED AFTER, NOT DURING ────────────────────────────
+ *
+ * Choosing an industry that has a pack offers its components as ticks. Creating
+ * the organisation never writes them: the response names the ones to add, and
+ * the Done screen applies them one request at a time (see
+ * industry-pack-progress.tsx). That keeps the "nothing half-made" promise of the
+ * create call intact and lets one failed component be retried alone. A closed
+ * tab is picked up from the roster's "Industry pack" action.
  */
 
 type Step = 'organisation' | 'administrator' | 'review'
@@ -143,16 +170,31 @@ export function CreateOrganizationForm() {
   const [busy, setBusy] = useState(false)
   const [created, setCreated] = useState<CreateOrganizationResponse['data'] | null>(null)
   const [existing, setExisting] = useState<PlatformOrganization[]>([])
+  // The industries and what their packs offer. Empty when the list cannot be read: creation never waits on it.
+  const [packs, setPacks] = useState<IndustryPackSummary[]>([])
+  const [ticked, setTicked] = useState<PackComponentKey[]>([])
+  const run = useIndustryPackRun()
+
+  // The server's complaint about a field is about the OLD value.
+  const clearErrors = (...keys: string[]) =>
+    setFieldErrors((current) => {
+      if (!keys.some((key) => current[key])) return current
+      const next = { ...current }
+      for (const key of keys) delete next[key]
+      return next
+    })
 
   const set = (key: keyof FormState) => (event: React.ChangeEvent<HTMLInputElement>) => {
     setForm((current) => ({ ...current, [key]: event.target.value }))
-    // The server's complaint about this field is about the OLD value.
-    setFieldErrors((current) => {
-      if (!current[key]) return current
-      const next = { ...current }
-      delete next[key]
-      return next
-    })
+    clearErrors(key)
+  }
+
+  // A new industry starts with everything its pack offers ticked.
+  const chooseIndustry = (value: string) => {
+    setForm((current) => ({ ...current, industry: value }))
+    const pack = packs.find((candidate) => candidate.industry === value)
+    setTicked(pack ? offeredComponents(pack.components) : [])
+    clearErrors('industry', 'pack_components')
   }
 
   /*
@@ -175,11 +217,48 @@ export function CreateOrganizationForm() {
     }
   }, [user])
 
+  /*
+   * The industries for the dropdown, with what each one's pack offers.
+   *
+   * When the pack list cannot be read (the back end that serves it is not
+   * deployed yet, or the call failed) the dropdown is filled from the plain
+   * industry list the product has always served, so the person still picks an
+   * industry from the list and never has to type one. Such an industry offers
+   * no starter content, because none is known. A list that will not load at
+   * all leaves only "Other / not listed"; none of this is ever a reason to
+   * block creation.
+   */
+  const loadPacks = useCallback(async () => {
+    const context = getLaravelContext(user)
+
+    if (!isLaravelContextReady(context)) return
+
+    try {
+      const response = await platformOrganizationsService.listIndustryPacks(context)
+      const listed = response.data?.industries ?? []
+
+      if (listed.length > 0) {
+        setPacks(listed)
+        return
+      }
+    } catch {
+      // Falls through to the plain list below.
+    }
+
+    try {
+      const response = await organizationService.getIndustries(context)
+      setPacks(industriesFromList(response.data))
+    } catch {
+      setPacks([])
+    }
+  }, [user])
+
   useEffect(() => {
     queueMicrotask(() => {
       void loadExisting()
+      void loadPacks()
     })
-  }, [loadExisting])
+  }, [loadExisting, loadPacks])
 
   const duplicateName = useMemo(() => {
     const name = form.name.trim().toLowerCase()
@@ -188,6 +267,12 @@ export function CreateOrganizationForm() {
 
     return existing.find((org) => org.name?.trim().toLowerCase() === name) ?? null
   }, [existing, form.name])
+
+  // What the chosen industry offers, and what is ticked of it. Nothing at all when the industry has no pack.
+  const selectedPack = packs.find((pack) => pack.industry === form.industry) ?? null
+  const offered = selectedPack ? offeredComponents(selectedPack.components) : []
+  const offeredCounts = selectedPack ? packCounts(selectedPack.components) : {}
+  const chosen = requestList(ticked, offered)
 
   const canLeaveOrganisation = form.name.trim().length > 0 && !duplicateName
   const canLeaveAdministrator =
@@ -235,9 +320,22 @@ export function CreateOrganizationForm() {
         admin_email: form.admin_email.trim(),
         admin_mobile: form.admin_mobile.trim() || undefined,
         admin_password: form.admin_password,
+        pack_components: chosen.length > 0 ? chosen : undefined,
       })
 
       setCreated(response.data)
+
+      // The organisation exists now; its starter content goes in one component at a time, in the order the server gave.
+      const pack = response.data.pack
+      if (pack && pack.components.length > 0) {
+        run.start({
+          context,
+          tenantId: response.data.tenant_id,
+          industry: pack.industry,
+          components: pack.components,
+        })
+      }
+
       await loadExisting()
     } catch (reason) {
       if (reason instanceof ApiError && reason.errors) {
@@ -245,11 +343,12 @@ export function CreateOrganizationForm() {
          * 422 lands on the field, not in a banner. The two rules that actually
          * bite — a duplicate organisation name, and an admin email already used
          * in ANOTHER organisation — are both things the person can fix in place,
-         * and both are impossible to guess from a generic failure.
+         * and both are impossible to guess from a generic failure. The server's
+         * `components` and `pack_components` both belong under the starter-content card.
          */
         setFieldErrors(
           Object.fromEntries(
-            Object.entries(reason.errors).map(([field, messages]) => [field, messages[0]]),
+            Object.entries(reason.errors).map(([field, messages]) => [errorFieldFor(field), messages[0]]),
           ),
         )
         // Send them back to the step that owns the first bad field.
@@ -266,10 +365,19 @@ export function CreateOrganizationForm() {
 
   // ── Done ──────────────────────────────────────────────────────────────────
   if (created) {
+    const progress = summarise(run.steps)
+    const hasPack = run.steps.length > 0
+
     return (
       <WizardLayout
         title={created.name}
-        subtitle="Created and ready to use."
+        subtitle={
+          run.running
+            ? 'Created. Adding its starter content.'
+            : progress.failed > 0
+              ? 'Created. Some starter content did not finish.'
+              : 'Created and ready to use.'
+        }
         steps={steps}
         exitLabel="Done"
         exitHref="/platform/organizations/new"
@@ -286,10 +394,34 @@ export function CreateOrganizationForm() {
               <p className="mt-0.5 text-sm text-muted-foreground">
                 Organisation <span className="font-medium text-foreground">#{created.tenant_id}</span>,
                 short code <span className="font-medium text-foreground">{created.short_code}</span>.
-                Nine roles were created and {created.rights_granted} permissions granted.
+                Nine standard access roles were created and {created.rights_granted} permissions granted.
               </p>
             </div>
           </div>
+
+          {hasPack && (
+            <div className="flex flex-col gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Starter content</h3>
+                <p className="text-sm text-muted-foreground">
+                  {created.pack?.industry ? `${created.pack.industry} starter content, as you ticked it.` : 'The starter content you ticked.'} The organisation gets its own
+                  copy, which it can edit freely.
+                </p>
+              </div>
+
+              <IndustryPackProgress steps={run.steps} running={run.running} onRetry={run.retry} />
+
+              {progress.failed > 0 && !run.running && (
+                <p className="text-sm text-muted-foreground">
+                  To finish later, open{' '}
+                  <Link href="/platform/organizations" className="font-medium text-primary underline-offset-4 hover:underline">
+                    Organisations
+                  </Link>{' '}
+                  and choose Industry pack on its row. What was already added stays.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="rounded-lg border border-border bg-surface-muted p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -323,16 +455,31 @@ export function CreateOrganizationForm() {
             <Info className="size-4" aria-hidden="true" />
             <AlertTitle>What happens next</AlertTitle>
             <AlertDescription>
-              When their administrator signs in, they land on a setup checklist that reads their
-              own records — organisation details, departments, people and capabilities. Nothing
-              was invented on their behalf.
+              {hasPack ? (
+                <>
+                  When their administrator signs in, they land on a setup checklist that reads their
+                  own records: organisation details, departments, people and capabilities. The
+                  starter content listed above is theirs to edit. Nothing else was filled in on
+                  their behalf.
+                </>
+              ) : (
+                <>
+                  When their administrator signs in, they land on a setup checklist that reads their
+                  own records — organisation details, departments, people and capabilities. Nothing
+                  was invented on their behalf.
+                </>
+              )}
             </AlertDescription>
           </Alert>
 
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            {/* Both buttons wait while a part is being added, so a click cannot cut the run short. */}
             <Button
               variant="outline"
+              disabled={run.running}
               onClick={() => {
+                run.reset()
+                setTicked([])
                 setCreated(null)
                 setForm(EMPTY)
                 setStep('organisation')
@@ -340,7 +487,7 @@ export function CreateOrganizationForm() {
             >
               Create another
             </Button>
-            <Button onClick={() => router.push('/dashboard')}>
+            <Button disabled={run.running} onClick={() => router.push('/dashboard')}>
               Back to dashboard
               <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
@@ -409,7 +556,9 @@ export function CreateOrganizationForm() {
           }
           note={
             step === 'review'
-              ? 'This creates the organisation, its nine roles, its permissions and its first administrator in one go.'
+              ? chosen.length > 0
+                ? 'This creates the organisation, its nine access roles, its permissions and its first administrator in one go. The starter content is then added one part at a time.'
+                : 'This creates the organisation, its nine access roles, its permissions and its first administrator in one go.'
               : undefined
           }
         />
@@ -455,7 +604,14 @@ export function CreateOrganizationForm() {
             </Field>
 
             <Field id="org-industry" label="Industry" error={fieldErrors.industry}>
-              <Input id="org-industry" value={form.industry} onChange={set('industry')} placeholder="Information Technology" />
+              <Select
+                id="org-industry"
+                aria-label="Industry"
+                value={form.industry}
+                onChange={chooseIndustry}
+                options={createIndustryOptions(packs)}
+                placeholder="Choose an industry"
+              />
             </Field>
 
             <Field id="org-email" label="Organisation email" error={fieldErrors.email}>
@@ -470,6 +626,35 @@ export function CreateOrganizationForm() {
           <p className="text-xs text-muted-foreground">
             A short code is derived from the name and made unique automatically.
           </p>
+        </section>
+      )}
+
+      {/* Under the organisation card, and only when the chosen industry has something to offer. */}
+      {step === 'organisation' && offered.length > 0 && (
+        <section className="mt-5 flex flex-col gap-4 rounded-xl border border-border bg-card p-5 sm:p-6">
+          <header className="flex items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Layers className="size-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold text-foreground">Starter content</h2>
+              <p className="text-sm text-muted-foreground">
+                Ready-made content for {form.industry}. The organisation gets its own copy, which it can edit freely. Untick anything you do not want.
+              </p>
+            </div>
+          </header>
+
+          <IndustryPackChecklist
+            label="Starter content to add"
+            rows={offered.map((key) => ({ key, detail: formatCount(offeredCounts[key] ?? 0) }))}
+            ticked={chosen}
+            onChange={(next) => {
+              setTicked(next)
+              clearErrors('pack_components')
+            }}
+          />
+
+          {fieldErrors.pack_components && <p className="text-xs text-destructive">{fieldErrors.pack_components}</p>}
         </section>
       )}
 
@@ -552,7 +737,13 @@ export function CreateOrganizationForm() {
               <dl className="divide-y divide-border/60">
                 <ReviewRow label="Name" value={form.name} />
                 <ReviewRow label="Contact" value={form.contact_person} />
-                <ReviewRow label="Industry" value={form.industry} />
+                <ReviewRow label="Industry" value={industryLabel(form.industry)} />
+                {offered.length > 0 && (
+                  <ReviewRow
+                    label="Starter content"
+                    value={chosen.length > 0 ? packSummaryText(chosen, offeredCounts) : 'None ticked'}
+                  />
+                )}
                 <ReviewRow label="Email" value={form.email} />
                 <ReviewRow label="Phone" value={form.mobile} />
               </dl>
@@ -578,10 +769,12 @@ export function CreateOrganizationForm() {
             <Info className="size-4" aria-hidden="true" />
             <AlertTitle>What this creates</AlertTitle>
             <AlertDescription>
-              The organisation, its nine standard roles, the permissions its administrator and HR
-              need to get started, an organisation profile seeded with what you entered above, and
-              the administrator account. All in one transaction — if any part fails, none of it is
-              created.
+              The organisation, its nine standard access roles, the permissions its administrator
+              and HR need to get started, an organisation profile seeded with what you entered
+              above, and the administrator account. All in one transaction: if any part fails,
+              none of it is created.
+              {chosen.length > 0 &&
+                ' The starter content you ticked is added right after, one part at a time. If a part fails you can try it again, and everything added before it stays.'}
             </AlertDescription>
           </Alert>
         </section>
