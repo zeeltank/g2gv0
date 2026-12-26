@@ -13,6 +13,19 @@
 
 import { ApiError, apiClient } from '@/services/core'
 import type {
+  BriefCompetency,
+  BriefProbe,
+  BriefRound,
+  InterviewFacts,
+  InterviewResumeLink,
+  InterviewStatusKey,
+  InterviewerPack,
+  MyInterviewBrief,
+  MyInterviewList,
+  MyInterviewRow,
+  RoundBand,
+} from '@/types/my-interviews'
+import type {
   MyClearance,
   MyDocument,
   MyExit,
@@ -119,6 +132,8 @@ function normaliseSummary(data: MyTalentSummary | null): MyTalentSummary {
     onboarding: data?.onboarding ?? null,
     exit: data?.exit ?? null,
     internal_jobs_open: Number(data?.internal_jobs_open ?? 0) || 0,
+    // only when the server says it: an older server sends none, and the screen then draws no row
+    ...(data?.interviews ? { interviews: { upcoming: Math.max(0, Math.trunc(Number(data.interviews.upcoming ?? 0) || 0)) } } : {}),
   }
 }
 
@@ -185,5 +200,197 @@ export const myTalentService = {
   /** POST /me/talent/exit/withdraw - cancels the caller's OWN resignation while it is still `initiated` (a soft cancel, never a delete). 422 otherwise. */
   async withdraw(): Promise<MyExit | null> {
     return normaliseExit(unwrap(await apiClient.post<MyEnvelope<MyExit | null>>('/me/talent/exit/withdraw', {})))
+  },
+}
+
+
+/* ------------------------------------------------------------------ *
+ * "My interviews": the interviews the person is on, one brief, one resume link. Read-only.
+ * ------------------------------------------------------------------ */
+
+/** The server pages the list at 30. This screen asks for every page (a person is on a handful of interviews), up to this many, then says there are more. */
+const INTERVIEW_PAGES_MAX = 10
+
+const BANDS: readonly RoundBand[] = ['strong', 'meets', 'borderline', 'below', 'pending']
+
+type Loose = Record<string, unknown>
+
+const isObject = (value: unknown): value is Loose => typeof value === 'object' && value !== null && !Array.isArray(value)
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
+const whole = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : null)
+const words = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '').map((item) => item.trim()) : [])
+
+function statusKeyOf(value: unknown): InterviewStatusKey {
+  return value === 'cancelled' || value === 'completed' ? value : 'scheduled'
+}
+
+const STATUS_WORDS: Record<InterviewStatusKey, string> = { scheduled: 'Scheduled', completed: 'Completed', cancelled: 'Cancelled' }
+
+function normaliseRow(raw: unknown): MyInterviewRow | null {
+  if (!isObject(raw)) return null
+  const id = whole(raw.interview_id)
+  if (id === null || id <= 0) return null
+  const key = statusKeyOf(raw.status_key)
+  return {
+    interview_id: id,
+    candidate_name: text(raw.candidate_name) ?? 'Candidate',
+    job_title: text(raw.job_title),
+    date: text(raw.date),
+    time: text(raw.time),
+    status: text(raw.status) ?? STATUS_WORDS[key],
+    status_key: key,
+    interview_no: whole(raw.interview_no),
+    group: raw.group === 'earlier' ? 'earlier' : 'upcoming',
+  }
+}
+
+function normaliseCompetency(raw: unknown): BriefCompetency | null {
+  if (!isObject(raw)) return null
+  const id = whole(raw.competency_id)
+  const name = text(raw.name)
+  if (id === null || name === null) return null
+  return { competency_id: id, name, required_level: whole(raw.required_level), level: whole(raw.level), gap: whole(raw.gap), mandatory: raw.mandatory === true }
+}
+
+function normaliseProbe(raw: unknown): BriefProbe | null {
+  if (!isObject(raw)) return null
+  const competency = text(raw.competency)
+  const topics = words(raw.topics)
+  return competency && topics.length > 0 ? { competency, topics } : null
+}
+
+function normaliseRound(raw: unknown, position: number): BriefRound | null {
+  if (!isObject(raw)) return null
+  const band = BANDS.find((candidate) => candidate === raw.band) ?? 'pending'
+  return {
+    round_no: whole(raw.round_no) ?? position + 1,
+    name: text(raw.name) ?? `Test ${position + 1}`,
+    kind: text(raw.kind) ?? 'competency',
+    state: text(raw.state) ?? 'invited',
+    band,
+    competencies: (Array.isArray(raw.competencies) ? raw.competencies : []).map(normaliseCompetency).filter((item): item is BriefCompetency => item !== null),
+    probes: (Array.isArray(raw.probes) ? raw.probes : []).map(normaliseProbe).filter((item): item is BriefProbe => item !== null),
+  }
+}
+
+function normaliseFacts(raw: unknown, fallbackId: number): InterviewFacts {
+  const facts: Loose = isObject(raw) ? raw : {}
+  const key = statusKeyOf(facts.status_key)
+  return {
+    id: whole(facts.id) ?? fallbackId,
+    interview_no: whole(facts.interview_no),
+    date: text(facts.date),
+    time: text(facts.time),
+    duration_minutes: whole(facts.duration_minutes),
+    status: text(facts.status) ?? STATUS_WORDS[key],
+    status_key: key,
+    location: text(facts.location),
+    panel: (Array.isArray(facts.panel) ? facts.panel : []).flatMap((member) => {
+      const name = isObject(member) ? text(member.name) : null
+      return name ? [{ name, is_me: (member as Loose).is_me === true }] : []
+    }),
+    mode: text(facts.mode),
+    meeting_link: text(facts.meeting_link),
+    instructions: text(facts.instructions),
+  }
+}
+
+/** Copies only the keys the screen draws, so a key a newer server adds (or sends by mistake) is never held, let alone shown. */
+function normalisePack(raw: unknown): InterviewerPack {
+  const pack: Loose = isObject(raw) ? raw : {}
+  const application: Loose = isObject(pack.application) ? pack.application : {}
+  const profile: Loose = isObject(application.profile) ? application.profile : {}
+  const resume: Loose = isObject(pack.resume) ? pack.resume : {}
+  const summary: Loose = isObject(pack.screening) && isObject(pack.screening.summary) ? pack.screening.summary : {}
+  const assessment: Loose = isObject(pack.assessment) ? pack.assessment : {}
+  const rounds = (Array.isArray(assessment.rounds) ? assessment.rounds : []).map(normaliseRound).filter((round): round is BriefRound => round !== null)
+  const verdict = isObject(pack.verdict) ? pack.verdict : null
+
+  return {
+    application: {
+      id: whole(application.id) ?? 0,
+      name: text(application.name) ?? 'Candidate',
+      job_title: text(application.job_title),
+      department: text(application.department),
+      applied_on: text(application.applied_on),
+      stage: text(application.stage),
+      profile: {
+        experience: text(profile.experience),
+        education: text(profile.education),
+        skills: words(profile.skills),
+        certifications: words(profile.certifications),
+        current_location: text(profile.current_location),
+        employment_type: text(profile.employment_type),
+      },
+    },
+    resume: { has_file: resume.has_file === true },
+    screening: { summary: { strengths: words(summary.strengths), gaps: words(summary.gaps) } },
+    assessment: { rounds_total: Math.max(whole(assessment.rounds_total) ?? 0, rounds.length), complete: assessment.complete === true, rounds },
+    verdict: verdict
+      ? { value: verdict.value === 'advance' || verdict.value === 'hold' || verdict.value === 'decline' ? verdict.value : null, label: text(verdict.label) }
+      : null,
+    interviews: (Array.isArray(pack.interviews) ? pack.interviews : []).flatMap((item) => {
+      const number = isObject(item) ? whole(item.interview_no) : null
+      return number !== null ? [{ interview_no: number, date: text((item as Loose).date), time: text((item as Loose).time), status: text((item as Loose).status) ?? 'Scheduled', is_mine: (item as Loose).is_mine === true }] : []
+    }),
+  }
+}
+
+function normaliseBrief(data: unknown, interviewId: number): MyInterviewBrief {
+  if (!isObject(data)) throw new Error('This interview could not be read.')
+  return {
+    interview: normaliseFacts(data.interview, interviewId),
+    candidate_pack: normalisePack(data.candidate_pack),
+    my_scorecard: null,
+    others: null,
+    feedback_state: text(data.feedback_state) ?? 'not_available_yet',
+  }
+}
+
+export const myInterviewsService = {
+  /** GET /me/talent/interviews - every page, upcoming first and then earlier (the server's order). A 404 is a server that does not have the screen yet. */
+  async list(): Promise<MyInterviewList> {
+    const interviews: MyInterviewRow[] = []
+    let total = 0
+    let counts = { upcoming: 0, earlier: 0 }
+    let truncated = false
+
+    for (let page = 1; page <= INTERVIEW_PAGES_MAX; page += 1) {
+      const data = unwrap(await apiClient.get<MyEnvelope<Loose | null>>('/me/talent/interviews', page > 1 ? { page: String(page) } : undefined))
+      if (!isObject(data)) break
+
+      for (const raw of Array.isArray(data.interviews) ? data.interviews : []) {
+        const row = normaliseRow(raw)
+        if (row) interviews.push(row)
+      }
+
+      if (page === 1) {
+        total = whole(data.total) ?? interviews.length
+        const given = isObject(data.counts) ? data.counts : {}
+        counts = { upcoming: whole(given.upcoming) ?? 0, earlier: whole(given.earlier) ?? 0 }
+      }
+
+      if (data.has_more !== true) break
+      if (page === INTERVIEW_PAGES_MAX) truncated = true
+    }
+
+    return { interviews, total: Math.max(total, interviews.length), counts, truncated }
+  },
+
+  /** GET /me/talent/interviews/{id} - one brief. 404 for an interview that is not the person's and for one that does not exist (the same answer). */
+  async brief(interviewId: number): Promise<MyInterviewBrief> {
+    if (!Number.isInteger(interviewId) || interviewId <= 0) throw new Error('That interview could not be identified.')
+    return normaliseBrief(unwrap(await apiClient.get<MyEnvelope<unknown>>(`/me/talent/interviews/${interviewId}`)), interviewId)
+  },
+
+  /** GET /me/talent/interviews/{id}/resume-link - a signed address that works for a few minutes. Asked for only when the person presses the button, and never kept. */
+  async resumeLink(interviewId: number): Promise<InterviewResumeLink> {
+    if (!Number.isInteger(interviewId) || interviewId <= 0) throw new Error('That interview could not be identified.')
+    const data = unwrap(await apiClient.get<MyEnvelope<Loose | null>>(`/me/talent/interviews/${interviewId}/resume-link`))
+    const given: Loose = isObject(data) ? data : {}
+    const url = text(given.url)
+    // only a web address is ever opened: anything else the server might send is refused here
+    if (!url || !/^https?:\/\//i.test(url)) throw new Error('The resume could not be opened. Ask HR for it.')
+    return { url, expires_at: text(given.expires_at) ?? '' }
   },
 }

@@ -40,6 +40,8 @@ export interface MyTalentSummary {
   onboarding: MyOnboardingSummary | null
   exit: MyExitSummary | null
   internal_jobs_open: number
+  /** The interviews the person is on that are still to come (My interviews). Absent from a server that has not shipped it: the screen then draws no row. */
+  interviews?: { upcoming: number }
 }
 
 /* ------------------------------------------------------------------ *

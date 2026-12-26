@@ -22,6 +22,7 @@ import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import {
   getRouteByAccessLink,
   TALENT_MOBILITY_ACCESS_LINK,
+  TALENT_MY_INTERVIEWS_ACCESS_LINK,
   TALENT_OFFBOARDING_ACCESS_LINK,
   TALENT_ONBOARDING_ACCESS_LINK,
   TALENT_PERFORMANCE_ACCESS_LINK,
@@ -179,11 +180,19 @@ export function MyTalent() {
   const exitWords = exit ? exitStatusWords(exit.status) : null
   const lastDay = formatDay(exit?.last_working_day)
   const jobs = data?.internal_jobs_open ?? 0
+  const upcomingInterviews = data?.interviews?.upcoming ?? 0
 
   return (
     <div className="w-full max-w-3xl pb-12">
       {header}
       <div className="divide-y divide-border border-y border-border">
+        {upcomingInterviews > 0 ? (
+          <Row title="My interviews" link={linkTo(TALENT_MY_INTERVIEWS_ACCESS_LINK, 'Open my interviews')}>
+            <p className="text-foreground">{upcomingInterviews} upcoming</p>
+            <p>Open one to read about the candidate before you meet them.</p>
+          </Row>
+        ) : null}
+
         <Row title="Your onboarding" link={data?.onboarding?.has_journey ? linkTo(TALENT_ONBOARDING_ACCESS_LINK, 'Open my onboarding') : null}>
           {data?.onboarding?.has_journey ? (
             <OnboardingBody summary={data.onboarding} detail={detail.data} />

@@ -39,7 +39,7 @@ export interface MyResource<T> {
   replace: (next: T) => void
 }
 
-function useMyResource<T>(load: () => Promise<T>, fallback: string, refreshKey: number, enabled: boolean): MyResource<T> {
+export function useMyResource<T>(load: () => Promise<T>, fallback: string, refreshKey: number, enabled: boolean): MyResource<T> {
   const { user } = useAuth()
   // The sign-in is read from storage once per user change. Without it no request is made: it would only come back 401.
   const ready = useMemo(() => isLaravelContextReady(getLaravelContext(user)), [user])

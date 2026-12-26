@@ -180,6 +180,7 @@ export const TALENT_CAPABILITY_PROGRESS_ACCESS_LINK = '/module/talent-management
 export const TALENT_MOBILITY_ACCESS_LINK = '/module/talent-management/mobility-and-succession'
 export const TALENT_OFFBOARDING_ACCESS_LINK = '/module/talent-management/offboarding'
 export const TALENT_ADMINISTRATION_ACCESS_LINK = '/module/talent-management/administration'
+export const TALENT_MY_INTERVIEWS_ACCESS_LINK = '/module/talent-management/my-interviews'
 
 export const AG_AGENT_DASHBOARD_ACCESS_LINK = '/module/agentic-ai/agent-dashboard'
 export const AG_CREATE_AGENT_ACCESS_LINK = '/module/agentic-ai/create-agent'
