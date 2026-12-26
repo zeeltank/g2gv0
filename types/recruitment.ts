@@ -189,6 +189,39 @@ export interface InterviewApi {
   cancel_reason?: string | null
   cancelled_by?: LaravelId | null
   cancelled_at?: string | null
+  /** Wave 2 (the schedule form): how it is held (`in_person`, `video` or `phone`), where to join, and what HR tells the panel. Absent from a server that has not been given the columns. */
+  mode?: string | null
+  meeting_link?: string | null
+  instructions?: string | null
+  /** Wave 2: who is on the interview and where each stands on the scorecard. Absent from a server that cannot say. */
+  participants?: InterviewParticipantApi[]
+}
+
+/** One person on an interview, as the Interviews list says it: a tick for a submitted scorecard, a dot for one still to come, a clock for one that is late. */
+export interface InterviewParticipantApi {
+  id: number
+  name: string
+  kind: string
+  /** `submitted`, `pending`, `did_not_attend`, `waived`. */
+  feedback_state: string
+  overdue: boolean
+}
+
+/** One interview of GET /pending-feedback on a server that can say who owes a scorecard: the schedule's own columns plus the people who owe one. */
+export interface PendingInterviewApi {
+  id: LaravelId
+  applicant_id?: LaravelId | null
+  job_id?: LaravelId | null
+  panel_id?: LaravelId | null
+  round_no?: number | null
+  interview_date?: string | null
+  time?: string | null
+  status?: string | null
+  job_title?: string | null
+  candidate_name?: string | null
+  panel_name?: string | null
+  pending_interviewers: Array<{ participant_id: number; user_id: number | null; name: string; kind: string; overdue: boolean }>
+  overdue: boolean
 }
 
 /** What POST /interview-schedules/{id}/cancel answers: the candidate goes back to Shortlisted only when this was their only interview on the calendar. */
@@ -449,6 +482,12 @@ export interface CandidateAssessmentResultApi {
   expires_at: string | null
   link_used: boolean
   answers: CandidateAssessmentAnswerApi[]
+  /** Which test of the plan this is and the pass mark (in percent) it was held to. Sent by a server that has the round-wise tests. */
+  round_no?: number
+  attempt_no?: number
+  pass_percent?: number | null
+  kind?: AssessmentKind | null
+  name?: string | null
 }
 
 /** How a hiring paper was written (decided when the invitation is sent). */
@@ -490,6 +529,29 @@ export interface AssessmentInviteApi {
   expires_at: string
   email_sent: boolean
   email_error: string | null
+  /** Sent by a server that has the round-wise tests: what the press did (a new sitting, a new link on the same one, or a retake) and which test and attempt it was. */
+  sitting_id?: number
+  mode?: 'new' | 'resend' | 'retake'
+  blueprint_id?: number
+  round_no?: number | null
+  attempt_no?: number | null
+  rounds_total?: number
+}
+
+/**
+ * ROUND-WISE TESTS. A job role has a PLAN of tests (Test 1 of N, Test 2 of N). 'simple' = a paper HR writes (multiple choice); 'competency' = a paper written once from the role's
+ * competencies. NULL = a template made before kinds existed (it is read as a competency test).
+ */
+export type AssessmentKind = 'simple' | 'competency'
+
+/** What the plan card shows of a test's paper. */
+export interface AssessmentPaperFiguresApi {
+  status: string
+  published: boolean
+  question_count: number
+  total_marks: number
+  /** Candidates have been sent this paper: it can only be copied, never changed. */
+  locked: boolean
 }
 
 export interface AssessmentBlueprintApi {
@@ -513,6 +575,21 @@ export interface AssessmentBlueprintApi {
   strategy_today?: AssessmentStrategy | 'none'
   /** Postings an invitation could match to this template (not deleted, carrying the role). 0 = it can never be used. */
   open_postings?: number
+  /** The plan, from a server that has the round-wise tests. */
+  round_no?: number
+  tests_in_plan?: number
+  kind?: AssessmentKind | null
+  /** THE pass mark, in percent. */
+  pass_percent?: number | null
+  weight?: number
+  /** "Move on automatically": a clear pass starts the next test. Nobody is rejected by it. */
+  auto_advance?: boolean
+  valid_days?: number
+  paper_test_id?: number | null
+  paper?: AssessmentPaperFiguresApi | null
+  /** Candidates sent this test: once there are any it can be paused but not removed or moved. */
+  sittings?: number
+  open_sittings?: number
 }
 
 export interface AssessmentBlueprintPayload {
@@ -523,9 +600,81 @@ export interface AssessmentBlueprintPayload {
   test_types: string[]
   question_count: number
   total_marks: number
-  qualification_marks: number
+  /** The pass mark in MARKS (the old screen). A server that has the round-wise tests takes `pass_percent` instead and works the marks out. */
+  qualification_marks?: number
   time_limit_minutes?: number | null
   is_active?: boolean
+  round_no?: number
+  kind?: AssessmentKind
+  pass_percent?: number
+  weight?: number
+  auto_advance?: boolean
+  valid_days?: number
+}
+
+/** One question of a hand-written paper, as the editor holds it and as the server stores it (multiple choice only). */
+export interface AssessmentPaperQuestionApi {
+  id?: number
+  format?: string
+  question_text: string
+  options: string[]
+  correct_option: string | null
+  max_score: number
+  /** What a question written from the role's competencies says it is about (null for one written by hand). */
+  about?: { item: string; competency: string | null; required_level: number | null } | null
+}
+
+export interface AssessmentPaperApi {
+  test_id: number
+  title: string | null
+  instructions: string | null
+  status: string
+  published: boolean
+  written_by: 'person' | 'model'
+  question_count: number
+  total_marks: number
+  test_total_marks: number
+  /** The questions add up to the test's total marks: only then can the paper be published. */
+  marks_match: boolean
+  /** Sat by a candidate: immutable. Saving it makes a new version. */
+  locked: boolean
+  questions: AssessmentPaperQuestionApi[]
+}
+
+export interface AssessmentPaperResponseApi {
+  blueprint_id: number
+  round_no: number
+  kind: AssessmentKind | null
+  total_marks: number
+  rounds_ready: boolean
+  paper: AssessmentPaperApi | null
+}
+
+export interface AssessmentPaperSavePayload {
+  title?: string
+  instructions?: string
+  questions: Array<{ question_text: string; options: string[]; correct_option: string; max_score: number }>
+}
+
+export interface AssessmentPaperResultApi {
+  paper: AssessmentPaperApi | null
+  copied?: boolean
+  published?: boolean
+  generated?: boolean
+}
+
+export interface AssessmentCopyPlanResultApi {
+  blueprint_ids: number[]
+  jobrole_id: number
+  papers_copied: number
+  papers_to_write: number
+}
+
+/** What HR can do with a row of the results: send the same link again, let them sit it again, or send the next test (a passed test whose next one has not gone out). */
+export interface CandidateAssessmentRowActionsApi {
+  resend: boolean
+  retake: boolean
+  next: { blueprint_id: number; round_no: number; title: string | null } | null
 }
 
 /** One row of the candidate-assessment report. */
@@ -556,6 +705,19 @@ export interface CandidateAssessmentRowApi {
   expires_at: string | null
   link_used: boolean
   application_status: string | null
+  /** From a server that has the round-wise tests: which test and attempt the row is, the pass mark it was held to (percent), and what HR can do with it. */
+  round_no?: number
+  attempt_no?: number
+  rounds_total?: number
+  kind?: AssessmentKind | null
+  blueprint_id?: number | null
+  pass_percent?: number | null
+  weight?: number | null
+  replaced?: boolean
+  actions?: CandidateAssessmentRowActionsApi
+  /** The shortlist decision (a server that has it); `needs_decision`: a person has to decide (derived: a test not passed, or a pass whose next test was not sent). */
+  decision?: { value: ShortlistDecision | null; label: string }
+  needs_decision?: boolean
 }
 
 export interface CandidateAssessmentSummaryApi {
@@ -567,6 +729,8 @@ export interface CandidateAssessmentSummaryApi {
   passed: number
   failed: number
   avg_percent: number | null
+  /** How many CANDIDATES wait for a person. Absent from a server that does not derive it. */
+  needs_decision?: number
 }
 
 export interface CandidateAssessmentReportApi {
@@ -576,6 +740,9 @@ export interface CandidateAssessmentReportApi {
   pagination: { page: number; per_page: number; total: number; last_page: number }
   statuses: string[]
   jobs: Array<{ id: number; title: string }>
+  rounds_ready?: boolean
+  queue_ready?: boolean
+  decisions?: Array<{ value: ShortlistDecision; label: string }>
 }
 
 /** A candidate the assessment could be sent to, and what stops it if anything. */
@@ -599,6 +766,9 @@ export interface InvitableApplicationApi {
    * choosing a template by hand.
    */
   blocked_reason: 'no_email' | 'no_posting' | 'no_jobrole' | 'no_blueprint' | null
+  /** From a server that has the round-wise tests: how many tests the role's plan has, and where this candidate stands in each. `blueprint_id` is then the NEXT test to send. */
+  rounds_total?: number
+  tests?: Array<{ blueprint_id: number; round_no: number; title: string | null; kind: AssessmentKind | null; status: string | null; qualified: boolean | null }>
 }
 
 /**
@@ -617,8 +787,10 @@ export interface AssessmentJobRoleApi {
   strategy?: AssessmentStrategy | 'none'
   /** Postings an invitation could match to a template for this role. */
   open_postings?: number
-  /** An active template already exists for the role (one per role). */
+  /** An active template already exists for the role. */
   has_template?: boolean
+  /** How many tests the role has set up, paused ones included (a server that has the round-wise tests): "2 tests set up". */
+  tests?: number
 }
 
 /** One row of the employee picker, from /competency/employee-options. */

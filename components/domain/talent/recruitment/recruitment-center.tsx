@@ -67,6 +67,7 @@ import {
 import { CancelInterviewDialog, type CancelInterviewTarget } from './cancel-interview-dialog'
 import { isHrAdmin } from '@/types/role'
 import { InterviewToolsDrawer } from './interview-tools-drawer'
+import { InterviewDebriefSheet } from '../interviews/interview-debrief-sheet'
 import { RecruitmentSignalsTab } from './recruitment-signals-tab'
 import { BulkRecruiterDialog } from './bulk-recruiter-dialog'
 import { BulkTagDialog } from './bulk-tag-dialog'
@@ -432,6 +433,9 @@ export function RecruitmentCenter() {
   )
   const [interviewTool, setInterviewTool] = useState<'panels' | 'feedback' | 'decision' | null>(null)
   const [decisionInterviewId, setDecisionInterviewId] = useState<string | null>(null)
+  // wave 2: the HR debrief of one interview ("Open brief and scorecards"), and where focus goes back to when it closes
+  const [debriefInterviewId, setDebriefInterviewId] = useState<number | null>(null)
+  const debriefFocus = useReturnFocus()
   const [selectedJobRecord, setSelectedJobRecord] = useState<(typeof jobRecords)[number] | null>(null)
   const [selectedInterviewRecord, setSelectedInterviewRecord] = useState<(typeof interviewRecords)[number] | null>(null)
   const [selectedOfferRecord, setSelectedOfferRecord] = useState<(typeof offerRecords)[number] | null>(null)
@@ -1538,13 +1542,25 @@ export function RecruitmentCenter() {
                     {interview.interviewers.length === 0 ? (
                       <span className="text-sm text-muted-foreground">—</span>
                     ) : (
-                      <div className="flex -space-x-1" title={interview.interviewers.join(', ')}>
-                        {interview.interviewers.map((name, i) => (
-                          <div key={i} className="size-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold border-2 border-card" aria-hidden="true">
-                            {initialsOf(name)}
-                          </div>
-                        ))}
-                        <span className="sr-only">{interview.interviewers.join(', ')}</span>
+                      <div>
+                        <div className="flex -space-x-1" title={interview.interviewers.join(', ')}>
+                          {interview.interviewers.map((name, i) => (
+                            <div key={i} className="size-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold border-2 border-card" aria-hidden="true">
+                              {initialsOf(name)}
+                            </div>
+                          ))}
+                          <span className="sr-only">{interview.interviewers.join(', ')}</span>
+                        </div>
+                        {/* wave 2: where each interviewer stands on the scorecard, in words (never a colour alone): submitted, still to come, or late. Absent from a server that cannot say. */}
+                        {interview.participants.length > 0 && (
+                          <ul className="mt-1 space-y-0.5" aria-label="Scorecards">
+                            {interview.participants.map((person) => (
+                              <li key={person.id} className="text-xs text-muted-foreground">
+                                {person.name}: {person.feedbackState === 'submitted' ? 'submitted' : person.feedbackState === 'did_not_attend' ? 'did not attend' : person.feedbackState === 'waived' ? 'not asked' : person.overdue ? 'overdue' : 'not yet'}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
                     )}
                   </TableCell>
@@ -1563,13 +1579,14 @@ export function RecruitmentCenter() {
                         aria-label={`Actions for the interview with ${interview.candidateName}`}
                         className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
                         // The row's own menu button is remembered as the menu opens (by pointer or by key), so that closing "Cancel interview" gives focus back to it and not to whatever had it before.
-                        onPointerDown={(event) => cancelFocus.remember(event.currentTarget)}
-                        onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') cancelFocus.remember(event.currentTarget) }}
+                        onPointerDown={(event) => { cancelFocus.remember(event.currentTarget); debriefFocus.remember(event.currentTarget) }}
+                        onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') { cancelFocus.remember(event.currentTarget); debriefFocus.remember(event.currentTarget) } }}
                       >
                         <MoreHorizontal className="size-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent>
-                        <DropdownMenuItem onClick={() => setInterviewTool('feedback')}>Submit feedback</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => { setDecisionInterviewId(interview.id); setInterviewTool('feedback') }}>Submit feedback</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setDebriefInterviewId(Number(interview.id))}>Open brief and scorecards</DropdownMenuItem>
                         {/* A cancelled interview never took place: it takes no hiring decision and is not moved to another day (a new interview is scheduled instead). */}
                         {interview.status !== 'Cancelled' && <DropdownMenuItem onClick={() => { setDecisionInterviewId(interview.id); setInterviewTool('decision') }}>Hiring decision</DropdownMenuItem>}
                         {interview.status !== 'Cancelled' && <DropdownMenuItem onClick={() => { setSelectedInterviewRecord(interviewRecordOf(interview.id)); setActiveAction('interview-edit') }}>Reschedule</DropdownMenuItem>}
@@ -1693,6 +1710,7 @@ export function RecruitmentCenter() {
       <RecruitmentActionDrawer action={activeAction} jobs={jobs} jobRecords={jobRecords} peopleById={peopleById} candidates={candidates} selectedJob={selectedJobRecord} selectedInterview={selectedInterviewRecord} selectedOffer={selectedOfferRecord} preselectedCandidate={interviewCandidate} onClose={() => { setActiveAction(null); setSelectedJobRecord(null); setSelectedInterviewRecord(null); setSelectedOfferRecord(null); setInterviewCandidate(null) }} onSaved={refresh} onEditJob={() => setActiveAction('job-edit')} />
       <InterviewToolsDrawer open={Boolean(interviewTool)} mode={interviewTool ?? 'panels'} interviewId={decisionInterviewId} jobs={jobs} candidates={candidates} onClose={() => { setInterviewTool(null); setDecisionInterviewId(null) }} onSaved={refresh} />
       {/* Cancel interview: drawn only while it is wanted, so it starts empty each time. When the server has cancelled it, the interviews and the application are asked for again (the candidate may have gone back to Shortlisted). */}
+      <InterviewDebriefSheet interviewId={debriefInterviewId} onClose={() => setDebriefInterviewId(null)} onCloseAutoFocus={debriefFocus.onCloseAutoFocus} />
       {cancelling && <CancelInterviewDialog interview={cancelling} onClose={() => setCancelling(null)} onCancelled={refresh} onCloseAutoFocus={cancelFocus.onCloseAutoFocus} />}
       {/* The bulk dialogs on the ticked candidates: drawn only while open, so each starts fresh. A success asks the list again (hooks/use-recruitment-bulk.ts). */}
       {bulkDialog === 'recruiter' && <BulkRecruiterDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} onCloseAutoFocus={bulkFocus.onCloseAutoFocus} />}

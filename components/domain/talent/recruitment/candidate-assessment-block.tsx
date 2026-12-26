@@ -38,9 +38,12 @@ import type { CandidateAssessmentResultApi, LaravelId } from '@/types/recruitmen
 function CandidateAssessmentCard({
   applicationId,
   candidateStage,
+  roundNo,
 }: {
   applicationId: LaravelId
   candidateStage?: string
+  /** The test (Test 1, Test 2 ...) whose result is shown; absent = the last one the candidate sat. */
+  roundNo?: number
 }) {
   const [result, setResult] = useState<CandidateAssessmentResultApi | null>(null)
   const [loading, setLoading] = useState(true)
@@ -55,12 +58,12 @@ function CandidateAssessmentCard({
    */
   const refresh = useCallback(async () => {
     try {
-      setResult(await recruitmentService.getAssessment(applicationId))
+      setResult(await recruitmentService.getAssessment(applicationId, roundNo))
       setError(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The assessment could not be loaded.')
     }
-  }, [applicationId])
+  }, [applicationId, roundNo])
 
   /*
    * Every setState here happens AFTER an await, deliberately.
@@ -76,7 +79,7 @@ function CandidateAssessmentCard({
 
     void (async () => {
       try {
-        const data = await recruitmentService.getAssessment(applicationId)
+        const data = await recruitmentService.getAssessment(applicationId, roundNo)
         if (cancelled) return
         setResult(data)
         setError(null)
@@ -91,7 +94,7 @@ function CandidateAssessmentCard({
     return () => {
       cancelled = true
     }
-  }, [applicationId])
+  }, [applicationId, roundNo])
 
   async function invite() {
     setInviting(true)
@@ -145,7 +148,7 @@ function CandidateAssessmentCard({
       <div className="mb-3 flex items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-sm font-semibold">
           <ClipboardCheck className="size-4 text-muted-foreground" aria-hidden="true" />
-          Assessment
+          {result?.round_no ? `Test ${result.round_no}${(result.attempt_no ?? 1) > 1 ? ` · attempt ${result.attempt_no}` : ''}` : 'Assessment'}
         </p>
         {result?.status && (
           <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
@@ -215,7 +218,12 @@ function CandidateAssessmentCard({
               <Progress value={result.percent ?? 0} />
 
               <p className="text-[11px] text-muted-foreground">
-                {result.qualification_marks !== null ? (
+                {result.pass_percent !== null && result.pass_percent !== undefined ? (
+                  <>
+                    Pass mark {result.pass_percent}% (fixed when this test was sent)
+                    {result.percent !== null ? ` · scored ${result.percent}%` : ''}
+                  </>
+                ) : result.qualification_marks !== null ? (
                   <>
                     Pass mark {result.qualification_marks} of {result.max_score}
                     {result.percent !== null ? ` · scored ${result.percent}%` : ''}
@@ -225,9 +233,14 @@ function CandidateAssessmentCard({
                 )}
               </p>
 
-              {result.qualified === true && (
+              {result.qualified === true && !result.round_no && (
                 <p className="text-[11px] text-success">
                   Qualifying moved this application to Interview Scheduled automatically.
+                </p>
+              )}
+              {result.qualified === true && Boolean(result.round_no) && (
+                <p className="text-[11px] text-success">
+                  Passed. A clear pass sends the next test by itself, and after the last test records Move to interview. A pass close to the bar waits for you.
                 </p>
               )}
               {result.qualified === false && (
@@ -307,6 +320,8 @@ function CandidateAssessmentCard({
                   <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
                   Writing…
                 </>
+              ) : result.round_no && result.qualified === true ? (
+                'Send the next test'
               ) : (
                 'Send a new assessment'
               )}
@@ -327,7 +342,9 @@ function CandidateAssessmentCard({
               </Button>
             )}
             <span className="text-[10px] text-muted-foreground">
-              Sending a new one invalidates the previous link.
+              {result.round_no
+                ? 'A test that was sent and not finished gets a new link and keeps its progress. A finished test is only sent again from Results, with Retake.'
+                : 'Sending a new one invalidates the previous link.'}
             </span>
           </div>
         </div>
@@ -350,16 +367,19 @@ export function CandidateAssessmentBlock({
   applicationId,
   candidateStage,
   onStageChanged,
+  roundNo,
 }: {
   applicationId: LaravelId
   candidateStage?: string
   /** A shortlist decision moved the application to another stage: the screen that lists it can read it again. */
   onStageChanged?: () => void
+  /** Show this test (Test 1, Test 2 ...) rather than the last one the candidate sat: the Results list opens the row's own test. */
+  roundNo?: number
 }) {
   return (
     <div className="flex flex-col gap-4">
       <CandidateReportSection applicationId={applicationId} onStageChanged={onStageChanged} />
-      <CandidateAssessmentCard applicationId={applicationId} candidateStage={candidateStage} />
+      <CandidateAssessmentCard applicationId={applicationId} candidateStage={candidateStage} roundNo={roundNo} />
     </div>
   )
 }

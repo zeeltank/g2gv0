@@ -7,7 +7,8 @@
  * opens that interview's brief inside this same screen, with a Back button: there is no second address. A search box (the shared filter row) narrows the rows by candidate or role.
  *
  * Every part is its own answer: loading, a failure that offers "Try again", "You are not on any interview yet.", and a server that does not have the screen yet.
- * Read-only: nothing here changes an interview. The scorecard arrives in the next release.
+ * Nothing here changes an interview. Wave 2: a row says where the person stands on the scorecard in WORDS ("Scorecard due", "Scorecard overdue", "Scorecard submitted"), and the line under
+ * the heading says how many are due; the scorecard itself is filled in inside the brief.
  */
 
 import * as React from 'react'
@@ -31,7 +32,7 @@ function InterviewRow({ row, onOpen }: { row: MyInterviewRow; onOpen: (interview
 
   return (
     <li data-interview-id={row.interview_id}>
-      <RowShell onSelect={() => onOpen(row.interview_id)} ariaLabel={`${row.candidate_name}, ${detail}, ${when}, ${row.status}. Open the brief.`}>
+      <RowShell onSelect={() => onOpen(row.interview_id)} ariaLabel={`${row.candidate_name}, ${detail}, ${when}, ${row.status}${row.overdue ? ', scorecard overdue' : row.feedback_due ? ', scorecard due' : ''}. Open the brief.`}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-foreground">{row.candidate_name}</p>
@@ -40,6 +41,7 @@ function InterviewRow({ row, onOpen }: { row: MyInterviewRow; onOpen: (interview
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="text-xs tabular-nums text-muted-foreground">{when}</span>
             <StatusBadge variant={STATUS_VARIANT[row.status_key]}>{row.status}</StatusBadge>
+            {row.overdue ? <StatusBadge variant="warning">Scorecard overdue</StatusBadge> : row.feedback_due ? <StatusBadge variant="primary">Scorecard due</StatusBadge> : row.feedback_state === 'submitted' ? <StatusBadge variant="success">Scorecard submitted</StatusBadge> : null}
           </div>
         </div>
       </RowShell>
@@ -68,6 +70,11 @@ function List({ list, onOpen }: { list: MyInterviewList; onOpen: (interviewId: n
 
   return (
     <div className="space-y-4">
+      {list.counts.feedback_due ? (
+        <p role="status" className="rounded-lg border border-border bg-card px-4 py-2 text-sm text-foreground" data-testid="feedback-due">
+          {list.counts.feedback_due === 1 ? 'You still owe 1 scorecard.' : `You still owe ${list.counts.feedback_due} scorecards.`}
+        </p>
+      ) : null}
       <DashboardFilters
         fields={[]}
         ariaLabel="Search my interviews"

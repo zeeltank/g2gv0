@@ -181,15 +181,18 @@ export function MyTalent() {
   const lastDay = formatDay(exit?.last_working_day)
   const jobs = data?.internal_jobs_open ?? 0
   const upcomingInterviews = data?.interviews?.upcoming ?? 0
+  // wave 2: the scorecards the person still owes (their interview is over and nothing of theirs is in). Absent from a server that cannot say.
+  const scorecardsDue = data?.interviews?.feedback_due ?? 0
 
   return (
     <div className="w-full max-w-3xl pb-12">
       {header}
       <div className="divide-y divide-border border-y border-border">
-        {upcomingInterviews > 0 ? (
+        {upcomingInterviews > 0 || scorecardsDue > 0 ? (
           <Row title="My interviews" link={linkTo(TALENT_MY_INTERVIEWS_ACCESS_LINK, 'Open my interviews')}>
-            <p className="text-foreground">{upcomingInterviews} upcoming</p>
-            <p>Open one to read about the candidate before you meet them.</p>
+            {upcomingInterviews > 0 ? <p className="text-foreground">{upcomingInterviews} upcoming</p> : null}
+            {scorecardsDue > 0 ? <p className="text-foreground">{scorecardsDue === 1 ? '1 scorecard due' : `${scorecardsDue} scorecards due`}</p> : null}
+            <p>Open one to read about the candidate before you meet them{scorecardsDue > 0 ? ' or to give your scorecard' : ''}.</p>
           </Row>
         ) : null}
 

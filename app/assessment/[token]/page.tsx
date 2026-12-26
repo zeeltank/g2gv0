@@ -10,8 +10,10 @@ import {
 } from '@/components/domain/competency/assessment-paper'
 import {
   assessmentApi,
+  ANSWERS_NOTICE,
   CareersError,
   formatDeadline,
+  testPlace,
   type CandidateAssessment,
 } from '@/lib/careers-api'
 
@@ -205,6 +207,12 @@ export default function CandidateAssessmentPage({
                 {paper.organisation}
               </p>
             )}
+            {testPlace(paper.round) && (
+              <p className="text-sm font-medium text-foreground" data-testid="test-place">
+                {testPlace(paper.round)}
+                {paper.round?.name ? ` · ${paper.round.name}` : ''}
+              </p>
+            )}
             <h1 className="text-xl font-semibold">
               {paper.candidate_name ? `${paper.candidate_name}, here is your assessment` : 'Your assessment'}
             </h1>
@@ -264,6 +272,10 @@ export default function CandidateAssessmentPage({
                       : ''}
               </span>
             </div>
+
+            <p className="text-xs text-muted-foreground" data-testid="answers-notice">
+              {ANSWERS_NOTICE}
+            </p>
 
             <p className="text-xs text-muted-foreground">
               {answeredCount < questions.length

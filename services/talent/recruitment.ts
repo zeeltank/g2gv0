@@ -11,11 +11,13 @@ import type {
   JobApplicationApi, JobPostingApi, JobPostingListResponse, LaravelId, RequisitionPage,
   OfferAcceptResultApi, OfferTemplateApi, ScreeningResultApi, TalentItemResponse, TalentListResponse, TalentOfferApi,
   TeamOverviewApi,
-  AssessmentBlueprintApi, AssessmentBlueprintPayload, AssessmentInviteApi, AssessmentJobRoleApi,
+  AssessmentBlueprintApi, AssessmentBlueprintPayload, AssessmentCopyPlanResultApi, AssessmentInviteApi, AssessmentJobRoleApi, AssessmentPaperResponseApi, AssessmentPaperResultApi, AssessmentPaperSavePayload,
   CandidateAssessmentResultApi, EmployeeOptionApi,
   CandidateAssessmentReportApi, InvitableApplicationApi,
-  CandidateReportApi, ShortlistDecisionPayload, ShortlistDecisionResultApi,
+  CandidateReportApi, ShortlistDecisionPayload, ShortlistDecisionResultApi, PendingInterviewApi,
 } from '@/types/recruitment'
+import type { InterviewTransport, ParticipantAction } from '@/types/my-interviews'
+import { interviewDebriefService } from './interview-debrief'
 
 function contextParams(extra?: Record<string, string>) {
   const context = getLaravelContext()
@@ -308,8 +310,17 @@ export const recruitmentService = {
   createFeedback(data: FeedbackPayload) {
     return apiClient.post<{ status: boolean; message: string }>('/evaluation', { ...data, ...contextParams() })
   },
+  /**
+   * Every piece of feedback of the organisation. The server answers 404 "No feedback found" for an organisation that has none yet: that is an EMPTY list, not a failure (it used to
+   * break the interview drawer's Promise.all, which loads the panels, the interviewers and this together, for a tenant with no feedback).
+   */
   async getFeedback() {
-    return (await apiClient.get<{ status: boolean; data?: FeedbackApi[] }>('/feedback', contextParams())).data ?? []
+    try {
+      return (await apiClient.get<{ status: boolean; data?: FeedbackApi[] }>('/feedback', contextParams())).data ?? []
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) return []
+      throw cause
+    }
   },
   getCandidateFeedback(candidateId: LaravelId) {
     return apiClient.get<{ status: boolean; data?: FeedbackApi }>(`/feedback/${candidateId}`, contextParams())
@@ -330,6 +341,33 @@ export const recruitmentService = {
       if (cause instanceof Error && 'status' in cause && cause.status === 404) return []
       throw cause
     }
+  },
+  /**
+   * The interviews that have somebody who still owes a scorecard (wave 2: one row per interview, with `pending_interviewers`). `null` when the server is the older kind that lists every
+   * interview that is not Completed and cannot say who owes what (it never says `tracks_scorecards`, and answers 404 for "none"): the drawer then keeps the form it always had. An empty
+   * list from a server that DOES say it can tell is "nobody owes anything".
+   */
+  async getPendingScorecards(): Promise<PendingInterviewApi[] | null> {
+    try {
+      const result = await apiClient.get<{ status: boolean; data?: unknown[]; tracks_scorecards?: boolean }>('/pending-feedback', contextParams())
+      if (result.tracks_scorecards !== true) return null
+      return (Array.isArray(result.data) ? result.data : []) as PendingInterviewApi[]
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) return null
+      throw cause
+    }
+  },
+  /** The debrief of one interview for HR: who is on it, where each person stands, every submitted scorecard (GET /interview-schedules/{id}/brief). */
+  getInterviewDebrief(interviewId: number) {
+    return interviewDebriefService.get(interviewId)
+  },
+  /** HR acts on one person's scorecard: send it back, excuse the person, or ask them again. */
+  actOnInterviewer(interviewId: number, participantId: number, action: ParticipantAction, note?: string) {
+    return interviewDebriefService.act(interviewId, participantId, action, note)
+  },
+  /** HR typing a scorecard for somebody on the panel, as a transport for the shared form. */
+  scorecardTransportFor(interviewId: number, participantId: number): InterviewTransport {
+    return interviewDebriefService.transportFor(interviewId, participantId)
   },
   recordDecision(interviewId: LaravelId, decision: 'hired' | 'rejected', notes?: string) {
     return apiClient.post<{ status: boolean; message: string }>(`/interviews/${interviewId}/decision`, {
@@ -383,10 +421,10 @@ export const recruitmentService = {
    * Returns null when they have not been invited — a normal state, not an
    * error, so the caller renders an invite prompt rather than a failure.
    */
-  async getAssessment(applicationId: LaravelId) {
+  async getAssessment(applicationId: LaravelId, roundNo?: number) {
     const result = await apiClient.get<{ status: number; data: CandidateAssessmentResultApi | null }>(
       `/talent/applications/${applicationId}/assessment`,
-      contextParams(),
+      contextParams(roundNo ? { round_no: String(roundNo) } : undefined),
     )
     return result.data ?? null
   },
@@ -428,10 +466,10 @@ export const recruitmentService = {
    * Slow by nature — the model writes the questions before this returns — so
    * callers must show progress rather than assume it is instant.
    */
-  async inviteAssessment(applicationId: LaravelId, blueprintId?: number) {
+  async inviteAssessment(applicationId: LaravelId, blueprintId?: number, options?: { retake?: boolean }) {
     return apiClient.post<{ status: number; message: string; data: AssessmentInviteApi }>(
       `/talent/applications/${applicationId}/assessment/invite`,
-      { ...contextParams(), ...(blueprintId ? { blueprint_id: blueprintId } : {}) },
+      { ...contextParams(), ...(blueprintId ? { blueprint_id: blueprintId } : {}), ...(options?.retake ? { retake: true } : {}) },
     )
   },
 
@@ -447,11 +485,20 @@ export const recruitmentService = {
     search?: string
     page?: number
     per_page?: number
+    /** Test 1, Test 2 ... (round-wise tests). */
+    round_no?: string
+    /** `needs_decision`: only the candidates a person has to decide for. */
+    queue?: string
+    /** `none` | `advance` | `hold` | `decline`. */
+    decision?: string
   }) {
     const query: Record<string, string> = {}
     if (params?.status) query.status = params.status
     if (params?.outcome) query.outcome = params.outcome
     if (params?.job_id) query.job_id = params.job_id
+    if (params?.round_no) query.round_no = params.round_no
+    if (params?.queue) query.queue = params.queue
+    if (params?.decision) query.decision = params.decision
     if (params?.search) query.search = params.search
     if (params?.page) query.page = String(params.page)
     if (params?.per_page) query.per_page = String(params.per_page)
@@ -475,7 +522,7 @@ export const recruitmentService = {
   },
 
   async getAssessmentBlueprints() {
-    return apiClient.get<{ status: number; data: AssessmentBlueprintApi[]; test_types: Record<string, string> }>(
+    return apiClient.get<{ status: number; data: AssessmentBlueprintApi[]; test_types: Record<string, string>; rounds_ready?: boolean; max_tests?: number }>(
       '/talent/assessment/blueprints',
       contextParams(),
     )
@@ -488,9 +535,74 @@ export const recruitmentService = {
     )
   },
 
+  /** Remove a test; one that candidates were sent is PAUSED instead and the answer says so (`data.paused`). */
   async deleteAssessmentBlueprint(id: number) {
-    return apiClient.delete<{ status: number; message: string }>(
+    return apiClient.delete<{ status: number; message: string; data?: { id: number; paused?: boolean; removed?: boolean } }>(
       `/talent/assessment/blueprints/${id}`,
+      contextParams(),
+    )
+  },
+
+  /** Pause a test (nobody new is sent it) or resume it. */
+  async pauseAssessmentBlueprint(id: number, paused: boolean) {
+    return apiClient.post<{ status: number; message: string; data: { id: number; is_active: boolean } }>(
+      `/talent/assessment/blueprints/${id}/pause`,
+      { ...contextParams(), paused },
+    )
+  },
+
+  /** Put a role's tests in a new order (every test once). Refused once candidates were sent any test of the plan. */
+  async reorderAssessmentPlan(jobroleId: number, order: number[]) {
+    return apiClient.post<{ status: number; message: string; data: { jobrole_id: number; order: number[] } }>(
+      '/talent/assessment/blueprints/reorder',
+      { ...contextParams(), jobrole_id: jobroleId, order },
+    )
+  },
+
+  /** The paper of a test (HR only: it carries the answer key). `paper` is null when the test has none yet. */
+  async getAssessmentPaper(blueprintId: number) {
+    return apiClient.get<{ status: number; data: AssessmentPaperResponseApi }>(
+      `/talent/assessment/blueprints/${blueprintId}/paper`,
+      contextParams(),
+    )
+  },
+
+  /** Save the paper HR wrote as a DRAFT (a paper candidates have sat is saved as a new version: `data.copied`). */
+  async saveAssessmentPaper(blueprintId: number, payload: AssessmentPaperSavePayload) {
+    return apiClient.post<{ status: number; message: string; data: AssessmentPaperResultApi }>(
+      `/talent/assessment/blueprints/${blueprintId}/paper`,
+      { ...payload, ...contextParams() },
+    )
+  },
+
+  /** Write ONE paper for a competency test now, from the role's competencies (one model call), so HR can review it before candidates are sent it. */
+  async generateAssessmentPaper(blueprintId: number) {
+    return apiClient.post<{ status: number; message: string; data: AssessmentPaperResultApi }>(
+      `/talent/assessment/blueprints/${blueprintId}/paper`,
+      { ...contextParams(), generate: true },
+    )
+  },
+
+  /** Publish the paper: from now on it is the one every candidate of the test sits. The marks must add up to the test's total. */
+  async publishAssessmentPaper(blueprintId: number) {
+    return apiClient.post<{ status: number; message: string; data: AssessmentPaperResultApi }>(
+      `/talent/assessment/blueprints/${blueprintId}/paper/publish`,
+      contextParams(),
+    )
+  },
+
+  /** Copy a role's whole plan, papers included, to another role of the organisation that has no test yet. */
+  async copyAssessmentPlan(blueprintId: number, toJobroleId: number) {
+    return apiClient.post<{ status: number; message: string; data: AssessmentCopyPlanResultApi }>(
+      `/talent/assessment/blueprints/${blueprintId}/copy-plan`,
+      { ...contextParams(), to_jobrole_id: toJobroleId },
+    )
+  },
+
+  /** Decide a finished sitting again, with the pass mark frozen on it (audited). */
+  async reevaluateAssessment(sittingId: number) {
+    return apiClient.post<{ status: number; message: string; data: { sitting_id: number; status: string; qualified: boolean | null; percent: number | null; pass_percent: number | null; awaiting: number; follow_up: string | null } }>(
+      `/talent/assessment/sittings/${sittingId}/re-evaluate`,
       contextParams(),
     )
   },

@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +15,7 @@ import { recruitmentService } from '@/services/talent'
 import type { FeedbackApi, FeedbackPayload, InterviewerApi, InterviewPanelApi } from '@/types/recruitment'
 import type { Candidate, JobOpening } from './recruitment-data'
 import { isCancelledInterview } from './recruitment-format'
+import { FeedbackSubmitPanel, ScorecardsInLine, type FeedbackWorld } from '../interviews/feedback-submit-panel'
 
 /** A visible label over a control. A placeholder is not one: it disappears as soon as someone types. */
 function Field({ id, label, className, children }: { id: string; label: string; className?: string; children: React.ReactNode }) {
@@ -45,6 +46,9 @@ interface Props {
 export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs, onClose, onSaved }: Props) {
   const [panelTab, setPanelTab] = useState<'create' | 'view'>('create')
   const [feedbackTab, setFeedbackTab] = useState<'submit' | 'view'>('submit')
+  // Wave 2: the "Submit Feedback" tab draws the shared scorecard form on a server that keeps scorecards, and the form it always had on one that does not. The panel says which; until it does, the old form is assumed.
+  const [legacyShown, setLegacyShown] = useState(true)
+  const onWorld = useCallback((world: FeedbackWorld) => setLegacyShown(world !== 'scorecards'), [])
   const [panels, setPanels] = useState<InterviewPanelApi[]>([])
   const [interviewers, setInterviewers] = useState<InterviewerApi[]>([])
   // The people the hiring team lets onto a panel (Administration > Hiring team) are listed first under their own heading; everybody else follows, in the order the server sent.
@@ -219,7 +223,7 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
       <SheetContent side="right" className="flex h-full w-full flex-col overflow-hidden p-0 sm:max-w-2xl">
         <SheetHeader className="border-b p-6 pr-12">
           <SheetTitle>{mode === 'panels' ? 'Interview panels' : mode === 'feedback' ? 'Submit interview feedback' : 'Record hiring decision'}</SheetTitle>
-          <SheetDescription>{mode === 'panels' ? 'Create and manage the panels available for interview scheduling.' : mode === 'feedback' ? 'Scores must be between 1 and 10.' : 'Record the manager decision and supporting notes.'}</SheetDescription>
+          <SheetDescription>{mode === 'panels' ? 'Create and manage the panels available for interview scheduling.' : mode === 'feedback' ? (legacyShown || feedbackTab === 'view' ? 'Scores must be between 1 and 10.' : 'Rate what you saw in the interview and give your recommendation.') : 'Record the manager decision and supporting notes.'}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 overflow-y-auto p-6">
 
@@ -382,7 +386,7 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
               View Feedback
             </button>
           </div>
-          {feedbackTab === 'submit' && <div className="grid gap-4 sm:grid-cols-2">
+          {feedbackTab === 'submit' && <FeedbackSubmitPanel interviewId={interviewId ?? null} onWorld={onWorld} onSaved={onSaved} legacy={<div className="grid gap-4 sm:grid-cols-2">
             <Field id="fb-candidate" label="Candidate">
               <Select id="fb-candidate" value={values.candidate_id ?? ''} onChange={(value) => set('candidate_id', value)} options={[
                 { label: 'Select candidate', value: '' }, ...candidates.map((candidate) => ({ label: candidate.name, value: candidate.id })),
@@ -419,7 +423,7 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
             <Field id="fb-comments" label="Additional comments (optional)" className="sm:col-span-2">
               <Textarea id="fb-comments" value={values.comments ?? ''} onChange={(event) => set('comments', event.target.value)} />
             </Field>
-          </div>}
+          </div>} />}
           {feedbackTab === 'view' && (
             <div className="space-y-4">
               {/* The one filter row, inside a drawer: the search and the dropdown only (no "More filters": a popover inside a drawer fights the drawer's focus trap). */}
@@ -499,6 +503,8 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
           </div>
         ) : (
           <div className="space-y-4">
+            {/* wave 2: how many scorecards are in. A soft line, never a block: the decision is recorded either way. */}
+            {interviewId ? <ScorecardsInLine interviewId={interviewId} /> : null}
             <Field id="dc-decision" label="Decision">
               <Select id="dc-decision" value={values.decision ?? ''} onChange={(value) => set('decision', value)} options={[
                 { label: 'Select decision', value: '' },
@@ -514,7 +520,7 @@ export function InterviewToolsDrawer({ open, mode, interviewId, candidates, jobs
 
         {error && <p className="mt-4 text-sm font-medium text-destructive">{error}</p>}
         </div>
-        <SheetFooter className={`border-t p-6 ${(mode === 'panels' && panelTab === 'view') || (mode === 'feedback' && feedbackTab === 'view') ? '[&>button:last-child]:hidden' : ''}`}>
+        <SheetFooter className={`border-t p-6 ${(mode === 'panels' && panelTab === 'view') || (mode === 'feedback' && (feedbackTab === 'view' || !legacyShown)) ? '[&>button:last-child]:hidden' : ''}`}>
           <Button variant="outline" onClick={closeDrawer}>Close</Button>
           <Button disabled={saving} onClick={() => void submit()}>{saving ? 'Saving…' : mode === 'panels' ? editingPanelId ? 'Update panel' : 'Create panel' : mode === 'feedback' ? editingFeedbackId ? 'Update feedback' : 'Submit feedback' : 'Save decision'}</Button>
         </SheetFooter>

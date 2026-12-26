@@ -3,11 +3,15 @@
 /**
  * An interview's brief: what a person on the panel reads about the candidate before they meet them (Talent interviewer programme, wave 1, 26 Dec 2026).
  *
- * Read-only, and the candidate is shown the way an INTERVIEWER may see them: the interview's facts, a summary of the candidate, the resume (a short-lived link, opened on request), the CV
- * screening summary, every test as a BAND with the competency gaps and some questions to ask, the shortlist decision and the panel. There is no mark, no salary, no e-mail, no mobile, no
- * note and no other interviewer's view anywhere on it, because the server does not send them and this screen draws only the fields it names. The scorecard arrives in the next release.
+ * The candidate is shown the way an INTERVIEWER may see them: the interview's facts, a summary of the candidate, the resume (a short-lived link, opened on request), the CV screening summary,
+ * every test as a BAND with the competency gaps and some questions to ask, the shortlist decision and the panel. There is no mark, no salary, no e-mail, no mobile and no note anywhere on
+ * it, because the server does not send them and this screen draws only the fields it names.
  *
- * Order, top to bottom: the interview, the candidate, the resume, the screening summary, the tests, the shortlist decision, the panel, one quiet line.
+ * WAVE 2 (the scorecard): the person's OWN scorecard for this interview is at the foot (a draft that saves itself, Submit, a short amend window, "I did not attend"), and under it the OTHER
+ * interviewers: a COUNT ("2 of 3 interviewers have submitted") until the person's own scorecard is in, and only then their scorecards, because the server decides that and sends nothing
+ * before. The shortlist decision's reason and who decided it appear the same way: after the person's own scorecard.
+ *
+ * Order, top to bottom: the interview, the candidate, the resume, the screening summary, the tests, the shortlist decision, the panel, your scorecard, the other interviewers.
  * Every part is its own answer: a part the server sent nothing for says so in a sentence, and a brief that cannot be loaded says that and offers a way back.
  */
 
@@ -17,7 +21,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { describeMyTalentFailure, myInterviewsService } from '@/services/talent/me'
-import type { BriefRound, InterviewFacts, InterviewerPack, MyInterviewBrief } from '@/types/my-interviews'
+import type { BriefRound, InterviewFacts, InterviewerPack, MyInterviewBrief, OthersBlock } from '@/types/my-interviews'
 import type { CandidateAssessmentCompetencyApi } from '@/types/recruitment'
 import { MyEmpty, MyError, MyFacts, MyLoading, MySection, formatDay } from '../my-talent-shared'
 import { AssessmentCompetencyBars } from '../recruitment/assessment-competency-bars'
@@ -34,11 +38,13 @@ import {
   testWords,
   whenWords,
 } from './interview-format'
+import { InterviewScorecardForm } from './interview-scorecard-form'
 import { openBlankTab, sendTabTo } from './open-resume'
+import { levelWords, othersCountWords, recommendationWords } from './scorecard-format'
 import { useMyInterviewBrief } from './use-my-interviews'
 
-/** The sentence under the brief: the scorecard is not here yet. */
-export const SCORECARD_LINE = 'Your scorecard opens here in the next release.'
+/** The sentence where the scorecard would be on a server that cannot keep scorecards yet (an older one): the brief is still read-only and complete. */
+export const SCORECARD_UNAVAILABLE_LINE = 'Your scorecard is not available on this server yet.'
 
 /* ------------------------------------------------------------------ *
  * Parts
@@ -314,9 +320,15 @@ function DecisionSection({ pack }: { pack: InterviewerPack }) {
   // a server that has no shortlist decision yet sends none: the screen draws nothing for it
   if (!pack.verdict) return null
 
+  const { reason, decided_by: decidedBy, decided_on: decidedOn } = pack.verdict
+  const when = formatDay(decidedOn)
+
   return (
     <MySection title="Shortlist decision">
       <p className="text-sm text-foreground">{decisionWords(pack.verdict)}</p>
+      {/* the server sends these only once the person's own scorecard is in */}
+      {decidedBy || when ? <p className="mt-1 text-sm text-muted-foreground">{[decidedBy ? `Decided by ${decidedBy}` : null, when ? `on ${when}` : null].filter(Boolean).join(' ')}</p> : null}
+      {reason ? <p className="mt-2 whitespace-pre-line text-sm text-foreground">Reason: {reason}</p> : null}
     </MySection>
   )
 }
@@ -340,6 +352,70 @@ function PanelSection({ facts }: { facts: InterviewFacts }) {
   )
 }
 
+/** The person's own scorecard. A server that cannot keep scorecards sends none: the sentence says so and the brief stays complete. */
+function ScorecardSection({ brief, interviewId, onSubmitted }: { brief: MyInterviewBrief; interviewId: number; onSubmitted: () => void }) {
+  const transport = React.useMemo(() => myInterviewsService.transport(interviewId), [interviewId])
+  const card = brief.my_scorecard
+
+  if (card === null) {
+    return (
+      <MySection title="Your scorecard">
+        <p className="text-sm text-muted-foreground">{SCORECARD_UNAVAILABLE_LINE}</p>
+      </MySection>
+    )
+  }
+
+  return (
+    <MySection title="Your scorecard" description="Rate what you saw in this interview. It saves as you type; nobody else sees it until you submit it.">
+      <InterviewScorecardForm scorecard={card} transport={transport} onSubmitted={onSubmitted} />
+    </MySection>
+  )
+}
+
+/** The other interviewers: a count, and only after the person's own scorecard is in, their scorecards (names and words, no marks and no addresses). */
+function OthersSection({ others }: { others: OthersBlock | null }) {
+  if (others === null) return null
+
+  return (
+    <MySection title="The other interviewers" description="You see what the others wrote once you have submitted your own.">
+      <p className="text-sm text-foreground" data-testid="others-count">{othersCountWords(others.submitted, others.total)}</p>
+      {others.visible ? (
+        others.scorecards.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">No other scorecard has been submitted yet.</p>
+        ) : (
+          <ul className="mt-4 space-y-3">
+            {others.scorecards.map((card, position) => (
+              <li key={`${card.name}-${position}`} className="space-y-2 rounded-lg border border-border p-4 text-sm text-foreground" data-testid="other-scorecard">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="font-medium">{card.name}</h3>
+                  <span className="text-muted-foreground">
+                    {recommendationWords(card.recommendation, card.recommendation_label)}
+                    {card.edited ? ', edited' : ''}
+                  </span>
+                </div>
+                {card.criteria.length > 0 ? (
+                  <ul className="space-y-0.5 text-muted-foreground">
+                    {card.criteria.map((criterion) => (
+                      <li key={criterion.key}>
+                        {criterion.name}: {criterion.level === null ? 'Not assessed' : `${criterion.level}. ${criterion.level_word ?? levelWords(criterion.level, [])}`}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {card.comments ? <p className="whitespace-pre-line">{card.comments}</p> : null}
+                {card.strengths ? <p className="whitespace-pre-line">Strengths: {card.strengths}</p> : null}
+                {card.concerns ? <p className="whitespace-pre-line">Concerns: {card.concerns}</p> : null}
+              </li>
+            ))}
+          </ul>
+        )
+      ) : (
+        <p className="mt-2 text-sm text-muted-foreground">Their names and words are not shown until you submit your scorecard.</p>
+      )}
+    </MySection>
+  )
+}
+
 /* ------------------------------------------------------------------ *
  * The brief
  * ------------------------------------------------------------------ */
@@ -353,9 +429,10 @@ function BackButton({ onBack }: { onBack: () => void }) {
   )
 }
 
-function BriefBody({ brief, interviewId, onBack }: { brief: MyInterviewBrief; interviewId: number; onBack: () => void }) {
+function BriefBody({ brief, interviewId, onBack, onReload }: { brief: MyInterviewBrief; interviewId: number; onBack: () => void; onReload: () => void }) {
   const { interview, candidate_pack: pack } = brief
   const subtitle = [pack.application.job_title, interviewWords(interview.interview_no)].filter(Boolean).join(', ')
+  const card = brief.my_scorecard
 
   return (
     <div className="w-full max-w-3xl pb-12">
@@ -364,6 +441,7 @@ function BriefBody({ brief, interviewId, onBack }: { brief: MyInterviewBrief; in
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">{pack.application.name}</h1>
           <StatusBadge variant={STATUS_VARIANT[interview.status_key]}>{interview.status}</StatusBadge>
+          {card?.overdue ? <StatusBadge variant="warning">Scorecard overdue</StatusBadge> : card?.feedback_due ? <StatusBadge variant="primary">Scorecard due</StatusBadge> : null}
         </div>
         <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
       </header>
@@ -375,8 +453,8 @@ function BriefBody({ brief, interviewId, onBack }: { brief: MyInterviewBrief; in
       <TestsSection pack={pack} />
       <DecisionSection pack={pack} />
       <PanelSection facts={interview} />
-
-      <p className="mt-8 text-sm text-muted-foreground">{SCORECARD_LINE}</p>
+      <ScorecardSection brief={brief} interviewId={interviewId} onSubmitted={onReload} />
+      <OthersSection others={brief.others} />
     </div>
   )
 }
@@ -410,5 +488,5 @@ export function InterviewBrief({ interviewId, onBack }: { interviewId: number; o
 
   if (!data) return null
 
-  return <BriefBody brief={data} interviewId={interviewId} onBack={onBack} />
+  return <BriefBody brief={data} interviewId={interviewId} onBack={onBack} onReload={retry} />
 }

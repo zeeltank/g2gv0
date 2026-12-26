@@ -14,7 +14,7 @@ import { designBreaches } from './my-test-kit'
  *   states      loading, "You are not on any interview yet.", "Could not load your interviews. Try again." with a way to try again, a server that has no such screen is "not available"
  *   brief       a row opens its brief inside the same screen with a Back button; the interview, the candidate, the resume, the screening summary (labelled an AI estimate), every test as
  *               "Test N of M" with a band WORD, the competency bars without marks or fit, "Questions you could ask", the shortlist decision (label only), the panel, and one quiet line:
- *               "Your scorecard opens here in the next release."
+ *               "Your scorecard is not available on this server yet." where a server sends none (wave 2 changed this line on purpose: the scorecard itself is lib/talent/my-interviews-scorecard.test.tsx)
  *   never       no salary, e-mail, mobile, recruiter, offer, marks, reason or decider text is drawn from a payload that carries those keys
  *   resume      "Open resume" asks for the link when it is pressed, opens a tab it made BEFORE asking (cut off from this page) and sends it to the address; a refused tab leaves a link with
  *               rel="noopener noreferrer"; a resume that cannot be opened says so; there is no button when the candidate has no file
@@ -52,7 +52,8 @@ const LIST = {
 }
 
 /** What a server must never send, planted in the payload: the screen draws only the fields it names, so none of these may reach the page. */
-const SENTINELS = ['SENTINEL-EMAIL', 'SENTINEL-MOBILE', '987654', 'SENTINEL-RECRUITER', 'SENTINEL-OFFER', 'SENTINEL-REASON', 'SENTINEL-DECIDER', 'SENTINEL-AI', 'SENTINEL-RESUME', 'SENTINEL-OTHER-SCORECARD', 'store.example.test']
+// wave 2 (changed on purpose): the decision's REASON is no longer a sentinel. The server withholds it until the person's own scorecard is submitted and then sends it, and the screen draws what arrives.
+const SENTINELS = ['SENTINEL-EMAIL', 'SENTINEL-MOBILE', '987654', 'SENTINEL-RECRUITER', 'SENTINEL-OFFER', 'SENTINEL-DECIDER', 'SENTINEL-AI', 'SENTINEL-RESUME', 'SENTINEL-OTHER-SCORECARD', 'store.example.test']
 
 const BRIEF = {
   interview: {
@@ -321,15 +322,15 @@ describe('the brief', () => {
     assert.equal(back.closest('li')?.getAttribute('data-interview-id'), '72')
   })
 
-  it('has the parts in the order the interviewer reads them, and ends with one quiet line about the scorecard', async () => {
+  it('has the parts in the order the interviewer reads them, and ends with the scorecard and then the other interviewers (wave 2: changed on purpose, it ended with one quiet line)', async () => {
     const screen = await openBrief()
     const page = text(screen)
-    const order = ['The interview', 'The candidate', 'Resume', 'Screening summary', 'Tests', 'Shortlist decision', 'The panel', 'Your scorecard opens here in the next release.']
+    const order = ['The interview', 'The candidate', 'Resume', 'Screening summary', 'Tests', 'Shortlist decision', 'The panel', 'Your scorecard is not available on this server yet.', 'The other interviewers']
     const at = order.map((heading) => page.indexOf(heading))
 
     assert.ok(at.every((position) => position >= 0), `every part is there: ${JSON.stringify(at)}`)
     assert.deepEqual([...at].sort((a, b) => a - b), at, 'in this order')
-    assert.ok(page.endsWith('Your scorecard opens here in the next release.'))
+    assert.ok(page.endsWith('Their names and words are not shown until you submit your scorecard.'))
   })
 
   it('says the interview in plain words: when, how long, where, which interview, and who is on the panel with the person marked', async () => {
@@ -402,11 +403,12 @@ describe('the brief', () => {
     assert.equal(screen.k.all('[role="meter"]').length, 2)
   })
 
-  it('shows the shortlist decision as a label only', async () => {
+  it('shows the shortlist decision as its label, and the reason only when the server sends it (after your own scorecard); the key a payload names `by` is never read', async () => {
     const screen = await openBrief()
 
     assert.match(text(screen), /Shortlist decision Move to interview/)
-    assert.doesNotMatch(text(screen), /SENTINEL-REASON|SENTINEL-DECIDER/)
+    assert.match(text(screen), /Reason: SENTINEL-REASON/)
+    assert.doesNotMatch(text(screen), /SENTINEL-DECIDER/)
 
     const pending = clone(BRIEF)
     pending.candidate_pack.verdict = { value: null, label: 'No decision yet', reason: null, by: null } as never
@@ -422,7 +424,7 @@ describe('the brief', () => {
     const screen = await openBrief({ brief: ok(old) })
 
     assert.doesNotMatch(text(screen), /Shortlist decision/)
-    assert.match(text(screen), /Your scorecard opens here in the next release\./)
+    assert.match(text(screen), /Your scorecard is not available on this server yet\./)
   })
 
   it('draws no salary, e-mail, mobile, recruiter, offer, mark, reason, decider or other interviewer\'s scorecard from a payload that carries them', async () => {

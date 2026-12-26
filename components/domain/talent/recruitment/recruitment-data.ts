@@ -92,6 +92,10 @@ export interface Interview {
   round: number | null
   /** Why HR cancelled it (finish run D2): set only on a Cancelled interview, null otherwise or when the server has not kept it. */
   cancelReason: string | null
+  /** Wave 2: who is on it and where each stands on the scorecard; empty from a server that cannot say. */
+  participants: Array<{ id: number; name: string; kind: string; feedbackState: string; overdue: boolean }>
+  /** Wave 2: how many of the people who are asked have submitted, and how many are asked. Null when the server cannot say. */
+  scorecards: { submitted: number; total: number } | null
 }
 
 export interface Offer {

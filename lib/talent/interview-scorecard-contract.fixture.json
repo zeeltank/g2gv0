@@ -1,0 +1,905 @@
+{
+  "list_before": {
+    "interviews": [
+      {
+        "feedback_state": "pending",
+        "feedback_due": true,
+        "overdue": false,
+        "interview_id": 1,
+        "candidate_name": "Aarav Shah",
+        "job_title": "Mathematics Teacher",
+        "date": "2027-03-10",
+        "time": "14:00",
+        "status": "Scheduled",
+        "status_key": "scheduled",
+        "interview_no": 1,
+        "group": "upcoming"
+      },
+      {
+        "feedback_state": "pending",
+        "feedback_due": true,
+        "overdue": true,
+        "interview_id": 2,
+        "candidate_name": "Aarav Shah",
+        "job_title": "Mathematics Teacher",
+        "date": "2027-03-09",
+        "time": "11:00",
+        "status": "Scheduled",
+        "status_key": "scheduled",
+        "interview_no": 2,
+        "group": "earlier"
+      }
+    ],
+    "page": 1,
+    "per_page": 30,
+    "total": 2,
+    "has_more": false,
+    "counts": {
+      "upcoming": 1,
+      "earlier": 1,
+      "feedback_due": 2
+    }
+  },
+  "brief_before": {
+    "interview": {
+      "id": 1,
+      "interview_no": 1,
+      "date": "2027-03-10",
+      "time": "14:00",
+      "duration_minutes": 30,
+      "status": "Scheduled",
+      "status_key": "scheduled",
+      "location": "Room 2",
+      "panel": [
+        {
+          "name": "Meera Shah",
+          "is_me": true
+        },
+        {
+          "name": "Dev Patel",
+          "is_me": false
+        },
+        {
+          "name": "Isha Rao",
+          "is_me": false
+        },
+        {
+          "name": "Hema Joshi",
+          "is_me": false
+        }
+      ],
+      "mode": null,
+      "meeting_link": null,
+      "instructions": null
+    },
+    "candidate_pack": {
+      "audience": "interviewer",
+      "pack_version": 1,
+      "generated_at": "2027-03-10T10:00:00+00:00",
+      "application": {
+        "id": 1,
+        "name": "Aarav Shah",
+        "job_title": "Mathematics Teacher",
+        "department": "Science",
+        "applied_on": "2027-03-01",
+        "stage": "Interview",
+        "profile": {
+          "experience": "6 years",
+          "education": "M.Sc.",
+          "skills": [
+            "Algebra"
+          ],
+          "certifications": [],
+          "current_location": "Surat",
+          "employment_type": "Full-Time"
+        }
+      },
+      "resume": {
+        "has_file": false
+      },
+      "screening": {
+        "summary": {
+          "strengths": [],
+          "gaps": []
+        }
+      },
+      "assessment": {
+        "rounds_total": 1,
+        "complete": true,
+        "rounds": [
+          {
+            "round_no": 1,
+            "name": "Subject test",
+            "kind": "competency",
+            "state": "graded",
+            "band": "meets",
+            "competencies": [
+              {
+                "competency_id": 7,
+                "name": "Problem solving",
+                "required_level": 3,
+                "level": 1,
+                "gap": 2,
+                "mandatory": true
+              },
+              {
+                "competency_id": 8,
+                "name": "Communication",
+                "required_level": 2,
+                "level": 2,
+                "gap": 0,
+                "mandatory": false
+              }
+            ],
+            "probes": []
+          }
+        ]
+      },
+      "verdict": {
+        "value": "advance",
+        "label": "Move to interview"
+      },
+      "interviews": []
+    },
+    "my_scorecard": {
+      "available": true,
+      "reason": null,
+      "message": null,
+      "status": "none",
+      "scale": [
+        {
+          "level": 1,
+          "word": "Awareness"
+        },
+        {
+          "level": 2,
+          "word": "Working Knowledge"
+        },
+        {
+          "level": 3,
+          "word": "Applied Expertise"
+        },
+        {
+          "level": 4,
+          "word": "Advanced Practice"
+        },
+        {
+          "level": 5,
+          "word": "Strategic Leadership"
+        }
+      ],
+      "recommendations": [
+        {
+          "value": "strong_no",
+          "label": "Strong no"
+        },
+        {
+          "value": "no",
+          "label": "No"
+        },
+        {
+          "value": "yes",
+          "label": "Yes"
+        },
+        {
+          "value": "strong_yes",
+          "label": "Strong yes"
+        }
+      ],
+      "criteria": [
+        {
+          "key": "c7",
+          "name": "Problem solving",
+          "level": null,
+          "required_level": 3,
+          "note": ""
+        },
+        {
+          "key": "c8",
+          "name": "Communication",
+          "level": null,
+          "required_level": 2,
+          "note": ""
+        }
+      ],
+      "recommendation": null,
+      "comments": "",
+      "strengths": "",
+      "concerns": "",
+      "submitted_at": null,
+      "edited": false,
+      "edited_at": null,
+      "can_amend": false,
+      "amend_until": null,
+      "locked": false,
+      "entered_by_hr": false,
+      "min_comment": 10,
+      "max_criteria": 5,
+      "edit_window_hours": 24,
+      "feedback_due": true,
+      "overdue": false
+    },
+    "others": {
+      "visible": false,
+      "submitted": 0,
+      "total": 4
+    },
+    "feedback_state": "pending"
+  },
+  "submit_answer": {
+    "status": true,
+    "message": "Scorecard submitted.",
+    "data": {
+      "changed": true,
+      "scorecard": {
+        "available": true,
+        "reason": null,
+        "message": null,
+        "status": "submitted",
+        "scale": [
+          {
+            "level": 1,
+            "word": "Awareness"
+          },
+          {
+            "level": 2,
+            "word": "Working Knowledge"
+          },
+          {
+            "level": 3,
+            "word": "Applied Expertise"
+          },
+          {
+            "level": 4,
+            "word": "Advanced Practice"
+          },
+          {
+            "level": 5,
+            "word": "Strategic Leadership"
+          }
+        ],
+        "recommendations": [
+          {
+            "value": "strong_no",
+            "label": "Strong no"
+          },
+          {
+            "value": "no",
+            "label": "No"
+          },
+          {
+            "value": "yes",
+            "label": "Yes"
+          },
+          {
+            "value": "strong_yes",
+            "label": "Strong yes"
+          }
+        ],
+        "criteria": [
+          {
+            "key": "c7",
+            "name": "Problem solving",
+            "level": 4,
+            "required_level": 3,
+            "note": "Quick to see the method"
+          },
+          {
+            "key": "c8",
+            "name": "Communication",
+            "level": 3,
+            "required_level": 2,
+            "note": ""
+          }
+        ],
+        "recommendation": "yes",
+        "comments": "A clear, structured interview with good examples.",
+        "strengths": "Plans lessons well",
+        "concerns": "Little ICT use",
+        "submitted_at": "2027-03-10T12:00:00+00:00",
+        "edited": false,
+        "edited_at": null,
+        "can_amend": true,
+        "amend_until": "2027-03-11T12:00:00+00:00",
+        "locked": false,
+        "entered_by_hr": false,
+        "min_comment": 10,
+        "max_criteria": 5,
+        "edit_window_hours": 24
+      }
+    }
+  },
+  "brief_after": {
+    "interview": {
+      "id": 1,
+      "interview_no": 1,
+      "date": "2027-03-10",
+      "time": "14:00",
+      "duration_minutes": 30,
+      "status": "Scheduled",
+      "status_key": "scheduled",
+      "location": "Room 2",
+      "panel": [
+        {
+          "name": "Meera Shah",
+          "is_me": true
+        },
+        {
+          "name": "Dev Patel",
+          "is_me": false
+        },
+        {
+          "name": "Isha Rao",
+          "is_me": false
+        },
+        {
+          "name": "Hema Joshi",
+          "is_me": false
+        }
+      ],
+      "mode": null,
+      "meeting_link": null,
+      "instructions": null
+    },
+    "candidate_pack": {
+      "audience": "interviewer",
+      "pack_version": 1,
+      "generated_at": "2027-03-10T10:00:00+00:00",
+      "application": {
+        "id": 1,
+        "name": "Aarav Shah",
+        "job_title": "Mathematics Teacher",
+        "department": "Science",
+        "applied_on": "2027-03-01",
+        "stage": "Interview",
+        "profile": {
+          "experience": "6 years",
+          "education": "M.Sc.",
+          "skills": [
+            "Algebra"
+          ],
+          "certifications": [],
+          "current_location": "Surat",
+          "employment_type": "Full-Time"
+        }
+      },
+      "resume": {
+        "has_file": false
+      },
+      "screening": {
+        "summary": {
+          "strengths": [],
+          "gaps": []
+        }
+      },
+      "assessment": {
+        "rounds_total": 1,
+        "complete": true,
+        "rounds": [
+          {
+            "round_no": 1,
+            "name": "Subject test",
+            "kind": "competency",
+            "state": "graded",
+            "band": "meets",
+            "competencies": [
+              {
+                "competency_id": 7,
+                "name": "Problem solving",
+                "required_level": 3,
+                "level": 1,
+                "gap": 2,
+                "mandatory": true
+              },
+              {
+                "competency_id": 8,
+                "name": "Communication",
+                "required_level": 2,
+                "level": 2,
+                "gap": 0,
+                "mandatory": false
+              }
+            ],
+            "probes": []
+          }
+        ]
+      },
+      "verdict": {
+        "value": "advance",
+        "label": "Move to interview",
+        "reason": "Strong tests",
+        "decided_by": "Hema Joshi",
+        "decided_on": "2027-03-02"
+      },
+      "interviews": []
+    },
+    "my_scorecard": {
+      "available": true,
+      "reason": null,
+      "message": null,
+      "status": "submitted",
+      "scale": [
+        {
+          "level": 1,
+          "word": "Awareness"
+        },
+        {
+          "level": 2,
+          "word": "Working Knowledge"
+        },
+        {
+          "level": 3,
+          "word": "Applied Expertise"
+        },
+        {
+          "level": 4,
+          "word": "Advanced Practice"
+        },
+        {
+          "level": 5,
+          "word": "Strategic Leadership"
+        }
+      ],
+      "recommendations": [
+        {
+          "value": "strong_no",
+          "label": "Strong no"
+        },
+        {
+          "value": "no",
+          "label": "No"
+        },
+        {
+          "value": "yes",
+          "label": "Yes"
+        },
+        {
+          "value": "strong_yes",
+          "label": "Strong yes"
+        }
+      ],
+      "criteria": [
+        {
+          "key": "c7",
+          "name": "Problem solving",
+          "level": 4,
+          "required_level": 3,
+          "note": "Quick to see the method"
+        },
+        {
+          "key": "c8",
+          "name": "Communication",
+          "level": 3,
+          "required_level": 2,
+          "note": ""
+        }
+      ],
+      "recommendation": "yes",
+      "comments": "A clear, structured interview with good examples.",
+      "strengths": "Plans lessons well",
+      "concerns": "Little ICT use",
+      "submitted_at": "2027-03-10T12:00:00+00:00",
+      "edited": false,
+      "edited_at": null,
+      "can_amend": true,
+      "amend_until": "2027-03-11T12:00:00+00:00",
+      "locked": false,
+      "entered_by_hr": false,
+      "min_comment": 10,
+      "max_criteria": 5,
+      "edit_window_hours": 24,
+      "feedback_due": false,
+      "overdue": false
+    },
+    "others": {
+      "visible": true,
+      "submitted": 2,
+      "total": 4,
+      "scorecards": [
+        {
+          "name": "Dev Patel",
+          "kind": "employee",
+          "status": "submitted",
+          "recommendation": "strong_no",
+          "recommendation_label": "Strong no",
+          "criteria": [
+            {
+              "key": "c7",
+              "name": "Problem solving",
+              "level": 4,
+              "required_level": 3,
+              "note": "Quick to see the method",
+              "level_word": "Advanced Practice"
+            },
+            {
+              "key": "c8",
+              "name": "Communication",
+              "level": 3,
+              "required_level": 2,
+              "note": "",
+              "level_word": "Applied Expertise"
+            }
+          ],
+          "comments": "Dev says: thin on the syllabus.",
+          "strengths": "Plans lessons well",
+          "concerns": "Little ICT use",
+          "submitted_at": "2027-03-10T12:00:00+00:00",
+          "edited": false,
+          "edited_at": null
+        }
+      ]
+    },
+    "feedback_state": "submitted"
+  },
+  "debrief": {
+    "ready": true,
+    "interview": {
+      "id": 1,
+      "interview_no": 1,
+      "date": "2027-03-10",
+      "time": "14:00",
+      "duration_minutes": 30,
+      "status": "Scheduled",
+      "status_key": "scheduled",
+      "location": "Room 2",
+      "mode": null,
+      "meeting_link": null,
+      "instructions": null
+    },
+    "candidate_pack": {
+      "audience": "hr",
+      "pack_version": 1,
+      "generated_at": "2027-03-10T10:00:00+00:00",
+      "application": {
+        "id": 1,
+        "name": "Aarav Shah",
+        "job_title": "Mathematics Teacher",
+        "department": "Science",
+        "applied_on": "2027-03-01",
+        "stage": "Interview",
+        "profile": {
+          "experience": "6 years",
+          "education": "M.Sc.",
+          "skills": [
+            "Algebra"
+          ],
+          "certifications": [],
+          "current_location": "Surat",
+          "employment_type": "Full-Time"
+        }
+      },
+      "resume": {
+        "has_file": false
+      },
+      "screening": {
+        "summary": {
+          "strengths": [],
+          "gaps": []
+        }
+      },
+      "assessment": {
+        "rounds_total": 1,
+        "complete": true,
+        "rounds": [
+          {
+            "round_no": 1,
+            "name": "Subject test",
+            "kind": "competency",
+            "state": "graded",
+            "band": "meets",
+            "competencies": [
+              {
+                "competency_id": 7,
+                "name": "Problem solving",
+                "required_level": 3,
+                "level": 1,
+                "gap": 2,
+                "mandatory": true
+              },
+              {
+                "competency_id": 8,
+                "name": "Communication",
+                "required_level": 2,
+                "level": 2,
+                "gap": 0,
+                "mandatory": false
+              }
+            ],
+            "probes": []
+          }
+        ]
+      },
+      "verdict": {
+        "value": "advance",
+        "label": "Move to interview",
+        "reason": "Strong tests"
+      },
+      "interviews": []
+    },
+    "participants": [
+      {
+        "id": 1,
+        "name": "Meera Shah",
+        "kind": "employee",
+        "state": "active",
+        "state_note": null,
+        "feedback_state": "submitted",
+        "overdue": false,
+        "scorecard": "submitted",
+        "submitted_at": "2027-03-10T12:00:00+00:00",
+        "edited": false
+      },
+      {
+        "id": 2,
+        "name": "Dev Patel",
+        "kind": "employee",
+        "state": "active",
+        "state_note": null,
+        "feedback_state": "submitted",
+        "overdue": false,
+        "scorecard": "submitted",
+        "submitted_at": "2027-03-10T12:00:00+00:00",
+        "edited": false
+      },
+      {
+        "id": 3,
+        "name": "Isha Rao",
+        "kind": "employee",
+        "state": "active",
+        "state_note": null,
+        "feedback_state": "pending",
+        "overdue": false,
+        "scorecard": "draft",
+        "submitted_at": null,
+        "edited": false
+      },
+      {
+        "id": 4,
+        "name": "Hema Joshi",
+        "kind": "employee",
+        "state": "active",
+        "state_note": null,
+        "feedback_state": "pending",
+        "overdue": false,
+        "scorecard": "none",
+        "submitted_at": null,
+        "edited": false
+      }
+    ],
+    "scorecards": [
+      {
+        "name": "Meera Shah",
+        "kind": "employee",
+        "status": "submitted",
+        "participant_id": 1,
+        "recommendation": "yes",
+        "recommendation_label": "Yes",
+        "criteria": [
+          {
+            "key": "c7",
+            "name": "Problem solving",
+            "level": 4,
+            "required_level": 3,
+            "note": "Quick to see the method",
+            "level_word": "Advanced Practice"
+          },
+          {
+            "key": "c8",
+            "name": "Communication",
+            "level": 3,
+            "required_level": 2,
+            "note": "",
+            "level_word": "Applied Expertise"
+          }
+        ],
+        "comments": "A clear, structured interview with good examples.",
+        "strengths": "Plans lessons well",
+        "concerns": "Little ICT use",
+        "submitted_at": "2027-03-10T12:00:00+00:00",
+        "edited": false,
+        "edited_at": null,
+        "entered_by": null
+      },
+      {
+        "name": "Dev Patel",
+        "kind": "employee",
+        "status": "submitted",
+        "participant_id": 2,
+        "recommendation": "strong_no",
+        "recommendation_label": "Strong no",
+        "criteria": [
+          {
+            "key": "c7",
+            "name": "Problem solving",
+            "level": 4,
+            "required_level": 3,
+            "note": "Quick to see the method",
+            "level_word": "Advanced Practice"
+          },
+          {
+            "key": "c8",
+            "name": "Communication",
+            "level": 3,
+            "required_level": 2,
+            "note": "",
+            "level_word": "Applied Expertise"
+          }
+        ],
+        "comments": "Dev says: thin on the syllabus.",
+        "strengths": "Plans lessons well",
+        "concerns": "Little ICT use",
+        "submitted_at": "2027-03-10T12:00:00+00:00",
+        "edited": false,
+        "edited_at": null,
+        "entered_by": null
+      },
+      {
+        "name": "Isha Rao",
+        "kind": "employee",
+        "status": "draft",
+        "participant_id": 3
+      }
+    ],
+    "criteria": [
+      {
+        "key": "c7",
+        "name": "Problem solving",
+        "required_level": 3
+      },
+      {
+        "key": "c8",
+        "name": "Communication",
+        "required_level": 2
+      }
+    ],
+    "legacy_feedback": [],
+    "counts": {
+      "expected": 4,
+      "submitted": 2,
+      "pending": 2,
+      "overdue": 0
+    },
+    "scale": [
+      {
+        "level": 1,
+        "word": "Awareness"
+      },
+      {
+        "level": 2,
+        "word": "Working Knowledge"
+      },
+      {
+        "level": 3,
+        "word": "Applied Expertise"
+      },
+      {
+        "level": 4,
+        "word": "Advanced Practice"
+      },
+      {
+        "level": 5,
+        "word": "Strategic Leadership"
+      }
+    ],
+    "recommendations": [
+      {
+        "value": "strong_no",
+        "label": "Strong no"
+      },
+      {
+        "value": "no",
+        "label": "No"
+      },
+      {
+        "value": "yes",
+        "label": "Yes"
+      },
+      {
+        "value": "strong_yes",
+        "label": "Strong yes"
+      }
+    ]
+  },
+  "attendance_answer": {
+    "status": true,
+    "message": "Noted. You will not be asked for a scorecard.",
+    "data": {
+      "changed": true,
+      "scorecard": {
+        "available": false,
+        "reason": "did_not_attend",
+        "message": "You said you did not attend this interview. Say that you did attend if you want to give feedback.",
+        "status": "none",
+        "scale": [
+          {
+            "level": 1,
+            "word": "Awareness"
+          },
+          {
+            "level": 2,
+            "word": "Working Knowledge"
+          },
+          {
+            "level": 3,
+            "word": "Applied Expertise"
+          },
+          {
+            "level": 4,
+            "word": "Advanced Practice"
+          },
+          {
+            "level": 5,
+            "word": "Strategic Leadership"
+          }
+        ],
+        "recommendations": [
+          {
+            "value": "strong_no",
+            "label": "Strong no"
+          },
+          {
+            "value": "no",
+            "label": "No"
+          },
+          {
+            "value": "yes",
+            "label": "Yes"
+          },
+          {
+            "value": "strong_yes",
+            "label": "Strong yes"
+          }
+        ],
+        "criteria": [
+          {
+            "key": "c7",
+            "name": "Problem solving",
+            "level": null,
+            "required_level": 3,
+            "note": ""
+          },
+          {
+            "key": "c8",
+            "name": "Communication",
+            "level": null,
+            "required_level": 2,
+            "note": ""
+          }
+        ],
+        "recommendation": null,
+        "comments": "",
+        "strengths": "",
+        "concerns": "",
+        "submitted_at": null,
+        "edited": false,
+        "edited_at": null,
+        "can_amend": false,
+        "amend_until": null,
+        "locked": false,
+        "entered_by_hr": false,
+        "min_comment": 10,
+        "max_criteria": 5,
+        "edit_window_hours": 24
+      }
+    }
+  },
+  "debrief_with_old": [
+    {
+      "id": 4,
+      "author": "Author not recorded",
+      "recommendation": "hire",
+      "recommendation_label": "Hire",
+      "criteria": [
+        {
+          "name": "Skills",
+          "score": 7,
+          "scale": 10
+        }
+      ],
+      "strengths": "",
+      "concerns": "",
+      "comments": "An old one",
+      "written_on": "2026-11-01"
+    }
+  ]
+}

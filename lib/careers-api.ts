@@ -214,8 +214,22 @@ export type CandidateAssessment = {
   time_limit_minutes: number | null
   expires_at: string | null
   total_marks: number
+  /**
+   * Which test of the job role's plan this is ("Test 2 of 3") and its name. Null for a test sent before tests were numbered, and from a server that does not send it: the page then says
+   * nothing about a plan. The pass mark and the weight are never sent to the candidate.
+   */
+  round?: { no: number; total: number; name: string | null } | null
+  /** In THIS sitting's own order: every candidate of a test sits the same paper, in an order of their own. */
   questions: AssessmentQuestion[]
 }
+
+/** "Test 2 of 3", or null when the test is not part of a plan. */
+export function testPlace(round: CandidateAssessment['round']): string | null {
+  return round ? `Test ${round.no} of ${Math.max(round.total, round.no)}` : null
+}
+
+/** What every candidate is told above their answers (India's DPDP rules: say what the answers are for, and how to have them corrected or deleted). */
+export const ANSWERS_NOTICE = 'Your answers are used only to assess your application. Ask the hiring team to correct or delete them.'
 
 /**
  * The candidate's own assessment, opened by the link they were sent.

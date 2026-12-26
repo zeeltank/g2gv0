@@ -223,11 +223,11 @@ describe('the Interviews tab', () => {
     const s = await openScreen('hr_manager')
     await s.openTab('Interviews')
 
-    assert.deepEqual(await s.menuOf('Kavya Iyer'), ['Submit feedback', 'Hiring decision', 'Reschedule', 'Cancel interview'], 'a scheduled interview')
+    assert.deepEqual(await s.menuOf('Kavya Iyer'), ['Submit feedback', 'Open brief and scorecards', 'Hiring decision', 'Reschedule', 'Cancel interview'], 'a scheduled interview')  // wave 2 (slice S4): the menu gained "Open brief and scorecards", changed on purpose
     await s.closeMenu()
-    assert.deepEqual(await s.menuOf('Ravi Menon'), ['Submit feedback', 'Hiring decision', 'Reschedule'], 'a completed interview cannot be cancelled')
+    assert.deepEqual(await s.menuOf('Ravi Menon'), ['Submit feedback', 'Open brief and scorecards', 'Hiring decision', 'Reschedule'], 'a completed interview cannot be cancelled')
     await s.closeMenu()
-    assert.deepEqual(await s.menuOf('Tara Joshi'), ['Submit feedback'], 'a cancelled one took no decision and is not moved: a new interview is scheduled instead')
+    assert.deepEqual(await s.menuOf('Tara Joshi'), ['Submit feedback', 'Open brief and scorecards'], 'a cancelled one took no decision and is not moved: a new interview is scheduled instead')
   })
 
   it('is drawn for the administrator, both HR roles and the recruiter, and for nobody else', async () => {

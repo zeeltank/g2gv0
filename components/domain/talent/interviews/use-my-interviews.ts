@@ -3,8 +3,9 @@
 import { useCallback } from 'react'
 
 import { useMyResource } from '@/hooks/use-my-talent'
+import { interviewDebriefService } from '@/services/talent/interview-debrief'
 import { myInterviewsService } from '@/services/talent/me'
-import type { MyInterviewBrief, MyInterviewList } from '@/types/my-interviews'
+import type { InterviewDebrief, MyInterviewBrief, MyInterviewList } from '@/types/my-interviews'
 
 /**
  * The data behind "My interviews" and an interview's brief (GET /me/talent/interviews and /interviews/{id}).
@@ -25,4 +26,11 @@ export function useMyInterviewBrief(interviewId: number, refreshKey = 0) {
   const load = useCallback(() => myInterviewsService.brief(interviewId), [interviewId])
 
   return useMyResource<MyInterviewBrief>(load, 'This interview could not be loaded. Try again.', refreshKey, true)
+}
+
+/** The debrief of one interview for HR (GET /interview-schedules/{id}/brief). Mount it with `key={interviewId}`. `retry` reloads it and keeps what is on screen meanwhile. */
+export function useInterviewDebrief(interviewId: number, refreshKey = 0) {
+  const load = useCallback(() => interviewDebriefService.get(interviewId), [interviewId])
+
+  return useMyResource<InterviewDebrief>(load, 'This interview could not be loaded. Try again.', refreshKey, true)
 }
