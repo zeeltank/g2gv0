@@ -13,6 +13,7 @@ import { webClient } from '@/services/core'
 import { resolveWebBaseUrl } from '@/lib/api-config'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { withLaravelParams } from '@/lib/laravel-context'
+import { isProRated } from '@/lib/hrms/monthly-payroll'
 
 /** A payroll_types row exactly as PayrollController@payrollType returns it. */
 export interface LaravelPayrollType {
@@ -31,7 +32,12 @@ export interface LaravelPayrollType {
    * column for both, selected by amount_type.
    */
   payroll_percentage: number | string | null
-  /** char(1): '1' when the component is pro-rated by attended days. */
+  /**
+   * char(1), and BACKWARDS from how it reads: NULL or '0' means the head IS pro-rated by the days attended (the legacy form's "Yes"), '1' means a flat
+   * amount for every employee (its "No"). PayrollController::getEmpMonthlyData pro-rates only when this is 0, and LeaveEncashmentPayroll writes '1'
+   * for a head that must not be pro-rated. This screen used to read and write it the other way round, so a head switched to "Day Wise Count" was never
+   * pro-rated. Read it through isProRated(), never by comparing to '1'.
+   */
   day_count: number | string | null
   created_by?: number | string | null
   updated_by?: number | string | null
@@ -127,7 +133,7 @@ export function normalizePayrollType(item: LaravelPayrollType, index: number): P
     name: item.payroll_name ?? '',
     amountType: isFlag(item.amount_type) ? 'Flat' : 'Percentage',
     amountOrPercentage: toNullableNumber(item.payroll_percentage),
-    dayCount: isFlag(item.day_count),
+    dayCount: isProRated(item.day_count),
     status: isFlag(item.status) ? 'Active' : 'Inactive',
     sortOrder: toNullableNumber(item.sort_order),
   }
@@ -521,7 +527,8 @@ export const payrollService = {
           amount_type: payload.amountType === 'Flat' ? '1' : '2',
           payroll_percentage: payload.amountOrPercentage,
           status: payload.status === 'Active' ? '1' : '0',
-          day_count: payload.dayCount ? '1' : '0',
+          // Pro-rated is 0 and a flat amount is 1 - see LaravelPayrollType.day_count.
+          day_count: payload.dayCount ? '0' : '1',
           ...(payload.sortOrder ? { sort_order: payload.sortOrder } : {}),
           ...(payload.id ? { id: String(payload.id) } : {}),
         }),
