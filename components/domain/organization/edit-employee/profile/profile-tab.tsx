@@ -7,6 +7,7 @@ import { EmployeeHireTerms } from '@/components/domain/organization/employee-hir
 import { cn } from '@/lib/utils'
 import { AddressSection } from './address-section'
 import { EmergencyContactsSection } from './emergency-contacts-section'
+import { EmployeeHiringTeam } from './employee-hiring-team'
 import type { DrawerEmployee } from './employee-model'
 import type { Lists } from './lists-model'
 import { MoreSection } from './more-section'
@@ -113,11 +114,12 @@ export function ProfileTab({ employee, draft, lists, loading, loadProblem, onRet
 
         <div className="min-w-0 flex-1">
           {active === 'personal' && <PersonalSection draft={draft} />}
-          {/* Under the work facts: what the person was hired on. Read only, HR only; it draws nothing for anybody else, and when there is nothing to say. */}
+          {/* Under the work facts: what the person was hired on, then what they are on the hiring team. Both read only and HR only; each draws nothing for anybody else, and when there is nothing to say. */}
           {active === 'work' && (
             <div className="space-y-8">
               <WorkSection draft={draft} lists={lists} />
               <EmployeeHireTerms employeeId={employeeId} />
+              <EmployeeHiringTeam employeeId={employeeId} firstName={employee.first_name} fullName={employee.full_name} />
             </div>
           )}
           {active === 'address' && <AddressSection draft={draft} />}

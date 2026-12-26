@@ -1779,28 +1779,28 @@
      "name": "Administration",
      "screens": [],
      "screen_count": 0,
-     "summary": "See the approval points Talent uses, keep the hiring team roster, and read the audit trail of talent changes.",
-     "problem": "Who approves a requisition, an offer or an exit is unclear, and changes leave no trail anyone can read.",
+     "summary": "Keep the hiring team and write the offer letter templates that offers are sent from.",
+     "problem": "Who recruits and interviews is unclear, and offer letters are rewritten by hand each time.",
      "features": [
-      "Approval points for requisitions, offers, transfers and exit closure",
-      "Each workflow shows its stages and approvers",
       "Hiring team roster: HR manager, recruiter, interviewer",
-      "Audit trail read from the append-only event record",
-      "Search and filter workflows and audit entries"
+      "Offer letter templates, with how many offers use each",
+      "Insert details that fill in for each candidate",
+      "Live preview of the whole letter",
+      "Archive a template; offers using it keep it"
      ],
      "research": null,
      "technology": [
-      "Approval chains from platform workflow settings",
-      "Append-only audit trail",
-      "Role-based access"
+      "Role-based access",
+      "Letter preview shown in a sandboxed frame"
      ],
-     "benefit": "Approvals and changes could become easier to explain when the approval points, the team roster and the audit trail sit on one screen.",
+     "benefit": "Hiring could become easier to run when the team roster and the offer letters are kept in one place.",
      "workflow": [
-      "Review approval points",
-      "Keep hiring roster",
-      "Read audit trail"
+      "Add hiring team members",
+      "Write an offer template",
+      "Preview the letter",
+      "Archive old templates"
      ],
-     "data": "mixed",
+     "data": "live",
      "shots": [
       "/client-presentation/g2g-atlas/talent-management--administration--administration.webp"
      ]
@@ -2056,7 +2056,7 @@
         {
          "id": "talent-administration",
          "name": "Administration",
-         "tagline": "Approval points, hiring team roster, audit trail.",
+         "tagline": "Hiring team and offer letter templates.",
          "shot": "/client-presentation/g2g-atlas/talent-management--administration--administration.webp"
         }
        ]

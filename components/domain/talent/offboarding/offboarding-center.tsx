@@ -3,12 +3,10 @@
 import React, { useState, useEffect } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
-  Search,
   Plus,
   Calendar,
   Users,
   Shield,
-  Filter,
   MoreHorizontal,
   Settings,
   ChevronLeft,
@@ -55,6 +53,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
 import { SegmentedControl } from '@/components/shared/dashboard/segmented-control'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
@@ -79,6 +78,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useNoticeDefault } from '@/hooks/use-notice-default'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
+import { countActive, selectField } from '@/lib/talent/filter-state'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { offboardingService } from '@/services/talent/offboarding'
 import type { ExitCase, ClearanceTask, DocumentItem, CaseComment, ActivityLogItem, OffbOverview, OffbFilterOptions } from '@/services/talent/offboarding'
@@ -119,6 +119,18 @@ import {
 
 /** One style for every form label: sentence case, no tracked capitals. */
 const FIELD_LABEL = 'text-xs font-semibold text-muted-foreground'
+
+/** What the eight status pills were, now the choices of the Status filter: the value is the word the server filters on ("All" is the row's own first choice). */
+const EXIT_STATUS_CHOICES = [
+  { label: 'Resignation Submitted', value: 'Resignation Submitted' },
+  { label: 'Notice Period', value: 'Notice Period' },
+  { label: 'Clearance', value: 'Clearance' },
+  { label: 'Exit Interview', value: 'Exit Interview' },
+  { label: 'Awaiting F&F', value: 'Awaiting F&F' },
+  { label: 'Closed', value: 'Closed' },
+  // HR's own withdrawals and the employee's: the filter value the server lists both kinds under (D3).
+  { label: 'Withdrawn', value: WITHDRAWN_STATUS },
+]
 
 /**
  * The Offboarding screen. An ordinary employee gets "My exit" (their own resignation, and nobody else's); everybody who runs exits keeps the management center
@@ -165,7 +177,6 @@ export function OffboardingManagementCenter() {
   const [statusFilter, setStatusFilter] = useState('All')
   const [exitTypeFilter, setExitTypeFilter] = useState('')
   const [viewLayout, setViewLayout] = useState<ExitView>('list')
-  const [filtersOpen, setFiltersOpen] = useState(false)
   
   // Pagination & Sorting State
   const [page, setPage] = useState(1)
@@ -256,20 +267,20 @@ export function OffboardingManagementCenter() {
   const bumpRefresh = () => setRefreshTrigger(prev => prev + 1)
 
   /*
-   * Counts every filter that is actually narrowing the list.
+   * Counts every filter that is actually narrowing the list: "Clear filters" is drawn while it is more than none.
    *
-   * It used to omit `searchQuery` and `statusFilter`, so the Filters badge
-   * disagreed with the Clear Filters button below - which does clear all five.
-   * A badge reading "2" over a list narrowed five ways is worse than no badge.
-   *
-   * `statusFilter`'s "off" value is the string 'All', not '' like the others.
+   * `statusFilter`'s "off" value is the string 'All', not '' like the others; `countActive` reads all of them as "off".
    */
-  const activeFiltersCount =
-    (departmentFilter ? 1 : 0) +
-    (reasonFilter ? 1 : 0) +
-    (exitTypeFilter ? 1 : 0) +
-    (searchQuery ? 1 : 0) +
-    (statusFilter && statusFilter !== 'All' ? 1 : 0)
+  const activeFiltersCount = countActive([searchQuery, departmentFilter, reasonFilter, statusFilter, exitTypeFilter])
+
+  /** Every filter of the row back to "all" and the search emptied. The page goes back to the first by the effect that watches the filters. */
+  const clearFilters = () => {
+    setSearchQuery('')
+    setDepartmentFilter('')
+    setReasonFilter('')
+    setStatusFilter('All')
+    setExitTypeFilter('')
+  }
 
   const showBanner = (type: 'success' | 'error', message: string) => {
     setBanner({ type, message })
@@ -883,15 +894,6 @@ export function OffboardingManagementCenter() {
           </div>
           <div className="flex items-center gap-2">
             <Button 
-              variant="outline"
-              className="flex items-center gap-2 h-9"
-              onClick={() => void handleExportCSV()}
-              disabled={totalCases === 0 || exporting}
-              aria-busy={exporting}
-            >
-              <Download className="size-4" /> {exporting ? EXPORT_PREPARING_LABEL : 'Export CSV'}
-            </Button>
-            <Button 
               className="flex items-center gap-2 h-9"
               onClick={openCreateCase}
             >
@@ -973,137 +975,67 @@ export function OffboardingManagementCenter() {
           })}
         </div>
 
-        {/* Main Tabs & Filters */}
+        {/* Main tabs, then the ONE filter row (round 2 of 25 Dec 2026) */}
         <div className="flex flex-col gap-4 mb-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-border gap-4 pb-2">
-            <div className="flex items-center gap-6">
-              {(['Exit Cases', 'Clearance Tracker', 'Exit Interviews', 'Reports'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveMainTab(tab)}
-                  className={cn(
-                    "pb-2 text-sm font-semibold transition-colors relative cursor-pointer",
-                    activeMainTab === tab 
-                      ? "text-primary border-b-2 border-primary" 
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
-            
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative w-[220px]">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                <Input 
-                  placeholder="Search exit cases..." 
-                  className="pl-9 h-9 rounded-xl"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-
-              <Button 
-                variant="outline" 
-                className="flex items-center gap-2 h-9 px-4 rounded-xl border border-border bg-card hover:bg-muted/50"
-                onClick={() => setFiltersOpen(true)}
-              >
-                <Filter className="size-4 text-muted-foreground" />
-                <span className="text-sm font-semibold text-foreground">Filters</span>
-                {activeFiltersCount > 0 && (
-                  <span className="bg-primary/10 text-primary px-1.5 py-0.5 rounded text-[10px] font-bold">
-                    {activeFiltersCount}
-                  </span>
+          <div className="flex items-center gap-6 border-b border-border pb-2">
+            {(['Exit Cases', 'Clearance Tracker', 'Exit Interviews', 'Reports'] as const).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveMainTab(tab)}
+                className={cn(
+                  "pb-2 text-sm font-semibold transition-colors relative cursor-pointer",
+                  activeMainTab === tab 
+                    ? "text-primary border-b-2 border-primary" 
+                    : "text-muted-foreground hover:text-foreground"
                 )}
-              </Button>
-
-              <div className="w-[140px]">
-                {/*
-                  Disabled on purpose. THERE IS NO SAVED-VIEW STORE - nothing in
-                  the schema persists a view, so this could never have listed
-                  anything but its own placeholder. Same treatment as
-                  talent-dashboard.tsx's business-unit filter, where the pattern
-                  comes from.
-
-                  It previously rendered "Saved Views" as an enabled dropdown
-                  with one option and an empty handler, which reads as a feature
-                  that exists and is empty rather than one that was never built.
-                */}
-                <Select
-                  value="saved"
-                  onChange={() => {}}
-                  disabled
-                  aria-label="Saved views (not available in this workspace)"
-                  placeholder="Saved Views"
-                  options={[{ label: 'Saved views: not configured', value: 'saved' }]}
-                  size="sm"
-                  className="rounded-xl"
-                />
-              </div>
-
-              {(searchQuery || departmentFilter || reasonFilter || statusFilter !== 'All' || exitTypeFilter) && (
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  onClick={() => {
-                    setSearchQuery('')
-                    setDepartmentFilter('')
-                    setReasonFilter('')
-                    setStatusFilter('All')
-                    setExitTypeFilter('')
-                  }}
-                  className="text-xs text-muted-foreground hover:text-foreground h-9"
-                >
-                  Clear Filters
-                </Button>
-              )}
-
-              {/* The three views of the Exit Cases tab: a labelled switch, drawn only where it changes something (it is not the view of the other tabs). */}
-              {activeMainTab === 'Exit Cases' && (
-                <SegmentedControl<ExitView>
-                  ariaLabel="Exit case view"
-                  options={EXIT_VIEW_OPTIONS}
-                  value={viewLayout}
-                  onChange={(next) => {
-                    if (next !== 'list') setViewLoading(true)
-                    setViewLayout(next)
-                  }}
-                  className="ml-2"
-                />
-              )}
-            </div>
+              >
+                {tab}
+              </button>
+            ))}
           </div>
 
-          {/* Status Sub-tabs */}
-          {activeMainTab === 'Exit Cases' && (
-            <div className="flex flex-wrap items-center gap-2">
-              {[
-                { label: 'All', key: 'All' },
-                { label: 'Resignation Submitted', key: 'Resignation Submitted' },
-                { label: 'Notice Period', key: 'Notice Period' },
-                { label: 'Clearance', key: 'Clearance' },
-                { label: 'Exit Interview', key: 'Exit Interview' },
-                { label: 'Awaiting F&F', key: 'Awaiting F&F' },
-                { label: 'Closed', key: 'Closed' },
-                // HR's own withdrawals and the employee's: the filter value the server lists both kinds under (D3).
-                { label: 'Withdrawn', key: WITHDRAWN_STATUS }
-              ].map((tab) => (
-                <button
-                  key={tab.key}
-                  onClick={() => setStatusFilter(tab.key)}
-                  className={cn(
-                    "px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer",
-                    statusFilter === tab.key 
-                      ? "bg-primary/10 text-primary border-primary/20" 
-                      : "bg-background text-muted-foreground border-border hover:bg-muted/50"
-                  )}
+          {/*
+            * The search (sent once typing pauses, not on every keystroke), Department, Exit reason, Exit type and Status. The eight status pills are the Status choices now, and the key figures
+            * above still toggle the same Status (and Exit type) value, so a filter set from a card is always visible here. The disabled "Saved views" is gone: there is no saved-view store.
+            * List, Board and History and the CSV export share ONE filter set (`currentCaseFilters`).
+            */}
+          <DashboardFilters
+            ariaLabel="Exit case filters"
+            search={{ value: searchQuery, onSearch: setSearchQuery, placeholder: 'Search exit cases', label: 'Search exit cases' }}
+            fields={[
+              selectField({ key: 'department', label: 'Department', value: departmentFilter, options: filtersOptions?.departments ?? [], onChange: setDepartmentFilter }),
+              selectField({ key: 'reason', label: 'Exit reason', value: reasonFilter, options: filtersOptions?.reasons ?? [], onChange: setReasonFilter }),
+              selectField({ key: 'exit-type', label: 'Exit type', value: exitTypeFilter, options: filtersOptions?.exit_types ?? [], onChange: setExitTypeFilter }),
+              selectField({ key: 'status', label: 'Status', value: statusFilter, options: EXIT_STATUS_CHOICES, onChange: setStatusFilter, empty: 'All' }),
+            ]}
+            canReset={activeFiltersCount > 0}
+            onReset={clearFilters}
+            trailing={
+              <>
+                {/* The three views of the Exit Cases tab: a labelled switch, drawn only where it changes something (it is not the view of the other tabs). */}
+                {activeMainTab === 'Exit Cases' && (
+                  <SegmentedControl<ExitView>
+                    ariaLabel="Exit case view"
+                    options={EXIT_VIEW_OPTIONS}
+                    value={viewLayout}
+                    onChange={(next) => {
+                      if (next !== 'list') setViewLoading(true)
+                      setViewLayout(next)
+                    }}
+                  />
+                )}
+                <Button
+                  variant="outline"
+                  className="flex items-center gap-2 h-9"
+                  onClick={() => void handleExportCSV()}
+                  disabled={totalCases === 0 || exporting}
+                  aria-busy={exporting}
                 >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          )}
+                  <Download className="size-4" /> {exporting ? EXPORT_PREPARING_LABEL : 'Export CSV'}
+                </Button>
+              </>
+            }
+          />
         </div>
 
         {/* TAB CONTENTS */}
@@ -2683,69 +2615,6 @@ export function OffboardingManagementCenter() {
         </DialogContent>
       </Dialog>
 
-      {/* 6. Dynamic Filters Slide-Out Sheet */}
-      <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
-        <SheetContent side="right" className="w-[90vw] sm:max-w-[340px] p-6 flex flex-col gap-6 border-l bg-background">
-          <div className="flex items-center justify-between border-b pb-4">
-            <h3 className="font-bold text-foreground text-sm">Refine Exit Cases</h3>
-            <Button variant="ghost" size="icon" onClick={() => setFiltersOpen(false)} className="h-6 w-6">
-              <X className="size-4" />
-            </Button>
-          </div>
-          
-          <div className="flex flex-col gap-5 flex-1">
-            <div className="flex flex-col gap-1.5">
-              <label className={FIELD_LABEL}>Department</label>
-              {filtersOptions && (
-                <Select 
-                  value={departmentFilter}
-                  onChange={(val) => setDepartmentFilter(val)}
-                  placeholder="All Departments"
-                  options={[{ label: 'All Departments', value: '' }, ...filtersOptions.departments]}
-                />
-              )}
-            </div>
-            
-            <div className="flex flex-col gap-1.5">
-              <label className={FIELD_LABEL}>Exit reason</label>
-              {filtersOptions && (
-                <Select 
-                  value={reasonFilter}
-                  onChange={(val) => setReasonFilter(val)}
-                  placeholder="All Reasons"
-                  options={[{ label: 'All Reasons', value: '' }, ...filtersOptions.reasons]}
-                />
-              )}
-            </div>
-            
-            <div className="flex flex-col gap-1.5">
-              <label className={FIELD_LABEL}>Exit type</label>
-              <Select 
-                value={exitTypeFilter}
-                onChange={(val) => setExitTypeFilter(val)}
-                placeholder="All Types"
-                options={[{ label: 'All Types', value: '' }, ...(filtersOptions?.exit_types ?? [])]}
-              />
-            </div>
-          </div>
-          
-          <div className="pt-4 border-t flex justify-end gap-2">
-            <Button 
-              variant="outline" 
-              size="sm" 
-              onClick={() => {
-                setDepartmentFilter('')
-                setReasonFilter('')
-                setExitTypeFilter('')
-                setFiltersOpen(false)
-              }}
-            >
-              Reset
-            </Button>
-            <Button size="sm" onClick={() => setFiltersOpen(false)}>Apply</Button>
-          </div>
-        </SheetContent>
-      </Sheet>
     </div>
   )
 }

@@ -4,7 +4,6 @@ import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { QueryClientContext } from '@tanstack/react-query'
 import {
-  Search,
   Plus,
   Calendar,
   Users,
@@ -13,13 +12,11 @@ import {
   ArrowLeftRight,
   TrendingUp,
   Shield,
-  Filter,
   MoreHorizontal,
   ChevronLeft,
   ChevronRight,
   Check,
   X,
-  Bookmark,
   Info,
   ChevronDown,
   LayoutList,
@@ -74,6 +71,9 @@ import { useAuth } from '@/hooks/use-auth'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import { useCenterOptions } from '@/hooks/use-center-options'
 import { DatePicker } from '@/components/ui/date-picker'
+import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
+import { SegmentedControl } from '@/components/shared/dashboard/segmented-control'
+import { countActive, moreSelect, selectField } from '@/lib/talent/filter-state'
 import { ScreenLoadError, isPermissionRefusal } from '../onboarding/screen-access'
 import { useOrgReference } from '../onboarding/org-reference'
 import { WorkLocationField } from '../onboarding/work-location-field'
@@ -138,46 +138,52 @@ function GradeHelp() {
   )
 }
 
+/** What the jobs view switch offers (the words are the ones the old buttons had). */
+const JOB_VIEW_OPTIONS: { value: 'table' | 'board' | 'timeline'; label: string }[] = [
+  { value: 'table', label: 'Table' },
+  { value: 'board', label: 'Board' },
+  { value: 'timeline', label: 'Timeline' },
+]
+
+/** The three values the server validates on both write paths (MobilityJobController): a fixed vocabulary, not a description of the rows. */
+const JOB_STATUS_CHOICES: SelectOption[] = [
+  { value: 'Open', label: 'Open' },
+  { value: 'In Review', label: 'In Review' },
+  { value: 'Closed', label: 'Closed' },
+]
+
+type CenterState = { centers: CenterChoice[]; reason: string | null }
+
 /**
- * The Location filter of the internal jobs list: the organisation's own centers (value = the center's name, which is what a job stores), then every other location text already typed on
- * a job, marked "(not a configured center)". With no centers AND nothing typed it is disabled and says why in its title.
+ * Hands the organisation's centers to the Center filter of the internal jobs list.
  *
  * The centers come from the shared hook (react-query, kept for five minutes). Where no QueryClientProvider is mounted above the screen (a bare render of it, as the older tests of this
  * screen do), the filter offers the typed locations only instead of failing the whole screen.
  */
-function LocationFilter({ value, onChange, typedLocations }: { value: string; onChange: (value: string) => void; typedLocations: string[] }) {
+function WithCenters({ children }: { children: (state: CenterState) => React.ReactNode }) {
   const hasQueryClient = Boolean(React.useContext(QueryClientContext))
 
-  return hasQueryClient
-    ? <CenterLocationFilter value={value} onChange={onChange} typedLocations={typedLocations} />
-    : <LocationSelect centers={[]} reason={null} value={value} onChange={onChange} typedLocations={typedLocations} />
+  return hasQueryClient ? <ReadCenters>{children}</ReadCenters> : <>{children({ centers: [], reason: null })}</>
 }
 
-function CenterLocationFilter(props: { value: string; onChange: (value: string) => void; typedLocations: string[] }) {
+function ReadCenters({ children }: { children: (state: CenterState) => React.ReactNode }) {
   const { centers, reason } = useCenterOptions()
 
-  return <LocationSelect centers={centers} reason={reason} {...props} />
+  return <>{children({ centers, reason })}</>
 }
 
-function LocationSelect({ centers, reason, value, onChange, typedLocations }: { centers: CenterChoice[]; reason: string | null; value: string; onChange: (value: string) => void; typedLocations: string[] }) {
-  // Nothing known yet (still reading the centers, or nothing to read them with): the typed locations are listed as they are, not marked.
+/**
+ * The Center filter's choices: the organisation's own centers (the value is the center's NAME, which is what a job stores), then every other location text already typed on a job, marked
+ * "(not a configured center)". With no centers AND nothing typed there is nothing to choose: the screen disables the filter and says why in its title.
+ *
+ * Nothing known yet (still reading the centers, or nothing to read them with): the typed locations are listed as they are, not marked, because "not a configured center" would be a guess
+ * about a list that has not arrived. The list is `locationFilterOptions`' (tested in finish-ui-t2-helpers.test.ts) without its "All" entry and its "Location: " prefix: the row adds "All"
+ * and names the field.
+ */
+function centerFilterChoices(centers: readonly CenterChoice[], reason: string | null, typedLocations: readonly string[]): SelectOption[] {
   const centersKnown = centers.length > 0 || reason !== null
-  const options: SelectOption[] = locationFilterOptions(centers, typedLocations, centersKnown)
-  const unavailable = reason !== null && options.length === 1
 
-  return (
-    <div className="w-[190px]" title={unavailable ? (reason ?? undefined) : undefined}>
-      <Select
-        value={value}
-        onChange={onChange}
-        options={options}
-        disabled={unavailable}
-        aria-label="Location"
-        size="sm"
-        className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
-      />
-    </div>
-  )
+  return locationFilterOptions(centers, typedLocations, centersKnown).slice(1).map((option) => ({ value: option.value, label: option.label.replace(/^Location: /, '') }))
 }
 
 export function MobilityManagementCenter() {
@@ -1135,37 +1141,23 @@ export function MobilityManagementCenter() {
   }
 
   /**
-   * Options for a filter, from the tenant's own data.
+   * The choices of the "Grade" and "Job type" filters, from the tenant's own data.
    *
-   * The three lists below used to be written into the JSX - five Indian cities,
-   * a grade ladder, three job types - none of which matched what this tenant
-   * stores, so every option returned an empty list and read as "nothing in that
-   * location" rather than "that location does not exist here".
+   * They used to be written into the JSX - five Indian cities, a grade ladder, three job types - none of which matched what this tenant stores, so every option returned an empty list and
+   * read as "nothing in that location" rather than "that location does not exist here". An empty list is shown as such: the field is switched off and says "None recorded yet".
    *
-   * An empty list is now shown as such rather than padded with inventions:
-   * "All" plus a disabled note, so the filter is visibly not yet useful instead
-   * of silently useless.
+   * The row (the kit) adds "All" and names each field, so the "Grade: " the old options carried is dropped; the text after it ("G2 - Executive", the ladder's designation) is the helper's.
    */
-  const optionsFor = (
-    items: { value: string; label: string }[] | undefined,
-    allLabel: string,
-    prefix: string,
-  ) => {
-    const real = (items ?? []).map((o) => ({ label: `${prefix}: ${o.label}`, value: o.value }))
-    return real.length
-      ? [{ label: allLabel, value: 'All' }, ...real]
-      : [{ label: allLabel, value: 'All' }, { label: 'None recorded yet', value: 'All' }]
-  }
+  const gradeFilterChoices = gradeFilterOptions(filters).slice(1).map((option) => ({ value: option.value, label: option.label.replace(/^Grade: /, '') }))
 
-  /** How many filters are actually narrowing the jobs list. */
-  const jobFilterCount = [
-    filterDept !== 'All' ? filterDept : '',
-    filterLoc !== 'All' ? filterLoc : '',
-    filterGrade !== 'All' ? filterGrade : '',
-    filterJobType !== 'All' ? filterJobType : '',
-    filterStatus !== 'All' ? filterStatus : '',
-    search,
-  ].filter(Boolean).length
+  /** How many filters are actually narrowing the jobs list (the search too): "Clear filters" is drawn while it is more than none. */
+  const jobFilterCount = countActive([search, filterDept, filterLoc, filterGrade, filterJobType, filterStatus])
+
+  /** Every filter of the row back to "All", the search emptied, and the first page again. */
+  const clearJobFilters = () => {
+    setFilterDept('All'); setFilterLoc('All'); setFilterGrade('All')
+    setFilterJobType('All'); setFilterStatus('All'); setSearch(''); setPage(1)
+  }
 
   /**
    * The jobs list in the chosen order, shared by all three views.
@@ -1352,146 +1344,80 @@ export function MobilityManagementCenter() {
           </div>
         )}
 
-        {/* Global Filters Row (Shown for Overview/Jobs boards) */}
+        {/*
+          * THE ONE FILTER ROW of the jobs list (Overview and Internal Jobs, round 2 of 25 Dec 2026): the search, then Department, Center and Status, then "More filters" for Grade and
+          * Job type, and at the right end the view switch and the sort. "Clear filters" is drawn only while something is filtered. A change asks the server for the first page again.
+          *
+          * What is gone: "Business Unit" (NO BUSINESS UNIT MASTER EXISTS IN THIS SCHEMA, so it was a disabled placeholder), "Save View" (nothing stores a view outside Performance), the
+          * "No Filters" label and the separate search and view buttons of the list header.
+          */}
         {isJobsTab && (
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              {/*
-                Disabled on purpose, and the label says why. NO BUSINESS UNIT
-                MASTER EXISTS IN THIS SCHEMA - the same fact talent-dashboard.tsx
-                already states, where this treatment comes from. Populating it
-                from departments would be a lie.
+          <div className="mb-6">
+            <WithCenters>
+              {({ centers, reason }) => {
+                const centerChoices = centerFilterChoices(centers, reason, (filters?.locations ?? []).map((option) => option.label))
+                const noCenters = reason !== null && centerChoices.length === 0
+                const noGrades = (filters?.grades ?? []).length === 0
+                const noJobTypes = (filters?.job_types ?? []).length === 0
+                const onFilter = (set: (value: string) => void) => (value: string) => {
+                  set(value)
+                  setPage(1)
+                }
 
-                It previously read "Business Unit: All" over a single hardcoded
-                option with an empty handler, and was labelled "(static mockup
-                placeholder)" in a comment a user never sees. A CONTROL THAT
-                LOOKS LIVE AND DOES NOTHING IS WORSE THAN ONE THAT SAYS IT IS
-                UNAVAILABLE: the first invites a click and silently ignores it.
-              */}
-              <div className="w-[150px]">
-                <Select
-                  value="All"
-                  onChange={() => {}}
-                  disabled
-                  aria-label="Business Unit (not available in this workspace)"
-                  options={[{ label: 'Business Unit: not configured', value: 'All' }]}
-                  size="sm"
-                  className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
-                />
-              </div>
-
-              {/* Department */}
-              <div className="w-[160px]">
-                <Select
-                  value={filterDept}
-                  onChange={(val: string) => setFilterDept(val)}
-                  options={[
-                    { label: 'Department: All', value: 'All' },
-                    ...(filters?.departments.map(d => ({ label: `Dept: ${d.label}`, value: d.value })) || [])
-                  ]}
-                  size="sm"
-                  className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
-                />
-              </div>
-
-              {/* Location: the organisation's own centers, plus any other location already typed on a job */}
-              <LocationFilter
-                value={filterLoc}
-                onChange={setFilterLoc}
-                typedLocations={(filters?.locations ?? []).map((option) => option.label)}
-              />
-
-              {/* Grade, written as the forms write it ("G2 - Executive"), with the answer to "what is Grade?" beside it */}
-              <div className="flex items-center">
-                <div
-                  className="w-[190px]"
-                  title={(filters?.grades ?? []).length === 0 ? 'No grades are recorded yet. Type one on a job, or set up the ladder under Master Setup > Designations and grades.' : undefined}
-                >
-                  <Select
-                    value={filterGrade}
-                    onChange={(val: string) => setFilterGrade(val)}
-                    options={gradeFilterOptions(filters)}
-                    disabled={(filters?.grades ?? []).length === 0}
-                    aria-label="Grade"
-                    size="sm"
-                    className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
+                return (
+                  <DashboardFilters
+                    ariaLabel="Internal job filters"
+                    search={{ value: search, onSearch: (query) => { setSearch(query); setPage(1) }, placeholder: 'Search jobs', label: 'Search jobs' }}
+                    fields={[
+                      selectField({ key: 'department', label: 'Department', value: filterDept, options: filters?.departments ?? [], onChange: onFilter(setFilterDept), empty: 'All' }),
+                      selectField({
+                        key: 'center', label: 'Center', value: filterLoc, options: centerChoices, onChange: onFilter(setFilterLoc), empty: 'All',
+                        allLabel: noCenters ? 'None set up' : undefined, disabled: noCenters, title: noCenters ? (reason ?? undefined) : undefined,
+                      }),
+                      selectField({ key: 'status', label: 'Status', value: filterStatus, options: JOB_STATUS_CHOICES, onChange: onFilter(setFilterStatus), empty: 'All' }),
+                    ]}
+                    more={[
+                      moreSelect({
+                        key: 'grade', label: 'Grade', value: filterGrade, options: gradeFilterChoices, onChange: onFilter(setFilterGrade), empty: 'All',
+                        allLabel: noGrades ? 'None recorded yet' : undefined, disabled: noGrades,
+                        title: noGrades ? 'No grades are recorded yet. Type one on a job, or set up the ladder under Master Setup > Designations and grades.' : GRADE_HELP,
+                      }),
+                      moreSelect({
+                        key: 'job-type', label: 'Job type', value: filterJobType, options: filters?.job_types ?? [], onChange: onFilter(setFilterJobType), empty: 'All',
+                        allLabel: noJobTypes ? 'None recorded yet' : undefined, disabled: noJobTypes,
+                      }),
+                    ]}
+                    canReset={jobFilterCount > 0}
+                    onReset={clearJobFilters}
+                    trailing={
+                      <>
+                        <SegmentedControl ariaLabel="Jobs view" options={JOB_VIEW_OPTIONS} value={jobView} onChange={setJobView} />
+                        {/* WAS A LABEL DRESSED AS A CONTROL - "Sort by: Posted Date" with a chevron and no dropdown behind it. */}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              className="flex h-9 items-center gap-2 rounded-lg px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <span className="text-muted-foreground">Sort by:</span>
+                              <span className="font-medium text-foreground">
+                                {jobSort === 'posted_on' ? 'Posted Date' : jobSort === 'title' ? 'Job Title' : 'Vacancies'}
+                              </span>
+                              <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => setJobSort('posted_on')}>Posted Date</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setJobSort('title')}>Job Title</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setJobSort('vacancies')}>Vacancies</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </>
+                    }
                   />
-                </div>
-                <GradeHelp />
-              </div>
-
-              {/* Job Type */}
-              <div className="w-[140px]">
-                <Select
-                  value={filterJobType}
-                  onChange={(val: string) => setFilterJobType(val)}
-                  options={optionsFor(filters?.job_types, 'Job Type: All', 'Type')}
-                  size="sm"
-                  className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
-                />
-              </div>
-
-              {/*
-                * Status - previously state with no control.
-                *
-                * `filterStatus` was declared, shipped to the API on every jobs
-                * fetch, and the only call to `setFilterStatus` was in
-                * handleTabChange writing back the value it already held. So it
-                * sent `status: 'All'` forever and no user could change it.
-                *
-                * Wired rather than deleted, because the domain is worth having:
-                * three values the server validates on both write paths
-                * (MobilityJobController:154, :281), the column is indexed, and
-                * the list endpoint already honours the parameter and already
-                * treats 'All' as no filter. A literal list is correct here - it
-                * is a fixed vocabulary, not a description of the rows.
-                */}
-              <div className="w-[140px]">
-                <Select
-                  value={filterStatus}
-                  onChange={(val: string) => setFilterStatus(val)}
-                  options={[
-                    { label: 'Status: All', value: 'All' },
-                    { label: 'Open', value: 'Open' },
-                    { label: 'In Review', value: 'In Review' },
-                    { label: 'Closed', value: 'Closed' },
-                  ]}
-                  size="sm"
-                  className="border-none bg-transparent hover:bg-muted/50 h-9 font-semibold text-xs text-foreground/90"
-                />
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-2">
-              {/* Every filter this screen has is already inline to the left, so
-                  "More Filters" had nothing to add. It clears them instead, which
-                  is what the row was missing. */}
-              <Button
-                variant="outline"
-                className="flex items-center gap-2 h-9"
-                disabled={jobFilterCount === 0}
-                onClick={() => {
-                  setFilterDept('All'); setFilterLoc('All'); setFilterGrade('All')
-                  setFilterJobType('All'); setFilterStatus('All'); setSearch(''); setPage(1)
-                }}
-              >
-                <Filter className="size-4" />
-                {jobFilterCount > 0 ? `Clear ${jobFilterCount} Filter${jobFilterCount > 1 ? 's' : ''}` : 'No Filters'}
-              </Button>
-              {/* SAVE VIEW IS DISABLED, NOT REMOVED. Saving a view needs somewhere
-                  to save it: s_performance_saved_views exists but is Performance-
-                  specific, and generalising it is a schema change on two hosts,
-                  not a button. Saying so is honest; a button that silently forgets
-                  is not. */}
-              <Button
-                variant="outline"
-                className="flex items-center gap-2 h-9"
-                disabled
-                title="Not available yet - saved views have no storage outside Performance."
-              >
-                <Bookmark className="size-4" /> Save View
-              </Button>
-            </div>
+                )
+              }}
+            </WithCenters>
           </div>
         )}
 
@@ -1502,60 +1428,10 @@ export function MobilityManagementCenter() {
             {/* Left Area (9 cols): Jobs Board + Charts */}
             <div className={cn('flex flex-col gap-6', selectedJob ? 'xl:col-span-9' : 'xl:col-span-12')}>
               
-              {/* Jobs Header controls */}
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-lg font-bold text-foreground">Internal Jobs</h2>
-                    <span className="bg-muted px-2 py-0.5 rounded text-xs font-semibold text-muted-foreground">{totalCount}</span>
-                  </div>
-                  <div className="flex items-center gap-2 border rounded-lg bg-card px-2.5 h-8 ml-2">
-                    <Search className="size-3.5 text-muted-foreground" />
-                    <Input
-                      placeholder="Search jobs..."
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      className="border-none bg-transparent p-0 w-[140px] focus-visible:ring-0 focus-visible:ring-offset-0 h-full text-xs"
-                    />
-                  </div>
-                  <div className="flex p-1 bg-muted/30 rounded-lg border ml-2">
-                    {(['table', 'board', 'timeline'] as const).map((view) => (
-                      <Button
-                        key={view}
-                        size="sm"
-                        variant={jobView === view ? 'default' : 'ghost'}
-                        className={cn(
-                          'flex items-center gap-2 px-3 py-1 text-xs capitalize',
-                          jobView === view ? 'font-semibold' : 'font-medium text-muted-foreground',
-                        )}
-                        onClick={() => setJobView(view)}
-                      >
-                        {view}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-                
-                <div className="flex items-center gap-3">
-                  {/* WAS A LABEL DRESSED AS A CONTROL - "Sort by: Posted Date"
-                      with a chevron and no dropdown behind it. */}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button className="flex items-center gap-2 text-sm">
-                        <span className="text-muted-foreground">Sort by:</span>
-                        <span className="font-semibold text-foreground">
-                          {jobSort === 'posted_on' ? 'Posted Date' : jobSort === 'title' ? 'Job Title' : 'Vacancies'}
-                        </span>
-                        <ChevronDown className="size-3 text-muted-foreground" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => setJobSort('posted_on')}>Posted Date</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setJobSort('title')}>Job Title</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setJobSort('vacancies')}>Vacancies</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
+              {/* Jobs Header: the heading and how many jobs match. The search, the view switch and the sort are in the filter row above. */}
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-foreground">Internal Jobs</h2>
+                <span className="bg-muted px-2 py-0.5 rounded text-xs font-semibold text-muted-foreground">{totalCount}</span>
               </div>
 
               {/* Jobs Table */}

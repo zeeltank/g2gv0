@@ -29,9 +29,9 @@ describe('Internal jobs: the files it is made of', () => {
     assert.ok(!/from 'lucide-react'/.test(source), 'no icon library is imported by this screen')
   })
 
-  it('use the product\'s Select, Input, Textarea, Label, Sheet and Button, and not a native date box', () => {
+  it('use the product\'s Textarea, Label, Sheet and Button and the shared filter row (its Select and search box), and not a native date box', () => {
     const source = codeOf('components/domain/talent/mobility-succession/my-internal-jobs.tsx')
-    for (const name of ['Select', 'Input', 'Textarea', 'Label', 'Sheet', 'Button']) assert.ok(source.includes(`<${name}`), `${name} is used`)
+    for (const name of ['DashboardFilters', 'Textarea', 'Label', 'Sheet', 'Button']) assert.ok(source.includes(`<${name}`), `${name} is used`)
     assert.ok(!/<input\b|<select\b|<textarea\b/.test(source), 'no hand-made form controls')
   })
 })

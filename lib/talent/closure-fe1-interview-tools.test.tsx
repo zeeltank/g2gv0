@@ -72,7 +72,7 @@ describe('the View Panels tab', () => {
     assert.deepEqual(pictures.map((node) => d.named(node)), ['Edit panel Senior Engineering Panel', 'Delete panel Senior Engineering Panel'])
 
     assert.equal(d.filters().length, 1, 'one status filter')
-    assert.equal(d.named(d.filters()[0]), 'Filter panels by status')
+    assert.equal(d.named(d.filters()[0]), 'Status')
     assert.equal(d.searchBoxes().length, 1, 'one search box')
     assert.equal(d.named(d.searchBoxes()[0]), 'Search panels')
   })
@@ -87,7 +87,7 @@ describe('the View Feedback tab', () => {
     for (const node of pictures) assert.notEqual(d.named(node), '', 'a picture-only button has no name')
 
     assert.equal(d.filters().length, 1, 'one status filter')
-    assert.equal(d.named(d.filters()[0]), 'Filter feedback by status')
+    assert.equal(d.named(d.filters()[0]), 'Status')
     assert.equal(d.searchBoxes().length, 1, 'one search box')
     assert.equal(d.named(d.searchBoxes()[0]), 'Search feedback')
   })

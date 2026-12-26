@@ -274,8 +274,8 @@ describe('the Interviews tab', () => {
     const s = await openScreen('hr_manager')
     await s.openTab('Interviews')
 
-    assert.deepEqual(await s.ui.optionsOf('Filter by status'), ['All statuses', 'Scheduled', 'Completed', 'Cancelled'])
-    await s.ui.choose('Filter by status', 'Cancelled')
+    assert.deepEqual(await s.ui.optionsOf('Status'), ['All', 'Scheduled', 'Completed', 'Cancelled'])
+    await s.ui.choose('Status', 'Cancelled')
     const names = s.k.all('tbody tr').map((row) => textOf(row))
     assert.equal(names.length, 1)
     assert.ok(names[0].includes('Tara Joshi'))

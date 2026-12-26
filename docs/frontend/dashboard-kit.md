@@ -57,7 +57,7 @@ everything behind a closed dropdown. This kit fixes the building blocks once.
 | `ProgressList` | "How far along": a percentage and a thin bar; nothing to measure says "No data yet", never 0%. |
 | `MiniCalendar` | A month grid with a dot on days that have something, and a list under it (a chosen day, or overdue plus the next 14 days). Built on `components/ui/calendar.tsx`. |
 | `ActivityList`, `GlanceStrip` | Who did what; and the quiet one-line library counts. |
-| `DashboardFilters`, `SegmentedControl` | The shared filter row (Clear appears only while something is filtered) and the either-or switch. |
+| `DashboardFilters`, `SegmentedControl` | The shared filter row and the either-or switch. The row is: an optional search box (`search`, sent once typing pauses), a label above each dropdown (`fields`), one "More filters (n)" popover for dates, numbers, switches and the rarely used dropdowns (`more`, native controls because a popover closes on the app's own Select), a `trailing` slot for the view switch and the main action, and Clear, which appears only while something is filtered. A drawer is never used for filters. Talent uses it on every screen (25 Dec 2026): `lib/talent/filter-state.ts` turns each screen's own word for "all" (`''`, `'All'`, `'all'`) into the kit's one word and back. |
 | `calendar-days.ts` | The date rules (local dates, never UTC; Monday-first grid; the range to ask the server for). |
 
 Every block is props-only, so it renders and clicks in a test with `lib/scaffolds/dom-test-kit`. Tests: `lib/dashboard-kit/dashboard-kit.test.tsx`.

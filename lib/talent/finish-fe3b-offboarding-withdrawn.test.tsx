@@ -178,11 +178,15 @@ describe('Withdrawn in the list and the status filter', () => {
     assert.notEqual(open.className, withdrawn.className)
   })
 
-  it('has a Withdrawn filter that asks the server for status=Withdrawn and shows only what it lists', async () => {
+  it('has a Withdrawn choice in the Status filter that asks the server for status=Withdrawn and shows only what it lists', async () => {
     const screen = await mountScreen()
-    const filter = buttonNamed(screen, 'Withdrawn')
-    assert.ok(filter, 'the Withdrawn filter is offered')
-    await screen.k.click(filter)
+    const status = screen.k.one('button[role="combobox"][aria-label="Status"]')
+    assert.ok(status, 'the Status filter is in the row')
+    await screen.k.click(status)
+    await screen.k.tick(10)
+    const filter = screen.k.all('[role="option"]').find((option) => textOf(option) === 'Withdrawn')
+    assert.ok(filter, 'the Withdrawn choice is offered')
+    await screen.k.act(async () => { filter.dispatchEvent(new screen.k.w.Event('pointerdown', { bubbles: true, cancelable: true })) })
     await waitFor(screen.k, () => screen.to('/offboarding/cases', 'GET').some((call) => call.query.get('status') === 'Withdrawn'), 'the filtered list to be asked for', 80)
     await screen.k.tick(40)
 
@@ -192,7 +196,7 @@ describe('Withdrawn in the list and the status filter', () => {
 
   it('keeps the case on the board, in a Withdrawn column of its own', async () => {
     const screen = await mountScreen()
-    const toggles = screen.k.all('div.ml-2 > button')
+    const toggles = screen.k.all('[role="group"][aria-label="Exit case view"] > button')
     assert.equal(toggles.length, 3, 'the list, board and history toggles')
     await screen.k.click(toggles[1])
     await screen.k.tick(40)

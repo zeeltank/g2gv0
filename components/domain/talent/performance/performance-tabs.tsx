@@ -10,7 +10,7 @@
  */
 
 import * as React from 'react'
-import { MoreHorizontal, Plus, Search, Scale, Lock, Pencil, Check, X } from 'lucide-react'
+import { MoreHorizontal, Plus, Scale, Lock, Pencil, Check, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -24,12 +24,14 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
+import { DashboardFilters } from '@/components/shared/dashboard'
 import { cn } from '@/lib/utils'
 import { CustomFieldsSection } from '@/components/domain/fields/custom-fields-section'
 import { ManageFieldsLink } from '@/components/domain/fields/manage-fields-link'
 import { useCustomFields } from '@/lib/fields/use-custom-fields'
 import { useCycleRatingScale } from '@/hooks/use-performance'
 import { SHARE_TOTAL, formatShare, sharesProblem, sharesTotal } from '@/lib/talent/calibration-shares'
+import { countActive, selectField } from '@/lib/talent/filter-state'
 // A day the product DatePicker hands back, as the "YYYY-MM-DD" text the forms keep and send: the person's own calendar, never UTC.
 import { toIsoDate } from '../onboarding/date-value'
 import type {
@@ -138,36 +140,49 @@ function RowActions({ actions }: { actions: Array<{ label: string; onSelect: () 
   )
 }
 
-/** The filter row every tab shares: a search box plus its own selects. */
+/**
+ * The filter row every tab shares, on the dashboard kit's one row: a search box, a labelled dropdown for each of the tab's own selects, "Clear filters" while something is on, and the tab's
+ * own Add button at the right end. A tab keeps the value it stores and sends ("all" for no filter): `onFilterChange` is still called with the same patch and `page: 1`.
+ */
 function TabFilters({
   search,
   onSearchChange,
+  searchLabel = 'Search employee',
   selects,
   action,
 }: {
   search: string
   onSearchChange: (value: string) => void
+  /** What the box is called (the calibration tab searches sessions, not people). */
+  searchLabel?: string
   selects: Array<{ value: string; options: PerfOption[]; onChange: (value: string) => void; label: string }>
   action?: React.ReactNode
 }) {
+  const on = countActive([search, ...selects.map((select) => select.value)])
+  // Clear filters puts every dropdown back to "all" and empties the search; each call is one patch of the tab's filters, so the page goes back to 1 and one list is read.
+  const clear = () => {
+    if (search.trim() !== '') onSearchChange('')
+    for (const select of selects) if (countActive([select.value]) > 0) select.onChange(ALL)
+  }
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {selects.map((select) => (
-        <div key={select.label} className="w-[170px]">
-          <Select value={select.value} options={select.options} onChange={select.onChange} aria-label={select.label} />
-        </div>
-      ))}
-      <div className="relative min-w-[200px] flex-1">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-        <Input
-          placeholder="Search employee"
-          className="pl-9"
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-        />
-      </div>
-      {action}
-    </div>
+    <DashboardFilters
+      ariaLabel="Filters"
+      search={{ value: search, onSearch: onSearchChange, placeholder: searchLabel, label: searchLabel }}
+      fields={selects.map((select) =>
+        selectField({
+          key: select.label,
+          label: select.label,
+          value: select.value,
+          // The row draws its own first option, "All": an "all" entry a tab already carries (a status list) would be a second one.
+          options: select.options.filter((option) => option.value !== ALL),
+          onChange: select.onChange,
+          empty: ALL,
+        }),
+      )}
+      canReset={on > 0}
+      onReset={clear}
+      trailing={action}
+    />
   )
 }
 
@@ -232,6 +247,19 @@ export function GoalsTab({
 
   return (
     <div className="flex flex-col gap-4">
+      {summary && (
+        <SummaryStrip
+          items={[
+            { label: 'Total', value: summary.total },
+            { label: 'In Progress', value: summary.active },
+            { label: 'Achieved', value: summary.achieved },
+            { label: 'Missed', value: summary.missed },
+            { label: 'Avg Progress', value: `${summary.avg_progress}%` },
+            { label: 'Total Weight', value: `${summary.total_weight}%` },
+          ]}
+        />
+      )}
+
       <TabFilters
         search={filters.search}
         onSearchChange={(value) => onFilterChange({ search: value, page: 1 })}
@@ -267,19 +295,6 @@ export function GoalsTab({
           </Button>
         }
       />
-
-      {summary && (
-        <SummaryStrip
-          items={[
-            { label: 'Total', value: summary.total },
-            { label: 'In Progress', value: summary.active },
-            { label: 'Achieved', value: summary.achieved },
-            { label: 'Missed', value: summary.missed },
-            { label: 'Avg Progress', value: `${summary.avg_progress}%` },
-            { label: 'Total Weight', value: `${summary.total_weight}%` },
-          ]}
-        />
-      )}
 
       <Card className="overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
@@ -745,6 +760,19 @@ export function AppraisalsTab({
 
   return (
     <div className="flex flex-col gap-4">
+      {summary && (
+        <SummaryStrip
+          items={[
+            { label: 'Total', value: summary.total },
+            { label: 'Draft', value: summary.draft },
+            { label: 'Pending Approval', value: summary.pending_approval },
+            { label: 'Approved', value: summary.approved },
+            { label: 'Rejected', value: summary.rejected },
+            { label: 'Promotions', value: summary.promotions },
+          ]}
+        />
+      )}
+
       <TabFilters
         search={filters.search}
         onSearchChange={(value) => onFilterChange({ search: value, page: 1 })}
@@ -780,19 +808,6 @@ export function AppraisalsTab({
           </Button>
         }
       />
-
-      {summary && (
-        <SummaryStrip
-          items={[
-            { label: 'Total', value: summary.total },
-            { label: 'Draft', value: summary.draft },
-            { label: 'Pending Approval', value: summary.pending_approval },
-            { label: 'Approved', value: summary.approved },
-            { label: 'Rejected', value: summary.rejected },
-            { label: 'Promotions', value: summary.promotions },
-          ]}
-        />
-      )}
 
       {selected.length > 0 && (
         <BulkBar
@@ -1260,6 +1275,19 @@ export function CompensationTab({
 
   return (
     <div className="flex flex-col gap-4">
+      {summary && (
+        <SummaryStrip
+          items={[
+            { label: 'Total', value: summary.total },
+            { label: 'Pending Approval', value: summary.pending_approval },
+            { label: 'Approved', value: summary.approved },
+            { label: 'Rejected', value: summary.rejected },
+            { label: 'Total Increment', value: formatMoney(summary.total_increment) },
+            { label: 'Avg Increment', value: formatPct(summary.avg_increment_pct) },
+          ]}
+        />
+      )}
+
       <TabFilters
         search={filters.search}
         onSearchChange={(value) => onFilterChange({ search: value, page: 1 })}
@@ -1295,19 +1323,6 @@ export function CompensationTab({
           </Button>
         }
       />
-
-      {summary && (
-        <SummaryStrip
-          items={[
-            { label: 'Total', value: summary.total },
-            { label: 'Pending Approval', value: summary.pending_approval },
-            { label: 'Approved', value: summary.approved },
-            { label: 'Rejected', value: summary.rejected },
-            { label: 'Total Increment', value: formatMoney(summary.total_increment) },
-            { label: 'Avg Increment', value: formatPct(summary.avg_increment_pct) },
-          ]}
-        />
-      )}
 
       {selected.length > 0 && (
         <BulkBar
@@ -1746,6 +1761,19 @@ export function BonusTab({
 
   return (
     <div className="flex flex-col gap-4">
+      {summary && (
+        <SummaryStrip
+          items={[
+            { label: 'Total', value: summary.total },
+            { label: 'Pending Approval', value: summary.pending_approval },
+            { label: 'Approved', value: summary.approved },
+            { label: 'Paid', value: summary.paid },
+            { label: 'Rejected', value: summary.rejected },
+            { label: 'Total Amount', value: formatMoney(summary.total_amount) },
+          ]}
+        />
+      )}
+
       <TabFilters
         search={filters.search}
         onSearchChange={(value) => onFilterChange({ search: value, page: 1 })}
@@ -1781,19 +1809,6 @@ export function BonusTab({
           </Button>
         }
       />
-
-      {summary && (
-        <SummaryStrip
-          items={[
-            { label: 'Total', value: summary.total },
-            { label: 'Pending Approval', value: summary.pending_approval },
-            { label: 'Approved', value: summary.approved },
-            { label: 'Paid', value: summary.paid },
-            { label: 'Rejected', value: summary.rejected },
-            { label: 'Total Amount', value: formatMoney(summary.total_amount) },
-          ]}
-        />
-      )}
 
       {selected.length > 0 && (
         <BulkBar
@@ -2228,9 +2243,22 @@ export function CalibrationTab({
 
   return (
     <div className="flex flex-col gap-4">
+      {summary && (
+        <SummaryStrip
+          items={[
+            { label: 'Total', value: summary.total },
+            { label: 'Scheduled', value: summary.scheduled },
+            { label: 'In Progress', value: summary.in_progress },
+            { label: 'Completed', value: summary.completed },
+            { label: 'Locked', value: summary.locked },
+          ]}
+        />
+      )}
+
       <TabFilters
         search={filters.search}
         onSearchChange={(value) => onFilterChange({ search: value, page: 1 })}
+        searchLabel="Search sessions"
         selects={[
           {
             label: 'Department',
@@ -2258,18 +2286,6 @@ export function CalibrationTab({
           </Button>
         }
       />
-
-      {summary && (
-        <SummaryStrip
-          items={[
-            { label: 'Total', value: summary.total },
-            { label: 'Scheduled', value: summary.scheduled },
-            { label: 'In Progress', value: summary.in_progress },
-            { label: 'Completed', value: summary.completed },
-            { label: 'Locked', value: summary.locked },
-          ]}
-        />
-      )}
 
       <Card className="overflow-hidden shadow-sm">
         <div className="overflow-x-auto">

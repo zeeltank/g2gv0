@@ -4,33 +4,23 @@ import React from 'react'
 import { useRouter } from 'next/navigation'
 import {
   UserPlus,
-  MoreHorizontal,
   ChevronRight,
   Clock,
-  Calendar,
   Filter,
   RefreshCw,
-  RotateCcw,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/error-state'
-import { DatePicker } from '@/components/ui/date-picker'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DashboardFilters } from '@/components/shared/dashboard'
 import { useAuth } from '@/hooks/use-auth'
 import { useCenterOptions } from '@/hooks/use-center-options'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { isTalentEmployeeMode } from '@/lib/talent/employee-mode'
 import { centerSelectOptions } from '@/lib/talent/center-options'
 import { centerNote, type DashboardTarget } from '@/lib/talent/dashboard-cards'
+import { choicesFrom, moreDate, selectField } from '@/lib/talent/filter-state'
 import { isHrAdmin } from '@/types/role'
 import {
   TALENT_MOBILITY_ACCESS_LINK,
@@ -39,7 +29,7 @@ import {
   TALENT_PERFORMANCE_ACCESS_LINK,
   TALENT_RECRUITMENT_ACCESS_LINK,
 } from '@/lib/gtg-navigation'
-import { useTalentDashboard, toDateParam } from '@/hooks/use-talent-dashboard'
+import { useTalentDashboard } from '@/hooks/use-talent-dashboard'
 import { isAccessDeniedMessage } from '@/services/talent/recruitment'
 import type { TalentPipelineStage } from '@/types/talent-dashboard'
 import { cn } from '@/lib/utils'
@@ -242,6 +232,8 @@ export function TalentManagementDashboard() {
     setRange,
     resetFilters,
     rangeLabel,
+    filtered,
+    defaultRange,
     loading,
     fetching,
     stale,
@@ -266,24 +258,16 @@ export function TalentManagementDashboard() {
     [router, resolveAccessLink],
   )
 
+  // The filter row adds the first choice ("All") itself, so these are the real departments and centers only.
   const departmentOptions = React.useMemo(
-    () => [
-      { label: 'All', value: 'all' },
-      ...(options?.departments ?? []).map((department) => ({
-        label: department.department,
-        value: String(department.id),
-      })),
-    ],
+    () => choicesFrom(options?.departments ?? [], (department) => department.id, (department) => department.department),
     [options],
   )
 
   // The Center filter: the organisation's own centers (value = the center id, sent as `location_id`). The free-text Location of job postings is gone: a posting's typed place is not a center.
   const centerOptions = React.useMemo(
-    () => [
-      { label: centerChoices.available ? 'All' : 'None set up', value: 'all' },
-      ...centerSelectOptions(centerChoices.centers, 'id'),
-    ],
-    [centerChoices.available, centerChoices.centers],
+    () => centerSelectOptions(centerChoices.centers, 'id'),
+    [centerChoices.centers],
   )
 
   /** A screen the person may open: it is in their menu (a link the menu does not hold resolves to the dashboard, which is a dead end). */
@@ -358,106 +342,86 @@ export function TalentManagementDashboard() {
   const stageWidth = (stage: TalentPipelineStage) =>
     pipelineTotal > 0 ? `${(stage.value / pipelineTotal) * 100}%` : '0%'
 
+  /*
+   * The period is always on (the page opens on this month), so its two dates sit empty in "More filters" until somebody chooses one: an empty date means this month's own start or end,
+   * and the count on the button counts only what a person changed. The period in force is said in words under the title. A range cannot run backwards: moving From past To carries To
+   * along with it, and moving To before From carries From along.
+   */
+  const changeFrom = (value: string) => {
+    const from = value === '' ? defaultRange.from : value
+    setRange(from, from > filters.to ? from : filters.to)
+  }
+  const changeTo = (value: string) => {
+    const to = value === '' ? defaultRange.to : value
+    setRange(to < filters.from ? to : filters.from, to)
+  }
+
   return (
     <div className="flex flex-col w-full bg-background pb-12" aria-busy={stale}>
       {/* Header */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            Talent Dashboard
-            {fetching && <RefreshCw className="size-4 animate-spin text-muted-foreground" aria-label="Refreshing" />}
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1 font-medium">
-            Hiring, onboarding, performance, mobility and exits in one place.
+      <div className="mb-4">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          Talent Dashboard
+          {fetching && <RefreshCw className="size-4 animate-spin text-muted-foreground" aria-label="Refreshing" />}
+        </h1>
+        <p className="text-sm text-muted-foreground mt-1 font-medium">
+          Hiring, onboarding, performance, mobility and exits in one place.
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground" data-testid="talent-period">
+          Period: {rangeLabel}
+        </p>
+        {note && (
+          <p className="mt-2 max-w-3xl text-sm text-muted-foreground" data-testid="talent-center-note">
+            {note}
           </p>
-          {note && (
-            <p className="mt-2 max-w-3xl text-sm text-muted-foreground" data-testid="talent-center-note">
-              {note}
-            </p>
+        )}
+      </div>
+
+      {/* The one filter row. There used to be a Business Unit select here, permanently disabled on "Not configured": no business unit master exists in this schema, so it could never do anything. It returns when there is one to filter by. */}
+      <div className="mb-6">
+        <DashboardFilters
+          ariaLabel="Talent dashboard filters"
+          fields={[
+            selectField({
+              key: 'department',
+              label: 'Department',
+              value: filters.departmentId,
+              options: departmentOptions,
+              onChange: (value) => setFilter('departmentId', value),
+              empty: 'all',
+              disabled: optionsLoading,
+            }),
+            selectField({
+              key: 'center',
+              label: 'Center',
+              value: filters.centerId,
+              options: centerOptions,
+              onChange: (value) => setFilter('centerId', value),
+              empty: 'all',
+              disabled: !centerChoices.available,
+              allLabel: centerChoices.available ? 'All' : 'None set up',
+              title: !centerChoices.available && !centerChoices.loading ? (centerChoices.reason ?? undefined) : undefined,
+            }),
+          ]}
+          more={[
+            {
+              ...moreDate('from', 'Period from', filters.from === defaultRange.from ? '' : filters.from, changeFrom),
+              title: 'Leave empty to start on the first day of this month.',
+            },
+            {
+              ...moreDate('to', 'Period to', filters.to === defaultRange.to ? '' : filters.to, changeTo),
+              title: 'Leave empty to end on the last day of this month.',
+            },
+          ]}
+          canReset={filtered}
+          onReset={resetFilters}
+          trailing={(
+            <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => void refresh()}>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              Refresh
+            </Button>
           )}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {/* There used to be a Business Unit select here, permanently disabled on "Not configured": no business unit master exists in this schema, so it could never do anything. It returns when there is one to filter by. */}
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Department</span>
-            <Select
-              options={departmentOptions}
-              value={filters.departmentId}
-              onChange={(value) => setFilter('departmentId', value)}
-              disabled={optionsLoading}
-              aria-label="Filter by department"
-              className="w-32 h-9"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5" title={!centerChoices.available && !centerChoices.loading ? (centerChoices.reason ?? undefined) : undefined}>
-            <span className="text-xs font-medium text-muted-foreground">Center</span>
-            <Select
-              options={centerOptions}
-              value={filters.centerId}
-              onChange={(value) => setFilter('centerId', value)}
-              disabled={!centerChoices.available}
-              aria-label="Filter by center"
-              className="w-32 h-9"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="invisible text-xs font-medium" aria-hidden="true">Date</span>
-            <div className="flex items-center">
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" className="h-9 font-medium shadow-sm bg-card justify-between w-[200px]">
-                    {rangeLabel} <Calendar className="size-4 text-muted-foreground ml-2" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-4" align="end">
-                  <div className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-xs font-medium text-muted-foreground">From</span>
-                      <DatePicker
-                        value={filters.from}
-                        onChange={(date) => {
-                          // A range cannot run backwards: moving From past To carries To along with it.
-                          if (date instanceof Date) {
-                            const from = toDateParam(date)
-                            setRange(from, from > filters.to ? from : filters.to)
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-xs font-medium text-muted-foreground">To</span>
-                      <DatePicker
-                        value={filters.to}
-                        onChange={(date) => {
-                          // ...and moving To before From carries From along with it.
-                          if (date instanceof Date) {
-                            const to = toDateParam(date)
-                            setRange(to < filters.from ? to : filters.from, to)
-                          }
-                        }}
-                      />
-                    </div>
-                  </div>
-                </PopoverContent>
-              </Popover>
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon" className="h-9 w-9 ml-2 shrink-0" aria-label="Dashboard actions">
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => void refresh()}>
-                    <RefreshCw className="size-4" /> Refresh data
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={resetFilters}>
-                    <RotateCcw className="size-4" /> Reset filters
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-        </div>
+        />
       </div>
 
       {/* Top KPI Cards Row */}

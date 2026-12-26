@@ -97,7 +97,7 @@ describe('the board shows the organisation’s words', () => {
     assert.match(row('Rejected Row'), /Declined/)
     assert.match(row('Pending Review Row'), /Applied/)
 
-    assert.deepEqual(await opened.ui.optionsOf('Filter by stage'), ['Stage', 'Applied', 'Reviewed', 'Assessment', 'Interview', 'Proposal', 'Joined', 'Declined'])
+    assert.deepEqual(await opened.ui.optionsOf('Stage'), ['All', 'Applied', 'Reviewed', 'Assessment', 'Interview', 'Proposal', 'Joined', 'Declined'])
 
     const trigger = opened.k.all('button').find((button) => opened.ui.textOf(button) === 'Move Stage')
     assert.ok(trigger, 'the Move Stage menu is there')
@@ -144,7 +144,7 @@ describe('a server that does not give the stages', () => {
       assert.match(opened.ui.text(), /1 newly applied/)
       assert.match(opened.ui.text(), /1 interviewing/)
       await showTable(opened)
-      assert.deepEqual(await opened.ui.optionsOf('Filter by stage'), ['Stage', 'Applied', 'Screened', 'Assessment', 'Interview', 'Offer', 'Hired', 'Rejected'])
+      assert.deepEqual(await opened.ui.optionsOf('Stage'), ['All', 'Applied', 'Screened', 'Assessment', 'Interview', 'Offer', 'Hired', 'Rejected'])
     })
   }
 })

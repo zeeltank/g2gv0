@@ -60,6 +60,6 @@ describe('the Interviews tab', () => {
     await opened.k.click(tab)
     await opened.k.tick(60)
 
-    assert.deepEqual(await opened.ui.optionsOf('Filter by status'), ['All statuses', 'Scheduled', 'Completed', 'Cancelled'])
+    assert.deepEqual(await opened.ui.optionsOf('Status'), ['All', 'Scheduled', 'Completed', 'Cancelled'])
   })
 })
