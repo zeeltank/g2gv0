@@ -134,7 +134,7 @@ const withSource = (source?: string) => (source && source !== 'competency' ? `?s
 export const getAutopilot = (source?: string) => aiRequest<AutopilotStatus>(`${BASE}${withSource(source)}`, 'GET')
 
 export const saveAutopilot = (
-  input: Partial<Pick<AutopilotStatus, 'enabled' | 'department_id' | 'batch' | 'modules' | 'lessons' | 'questions' | 'language'>> & { remove_job?: string },
+  input: Partial<Pick<AutopilotStatus, 'enabled' | 'department_id' | 'batch' | 'modules' | 'lessons' | 'questions' | 'language'>> & { remove_job?: string; retry_failed?: boolean },
   source?: string,
 ) => aiRequest<AutopilotStatus>(BASE, 'POST', source && source !== 'competency' ? { ...input, source } : input)
 
