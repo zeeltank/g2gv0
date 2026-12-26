@@ -68,6 +68,9 @@ import { CancelInterviewDialog, type CancelInterviewTarget } from './cancel-inte
 import { isHrAdmin } from '@/types/role'
 import { InterviewToolsDrawer } from './interview-tools-drawer'
 import { InterviewDebriefSheet } from '../interviews/interview-debrief-sheet'
+import { AddGuestDialog, GuestAccessDialog, GuestAccessNote } from '../interviews/interview-guest-dialogs'
+import { InterviewRemindButton } from '../interviews/interview-remind-button'
+import { canSeeGuestDetails } from '@/services/talent/interview-guests'
 import { RecruitmentSignalsTab } from './recruitment-signals-tab'
 import { BulkRecruiterDialog } from './bulk-recruiter-dialog'
 import { BulkTagDialog } from './bulk-tag-dialog'
@@ -436,6 +439,11 @@ export function RecruitmentCenter() {
   // wave 2: the HR debrief of one interview ("Open brief and scorecards"), and where focus goes back to when it closes
   const [debriefInterviewId, setDebriefInterviewId] = useState<number | null>(null)
   const debriefFocus = useReturnFocus()
+  // wave 3 (outside guest interviewers): "Add guest" (administrator, HR, recruiter) and "Access details" (administrator and HR ONLY: nothing is asked of the server for anybody else)
+  const [guestInterviewId, setGuestInterviewId] = useState<number | null>(null)
+  const [guestAccess, setGuestAccess] = useState<{ interviewId: number; participantId: number; name: string } | null>(null)
+  const guestFocus = useReturnFocus()
+  const seesGuestDetails = canSeeGuestDetails(user?.role)
   const [selectedJobRecord, setSelectedJobRecord] = useState<(typeof jobRecords)[number] | null>(null)
   const [selectedInterviewRecord, setSelectedInterviewRecord] = useState<(typeof interviewRecords)[number] | null>(null)
   const [selectedOfferRecord, setSelectedOfferRecord] = useState<(typeof offerRecords)[number] | null>(null)
@@ -1557,9 +1565,31 @@ export function RecruitmentCenter() {
                             {interview.participants.map((person) => (
                               <li key={person.id} className="text-xs text-muted-foreground">
                                 {person.name}: {person.feedbackState === 'submitted' ? 'submitted' : person.feedbackState === 'did_not_attend' ? 'did not attend' : person.feedbackState === 'waived' ? 'not asked' : person.overdue ? 'overdue' : 'not yet'}
+                                {person.kind === 'guest' && (
+                                  <GuestAccessNote
+                                    name={person.name}
+                                    accessState={person.accessState === 'active' || person.accessState === 'locked' || person.accessState === 'expired' || person.accessState === 'revoked' ? person.accessState : null}
+                                    opened={person.opened}
+                                    canSeeDetails={seesGuestDetails}
+                                    onShowDetails={(opener) => { guestFocus.remember(opener); setGuestAccess({ interviewId: Number(interview.id), participantId: person.id, name: person.name }) }}
+                                  />
+                                )}
+                                {/* wave 3: a reminder by hand for somebody whose scorecard is still to come (it draws nothing for anybody else) */}
+                                <InterviewRemindButton interviewId={Number(interview.id)} participantId={person.id} name={person.name} feedbackState={person.feedbackState} interviewStatus={interview.status} />
                               </li>
                             ))}
                           </ul>
+                        )}
+                        {/* wave 3: an outside expert with no account is added here; the interview must still be going to happen */}
+                        {canCancel && interview.participants.length > 0 && interview.status !== 'Cancelled' && (
+                          <button
+                            type="button"
+                            onClick={(event) => { guestFocus.remember(event.currentTarget); setGuestInterviewId(Number(interview.id)) }}
+                            aria-label={`Add a guest interviewer to the interview with ${interview.candidateName}`}
+                            className="mt-1 inline-flex min-h-6 items-center rounded-sm text-xs text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            Add guest
+                          </button>
                         )}
                       </div>
                     )}
@@ -1711,6 +1741,9 @@ export function RecruitmentCenter() {
       <InterviewToolsDrawer open={Boolean(interviewTool)} mode={interviewTool ?? 'panels'} interviewId={decisionInterviewId} jobs={jobs} candidates={candidates} onClose={() => { setInterviewTool(null); setDecisionInterviewId(null) }} onSaved={refresh} />
       {/* Cancel interview: drawn only while it is wanted, so it starts empty each time. When the server has cancelled it, the interviews and the application are asked for again (the candidate may have gone back to Shortlisted). */}
       <InterviewDebriefSheet interviewId={debriefInterviewId} onClose={() => setDebriefInterviewId(null)} onCloseAutoFocus={debriefFocus.onCloseAutoFocus} />
+      {/* Outside guest interviewers: drawn only while wanted, so each starts empty. The details dialog is mounted for an administrator or HR only. */}
+      {guestInterviewId !== null && <AddGuestDialog interviewId={guestInterviewId} onClose={() => setGuestInterviewId(null)} onAdded={refresh} onCloseAutoFocus={guestFocus.onCloseAutoFocus} />}
+      {guestAccess !== null && seesGuestDetails && <GuestAccessDialog interviewId={guestAccess.interviewId} participantId={guestAccess.participantId} name={guestAccess.name} onClose={() => setGuestAccess(null)} onChanged={refresh} onCloseAutoFocus={guestFocus.onCloseAutoFocus} />}
       {cancelling && <CancelInterviewDialog interview={cancelling} onClose={() => setCancelling(null)} onCancelled={refresh} onCloseAutoFocus={cancelFocus.onCloseAutoFocus} />}
       {/* The bulk dialogs on the ticked candidates: drawn only while open, so each starts fresh. A success asks the list again (hooks/use-recruitment-bulk.ts). */}
       {bulkDialog === 'recruiter' && <BulkRecruiterDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} onCloseAutoFocus={bulkFocus.onCloseAutoFocus} />}

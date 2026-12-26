@@ -21,7 +21,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { describeMyTalentFailure, myInterviewsService } from '@/services/talent/me'
-import type { BriefRound, InterviewFacts, InterviewerPack, MyInterviewBrief, OthersBlock } from '@/types/my-interviews'
+import type { BriefRound, InterviewFacts, InterviewResumeLink, InterviewTransport, InterviewerPack, MyInterviewBrief, OthersBlock } from '@/types/my-interviews'
 import type { CandidateAssessmentCompetencyApi } from '@/types/recruitment'
 import { MyEmpty, MyError, MyFacts, MyLoading, MySection, formatDay } from '../my-talent-shared'
 import { AssessmentCompetencyBars } from '../recruitment/assessment-competency-bars'
@@ -142,7 +142,7 @@ function CandidateSection({ pack }: { pack: InterviewerPack }) {
  * The resume. The button asks the server for a short-lived address when it is pressed, and sends a tab opened by the press to it. The address is not kept anywhere but, when the browser
  * refused the new tab, in a link the person can press. A resume that cannot be opened says so in a sentence, with no address in it.
  */
-function ResumeSection({ interviewId }: { interviewId: number }) {
+function ResumeSection({ loadLink }: { loadLink: () => Promise<InterviewResumeLink> }) {
   const [phase, setPhase] = React.useState<'idle' | 'opening' | 'failed' | 'blocked'>('idle')
   const [message, setMessage] = React.useState('')
   const [address, setAddress] = React.useState('')
@@ -154,7 +154,7 @@ function ResumeSection({ interviewId }: { interviewId: number }) {
     setAddress('')
 
     try {
-      const link = await myInterviewsService.resumeLink(interviewId)
+      const link = await loadLink()
 
       if (sendTabTo(tab, link.url)) {
         setPhase('idle')
@@ -353,8 +353,7 @@ function PanelSection({ facts }: { facts: InterviewFacts }) {
 }
 
 /** The person's own scorecard. A server that cannot keep scorecards sends none: the sentence says so and the brief stays complete. */
-function ScorecardSection({ brief, interviewId, onSubmitted }: { brief: MyInterviewBrief; interviewId: number; onSubmitted: () => void }) {
-  const transport = React.useMemo(() => myInterviewsService.transport(interviewId), [interviewId])
+function ScorecardSection({ brief, transport, onSubmitted }: { brief: MyInterviewBrief; transport: InterviewTransport; onSubmitted: () => void }) {
   const card = brief.my_scorecard
 
   if (card === null) {
@@ -373,11 +372,11 @@ function ScorecardSection({ brief, interviewId, onSubmitted }: { brief: MyInterv
 }
 
 /** The other interviewers: a count, and only after the person's own scorecard is in, their scorecards (names and words, no marks and no addresses). */
-function OthersSection({ others }: { others: OthersBlock | null }) {
+function OthersSection({ others, guest = false }: { others: OthersBlock | null; guest?: boolean }) {
   if (others === null) return null
 
   return (
-    <MySection title="The other interviewers" description="You see what the others wrote once you have submitted your own.">
+    <MySection title="The other interviewers" description={guest ? 'Guest interviewers are told how many scorecards are in, not what they say.' : 'You see what the others wrote once you have submitted your own.'}>
       <p className="text-sm text-foreground" data-testid="others-count">{othersCountWords(others.submitted, others.total)}</p>
       {others.visible ? (
         others.scorecards.length === 0 ? (
@@ -409,7 +408,7 @@ function OthersSection({ others }: { others: OthersBlock | null }) {
             ))}
           </ul>
         )
-      ) : (
+      ) : guest ? null : (
         <p className="mt-2 text-sm text-muted-foreground">Their names and words are not shown until you submit your scorecard.</p>
       )}
     </MySection>
@@ -429,14 +428,22 @@ function BackButton({ onBack }: { onBack: () => void }) {
   )
 }
 
-function BriefBody({ brief, interviewId, onBack, onReload }: { brief: MyInterviewBrief; interviewId: number; onBack: () => void; onReload: () => void }) {
+/** How a brief talks to a server: the resume's signed address and the scorecard's transport. The employee door and the outside guest's door each have their own; the sections know neither. */
+export interface BriefDoor {
+  loadResumeLink: () => Promise<InterviewResumeLink>
+  transport: InterviewTransport
+  /** An outside guest: the other interviewers' scorecards are never offered and the sentence about them says so. */
+  guest?: boolean
+}
+
+/** The header and every section of a brief, for either door. */
+function BriefSections({ brief, door, onReload }: { brief: MyInterviewBrief; door: BriefDoor; onReload: () => void }) {
   const { interview, candidate_pack: pack } = brief
   const subtitle = [pack.application.job_title, interviewWords(interview.interview_no)].filter(Boolean).join(', ')
   const card = brief.my_scorecard
 
   return (
-    <div className="w-full max-w-3xl pb-12">
-      <BackButton onBack={onBack} />
+    <>
       <header className="mb-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">{pack.application.name}</h1>
@@ -448,13 +455,36 @@ function BriefBody({ brief, interviewId, onBack, onReload }: { brief: MyIntervie
 
       <InterviewSection facts={interview} />
       <CandidateSection pack={pack} />
-      {pack.resume.has_file ? <ResumeSection interviewId={interviewId} /> : null}
+      {pack.resume.has_file ? <ResumeSection loadLink={door.loadResumeLink} /> : null}
       <ScreeningSection pack={pack} />
       <TestsSection pack={pack} />
       <DecisionSection pack={pack} />
       <PanelSection facts={interview} />
-      <ScorecardSection brief={brief} interviewId={interviewId} onSubmitted={onReload} />
-      <OthersSection others={brief.others} />
+      <ScorecardSection brief={brief} transport={door.transport} onSubmitted={onReload} />
+      <OthersSection others={brief.others} guest={door.guest} />
+    </>
+  )
+}
+
+function BriefBody({ brief, interviewId, onBack, onReload }: { brief: MyInterviewBrief; interviewId: number; onBack: () => void; onReload: () => void }) {
+  const door = React.useMemo<BriefDoor>(() => ({ loadResumeLink: () => myInterviewsService.resumeLink(interviewId), transport: myInterviewsService.transport(interviewId) }), [interviewId])
+
+  return (
+    <div className="w-full max-w-3xl pb-12">
+      <BackButton onBack={onBack} />
+      <BriefSections brief={brief} door={door} onReload={onReload} />
+    </div>
+  )
+}
+
+/**
+ * The brief of ONE interview for an OUTSIDE GUEST (the public page /interview, slice S5, wave 3): the same sections an employee reads, through the guest's own door. There is no way back to a list
+ * (a guest has no list), the other interviewers' scorecards are never offered, and nothing here knows an interview number: the server decided which interview this is.
+ */
+export function GuestInterviewBrief({ brief, door, onReload }: { brief: MyInterviewBrief; door: BriefDoor; onReload: () => void }) {
+  return (
+    <div className="w-full max-w-3xl pb-12">
+      <BriefSections brief={brief} door={{ ...door, guest: true }} onReload={onReload} />
     </div>
   )
 }

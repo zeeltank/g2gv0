@@ -241,7 +241,7 @@ export function mapInterview(row: InterviewApi, jobs: Map<string, JobPostingApi>
     round: Number.isFinite(round) && round > 0 ? round : null,
     cancelReason: status === 'cancelled' ? row.cancel_reason?.trim() || null : null,
     // wave 2: who is on it and where each stands (a tick, a dot, a clock). A server that cannot say sends no list at all, and the row draws the initials as it always did.
-    participants: (Array.isArray(row.participants) ? row.participants : []).map((person) => ({ id: Number(person.id), name: String(person.name ?? ''), kind: String(person.kind ?? 'employee'), feedbackState: String(person.feedback_state ?? 'pending'), overdue: person.overdue === true })),
+    participants: (Array.isArray(row.participants) ? row.participants : []).map((person) => ({ id: Number(person.id), name: String(person.name ?? ''), kind: String(person.kind ?? 'employee'), feedbackState: String(person.feedback_state ?? 'pending'), overdue: person.overdue === true, accessState: typeof person.access_state === 'string' ? person.access_state : null, opened: person.opened === true })),
     scorecards: Array.isArray(row.participants)
       ? {
           submitted: row.participants.filter((person) => person.feedback_state === 'submitted').length,

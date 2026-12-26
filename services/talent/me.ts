@@ -358,7 +358,7 @@ function normalisePack(raw: unknown): InterviewerPack {
   }
 }
 
-function normaliseBrief(data: unknown, interviewId: number): MyInterviewBrief {
+export function normaliseBrief(data: unknown, interviewId: number): MyInterviewBrief {
   if (!isObject(data)) throw new Error('This interview could not be read.')
   return {
     interview: normaliseFacts(data.interview, interviewId),
@@ -484,7 +484,7 @@ function assertInterview(interviewId: number): void {
 }
 
 /** The body of a save or a submission: the keys the server reads, nothing else (the name and the requirement of a criterion are the server's, never ours). */
-function scorecardBody(input: ScorecardInput): Record<string, unknown> {
+export function scorecardBody(input: ScorecardInput): Record<string, unknown> {
   return {
     ratings: input.ratings.map((rating) => ({ key: rating.key, level: rating.level, note: rating.note })),
     recommendation: input.recommendation,

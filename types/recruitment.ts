@@ -205,6 +205,9 @@ export interface InterviewParticipantApi {
   /** `submitted`, `pending`, `did_not_attend`, `waived`. */
   feedback_state: string
   overdue: boolean
+  /** An outside guest only (wave 3): where their access stands (`active`, `locked`, `expired`, `revoked`) and whether they ever opened it. Nothing secret. */
+  access_state?: string
+  opened?: boolean
 }
 
 /** One interview of GET /pending-feedback on a server that can say who owes a scorecard: the schedule's own columns plus the people who owe one. */

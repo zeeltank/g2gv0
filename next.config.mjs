@@ -83,6 +83,16 @@ const nextConfig = {
         headers: PUBLIC_LINK_PAGE_HEADERS,
       },
       {
+        // The public page of an outside guest interviewer (app/interview, interviewer programme wave 3): the address carries the Interview ID and a passcode is typed on it, so the same rules as a secret link,
+        // on every response under the path. `/interview` and `/interview/:path*` are both named: a bare `/interview` is the page itself.
+        source: '/interview',
+        headers: PUBLIC_LINK_PAGE_HEADERS,
+      },
+      {
+        source: '/interview/:path*',
+        headers: PUBLIC_LINK_PAGE_HEADERS,
+      },
+      {
         // The two product websites are served exactly as authored (public/learning/product-learning). They are for signed-in learners, so
         // keep them out of search results by header rather than by editing the documents.
         source: '/learning/product-learning/:path*',
