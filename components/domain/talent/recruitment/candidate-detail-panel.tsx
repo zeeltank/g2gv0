@@ -59,6 +59,8 @@ interface CandidateDetailPanelProps {
    * the panel hands the choice up instead of writing the status itself.
    */
   onMoveStage?: (candidate: Candidate, stage: CandidateStage) => Promise<void> | void
+  /** Opens the drawer on this tab. The Candidates row action "Report" opens it on 'assessments' (the Screening tab), where the hiring rounds and the shortlist decision are. */
+  initialTab?: 'timeline' | 'interviews' | 'assessments' | 'offer' | 'notes'
 }
 
 const stageOptions = PIPELINE_STAGES.map((s) => ({ label: s.label, value: s.id }))
@@ -81,9 +83,9 @@ const timelineIconMap: Record<string, React.ElementType> = {
   email: Mail,
 }
 
-export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSaved, onSchedule, onCreateOffer, interviewRecords = [], onCancelInterview, onMoveStage }: CandidateDetailPanelProps) {
+export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSaved, onSchedule, onCreateOffer, interviewRecords = [], onCancelInterview, onMoveStage, initialTab }: CandidateDetailPanelProps) {
   const [activeTab, setActiveTab] = useState<'timeline' | 'interviews' | 'assessments' | 'offer' | 'notes'>(() =>
-    candidate?.stage === 'Screened' ? 'assessments' : 'timeline',
+    initialTab ?? (candidate?.stage === 'Screened' ? 'assessments' : 'timeline'),
   )
   const [feedback, setFeedback] = useState<FeedbackApi | null>(null)
   const [offer, setOffer] = useState<TalentOfferApi | null>(null)
@@ -413,14 +415,20 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
                   {/* The assessment is the third input to the same decision as
                       the CV match above and the resume review below it, so it
                       lives here rather than in a tab of its own. */}
-                  <CandidateAssessmentBlock applicationId={candidate.id} candidateStage={candidate.stage} />
+                  <CandidateAssessmentBlock applicationId={candidate.id} candidateStage={candidate.stage} onStageChanged={onSaved} />
                   <div className="flex flex-wrap justify-end gap-2 border-t border-border/40 pt-3">
                     {application?.profile_url && <Button size="sm" variant="outline" onClick={() => window.open(application.profile_url!, '_blank', 'noopener,noreferrer')}><Eye className="mr-1.5 size-3.5" />View Profile</Button>}
                     <Button size="sm" variant="outline" disabled={!resumeUrl} onClick={() => resumeUrl && window.open(resumeUrl, '_blank', 'noopener,noreferrer')}><Eye className="mr-1.5 size-3.5" />View Resume</Button>
                     <Button size="sm" variant="outline" disabled={!resumeUrl} onClick={downloadResume}><Download className="mr-1.5 size-3.5" />Download Resume</Button>
                   </div>
                 </div>
-              ) : <p className="py-8 text-center text-sm text-muted-foreground font-medium">{profileQuery.error instanceof Error ? profileQuery.error.message : 'No screening result found'}</p>}
+              ) : (
+                /* The hiring rounds and the shortlist decision do not wait for the AI's reading of the CV: a candidate with no screening result still has tests and a decision. */
+                <div className="space-y-4">
+                  <p className="py-8 text-center text-sm text-muted-foreground font-medium">{profileQuery.error instanceof Error ? profileQuery.error.message : 'No screening result found'}</p>
+                  <CandidateAssessmentBlock applicationId={candidate.id} candidateStage={candidate.stage} onStageChanged={onSaved} />
+                </div>
+              )}
 
               {/* The recruiter's own review, below the AI analysis. Rendered
                   outside the `screening` branch on purpose: a person can review

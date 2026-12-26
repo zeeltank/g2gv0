@@ -401,7 +401,20 @@ export function RecruitmentCenter() {
   const tableStatus = tableStatusByTab[activeTab] ?? ''
   const setTableStatus = (value: string) =>
     setTableStatusByTab((state) => ({ ...state, [activeTab]: value }))
-  const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null)
+  const [selectedCandidate, setSelectedCandidateState] = useState<Candidate | null>(null)
+  /**
+   * The candidate whose drawer was opened by the row action "Report": it opens on the Screening tab, where the hiring rounds and the shortlist decision are. Every other way of opening or
+   * closing the drawer goes through `setSelectedCandidate`, which forgets it, so a later plain click on the same row opens on the first tab as it always did.
+   */
+  const [reportFor, setReportFor] = useState<string | null>(null)
+  const setSelectedCandidate = (candidate: Candidate | null) => {
+    setReportFor(null)
+    setSelectedCandidateState(candidate)
+  }
+  const openReport = (candidate: Candidate) => {
+    setReportFor(candidate.id)
+    setSelectedCandidateState(candidate)
+  }
   /**
    * The candidate the action drawer opens against.
    *
@@ -1185,6 +1198,8 @@ export function RecruitmentCenter() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent>
                               <DropdownMenuItem onClick={() => setSelectedCandidate(candidate)}>View application</DropdownMenuItem>
+                              {/* THE REPORT: every test with its result and the shortlist decision, in the same drawer, on its Screening tab. */}
+                              <DropdownMenuItem onClick={() => openReport(candidate)}>Report</DropdownMenuItem>
                               {candidate.resume && <DropdownMenuItem onClick={() => window.open(candidate.resume, '_blank', 'noopener,noreferrer')}>Open resume</DropdownMenuItem>}
                               {canProgressCandidate(candidate) && candidate.stage !== 'Rejected' && <DropdownMenuItem onClick={() => askToShortlist(candidate)}>Shortlist</DropdownMenuItem>}
                               {canProgressCandidate(candidate) && <DropdownMenuItem onClick={() => { setInterviewCandidate(candidate); setActiveAction('interview') }}>Schedule interview</DropdownMenuItem>}
@@ -1222,6 +1237,7 @@ export function RecruitmentCenter() {
           {selectedCandidate && (
             <CandidateDetailPanel
               key={selectedCandidate.id}
+              initialTab={reportFor === selectedCandidate.id ? 'assessments' : undefined}
               // The live row, so the stage shown follows a move (the stored copy was a snapshot from when the card was clicked).
               candidate={candidates.find((item) => item.id === selectedCandidate.id) ?? selectedCandidate}
               interviewRecords={interviewRecords}

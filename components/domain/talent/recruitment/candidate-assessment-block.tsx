@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Progress } from '@/components/ui/progress'
 import { recruitmentService } from '@/services/talent/recruitment'
 import { AssessmentCompetencyBars } from '@/components/domain/talent/recruitment/assessment-competency-bars'
+import { CandidateReportSection } from '@/components/domain/talent/recruitment/candidate-report-section'
 import type { CandidateAssessmentResultApi, LaravelId } from '@/types/recruitment'
 
 /**
@@ -34,7 +35,7 @@ import type { CandidateAssessmentResultApi, LaravelId } from '@/types/recruitmen
  *     NOT reject them. The copy says so, because a recruiter who assumes
  *     otherwise will leave people sitting in Assessment forever.
  */
-export function CandidateAssessmentBlock({
+function CandidateAssessmentCard({
   applicationId,
   candidateStage,
 }: {
@@ -331,6 +332,34 @@ export function CandidateAssessmentBlock({
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * THE CANDIDATE'S ASSESSMENT SCREEN: the hiring rounds and the shortlist decision above, today's assessment block below (Talent interviewer programme, wave 1, 26 Dec 2026).
+ *
+ * The first card reads the candidate report (`GET /talent/applications/{id}/report`): every test with its band, score, pass mark and result, the competencies against the level the role
+ * requires, and the decision HR takes after the tests (Move to interview, Hold, Do not move forward), with a Print button. It draws nothing at all when the server has no report to give (an
+ * older server, a host that is not ready, a person who is refused), and then this is the block it always was. The block below it is unchanged: the invite, the score against the pass mark
+ * in marks, the competencies of the paper and the answers.
+ *
+ * Used by the Candidates drawer, the Candidate assessments list and the full profile, so all three show the same.
+ */
+export function CandidateAssessmentBlock({
+  applicationId,
+  candidateStage,
+  onStageChanged,
+}: {
+  applicationId: LaravelId
+  candidateStage?: string
+  /** A shortlist decision moved the application to another stage: the screen that lists it can read it again. */
+  onStageChanged?: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <CandidateReportSection applicationId={applicationId} onStageChanged={onStageChanged} />
+      <CandidateAssessmentCard applicationId={applicationId} candidateStage={candidateStage} />
     </div>
   )
 }

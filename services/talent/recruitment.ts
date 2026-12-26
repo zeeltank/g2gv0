@@ -1,5 +1,5 @@
 import { apiClient } from '@/services/core'
-import { buildApiUrl } from '@/services/core/api-client'
+import { ApiError, buildApiUrl } from '@/services/core/api-client'
 import { employeeDirectoryService, type ReferenceData } from '@/services/organization/employee-directory'
 import { getLaravelContext, withLaravelParams } from '@/lib/laravel-context'
 import { collectAllPages, type EmployeeOptionsPage } from '@/services/competency/employee-options'
@@ -14,6 +14,7 @@ import type {
   AssessmentBlueprintApi, AssessmentBlueprintPayload, AssessmentInviteApi, AssessmentJobRoleApi,
   CandidateAssessmentResultApi, EmployeeOptionApi,
   CandidateAssessmentReportApi, InvitableApplicationApi,
+  CandidateReportApi, ShortlistDecisionPayload, ShortlistDecisionResultApi,
 } from '@/types/recruitment'
 
 function contextParams(extra?: Record<string, string>) {
@@ -63,6 +64,14 @@ export function isAccessDenied(cause: unknown): boolean {
 /** The same test for a caller that only kept the message text (useTalentDashboard exposes just that). */
 export function isAccessDeniedMessage(message: string | null | undefined): boolean {
   return /does not have permission|do not have permission|not have permission|forbidden|not authori[sz]ed|\b403\b/i.test(message ?? '')
+}
+
+/**
+ * THE CANDIDATE REPORT IS "NOT AVAILABLE HERE" (not a failure to retry): the server has not got the route yet (404), this host is not ready for the decision (409) or this person is refused
+ * (403). The screen then draws nothing new and the block it always had stays.
+ */
+export function isCandidateReportUnavailable(cause: unknown): boolean {
+  return cause instanceof ApiError && (cause.status === 404 || cause.status === 409 || cause.status === 403)
 }
 
 export const RECRUITMENT_ACCESS_DENIED_MESSAGE =
@@ -380,6 +389,37 @@ export const recruitmentService = {
       contextParams(),
     )
     return result.data ?? null
+  },
+
+  /**
+   * THE WHOLE PICTURE OF ONE CANDIDATE, for HR, a recruiter and the administrator: every test with its result, the shortlist decision and the interviews (the candidate pack, HR audience).
+   *
+   * `null` means "not available here" (see isCandidateReportUnavailable): an older server, a host that is not ready, or a person who is refused. Any other failure is thrown, so the screen
+   * can say it and offer Try again.
+   */
+  async getCandidateReport(applicationId: LaravelId): Promise<CandidateReportApi | null> {
+    try {
+      const result = await apiClient.get<{ status: number; data: CandidateReportApi | null }>(
+        `/talent/applications/${applicationId}/report`,
+        contextParams(),
+      )
+      return result.data ?? null
+    } catch (cause) {
+      if (isCandidateReportUnavailable(cause)) return null
+      throw cause
+    }
+  },
+
+  /**
+   * Decide: Move to interview, Hold or Do not move forward; or clear the decision with `decision: null`. The organisation and the person come from the token, never from here. A refusal
+   * (the decision columns are not on this host yet: 409; a reason that is too long: 422) is thrown with the server's own plain sentence.
+   */
+  async setShortlistDecision(applicationId: LaravelId, payload: ShortlistDecisionPayload) {
+    const reason = payload.reason?.trim()
+    return apiClient.post<{ status: number; message: string; data: ShortlistDecisionResultApi }>(
+      `/talent/applications/${applicationId}/shortlist`,
+      { ...contextParams(), decision: payload.decision, reason: payload.decision && reason ? reason : null },
+    )
   },
 
   /**

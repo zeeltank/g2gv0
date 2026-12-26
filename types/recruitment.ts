@@ -629,3 +629,130 @@ export interface EmployeeOptionApi {
   last_name?: string | null
   employee_no?: string | null
 }
+
+// ── The candidate report and the shortlist decision (Talent interviewer programme, wave 1, 26 Dec 2026) ─────────────────────────────────────────────────────────────────────────────────
+// GET /talent/applications/{id}/report answers the HR audience of the candidate pack (hp_erp App\Services\Talent\CandidatePack). Readers ignore keys they do not know; every key that only HR
+// receives is optional here, so the same types also describe the interviewer's pack.
+
+/** What a person decides AFTER the tests. `null` (no decision yet) is a value of its own, never a fourth word. */
+export type ShortlistDecision = 'advance' | 'hold' | 'decline'
+
+/** How a test went against its pass mark: strong (15 points or more over), meets, borderline (up to 10 under), below, or pending (not marked yet). */
+export type ReportBand = 'strong' | 'meets' | 'borderline' | 'below' | 'pending'
+
+export interface CandidateReportCompetencyApi {
+  competency_id: number
+  name: string
+  required_level: number | null
+  /** NULL = not measured yet (an answer still waits for a mark), never a zero. */
+  level: number | null
+  /** The levels short of the requirement (0 = met); NULL when either side is not known. */
+  gap: number | null
+  mandatory: boolean
+  score_percent?: number | null
+  measured_items?: number
+}
+
+export interface CandidateReportProbeApi {
+  competency: string
+  topics: string[]
+}
+
+/** One test of the candidate, from its current sitting. */
+export interface CandidateReportRoundApi {
+  round_no: number
+  name: string
+  kind: 'simple' | 'competency' | string
+  state: 'invited' | 'started' | 'submitted' | 'graded' | string
+  band: ReportBand | string
+  competencies: CandidateReportCompetencyApi[]
+  probes: CandidateReportProbeApi[]
+  sitting_id?: number
+  attempt_no?: number
+  score?: number | null
+  max_score?: number | null
+  percent?: number | null
+  /** The bar this sitting was judged on, as a percent. NULL: no pass mark is known, so no pass or fail is claimed. */
+  pass_percent?: number | null
+  margin?: number | null
+  /** TRI-STATE: passed, not passed, and NULL for "not decided yet". */
+  qualified?: boolean | null
+  qualification_marks?: number | null
+  weight?: number
+  fit_percent?: number | null
+  invited_at?: string | null
+  submitted_at?: string | null
+  graded_at?: string | null
+  expires_at?: string | null
+  link_used?: boolean
+  time_taken_s?: number | null
+  overtime_s?: number | null
+  marked_by?: { auto: number; ai: number; manual: number }
+  /** Answers still waiting for a person's mark. */
+  awaiting?: number
+  flags?: string[]
+}
+
+export interface CandidateReportVerdictApi {
+  value: ShortlistDecision | null
+  /** The word of the decision: Move to interview, Hold, Do not move forward, or No decision yet. */
+  label: string
+  reason: string | null
+  source?: string | null
+  by?: string | null
+  at?: string | null
+  /** A person's decision is wanted: a test was not passed, or a pass is still waiting in Assessment, and nobody has decided. */
+  needs_decision?: boolean
+  why?: string[]
+}
+
+export interface CandidateReportInterviewApi {
+  interview_no: number
+  date: string | null
+  time: string | null
+  status: string
+  is_mine: boolean
+  interviewers?: Array<{ id: number; name: string | null }>
+  feedback_count?: number
+}
+
+export interface CandidateReportApi {
+  pack_version: number
+  audience: 'hr' | 'interviewer' | string
+  generated_at: string
+  application: {
+    id: number
+    name: string
+    job_title: string | null
+    department: string | null
+    applied_on: string | null
+    /** The organisation's own word for the board stage. */
+    stage: string
+    status?: string | null
+    stage_key?: string | null
+  }
+  resume?: { has_file: boolean }
+  assessment: {
+    rounds_total: number
+    complete: boolean
+    rounds: CandidateReportRoundApi[]
+  }
+  /** NULL on a server that has not got the decision columns yet: no decision can be shown or made. */
+  verdict: CandidateReportVerdictApi | null
+  interviews: CandidateReportInterviewApi[]
+}
+
+export interface ShortlistDecisionPayload {
+  /** `null` clears the decision. */
+  decision: ShortlistDecision | null
+  reason?: string
+}
+
+export interface ShortlistDecisionResultApi {
+  verdict: CandidateReportVerdictApi | null
+  /** The stored decision or its reason changed. */
+  changed: boolean
+  /** The decision moved the application from Assessment to Interview Scheduled. */
+  moved: boolean
+  stage: string | null
+}
