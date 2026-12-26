@@ -340,7 +340,7 @@ describe('the Create Task form after a rename', () => {
     const source = readFileSync(join(process.cwd(), 'components', 'domain', 'task', 'create-task-modal.tsx'), 'utf8')
     assert.doesNotMatch(source, /priorityLabel|usePriorityText|usePriorityLabels|optionLabel|choice\.label/, 'a label is for reading: nothing in the form that is saved or posted can come from one')
     assert.match(source, /skills: \[\], priority, kras/, 'the webhook to the outside carries the held key')
-    assert.match(source, /priority, repeatDays, dueDate/, 'and so does the save')
+    assert.match(source, /priority, repeatDays: send\.repeatDays, dueDate: send\.dueDate/, 'and so does the save, beside the repeat and the date that lib/task/create-repeat.ts decides')
   })
 })
 

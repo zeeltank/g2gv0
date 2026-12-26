@@ -322,6 +322,10 @@ describe('how the form is wired', () => {
     assert.match(source, /next\.length === 1 && !\(assignees\.length === 1 && assignees\[0\] === next\[0\]\)\) sla\.ask\(priority, next\[0\]\)/)
   })
 
+  it('picks the priority of a template as any other pick, so the server is asked for its due date', () => {
+    assert.match(source, /if \(fill\.priority\) pickPriority\(fill\.priority\)/)
+  })
+
   it('does not work out a due time itself', () => {
     const hook = readFileSync(join(__dirname, '..', '..', 'hooks', 'use-sla-default.ts'), 'utf8')
     const lib = readFileSync(join(__dirname, 'sla-default.ts'), 'utf8')

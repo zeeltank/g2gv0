@@ -26,10 +26,16 @@ import { dependencyFailureSentence, LINK_RETRY_HINT, linkFailureSentence, type S
 import { ONGOING_DATES_TEXT, taskControls } from '@/lib/task/ongoing-display'
 import { DEFAULT_PRIORITY, priorityChoices, priorityKeyForWord } from '@/lib/task/priority-choices'
 import { noteText } from '@/lib/task/sla-default'
+import {
+  applySeries, beyondHorizon, createFields, endSentence, intervalOf, REPEAT_NO_ID, REPEAT_RETRY_HINT, REPEAT_TOO_SHORT, repeatBlocker, repeatFailureSentence,
+  repeatHasNoCopy, repeatHint, repeatMissedSome, seriesRule, upcomingText, type SeriesResult,
+} from '@/lib/task/create-repeat'
+import { buildTemplatePayload, planTemplateFill, resolvePlace, type TemplatePayload } from '@/lib/task/task-template'
 import { cn } from '@/lib/utils'
 import { taskService } from '@/services/task'
 import { PriorityPicker } from './priority-picker'
 import { TaskCustomerField, useTaskCustomer } from './task-customer'
+import { TaskTemplateBar } from './task-template-bar'
 import { TaskCompetencyInlinePanel } from '@/domain/competency/task-competency-inline-panel'
 import { TaskDocumentsPanel } from './task-documents-panel'
 import { TaskDutyContext } from './task-duty-context'
@@ -87,6 +93,24 @@ interface JobRole { id: string; name: string; departmentId?: string; employees: 
 interface EmployeeTaskOption { value: string; label: string }
 type BulkResult = Awaited<ReturnType<typeof taskService.uploadBulkTasks>>
 type FormMode = 'form' | 'roleBulk' | 'csv'
+
+/**
+ * A repeating assignment whose tasks were saved and whose repeat did not take for some of them (Chain C2 / W7). Assign task tries ONLY those again, with the rule they were first given,
+ * and never makes the tasks a second time; whoever closes the window first is told, as an error, that these did not repeat.
+ */
+interface PendingRepeat {
+  /** The tasks still to be given the rule. */
+  ids: string[]
+  rule: ReturnType<typeof seriesRule>
+  /** The create's own message, to which the repeats made are added when all are done. */
+  message: string
+  /** What was said about the ones that failed. */
+  failure: string
+  /** The repeats made so far, over every try. */
+  created: number
+  /** How many tasks were saved. */
+  total: number
+}
 
 /**
  * The last department and job role this browser assigned to.
@@ -197,6 +221,8 @@ function whatIsMissing(v: {
   observerId: string
   /** An ongoing responsibility is edited with no dates at all (CONTRACT C9): asking for them would put it on the calendar as work due that day. */
   datesLocked?: boolean
+  /** The task repeats and its first repeat would fall after the "Repeat until" day: the rule would make nothing (lib/task/create-repeat.ts). */
+  repeatTooShort?: boolean
 }): Partial<Record<FieldKey, string>> {
   const missing: Partial<Record<FieldKey, string>> = {}
   if (!v.assignees.length && !v.departmentId) missing.people = 'Choose the people to assign this to, or a department.'
@@ -207,6 +233,7 @@ function whatIsMissing(v: {
     // not optional. Both are YYYY-MM-DD, which compares correctly as text.
     if (!v.startDate) missing.startDate = 'Set the date this starts.'
     else if (v.dueDate && v.startDate > v.dueDate) missing.startDate = "The start date can't be after the end date."
+    else if (v.repeatTooShort) missing.dueDate = REPEAT_TOO_SHORT
   }
   if (!v.priority) missing.priority = 'Choose a priority.'
   if (!v.observerId) missing.observerId = 'Choose who observes this task.'
@@ -321,6 +348,9 @@ export function CreateTaskModal({
     : offered
   const priority = priorityChoiceList.some((choice) => choice.name === priorityPick) ? priorityPick : DEFAULT_PRIORITY
   const [repeatDays, setRepeatDays] = useState('1'); const [dueDate, setDueDate] = useState('')
+  // WHETHER THE TASK REPEATS is the person's own choice and nothing else's: `repeatDays` is only the interval, and the autofill below writes it too, so a task must never start
+  // repeating because the interval was filled in. The form's repeat choice reads `repeatMode`; `repeatDays` says every how many days once it is on.
+  const [repeatMode, setRepeatMode] = useState(false)
   // When the work starts is REQUIRED (it is what makes a task show in Today
   // from that day) and defaults to today; the time-of-day window beside it is
   // optional, same shape as the calendar's own self-entry quick-add.
@@ -409,11 +439,14 @@ export function CreateTaskModal({
   /** The same for an edit: the fields saved, the project move was refused. `stepsDone` keeps a second Save from adding the dependencies or the attachment twice. */
   const pendingEditLink = useRef<{ message: string } | null>(null)
   const editStepsDone = useRef({ dependencies: false, attachment: false })
+  /** The tasks were saved and some could not be set to repeat. Assign task then tries ONLY those again, and never creates the tasks a second time. Cleared by reset() and on open. */
+  const pendingRepeat = useRef<PendingRepeat | null>(null)
   const employeeTasksRequestRef = useRef(0)
 
   useEffect(() => {
     if (!isOpen) return
-    // A window opened afresh never inherits the last one's half-finished project link.
+    // A window opened afresh never inherits the last one's half-finished project link or repeat.
+    pendingRepeat.current = null
     pendingCreateLink.current = null; pendingEditLink.current = null; editStepsDone.current = { dependencies: false, attachment: false }
     let cancelled = false
     // Deferred so the load's first setState lands after this render.
@@ -732,7 +765,11 @@ export function CreateTaskModal({
     ? 'Competency mapping'
     : ''
 
-  const missing = whatIsMissing({ assignees, departmentId, title, dueDate, startDate, priority, observerId, datesLocked })
+  // A new task repeats only when the person chose it (`repeatMode`), and only while nothing links it to a project, a customer or other tasks: the repeated tasks would not carry those links.
+  const repeatBlock = repeatBlocker({ projectChosen: Boolean(projectId), customerChosen: Boolean(customer.choice), dependencyCount: dependsOn.length })
+  const repeatOn = !isEdit && !datesLocked && repeatMode && repeatBlock === ''
+  const repeatTooShort = repeatOn && Boolean(startDate) && Boolean(dueDate) && repeatHasNoCopy(startDate, dueDate, intervalOf(repeatDays))
+  const missing = whatIsMissing({ assignees, departmentId, title, dueDate, startDate, priority, observerId, datesLocked, repeatTooShort })
   /*
    * Derived, not stored — so fixing a field clears its red as you type and the
    * footer's count ticks down, without an effect watching for it.
@@ -915,6 +952,7 @@ export function CreateTaskModal({
     setProjectId(''); setWorkstreams([]); setWorkstreamId(''); setProjectTasks([])
     setDependsOn([]); setDependencyType('FS'); setLagDays('0')
     submissionKey.current = ''
+    pendingRepeat.current = null; setRepeatMode(false)
     pendingCreateLink.current = null; pendingEditLink.current = null; editStepsDone.current = { dependencies: false, attachment: false }
     setOriginal(null); setOriginalDependencies([])
     prefilledFor.current = ''
@@ -925,13 +963,102 @@ export function CreateTaskModal({
     if (attachmentRef.current) attachmentRef.current.value = ''
     customer.reset()
   }
+  /** The Repeat select: "Doesn't repeat", or every N days. Turning it on is this choice and no other (see `repeatMode`). */
+  function chooseRepeat(value: string) {
+    if (value === 'off') { setRepeatMode(false); return }
+    setRepeatDays(value); setRepeatMode(true)
+  }
+
+  /** Gives each of these tasks the rule, one after the other (see applySeries): the rule is set on the task that was made, which is occurrence 1 of its own series. */
+  async function makeSeries(ids: string[], rule: ReturnType<typeof seriesRule>): Promise<SeriesResult> {
+    const context = getLaravelContext()
+    return applySeries(ids, rule, async (id, body) => {
+      const response = await taskService.upsertTaskRecurrence(context, id, body)
+      return { created: Number(response.data?.created_count ?? 0) }
+    })
+  }
+
+  /**
+   * How a repeating assignment ended. The server was not told which task it made (`series` is null): nothing can be given a rule, and that is said as an error. Some repeats refused:
+   * the window stays open with the reason in red and Assign task tries only those again. Every repeat took: how many upcoming tasks were made, and the window closes.
+   */
+  function finishRepeat(saved: string, ids: string[], series: SeriesResult | null, rule: ReturnType<typeof seriesRule>) {
+    const message = endSentence(saved)
+    if (series === null) { onCreated?.(`${message} ${REPEAT_NO_ID}`, { linkFailed: true }); close(); return }
+    if (series.failed.length) {
+      const failure = repeatFailureSentence({ failed: series.failed.length, total: ids.length, reason: series.reason })
+      pendingRepeat.current = { ids: series.failed, rule, message, failure, created: series.created, total: ids.length }
+      setError(`${failure} ${REPEAT_RETRY_HINT}`)
+      return
+    }
+    // A replay of the create names only the last task it made: when several people were assigned, the others were not given the rule, and that is said.
+    const missed = assignees.length > ids.length ? ` ${repeatMissedSome(assignees.length, ids.length)}` : ''
+    onCreated?.(`${message} ${upcomingText(series.created, { beyondHorizon: beyondHorizon(rule.until, new Date()) })}${missed}`, missed ? { linkFailed: true } : undefined)
+    close()
+  }
+
+  /** Assign task, pressed again after the tasks were saved and some repeats were refused: only those are tried again, with the rule they were first given. */
+  async function retryRepeat() {
+    const pending = pendingRepeat.current
+    if (!pending) return
+    setSaving(true); setError('')
+    try {
+      const series = await makeSeries(pending.ids, pending.rule)
+      pending.created += series.created
+      if (series.failed.length) {
+        pending.ids = series.failed
+        pending.failure = repeatFailureSentence({ failed: series.failed.length, total: pending.total, reason: series.reason })
+        setError(`${pending.failure} ${REPEAT_RETRY_HINT}`)
+        return
+      }
+      pendingRepeat.current = null
+      onCreated?.(`${pending.message} ${upcomingText(pending.created, { beyondHorizon: beyondHorizon(pending.rule.until, new Date()) })}`); close()
+    } finally { setSaving(false) }
+  }
+
+  /**
+   * Fills the form in from a template (Chain C2 / W9). It writes the task's own fields and nothing about a person: the assignees, the observer and the attachment are never touched.
+   * A department and job role are chosen only while the form has neither, no person and no observer, because choosing them clears the people (chooseJobRole). Answers what it left out.
+   */
+  async function applyTemplate(payload: TemplatePayload): Promise<string> {
+    const fill = planTemplateFill(payload, {
+      today: new Date(),
+      priorityKeys: priorityChoiceList.map((choice) => choice.name),
+      repeatBlocker: repeatBlock,
+      hasPlaceOrPeople: Boolean(department || jobRole || assignees.length || observerId),
+    })
+    const spot = fill.place ? resolvePlace(fill.place, directory) : null
+    if (spot) {
+      setDepartment(spot.departmentName)
+      if (spot.jobRoleId) await chooseJobRole(spot.jobRoleId)
+    }
+    // After the job role: choosing one empties the title, and swaps the title box for its catalogue.
+    setTitleSource('custom'); setSelectedTaskId(''); setTaskSearch(''); setTaskDropdownOpen(false)
+    setTitle(fill.title); setDescription(fill.description)
+    if (fill.priority) pickPriority(fill.priority)
+    setKra(fill.kra); setKpa(fill.kpa); setObservation(fill.observation)
+    if (fill.dueDate) setDueDate(fill.dueDate)
+    if (fill.repeatDays !== undefined) chooseRepeat(String(fill.repeatDays))
+    else if (payload.repeat_days === null) setRepeatMode(false)
+    return fill.notes.join(' ')
+  }
+
+  /** The form as a template, for "Save as template". It carries no person. */
+  const templatePayload = (): TemplatePayload => buildTemplatePayload({
+    title, description, priority, kra, kpa, observation, departmentId, jobRoleId: jobRole,
+    repeatDays: repeatOn ? intervalOf(repeatDays) : null, dueDate, today: new Date(),
+  })
+
   function close() {
     const unresolvedCreate = pendingCreateLink.current
     const unresolvedEdit = pendingEditLink.current
+    const unresolvedRepeat = pendingRepeat.current
     reset(); onClose()
     // Leaving with a refused project link still open: the task is saved, so the screen behind must refresh, and it is told the link failed so it says so as an error.
     if (unresolvedCreate) onCreated?.(`${unresolvedCreate.message} ${unresolvedCreate.failure}`, { linkFailed: true })
     if (unresolvedEdit) onUpdated?.(unresolvedEdit.message, { linkFailed: true })
+    // Leaving with a repeat that did not take for some tasks: they are saved, so the screen behind must refresh, and it is told as an error that they do not repeat.
+    if (unresolvedRepeat) onCreated?.(`${unresolvedRepeat.message} ${unresolvedRepeat.failure}`, { linkFailed: true })
   }
 
   /** The name of a project in the loaded list, for a sentence; '' when it is not there. */
@@ -1043,7 +1170,7 @@ export function CreateTaskModal({
   }
 
   async function submit() {
-    if ((!assignees.length && !departmentId) || !title.trim() || !priority || !dueDate || !startDate || startDate > dueDate || !observerId) {
+    if ((!assignees.length && !departmentId) || !title.trim() || !priority || !dueDate || !startDate || startDate > dueDate || !observerId || repeatTooShort) {
       /*
        * THE SAME GATE AS BEFORE — then take the person to the problem.
        *
@@ -1063,12 +1190,16 @@ export function CreateTaskModal({
     if (attachment && attachment.size > 5 * 1024 * 1024) { setError('Attachment must be 5 MB or smaller.'); return }
     // The tasks are already saved and only their project link was refused: Save tries the link again and does not create them a second time.
     if (pendingCreateLink.current) { await retryCreateLink(); return }
+    // The tasks are already saved and only their repeat was refused for some: Save tries those again and does not create the tasks a second time.
+    if (pendingRepeat.current) { await retryRepeat(); return }
     setSaving(true); setError('')
     if (!submissionKey.current) submissionKey.current = crypto.randomUUID()
     try {
+      // What the create is sent for the repeat and the date: a task that repeats is made on its START date, and "Repeat until" goes to the rule below (lib/task/create-repeat.ts).
+      const send = createFields({ repeatOn, repeatDays, startDate, dueDate })
       const response = await taskService.createLegacyTask(getLaravelContext(), {
         title: title.trim(), description: description.trim(), assigneeIds: assignees, observerId,
-        priority, repeatDays, dueDate,
+        priority, repeatDays: send.repeatDays, dueDate: send.dueDate,
         plannedStartDate: startDate || undefined, timeStart: timeStart || undefined, timeEnd: timeEnd || undefined,
         skillIds: [], skillNames: [], kra, kpa,
         observationPoint: observation, attachment, departmentId,
@@ -1117,6 +1248,9 @@ export function CreateTaskModal({
       // The hand-set customer, when one was chosen; a refusal is said with the success, since the task is saved.
       const customerNote = await customer.save(createdIds)
       const saved = [response.message, customerNote].filter(Boolean).join(' ')
+      // REPEAT: each task that was made becomes the first of its own series (the create route made them and repeated nothing). One after the other; a refusal does not stop the rest.
+      const rule = seriesRule({ repeatDays, until: dueDate })
+      const series = repeatOn && createdIds.length ? await makeSeries(createdIds, rule) : null
 
       if (titleSource === 'custom' && saveToLibrary && jobRole) {
         await saveTitleToLibrary()
@@ -1133,6 +1267,9 @@ export function CreateTaskModal({
       // item stayed OPEN even though its task existed.
       const createdId = (response as { task_id?: string | number | null }).task_id ?? createdIds[0]
       if (createdId) onCreatedTaskId?.(String(createdId))
+
+      // A repeating assignment ends here: it has no project, customer or dependencies to link (Repeat is not offered with them), so what is left to say is how the repeats went.
+      if (repeatOn) { finishRepeat(saved, createdIds, series, rule); return }
 
       /*
        * THE TASK IS SAVED; ITS PROJECT LINK WAS REFUSED. That is an error, not a success (it used to close in green with the link silently missing).
@@ -1314,7 +1451,7 @@ export function CreateTaskModal({
           task_id: taskId, task_title: title.trim(), task_description: description,
           assigned_users: assignees, assigned_by: getLaravelContext().userId,
           department, job_role: roles.find((role) => role.id === jobRole)?.name ?? '',
-          observer: observerId, repeat_days: repeatDays, repeat_until: dueDate,
+          observer: observerId, repeat_days: repeatOn ? String(intervalOf(repeatDays)) : '1', repeat_until: dueDate,
           skills: [], priority, kras: kra, kpis: kpa,
           observation_point: observation, created_at: new Date().toISOString(),
         }),
@@ -1421,6 +1558,17 @@ export function CreateTaskModal({
       {/* WHAT YOU ARE ACTUALLY ASSIGNING. Edit mode only: on create the task
           does not exist yet, so there is nothing to resolve. */}
       {isEdit && editTaskId && <TaskDutyContext taskId={Number(editTaskId)} />}
+
+      {/* TEMPLATES (Chain C2 / W9): a new assignment can start from a saved template and keep what is on the form as one. A template holds no person. */}
+      {!isEdit && (
+        <TaskTemplateBar
+          open={isOpen}
+          hasTitle={Boolean(title.trim())}
+          defaultName={title.trim()}
+          buildPayload={templatePayload}
+          onApply={applyTemplate}
+        />
+      )}
 
       <SectionGroup label="Assign to" hint="Department narrows the people; the role narrows the work.">
         <div className="grid grid-cols-1 gap-x-5 gap-y-4 @2xl/form:grid-cols-12">
@@ -1641,9 +1789,25 @@ export function CreateTaskModal({
           are already written. Showing it on an edit form would imply a saved
           task could be re-spread over the calendar; it cannot, and the update
           endpoint has nowhere to put it. */}
-      {!isEdit && <Field label="Repeat Once in every *" span={4}><Select value={repeatDays} onChange={setRepeatDays} options={Array.from({ length: 14 }, (_, index) => ({ value: String(index + 1), label: `${index + 1} day${index ? 's' : ''}` }))} /></Field>}
-      {/* Same column, two honest names: on create it is the last date to repeat
-          until; on a saved row it is simply that row's due date. No `min` in
+      {/* REPEAT (Chain C2 / W7): "Doesn't repeat" is the default and makes one task. Choosing a day count makes the task, then a new one every that many days up to and
+          including the Repeat until date (the repeats are real tasks, made by the server's recurrence engine). It is not offered with a project, a customer or Waits for
+          tasks: the repeated tasks would not carry them, and the form says why instead of leaving the choice out. The autofill below fills the interval and never turns it on. */}
+      {!isEdit && (
+        <Field label="Repeat" span={4}>
+          <Select
+            aria-label="Repeat"
+            value={repeatOn ? String(intervalOf(repeatDays)) : 'off'}
+            onChange={chooseRepeat}
+            disabled={repeatBlock !== ''}
+            options={[{ value: 'off', label: "Doesn't repeat" }, ...Array.from({ length: 14 }, (_, index) => ({ value: String(index + 1), label: `Every ${index + 1} day${index ? 's' : ''}` }))]}
+          />
+          {(repeatBlock !== '' || repeatOn) && (
+            <p className="mt-1.5 text-xs text-muted-foreground">{repeatBlock !== '' ? repeatBlock : repeatHint(intervalOf(repeatDays))}</p>
+          )}
+        </Field>
+      )}
+      {/* Same column, two honest names: on a task that repeats it is the last date to repeat
+          until; on any other task, new or saved, it is simply that task's due date. No `min` in
           edit mode - an existing task's due date is often already in the past,
           and a browser that refuses to show it makes the field unusable. */}
       {datesLocked ? (
@@ -1651,7 +1815,7 @@ export function CreateTaskModal({
           {ONGOING_DATES_TEXT}. It has no due date, start date, time or repeat, so none is asked for here.
         </p>
       ) : (<>
-      <Field label={isEdit ? 'Due date *' : 'Repeat until *'} span={4} error={errors.dueDate} fieldRef={(node) => { fieldRefs.current.dueDate = node }}>
+      <Field label={isEdit || !repeatOn ? 'Due date *' : 'Repeat until *'} span={4} error={errors.dueDate} fieldRef={(node) => { fieldRefs.current.dueDate = node }}>
         {/* Never earlier than the start. On create it is also never in the past:
             the later of today and the start date. */}
         <Input type="date" value={dueDate} onChange={setDueDate} min={isEdit ? (startDate || undefined) : (startDate > shiftDays(0) ? startDate : shiftDays(0))} />
