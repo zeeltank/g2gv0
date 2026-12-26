@@ -56,7 +56,8 @@ const emptyForm: PayrollTypeFormState = {
   amountOrPercentage: '',
   status: 'Active',
   sortOrder: '',
-  dayCount: false,
+  // On: a new head follows the days attended, which is what an unticked box used to store (0) and the payroll run does by default.
+  dayCount: true,
 }
 
 function amountLabel(amountType: PayrollAmountType) {
@@ -274,7 +275,7 @@ export default function PayrollTypeDialog({
             <div className="min-w-0 pr-4">
               <Label htmlFor="payrollDayCount">Day Wise Count</Label>
               <p className="mt-1 text-xs text-muted-foreground">
-                Pro-rate this component by the number of days attended in the month.
+                On: pro-rated by the days attended in the month. Off: the same amount whatever the days.
               </p>
             </div>
             <Switch
