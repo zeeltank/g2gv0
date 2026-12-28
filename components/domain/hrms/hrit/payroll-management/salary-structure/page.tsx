@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Download, RefreshCw, Save, Search, Users, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardContent, CardTitle, CardDescription } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { AmountInput } from './components/amount-input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { SearchInput } from '@/components/ui/search-input'
@@ -422,20 +422,11 @@ export default function SalaryStructurePage() {
                       </TableCell>
                       {payrollTypes.map((payrollType) => (
                         <TableCell key={payrollType.id}>
-                          <Input
-                            type="number"
-                            min="0"
-                            size="sm"
+                          <AmountInput
                             className="w-24 tabular-nums"
                             aria-label={`${payrollType.payroll_name} for ${row.name}`}
                             value={row.values[String(payrollType.id)] ?? 0}
-                            onChange={(event) =>
-                              setValue(
-                                row.employeeId,
-                                String(payrollType.id),
-                                Number(event.target.value) || 0,
-                              )
-                            }
+                            onValue={(amount) => setValue(row.employeeId, String(payrollType.id), amount)}
                           />
                         </TableCell>
                       ))}
