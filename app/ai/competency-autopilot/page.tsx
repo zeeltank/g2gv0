@@ -10,6 +10,7 @@
  * real module and course data; nothing is invented.
  */
 
+import { WorkReport } from '@/components/ai-stack/work-report'
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -286,7 +287,14 @@ function CourseAutopilot() {
           <div className="rounded-xl border bg-card p-4 text-sm">
             <h2 className="mb-2 font-semibold">How it works</h2>
             <ol className="list-decimal space-y-1 pl-5">
-              {s.source === 'skill' ? (
+              {s.source === 'jobrole' ? (
+              <>
+                <li>You say <strong>which job role</strong> (or department) you want a course for. The engine finds it in your Job Roles, shows how many that is, and waits for your yes.</li>
+                <li>For each role, one after another, the agent reads the role&apos;s description, its critical work functions and every task under them, and the competencies mapped to it. The course teaches a person to do those tasks and goes to the role&apos;s department.</li>
+                <li>When a course is made, the <strong>Work report</strong> says how many of the role&apos;s tasks the course teaches and which it does not clearly cover (an estimate from matching words), and lists any role that could not be done, with the reason.</li>
+                <li>Each finished course is a DRAFT: open &ldquo;review and publish&rdquo;, check it, press Publish.</li>
+              </>
+            ) : s.source === 'skill' ? (
               <>
                 <li>You describe <strong>in words</strong> which skills you want courses for. The engine finds them in your own skill library, shows how many that is, and waits for your yes.</li>
                 <li>For each skill, one after another, the agent reads what is recorded about it: description, category, importance, the level-wise knowledge and abilities, and the job roles of your organisation that use it. The course goes to <strong>the skill&apos;s department</strong>.</li>
@@ -349,6 +357,8 @@ function CourseAutopilot() {
               {s.last_run.stopped ? ` · ${s.last_run.stopped}` : ''}
             </p>
           )}
+
+          <WorkReport s={s} />
 
           <Section title="Recent activity">
             {s.log.length === 0 && <p className="text-sm text-muted-foreground">Nothing yet. When a course is started, finished or fails, it is written here.</p>}
