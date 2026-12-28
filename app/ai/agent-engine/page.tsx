@@ -63,7 +63,7 @@ function TryIt({ agent }: { agent: EngineAgent }) {
 
 type Group = 'role' | 'builtin' | 'catalogue'
 const GROUPS: { key: Group; title: string; hint: string }[] = [
-  { key: 'role', title: 'Made from job roles', hint: 'Agents you made from a job role. Switch one on to let it work.' },
+  { key: 'role', title: 'Made by the engine', hint: 'Agents made from a job role or from your requirements. Switch one on to let it work.' },
   { key: 'builtin', title: 'Built into the platform', hint: 'Ready-made agents for courses, tests, quality checks and more.' },
   { key: 'catalogue', title: 'Agent catalogue', hint: 'Agents for the modules of your organisation.' },
 ]
@@ -147,7 +147,7 @@ export default function AgentEnginePage() {
       {agents && (
         <>
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            {[['Agents', total], ['Active', active], ['Made from job roles', roleAgents.length]].map(([label, n]) => (
+            {[['Agents', total], ['Active', active], ['Made by the engine', roleAgents.length]].map(([label, n]) => (
               <div key={String(label)} className="rounded-xl border bg-card p-4">
                 <p className="text-2xl font-semibold text-foreground">{n}</p>
                 <p className="text-xs text-muted-foreground">{label}</p>

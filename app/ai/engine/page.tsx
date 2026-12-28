@@ -14,6 +14,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { TaskPanel } from './task-panel'
 import { EngineStepper } from '@/components/ai-stack/engine-stepper'
+import { NewAgentPanel } from '@/components/ai-stack/new-agent-panel'
 import { AgentChoicePanel } from '@/components/ai-stack/agent-choice-panel'
 import { MyRoleAgents, RoleAgentsPanel } from '@/components/ai-stack/role-agents-panel'
 import { RoleTasksPanel } from '@/components/ai-stack/role-tasks-panel'
@@ -147,7 +148,7 @@ function Engine() {
 
   const stage: 1 | 2 | 3 | 4 = !report && busy !== 'run'
     ? 1
-    : busy === 'run' || !report || ['choose_agent', 'role_agents', 'need_info', 'needs_approval'].includes(report.status)
+    : busy === 'run' || !report || ['choose_agent', 'agent_created', 'role_agents', 'need_info', 'needs_approval'].includes(report.status)
       ? 2
       : (report.role_tasks && report.role_tasks.status !== 'done') || (report.task && report.task.status === 'working')
         ? 3
@@ -230,6 +231,12 @@ function Engine() {
       {report?.agent_choice && (
         <div>
           <AgentChoicePanel choice={report.agent_choice} busy={busy !== ''} onUse={(key) => void go([], report.agent_choice?.requirement, report.module, { use_agent: key })} onNew={() => void go([], report.agent_choice?.requirement, report.module, { skip_choice: true })} />
+        </div>
+      )}
+
+      {report?.new_agent && (
+        <div>
+          <NewAgentPanel agent={report.new_agent} busy={busy !== ''} onStart={(key) => void go([], report.new_agent?.requirement, report.module, { use_agent: key })} />
         </div>
       )}
 

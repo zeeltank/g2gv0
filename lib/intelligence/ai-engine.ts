@@ -79,7 +79,7 @@ export interface PendingChange {
   sample_ids: number[]
 }
 
-export type EngineStatus = 'answered' | 'need_info' | 'needs_approval' | 'open_screen' | 'suggest' | 'cannot' | 'failed' | 'task' | 'role_tasks' | 'role_agents' | 'choose_agent'
+export type EngineStatus = 'answered' | 'need_info' | 'needs_approval' | 'open_screen' | 'suggest' | 'cannot' | 'failed' | 'task' | 'role_tasks' | 'role_agents' | 'choose_agent' | 'agent_created'
 
 export interface EngineReport {
   status: EngineStatus
@@ -105,6 +105,8 @@ export interface EngineReport {
   role_agents?: RoleAgentList
   /** The agents that already fit the requirement, to pick from before any work starts. */
   agent_choice?: AgentChoice
+  /** An agent made from the requirement itself: saved as not active; the person switches it on, then it does the work. */
+  new_agent?: NewAgent
   change?: PendingChange
   /** Present when the requirement is about making courses from a module's own records (skills, competencies). */
   course_automation?: CourseAutomationPlan
@@ -234,7 +236,19 @@ export function buildRoleAgent(jobRoleId: number): Promise<RoleAgentBuilt> {
   return aiRequest<RoleAgentBuilt>(`${BASE}/role-agent`, 'POST', { job_role_id: jobRoleId })
 }
 
+export interface NewAgent {
+  id: number
+  key: string
+  name: string
+  purpose: string
+  status: string
+  already_existed: boolean
+  requirement: string
+}
+
 export interface MyRoleAgent {
+  /** Made from a job role, or from a requirement. */
+  kind?: 'job_role' | 'requirement'
   id: number
   job_role_id: number
   key: string
