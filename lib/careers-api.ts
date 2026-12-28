@@ -78,12 +78,19 @@ export type ApplicationTracking = {
 export class CareersError extends Error {
   status: number
   fieldErrors?: Record<string, string[]>
+  /**
+   * The server's reason word, when it sent one (slice S7B, wave 4). Of the words the candidate's routes send, the page reads ONE: `time_over` (HTTP 409 on a saved answer: the time of
+   * the test is over). The dead-link words (not_found, expired, used, closed) are never read: the page prints the sentence and nothing else, so a guessed link learns nothing.
+   * An older server sends none.
+   */
+  reason?: string
 
-  constructor(message: string, status: number, fieldErrors?: Record<string, string[]>) {
+  constructor(message: string, status: number, fieldErrors?: Record<string, string[]>, reason?: string) {
     super(message)
     this.name = 'CareersError'
     this.status = status
     this.fieldErrors = fieldErrors
+    this.reason = reason
   }
 }
 
@@ -94,6 +101,7 @@ async function readError(response: Response): Promise<CareersError> {
       payload?.message ?? `Request failed (${response.status})`,
       response.status,
       payload?.errors,
+      typeof payload?.reason === 'string' ? payload.reason : undefined,
     )
   } catch {
     // A 429 from the throttle middleware has no JSON body worth parsing.
@@ -214,8 +222,48 @@ export type CandidateAssessment = {
   time_limit_minutes: number | null
   expires_at: string | null
   total_marks: number
+  /**
+   * Which test of the job role's plan this is ("Test 2 of 3") and its name. Null for a test sent before tests were numbered, and from a server that does not send it: the page then says
+   * nothing about a plan. The pass mark and the weight are never sent to the candidate.
+   */
+  round?: { no: number; total: number; name: string | null } | null
+  // ---- BEGIN slice S7B (wave 4): the server's clock. Every key is optional: an older server sends none of them, and then the page is exactly what it was (no Start screen, no countdown). ----
+  /** The real start has happened (the attempt exists). `false` = the Start screen; absent = an older server. */
+  started?: boolean
+  /** ISO-8601 UTC, or null before Start. */
+  started_at?: string | null
+  /** ISO-8601 UTC: the start plus the limit, written once by the server. Null before Start, for an untimed test, and for a test that was already running before the server kept time. */
+  deadline_at?: string | null
+  /** Whole seconds left at `server_time`; null when untimed or not started. */
+  seconds_remaining?: number | null
+  /** The server's own "now" (ISO-8601 UTC), so a browser with a wrong clock can correct itself. */
+  server_time?: string
+  // ---- END slice S7B ----
+  /** In THIS sitting's own order: every candidate of a test sits the same paper, in an order of their own. */
   questions: AssessmentQuestion[]
 }
+
+// ---- BEGIN slice S7B (wave 4): Start and the integrity hints ----
+/** What `POST .../start` answers: the same clock keys as the paper, and nothing else. */
+export type AssessmentStartResult = {
+  started: boolean
+  started_at: string | null
+  deadline_at: string | null
+  seconds_remaining: number | null
+  server_time: string
+}
+
+/** The two hints the page can send: the candidate left the page, or pasted into an answer. */
+export type AssessmentSignalType = 'left_page' | 'pasted'
+// ---- END slice S7B ----
+
+/** "Test 2 of 3", or null when the test is not part of a plan. */
+export function testPlace(round: CandidateAssessment['round']): string | null {
+  return round ? `Test ${round.no} of ${Math.max(round.total, round.no)}` : null
+}
+
+/** What every candidate is told above their answers (India's DPDP rules: say what the answers are for, and how to have them corrected or deleted). */
+export const ANSWERS_NOTICE = 'Your answers are used only to assess your application. Ask the hiring team to correct or delete them.'
 
 /**
  * The candidate's own assessment, opened by the link they were sent.
@@ -223,8 +271,10 @@ export type CandidateAssessment = {
  * Lives beside offerApi and shares its rules deliberately: no Authorization
  * header, the token in the path is the whole authorisation, and unknown /
  * expired / already-used all arrive as one 410 carrying a sentence written for
- * a person. The page must never branch on `reason` — that is what makes the
- * three indistinguishable to someone guessing tokens.
+ * a person. The page must never branch on `reason` of those — that is what makes
+ * the three indistinguishable to someone guessing tokens. (The one reason it
+ * reads is `time_over`, a 409 on a saved answer of a LIVE link: nothing about a
+ * guessed token is given away by it.)
  *
  * The payload carries NO answer key. `correct_option` and `model_answer` are
  * columns on the same row as the question and are excluded server-side; if they
@@ -272,6 +322,45 @@ export const assessmentApi = {
     if (!response.ok) throw await readError(response)
     return response.json() as Promise<{ status: number; message: string }>
   },
+
+  // ---- BEGIN slice S7B (wave 4): Start and the integrity hints ----
+  /**
+   * THE START BUTTON. The server opens the attempt and, for a timed test, writes the deadline ONCE (the real start plus the limit); a second call changes nothing and answers the same times.
+   * A dead link answers 410 with its sentence, as `show` does.
+   */
+  async start(token: string): Promise<AssessmentStartResult> {
+    const response = await fetch(
+      `${resolveApiBaseUrl()}/candidate-assessment/${encodeURIComponent(token)}/start`,
+      {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+    )
+    if (!response.ok) throw await readError(response)
+    const payload = await response.json()
+    return payload.data as AssessmentStartResult
+  },
+
+  /**
+   * A HINT for the hiring team: the candidate left the page, or pasted into an answer. FIRE AND FORGET: this never throws and never resolves to anything the page could show. A hint that
+   * cannot be sent (no connection, a throttle, a link that has ended) is dropped quietly: it must never cost a candidate anything, and it never fails, holds back or lowers anybody.
+   *
+   * `count` is 1 to 20 (the server's own limit). `keepalive` lets the request outlive a page that is being hidden or closed; it is JSON, so `navigator.sendBeacon` is not used.
+   */
+  async signal(token: string, type: AssessmentSignalType, count = 1, options: { keepalive?: boolean } = {}): Promise<void> {
+    try {
+      await fetch(`${resolveApiBaseUrl()}/candidate-assessment/${encodeURIComponent(token)}/signal`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type, count: Math.min(20, Math.max(1, Math.trunc(Number(count)) || 1)) }),
+        ...(options.keepalive ? { keepalive: true } : {}),
+      })
+    } catch {
+      /* dropped on purpose: see above */
+    }
+  },
+  // ---- END slice S7B ----
 }
 
 /** "₹6,00,000 – ₹12,00,000", or null when the posting does not say. */

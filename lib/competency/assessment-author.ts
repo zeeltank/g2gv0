@@ -15,12 +15,21 @@ export const MAX_OPTIONS = 6
 export const MAX_OPTION_CHARS = 240
 export const MAX_QUESTION_CHARS = 2000
 
-/** One question as it is being typed. `correct` is the position of the right option, or null while nobody has chosen. */
-export interface DraftQuestion {
-  itemId: number
+/**
+ * One question as it is being typed, without the competency item it is about: a HIRING paper (Recruitment > Candidate assessments > a test's paper) has no item, and `marks` is what the
+ * question is worth there. `correct` is the position of the right option, or null while nobody has chosen.
+ */
+export interface DraftQuestionBase {
   text: string
   options: string[]
   correct: number | null
+  /** What the question is worth, a whole number from MIN_MARKS to MAX_MARKS. Left out for a competency test, where every question is worth 1. */
+  marks?: number
+}
+
+/** A question of a competency test: the base plus the item it tests. */
+export interface DraftQuestion extends DraftQuestionBase {
+  itemId: number
 }
 
 export interface AuthorPayloadQuestion {
@@ -58,7 +67,7 @@ function chars(value: string): number {
 }
 
 /** What is wrong with one question, in words that finish "Question N: ...", or null when it is fine. */
-export function questionProblem(question: DraftQuestion): string | null {
+export function questionProblem(question: DraftQuestionBase): string | null {
   const text = question.text.trim()
   if (text === '') return 'write the question text.'
   if (chars(text) > MAX_QUESTION_CHARS) return `the question text is longer than ${MAX_QUESTION_CHARS} characters.`
@@ -72,6 +81,11 @@ export function questionProblem(question: DraftQuestion): string | null {
 
   const chosen = question.correct === null ? '' : (question.options[question.correct] ?? '').trim()
   if (chosen === '') return 'mark one answer option as the correct answer.'
+
+  // marks per question (a hiring paper): a whole number, the server's own bounds
+  if (question.marks !== undefined && (!Number.isInteger(question.marks) || question.marks < MIN_MARKS || question.marks > MAX_MARKS)) {
+    return `give it a whole number of marks from ${MIN_MARKS} to ${MAX_MARKS}.`
+  }
 
   return null
 }
@@ -114,6 +128,82 @@ export function toAuthorPayload(questions: DraftQuestion[]): AuthorPayloadQuesti
     options: question.options.map((o) => o.trim()).filter((o) => o !== ''),
     correct_option: question.correct === null ? '' : (question.options[question.correct] ?? '').trim(),
   }))
+}
+
+// ── a hiring paper (a test of a job role's plan): the same question rules, plus marks per question that must add up to the test's total ─────────────────────────────────────────
+
+/** What a question of a hiring paper can be worth, and how many questions a paper has (RoundPapers on the server). */
+export const MIN_MARKS = 1
+export const MAX_MARKS = 100
+export const MAX_PAPER_QUESTIONS = 50
+
+/** One question of a hiring paper as the server takes it. */
+export interface PaperPayloadQuestion {
+  question_text: string
+  options: string[]
+  correct_option: string
+  max_score: number
+}
+
+export interface PaperStatus {
+  /** Every question is fine and there is at least one: the draft can be saved. */
+  canSave: boolean
+  /** ... and the marks add up to the test's total: it can be published. */
+  canPublish: boolean
+  /** Each in words, numbered as the server numbers them, then the one about the total. */
+  messages: string[]
+  total: number
+  marksMatch: boolean
+}
+
+export function blankPaperQuestion(marks = 1): DraftQuestionBase {
+  return { text: '', options: ['', ''], correct: null, marks }
+}
+
+/** The marks of a question as the server will read them: a whole number, or 1 when none was given. */
+function marksOf(question: DraftQuestionBase): number {
+  return question.marks === undefined ? 1 : question.marks
+}
+
+export function paperStatus(questions: DraftQuestionBase[], testTotal: number): PaperStatus {
+  const messages: string[] = []
+
+  questions.forEach((question, index) => {
+    const problem = questionProblem(question)
+    if (problem) messages.push(`Question ${index + 1}: ${problem}`)
+  })
+
+  if (questions.length === 0) messages.unshift('Add at least one question.')
+  if (questions.length > MAX_PAPER_QUESTIONS) messages.push(`A test can have at most ${MAX_PAPER_QUESTIONS} questions.`)
+
+  const total = questions.reduce((sum, question) => sum + (Number.isFinite(marksOf(question)) ? marksOf(question) : 0), 0)
+  const marksMatch = total === testTotal
+  const canSave = messages.length === 0
+
+  if (canSave && !marksMatch) {
+    messages.push(`The questions add up to ${total} marks but this test is out of ${testTotal}. Change the marks of the questions, or the total marks of the test, before publishing.`)
+  }
+
+  return { canSave, canPublish: canSave && marksMatch, messages, total, marksMatch }
+}
+
+/** What is sent to save the paper. Empty options are dropped, and the correct answer is sent as its text. */
+export function toPaperPayload(questions: DraftQuestionBase[]): PaperPayloadQuestion[] {
+  return questions.map((question) => ({
+    question_text: question.text.trim(),
+    options: question.options.map((o) => o.trim()).filter((o) => o !== ''),
+    correct_option: question.correct === null ? '' : (question.options[question.correct] ?? '').trim(),
+    max_score: marksOf(question),
+  }))
+}
+
+/** A saved paper's questions back into the editor: the correct answer's text becomes the position of that option. */
+export function fromPaperQuestions(saved: Array<{ question_text: string; options: string[]; correct_option: string | null; max_score: number }>): DraftQuestionBase[] {
+  return saved.map((question) => {
+    const at = question.options.findIndex((option) => option === question.correct_option)
+
+    return { text: question.question_text, options: [...question.options], correct: at >= 0 ? at : null, marks: question.max_score }
+  })
 }
 
 /** What the server stores in `model` for a test a person wrote (AiAssessmentController::HUMAN_MODEL). */

@@ -17,6 +17,18 @@ import { competenciesMappedWords, groupRoles } from './assessment-format'
  * `onOpenChange` tells the dialog around it when the list is open, so that Escape closes the list and not the whole dialog (a Radix dialog closes on Escape before a child sees it).
  * Keyboard: Down and Up move, Enter chooses, Escape closes and gives focus back to the button.
  */
+/**
+ * A role that already has a template cannot be chosen again ON A SERVER WITH ONE TEMPLATE PER ROLE (it sends no `tests`). A server with round-wise tests counts them: the role stays choosable
+ * (a plan has several tests) and says "2 tests set up".
+ */
+function isTaken(role: AssessmentJobRoleApi): boolean {
+  return role.tests === undefined && Boolean(role.has_template)
+}
+
+export function testsSetUp(count: number): string {
+  return count === 1 ? '1 test set up' : `${count} tests set up`
+}
+
 export function AssessmentRolePicker({
   roles,
   value,
@@ -65,7 +77,7 @@ export function AssessmentRolePicker({
   }, [open, onOpenChange])
 
   const choose = (role: AssessmentJobRoleApi) => {
-    if (role.has_template) return
+    if (isTaken(role)) return
     onChange(String(role.id))
     setOpen(false)
     setQuery('')
@@ -160,19 +172,20 @@ export function AssessmentRolePicker({
                         type="button"
                         role="option"
                         aria-selected={String(role.id) === value}
-                        aria-disabled={role.has_template ? true : undefined}
+                        aria-disabled={isTaken(role) ? true : undefined}
                         onMouseEnter={() => setActive(position)}
                         onClick={() => choose(role)}
                         className={cn(
                           'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm',
                           position === active && 'bg-muted',
                           String(role.id) === value && 'text-primary',
-                          role.has_template && 'cursor-not-allowed text-muted-foreground',
+                          isTaken(role) && 'cursor-not-allowed text-muted-foreground',
                         )}
                       >
                         <span className="min-w-0">
                           <span className="block truncate">{role.jobrole}</span>
-                          {role.has_template && <span className="block truncate text-xs text-muted-foreground">Already has a template. Edit that one.</span>}
+                          {isTaken(role) && <span className="block truncate text-xs text-muted-foreground">Already has a template. Edit that one.</span>}
+                          {!isTaken(role) && (role.tests ?? 0) > 0 && <span className="block truncate text-xs text-muted-foreground">{testsSetUp(role.tests ?? 0)}</span>}
                         </span>
                         <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                           {words}

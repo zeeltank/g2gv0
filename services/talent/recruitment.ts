@@ -1,5 +1,5 @@
 import { apiClient } from '@/services/core'
-import { buildApiUrl } from '@/services/core/api-client'
+import { ApiError, buildApiUrl } from '@/services/core/api-client'
 import { employeeDirectoryService, type ReferenceData } from '@/services/organization/employee-directory'
 import { getLaravelContext, withLaravelParams } from '@/lib/laravel-context'
 import { collectAllPages, type EmployeeOptionsPage } from '@/services/competency/employee-options'
@@ -11,10 +11,16 @@ import type {
   JobApplicationApi, JobPostingApi, JobPostingListResponse, LaravelId, RequisitionPage,
   OfferAcceptResultApi, OfferTemplateApi, ScreeningResultApi, TalentItemResponse, TalentListResponse, TalentOfferApi,
   TeamOverviewApi,
-  AssessmentBlueprintApi, AssessmentBlueprintPayload, AssessmentInviteApi, AssessmentJobRoleApi,
+  AssessmentBlueprintApi, AssessmentBlueprintPayload, AssessmentCopyPlanResultApi, AssessmentInviteApi, AssessmentJobRoleApi, AssessmentPaperResponseApi, AssessmentPaperResultApi, AssessmentPaperSavePayload,
   CandidateAssessmentResultApi, EmployeeOptionApi,
   CandidateAssessmentReportApi, InvitableApplicationApi,
+  CandidateReportApi, ShortlistDecisionPayload, ShortlistDecisionResultApi, PendingInterviewApi,
 } from '@/types/recruitment'
+import type { InterviewTransport, ParticipantAction } from '@/types/my-interviews'
+import type { AssessmentComparisonApi, AssessmentRankingApi } from '@/types/recruitment' // slice S7A
+import type { ApplicationResumeLinkApi } from '@/types/recruitment' // slice S8B
+import type { AssessmentExtendResultApi } from '@/types/recruitment' // slice S7B
+import { interviewDebriefService } from './interview-debrief'
 
 function contextParams(extra?: Record<string, string>) {
   const context = getLaravelContext()
@@ -63,6 +69,14 @@ export function isAccessDenied(cause: unknown): boolean {
 /** The same test for a caller that only kept the message text (useTalentDashboard exposes just that). */
 export function isAccessDeniedMessage(message: string | null | undefined): boolean {
   return /does not have permission|do not have permission|not have permission|forbidden|not authori[sz]ed|\b403\b/i.test(message ?? '')
+}
+
+/**
+ * THE CANDIDATE REPORT IS "NOT AVAILABLE HERE" (not a failure to retry): the server has not got the route yet (404), this host is not ready for the decision (409) or this person is refused
+ * (403). The screen then draws nothing new and the block it always had stays.
+ */
+export function isCandidateReportUnavailable(cause: unknown): boolean {
+  return cause instanceof ApiError && (cause.status === 404 || cause.status === 409 || cause.status === 403)
 }
 
 export const RECRUITMENT_ACCESS_DENIED_MESSAGE =
@@ -299,8 +313,17 @@ export const recruitmentService = {
   createFeedback(data: FeedbackPayload) {
     return apiClient.post<{ status: boolean; message: string }>('/evaluation', { ...data, ...contextParams() })
   },
+  /**
+   * Every piece of feedback of the organisation. The server answers 404 "No feedback found" for an organisation that has none yet: that is an EMPTY list, not a failure (it used to
+   * break the interview drawer's Promise.all, which loads the panels, the interviewers and this together, for a tenant with no feedback).
+   */
   async getFeedback() {
-    return (await apiClient.get<{ status: boolean; data?: FeedbackApi[] }>('/feedback', contextParams())).data ?? []
+    try {
+      return (await apiClient.get<{ status: boolean; data?: FeedbackApi[] }>('/feedback', contextParams())).data ?? []
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) return []
+      throw cause
+    }
   },
   getCandidateFeedback(candidateId: LaravelId) {
     return apiClient.get<{ status: boolean; data?: FeedbackApi }>(`/feedback/${candidateId}`, contextParams())
@@ -321,6 +344,33 @@ export const recruitmentService = {
       if (cause instanceof Error && 'status' in cause && cause.status === 404) return []
       throw cause
     }
+  },
+  /**
+   * The interviews that have somebody who still owes a scorecard (wave 2: one row per interview, with `pending_interviewers`). `null` when the server is the older kind that lists every
+   * interview that is not Completed and cannot say who owes what (it never says `tracks_scorecards`, and answers 404 for "none"): the drawer then keeps the form it always had. An empty
+   * list from a server that DOES say it can tell is "nobody owes anything".
+   */
+  async getPendingScorecards(): Promise<PendingInterviewApi[] | null> {
+    try {
+      const result = await apiClient.get<{ status: boolean; data?: unknown[]; tracks_scorecards?: boolean }>('/pending-feedback', contextParams())
+      if (result.tracks_scorecards !== true) return null
+      return (Array.isArray(result.data) ? result.data : []) as PendingInterviewApi[]
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) return null
+      throw cause
+    }
+  },
+  /** The debrief of one interview for HR: who is on it, where each person stands, every submitted scorecard (GET /interview-schedules/{id}/brief). */
+  getInterviewDebrief(interviewId: number) {
+    return interviewDebriefService.get(interviewId)
+  },
+  /** HR acts on one person's scorecard: send it back, excuse the person, or ask them again. */
+  actOnInterviewer(interviewId: number, participantId: number, action: ParticipantAction, note?: string) {
+    return interviewDebriefService.act(interviewId, participantId, action, note)
+  },
+  /** HR typing a scorecard for somebody on the panel, as a transport for the shared form. */
+  scorecardTransportFor(interviewId: number, participantId: number): InterviewTransport {
+    return interviewDebriefService.transportFor(interviewId, participantId)
   },
   recordDecision(interviewId: LaravelId, decision: 'hired' | 'rejected', notes?: string) {
     return apiClient.post<{ status: boolean; message: string }>(`/interviews/${interviewId}/decision`, {
@@ -374,12 +424,43 @@ export const recruitmentService = {
    * Returns null when they have not been invited — a normal state, not an
    * error, so the caller renders an invite prompt rather than a failure.
    */
-  async getAssessment(applicationId: LaravelId) {
+  async getAssessment(applicationId: LaravelId, roundNo?: number) {
     const result = await apiClient.get<{ status: number; data: CandidateAssessmentResultApi | null }>(
       `/talent/applications/${applicationId}/assessment`,
-      contextParams(),
+      contextParams(roundNo ? { round_no: String(roundNo) } : undefined),
     )
     return result.data ?? null
+  },
+
+  /**
+   * THE WHOLE PICTURE OF ONE CANDIDATE, for HR, a recruiter and the administrator: every test with its result, the shortlist decision and the interviews (the candidate pack, HR audience).
+   *
+   * `null` means "not available here" (see isCandidateReportUnavailable): an older server, a host that is not ready, or a person who is refused. Any other failure is thrown, so the screen
+   * can say it and offer Try again.
+   */
+  async getCandidateReport(applicationId: LaravelId): Promise<CandidateReportApi | null> {
+    try {
+      const result = await apiClient.get<{ status: number; data: CandidateReportApi | null }>(
+        `/talent/applications/${applicationId}/report`,
+        contextParams(),
+      )
+      return result.data ?? null
+    } catch (cause) {
+      if (isCandidateReportUnavailable(cause)) return null
+      throw cause
+    }
+  },
+
+  /**
+   * Decide: Move to interview, Hold or Do not move forward; or clear the decision with `decision: null`. The organisation and the person come from the token, never from here. A refusal
+   * (the decision columns are not on this host yet: 409; a reason that is too long: 422) is thrown with the server's own plain sentence.
+   */
+  async setShortlistDecision(applicationId: LaravelId, payload: ShortlistDecisionPayload) {
+    const reason = payload.reason?.trim()
+    return apiClient.post<{ status: number; message: string; data: ShortlistDecisionResultApi }>(
+      `/talent/applications/${applicationId}/shortlist`,
+      { ...contextParams(), decision: payload.decision, reason: payload.decision && reason ? reason : null },
+    )
   },
 
   /**
@@ -388,10 +469,10 @@ export const recruitmentService = {
    * Slow by nature — the model writes the questions before this returns — so
    * callers must show progress rather than assume it is instant.
    */
-  async inviteAssessment(applicationId: LaravelId, blueprintId?: number) {
+  async inviteAssessment(applicationId: LaravelId, blueprintId?: number, options?: { retake?: boolean }) {
     return apiClient.post<{ status: number; message: string; data: AssessmentInviteApi }>(
       `/talent/applications/${applicationId}/assessment/invite`,
-      { ...contextParams(), ...(blueprintId ? { blueprint_id: blueprintId } : {}) },
+      { ...contextParams(), ...(blueprintId ? { blueprint_id: blueprintId } : {}), ...(options?.retake ? { retake: true } : {}) },
     )
   },
 
@@ -407,11 +488,20 @@ export const recruitmentService = {
     search?: string
     page?: number
     per_page?: number
+    /** Test 1, Test 2 ... (round-wise tests). */
+    round_no?: string
+    /** `needs_decision`: only the candidates a person has to decide for. */
+    queue?: string
+    /** `none` | `advance` | `hold` | `decline`. */
+    decision?: string
   }) {
     const query: Record<string, string> = {}
     if (params?.status) query.status = params.status
     if (params?.outcome) query.outcome = params.outcome
     if (params?.job_id) query.job_id = params.job_id
+    if (params?.round_no) query.round_no = params.round_no
+    if (params?.queue) query.queue = params.queue
+    if (params?.decision) query.decision = params.decision
     if (params?.search) query.search = params.search
     if (params?.page) query.page = String(params.page)
     if (params?.per_page) query.per_page = String(params.per_page)
@@ -435,7 +525,7 @@ export const recruitmentService = {
   },
 
   async getAssessmentBlueprints() {
-    return apiClient.get<{ status: number; data: AssessmentBlueprintApi[]; test_types: Record<string, string> }>(
+    return apiClient.get<{ status: number; data: AssessmentBlueprintApi[]; test_types: Record<string, string>; rounds_ready?: boolean; max_tests?: number }>(
       '/talent/assessment/blueprints',
       contextParams(),
     )
@@ -448,9 +538,74 @@ export const recruitmentService = {
     )
   },
 
+  /** Remove a test; one that candidates were sent is PAUSED instead and the answer says so (`data.paused`). */
   async deleteAssessmentBlueprint(id: number) {
-    return apiClient.delete<{ status: number; message: string }>(
+    return apiClient.delete<{ status: number; message: string; data?: { id: number; paused?: boolean; removed?: boolean } }>(
       `/talent/assessment/blueprints/${id}`,
+      contextParams(),
+    )
+  },
+
+  /** Pause a test (nobody new is sent it) or resume it. */
+  async pauseAssessmentBlueprint(id: number, paused: boolean) {
+    return apiClient.post<{ status: number; message: string; data: { id: number; is_active: boolean } }>(
+      `/talent/assessment/blueprints/${id}/pause`,
+      { ...contextParams(), paused },
+    )
+  },
+
+  /** Put a role's tests in a new order (every test once). Refused once candidates were sent any test of the plan. */
+  async reorderAssessmentPlan(jobroleId: number, order: number[]) {
+    return apiClient.post<{ status: number; message: string; data: { jobrole_id: number; order: number[] } }>(
+      '/talent/assessment/blueprints/reorder',
+      { ...contextParams(), jobrole_id: jobroleId, order },
+    )
+  },
+
+  /** The paper of a test (HR only: it carries the answer key). `paper` is null when the test has none yet. */
+  async getAssessmentPaper(blueprintId: number) {
+    return apiClient.get<{ status: number; data: AssessmentPaperResponseApi }>(
+      `/talent/assessment/blueprints/${blueprintId}/paper`,
+      contextParams(),
+    )
+  },
+
+  /** Save the paper HR wrote as a DRAFT (a paper candidates have sat is saved as a new version: `data.copied`). */
+  async saveAssessmentPaper(blueprintId: number, payload: AssessmentPaperSavePayload) {
+    return apiClient.post<{ status: number; message: string; data: AssessmentPaperResultApi }>(
+      `/talent/assessment/blueprints/${blueprintId}/paper`,
+      { ...payload, ...contextParams() },
+    )
+  },
+
+  /** Write ONE paper for a competency test now, from the role's competencies (one model call), so HR can review it before candidates are sent it. */
+  async generateAssessmentPaper(blueprintId: number) {
+    return apiClient.post<{ status: number; message: string; data: AssessmentPaperResultApi }>(
+      `/talent/assessment/blueprints/${blueprintId}/paper`,
+      { ...contextParams(), generate: true },
+    )
+  },
+
+  /** Publish the paper: from now on it is the one every candidate of the test sits. The marks must add up to the test's total. */
+  async publishAssessmentPaper(blueprintId: number) {
+    return apiClient.post<{ status: number; message: string; data: AssessmentPaperResultApi }>(
+      `/talent/assessment/blueprints/${blueprintId}/paper/publish`,
+      contextParams(),
+    )
+  },
+
+  /** Copy a role's whole plan, papers included, to another role of the organisation that has no test yet. */
+  async copyAssessmentPlan(blueprintId: number, toJobroleId: number) {
+    return apiClient.post<{ status: number; message: string; data: AssessmentCopyPlanResultApi }>(
+      `/talent/assessment/blueprints/${blueprintId}/copy-plan`,
+      { ...contextParams(), to_jobrole_id: toJobroleId },
+    )
+  },
+
+  /** Decide a finished sitting again, with the pass mark frozen on it (audited). */
+  async reevaluateAssessment(sittingId: number) {
+    return apiClient.post<{ status: number; message: string; data: { sitting_id: number; status: string; qualified: boolean | null; percent: number | null; pass_percent: number | null; awaiting: number; follow_up: string | null } }>(
+      `/talent/assessment/sittings/${sittingId}/re-evaluate`,
       contextParams(),
     )
   },
@@ -482,4 +637,68 @@ export const recruitmentService = {
       contextParams(params?.q ? { q: params.q } : undefined),
     )
   },
+
+  // ---- BEGIN slice S7A (wave 4): the ranking and the comparison -------------------------------------------------------------------------------------------------
+  /**
+   * THE CANDIDATES OF ONE POSTING WHO SAT ITS TESTS, ranked by the composite of their tests (HR, a recruiter, the administrator): rows with the composite, the rank, each test and the decision.
+   *
+   * `null` means "not available here" (a server that has not got the route yet, or a posting it does not know): the screen says so quietly and does not offer Try again. A refusal (403) and any
+   * other failure are thrown, so the screen can say it.
+   */
+  async getAssessmentRanking(jobId: LaravelId): Promise<AssessmentRankingApi | null> {
+    try {
+      const result = await apiClient.get<{ status: number; data: AssessmentRankingApi | null }>('/talent/assessment/ranking', contextParams({ job_id: String(jobId) }))
+      return result.data ?? null
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) return null
+      throw cause
+    }
+  },
+
+  /** TWO TO FIVE CANDIDATES OF ONE POSTING side by side. The server's own sentence is thrown when it refuses (fewer than two, more than five, two postings, somebody not found). */
+  async compareAssessmentCandidates(applicationIds: ReadonlyArray<number>): Promise<AssessmentComparisonApi> {
+    const result = await apiClient.get<{ status: number; data: AssessmentComparisonApi }>('/talent/assessment/compare', contextParams({ ids: applicationIds.join(',') }))
+    return result.data
+  },
+  // ---- END slice S7A ----
+
+  // ---- BEGIN slice S8B (wave 4): HR's signed link to a resume -----------------------------------------------------------------------------------------------------
+  /**
+   * A SHORT-LIVED SIGNED ADDRESS OF ONE CANDIDATE'S RESUME (HR, a recruiter, the administrator): GET /talent/applications/{id}/resume-link, `{url, expires_at, file_name}`. The address works for
+   * about five minutes and is made on the server, so the files can be private and HR can still open them. It is asked for when somebody presses "Open resume" and is NEVER kept.
+   *
+   * It THROWS when no address can be handed out: a server that has not got the route yet (404, the older kind), a refusal (403), the server's own 404 "The resume could not be opened. It may not
+   * be on file.", a failed call, and an answer that is not a web address (only http and https are ever opened). The screens then fall back to the stored address, as they always did
+   * (components/domain/talent/recruitment/open-application-resume.ts).
+   */
+  async getApplicationResumeLink(applicationId: LaravelId): Promise<ApplicationResumeLinkApi> {
+    const id = Number(applicationId)
+    if (!Number.isInteger(id) || id <= 0) throw new Error('That application could not be identified.')
+
+    const result = await apiClient.get<{ status?: number; data?: Partial<ApplicationResumeLinkApi> | null }>(`/talent/applications/${id}/resume-link`, contextParams())
+    const given = result?.data ?? null
+    const url = typeof given?.url === 'string' ? given.url.trim() : ''
+    // only a web address is ever opened: anything else the server might send is refused here
+    if (!/^https?:\/\//i.test(url)) throw new Error('The resume could not be opened. It may not be on file.')
+
+    return { url, expires_at: typeof given?.expires_at === 'string' ? given.expires_at : '', file_name: typeof given?.file_name === 'string' ? given.file_name : '' }
+  },
+  // ---- END slice S8B ----
+
+  // ---- BEGIN slice S7B (wave 4): give a candidate more time -------------------------------------------------------------------------------------------------------
+  /**
+   * GIVE A CANDIDATE MORE TIME on a test that has started (HR, a recruiter, the administrator): POST /talent/assessment/sittings/{id}/extend with `{minutes: 5..240, reason: 1..200 characters}`.
+   * The candidate keeps the same link; the server moves the deadline later from the later of now and the old deadline, lengthens the link when it would end first, and writes an audit line with
+   * the minutes and the reason. `{id}` is the id of the SITTING (a row of Results), not of the application.
+   *
+   * It THROWS the server's own sentence when it refuses: 422 "Say why more time is being given." (no reason), the minutes outside 5 to 240, and 409 for a test that was handed in, was replaced by a
+   * retake, has no time limit, has not started, or on a host that has not been updated. `message` of the answer is "The candidate now has N more minutes."
+   */
+  async extendSittingTime(sittingId: number, minutes: number, reason: string) {
+    return apiClient.post<{ status: number; message: string; data: AssessmentExtendResultApi }>(
+      `/talent/assessment/sittings/${sittingId}/extend`,
+      { ...contextParams(), minutes, reason },
+    )
+  },
+  // ---- END slice S7B ----
 }

@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Progress } from '@/components/ui/progress'
 import { recruitmentService } from '@/services/talent/recruitment'
 import { AssessmentCompetencyBars } from '@/components/domain/talent/recruitment/assessment-competency-bars'
+import { CandidateReportSection } from '@/components/domain/talent/recruitment/candidate-report-section'
 import type { CandidateAssessmentResultApi, LaravelId } from '@/types/recruitment'
 
 /**
@@ -34,12 +35,18 @@ import type { CandidateAssessmentResultApi, LaravelId } from '@/types/recruitmen
  *     NOT reject them. The copy says so, because a recruiter who assumes
  *     otherwise will leave people sitting in Assessment forever.
  */
-export function CandidateAssessmentBlock({
+function CandidateAssessmentCard({
   applicationId,
   candidateStage,
+  roundNo,
+  roundsTotal = null,
 }: {
   applicationId: LaravelId
   candidateStage?: string
+  /** The test (Test 1, Test 2 ...) whose result is shown; absent = the last one the candidate sat. */
+  roundNo?: number
+  /** slice S7B (P1): how many tests the plan has, from the candidate report; null/absent = not known (an older server, no report), and then the card is what it always was. */
+  roundsTotal?: number | null
 }) {
   const [result, setResult] = useState<CandidateAssessmentResultApi | null>(null)
   const [loading, setLoading] = useState(true)
@@ -54,12 +61,12 @@ export function CandidateAssessmentBlock({
    */
   const refresh = useCallback(async () => {
     try {
-      setResult(await recruitmentService.getAssessment(applicationId))
+      setResult(await recruitmentService.getAssessment(applicationId, roundNo))
       setError(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The assessment could not be loaded.')
     }
-  }, [applicationId])
+  }, [applicationId, roundNo])
 
   /*
    * Every setState here happens AFTER an await, deliberately.
@@ -75,7 +82,7 @@ export function CandidateAssessmentBlock({
 
     void (async () => {
       try {
-        const data = await recruitmentService.getAssessment(applicationId)
+        const data = await recruitmentService.getAssessment(applicationId, roundNo)
         if (cancelled) return
         setResult(data)
         setError(null)
@@ -90,7 +97,7 @@ export function CandidateAssessmentBlock({
     return () => {
       cancelled = true
     }
-  }, [applicationId])
+  }, [applicationId, roundNo])
 
   async function invite() {
     setInviting(true)
@@ -138,13 +145,15 @@ export function CandidateAssessmentBlock({
   const marked = result?.answers?.filter((a) => a.score !== null).length ?? 0
   const totalAnswers = result?.answers?.length ?? 0
   const awaiting = totalAnswers - marked
+  // slice S7B (P1): the LAST test of the plan, passed. The server's next-test rule falls back on the last test, so "Send the next test" there would send the same test again: it is not offered.
+  const planDone = result !== null && roundsTotal !== null && roundsTotal > 0 && Boolean(result.round_no) && result.qualified === true && (result.round_no ?? 0) >= roundsTotal
 
   return (
     <div className="@container/assess rounded-lg border border-border/60 p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-sm font-semibold">
           <ClipboardCheck className="size-4 text-muted-foreground" aria-hidden="true" />
-          Assessment
+          {result?.round_no ? `Test ${result.round_no}${(result.attempt_no ?? 1) > 1 ? ` · attempt ${result.attempt_no}` : ''}` : 'Assessment'}
         </p>
         {result?.status && (
           <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
@@ -214,7 +223,12 @@ export function CandidateAssessmentBlock({
               <Progress value={result.percent ?? 0} />
 
               <p className="text-[11px] text-muted-foreground">
-                {result.qualification_marks !== null ? (
+                {result.pass_percent !== null && result.pass_percent !== undefined ? (
+                  <>
+                    Pass mark {result.pass_percent}% (fixed when this test was sent)
+                    {result.percent !== null ? ` · scored ${result.percent}%` : ''}
+                  </>
+                ) : result.qualification_marks !== null ? (
                   <>
                     Pass mark {result.qualification_marks} of {result.max_score}
                     {result.percent !== null ? ` · scored ${result.percent}%` : ''}
@@ -224,9 +238,14 @@ export function CandidateAssessmentBlock({
                 )}
               </p>
 
-              {result.qualified === true && (
+              {result.qualified === true && !result.round_no && (
                 <p className="text-[11px] text-success">
                   Qualifying moved this application to Interview Scheduled automatically.
+                </p>
+              )}
+              {result.qualified === true && Boolean(result.round_no) && (
+                <p className="text-[11px] text-success">
+                  Passed. A clear pass sends the next test by itself, and after the last test records Move to interview. A pass close to the bar waits for you.
                 </p>
               )}
               {result.qualified === false && (
@@ -300,16 +319,24 @@ export function CandidateAssessmentBlock({
           )}
 
           <div className="flex flex-wrap items-center gap-2 border-t border-border/40 pt-3">
-            <Button size="sm" variant="outline" onClick={() => void invite()} disabled={inviting}>
-              {inviting ? (
-                <>
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
-                  Writing…
-                </>
-              ) : (
-                'Send a new assessment'
-              )}
-            </Button>
+            {planDone ? (
+              <p className="text-xs text-foreground" data-testid="plan-done">
+                All tests of this plan are done. To sit a test again, use Retake in Results.
+              </p>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => void invite()} disabled={inviting}>
+                {inviting ? (
+                  <>
+                    <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                    Writing…
+                  </>
+                ) : result.round_no && result.qualified === true ? (
+                  'Send the next test'
+                ) : (
+                  'Send a new assessment'
+                )}
+              </Button>
+            )}
             {link && (
               <Button size="sm" variant="ghost" onClick={() => void copyLink()}>
                 {copied ? (
@@ -325,12 +352,55 @@ export function CandidateAssessmentBlock({
                 )}
               </Button>
             )}
-            <span className="text-[10px] text-muted-foreground">
-              Sending a new one invalidates the previous link.
-            </span>
+            {!planDone && (
+              <span className="text-[10px] text-muted-foreground">
+                {result.round_no
+                  ? 'A test that was sent and not finished gets a new link and keeps its progress. A finished test is only sent again from Results, with Retake.'
+                  : 'Sending a new one invalidates the previous link.'}
+              </span>
+            )}
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * THE CANDIDATE'S ASSESSMENT SCREEN: the hiring rounds and the shortlist decision above, today's assessment block below (Talent interviewer programme, wave 1, 26 Dec 2026).
+ *
+ * The first card reads the candidate report (`GET /talent/applications/{id}/report`): every test with its band, score, pass mark and result, the competencies against the level the role
+ * requires, and the decision HR takes after the tests (Move to interview, Hold, Do not move forward), with a Print button. It draws nothing at all when the server has no report to give (an
+ * older server, a host that is not ready, a person who is refused), and then this is the block it always was. The block below it is unchanged: the invite, the score against the pass mark
+ * in marks, the competencies of the paper and the answers.
+ *
+ * Used by the Candidates drawer, the Candidate assessments list and the full profile, so all three show the same.
+ */
+export function CandidateAssessmentBlock({
+  applicationId,
+  candidateStage,
+  onStageChanged,
+  roundNo,
+}: {
+  applicationId: LaravelId
+  candidateStage?: string
+  /** A shortlist decision moved the application to another stage: the screen that lists it can read it again. */
+  onStageChanged?: () => void
+  /** Show this test (Test 1, Test 2 ...) rather than the last one the candidate sat: the Results list opens the row's own test. */
+  roundNo?: number
+}) {
+  // slice S7B (P1): how many tests the plan has, as the report above reads it, kept WITH the application it was read for (a block that is shown for another candidate does not use the last one's)
+  const [planSize, setPlanSize] = useState<{ applicationId: LaravelId; total: number | null } | null>(null)
+  const roundsTotal = planSize !== null && planSize.applicationId === applicationId ? planSize.total : null
+
+  return (
+    <div className="flex flex-col gap-4">
+      <CandidateReportSection
+        applicationId={applicationId}
+        onStageChanged={onStageChanged}
+        onRoundsTotal={(total) => setPlanSize({ applicationId, total })}
+      />
+      <CandidateAssessmentCard applicationId={applicationId} candidateStage={candidateStage} roundNo={roundNo} roundsTotal={roundsTotal} />
     </div>
   )
 }

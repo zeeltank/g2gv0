@@ -41,13 +41,19 @@ import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
 import { cn } from '@/lib/utils'
 import { recruitmentService } from '@/services/talent/recruitment'
 import { CandidateAssessmentBlock } from '@/components/domain/talent/recruitment/candidate-assessment-block'
+import { AssessmentPaperEditor } from '@/components/domain/talent/recruitment/assessment-paper-editor'
+import { AssessmentPlanCard } from '@/components/domain/talent/recruitment/assessment-plan-card'
+import { AssessmentExtendTimeDialog, type ExtendTarget } from '@/components/domain/talent/recruitment/assessment-extend-time-dialog' // slice S7B
+import { endTimeText } from '@/components/domain/talent/recruitment/assessment-time-format' // slice S7B
+import { AssessmentRanking } from '@/components/domain/talent/recruitment/assessment-ranking'
+import { AssessmentTestDialog } from '@/components/domain/talent/recruitment/assessment-test-dialog'
 import { FIT_HELP, fitText, pagerText, postingsLine, roleGuidance, templateStrategyLine } from '@/components/domain/talent/recruitment/assessment-format'
 import { AssessmentRolePicker } from '@/components/domain/talent/recruitment/assessment-role-picker'
 import { AssessmentRoleRequirements } from '@/components/domain/talent/recruitment/assessment-role-requirements'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { roleRequirementsHref } from '@/lib/competency/career-readiness'
-import { countActive, selectField } from '@/lib/talent/filter-state'
+import { countActive, moreSelect, selectField } from '@/lib/talent/filter-state'
 import type {
   AssessmentBlueprintApi,
   AssessmentBlueprintPayload,
@@ -130,6 +136,33 @@ const EMPTY_DRAFT: AssessmentBlueprintPayload = {
   is_active: true,
 }
 
+/** A new test of a plan (a server that has the round-wise tests): a simple test, the first pass mark most organisations start from, a link that works for a week. */
+const EMPTY_TEST: AssessmentBlueprintPayload = {
+  jobrole_id: 0,
+  title: '',
+  kind: 'simple',
+  test_types: ['aptitude'],
+  question_count: 10,
+  total_marks: 20,
+  pass_percent: 60,
+  weight: 1,
+  auto_advance: true,
+  valid_days: 7,
+  time_limit_minutes: 30,
+  is_active: true,
+}
+
+/** The queue filter: the candidates a person has to decide for. */
+const QUEUES = [{ value: 'needs_decision', label: 'Needs a decision' }]
+
+/** The shortlist decision filter. */
+const DECISIONS = [
+  { value: 'none', label: 'No decision yet' },
+  { value: 'advance', label: 'Move to interview' },
+  { value: 'hold', label: 'Hold' },
+  { value: 'decline', label: 'Do not move forward' },
+]
+
 function statusVariant(status: string) {
   switch (status) {
     case 'graded':
@@ -167,7 +200,7 @@ function shortDate(value: string | null) {
 }
 
 export function CmCandidateAssessments() {
-  const [view, setView] = useState<'results' | 'templates'>('results')
+  const [view, setView] = useState<'results' | 'templates' | 'ranking'>('results')
   const { confirm, confirmDialog } = useConfirm()
 
   /* -- Report -- */
@@ -182,11 +215,15 @@ export function CmCandidateAssessments() {
   const [status, setStatus] = useState('')
   const [outcome, setOutcome] = useState('')
   const [jobId, setJobId] = useState('')
+  /* Round-wise tests: the three filters that live inside "More filters" (Test, Queue, Decision). */
+  const [roundNo, setRoundNo] = useState('')
+  const [queue, setQueue] = useState('')
+  const [decision, setDecision] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   /* The page of the report. It is kept with the filters it was chosen under, so changing a filter starts again at page 1 without the filter row having to know about it. */
   const [pageState, setPageState] = useState({ key: '', page: 1 })
   const [pagination, setPagination] = useState<CandidateAssessmentReportApi['pagination'] | null>(null)
-  const filterKey = [search, status, outcome, jobId].join('|')
+  const filterKey = [search, status, outcome, jobId, roundNo, queue, decision].join('|')
   const page = pageState.key === filterKey ? pageState.page : 1
   const returnFocus = useReturnFocus()
   const { resolveAccessLink } = useSidebarNavigation()
@@ -195,6 +232,19 @@ export function CmCandidateAssessments() {
   const [blueprints, setBlueprints] = useState<AssessmentBlueprintApi[]>([])
   const [testTypes, setTestTypes] = useState<Record<string, string>>({})
   const [blueprintsLoading, setBlueprintsLoading] = useState(true)
+  /* A server that has the round-wise tests says so; an older one keeps today's screen exactly. */
+  const [roundsReady, setRoundsReady] = useState(false)
+  const [maxTests, setMaxTests] = useState(8)
+  const [planBusy, setPlanBusy] = useState(false)
+  const [planNote, setPlanNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const [paperFor, setPaperFor] = useState<AssessmentBlueprintApi | null>(null)
+  const [copyFor, setCopyFor] = useState<AssessmentBlueprintApi | null>(null)
+  /* What a press on a row of Results did (resend, retake, next test): the sentence, and the link when the e-mail could not go. */
+  const [rowBusy, setRowBusy] = useState<number | null>(null)
+  const [rowNote, setRowNote] = useState<{ ok: boolean; text: string; url?: string } | null>(null)
+  const [openRoundNo, setOpenRoundNo] = useState<number | undefined>(undefined)
+  /* slice S7B: the row "Give more time" was pressed on (a server that keeps the clock says which rows can have more time). */
+  const [extendFor, setExtendFor] = useState<ExtendTarget | null>(null)
 
   /* -- Dialogs -- */
   const [openApplicationId, setOpenApplicationId] = useState<number | null>(null)
@@ -204,6 +254,11 @@ export function CmCandidateAssessments() {
   const [formError, setFormError] = useState<string | null>(null)
 
   const bump = useCallback(() => setRefreshKey((key) => key + 1), [])
+  /* What this server's report carries: the test and attempt of each row, the queue and the decision. */
+  const report = {
+    rounds: rows.some((row) => row.round_no !== undefined) || (summary !== null && summary.needs_decision !== undefined),
+    queue: summary !== null && summary.needs_decision !== undefined,
+  }
 
   /* ── the report ───────────────────────────────────────────────────────── */
   const loadReport = useCallback(async () => {
@@ -215,6 +270,9 @@ export function CmCandidateAssessments() {
         status: status || undefined,
         outcome: outcome || undefined,
         job_id: jobId || undefined,
+        round_no: roundNo || undefined,
+        queue: queue || undefined,
+        decision: decision || undefined,
         page,
         per_page: REPORT_PAGE_SIZE,
       })
@@ -232,7 +290,7 @@ export function CmCandidateAssessments() {
     } finally {
       setLoading(false)
     }
-  }, [search, status, outcome, jobId, page])
+  }, [search, status, outcome, jobId, roundNo, queue, decision, page])
 
   useEffect(() => {
     // Debounced, because the search box drives it on every keystroke.
@@ -249,6 +307,8 @@ export function CmCandidateAssessments() {
       const response = await recruitmentService.getAssessmentBlueprints()
       setBlueprints(response.data)
       setTestTypes(response.test_types)
+      setRoundsReady(response.rounds_ready === true)
+      setMaxTests(response.max_tests ?? 8)
     } catch {
       setBlueprints([])
     } finally {
@@ -269,30 +329,128 @@ export function CmCandidateAssessments() {
     setSaving(true)
     setFormError(null)
     try {
-      await recruitmentService.saveAssessmentBlueprint(draft)
+      const saved = await recruitmentService.saveAssessmentBlueprint(draft)
       setDraft(null)
       bump()
+
+      // a new simple test needs its paper: open the editor on it, with the test as the server now has it
+      if (roundsReady && !draft.id && draft.kind === 'simple' && saved.data?.id) {
+        const fresh = await recruitmentService.getAssessmentBlueprints()
+        const made = fresh.data.find((blueprint) => blueprint.id === saved.data.id)
+        if (made) setPaperFor(made)
+      }
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : 'The template could not be saved.')
     } finally {
       setSaving(false)
     }
-  }, [draft, bump])
+  }, [draft, bump, roundsReady])
 
   const removeBlueprint = useCallback(
     async (blueprint: AssessmentBlueprintApi) => {
       const name = blueprint.title || blueprint.jobrole || 'this template'
-      const yes = await confirm({
-        title: `Remove ${name}?`,
-        description: 'Candidates for this role cannot be sent this exam until you create another template for it.',
-        confirmLabel: 'Remove template',
-      })
+      const sent = (blueprint.sittings ?? 0) > 0
+      const yes = await confirm(roundsReady
+        ? {
+            title: sent ? `Pause ${name}?` : `Remove ${name}?`,
+            description: sent
+              ? 'Candidates have already been sent this test, so it cannot be removed. It is paused instead: nobody new will be sent it, and everything already sat is kept.'
+              : 'Candidates for this role will no longer be sent this test.',
+            confirmLabel: sent ? 'Pause test' : 'Remove test',
+          }
+        : {
+            title: `Remove ${name}?`,
+            description: 'Candidates for this role cannot be sent this exam until you create another template for it.',
+            confirmLabel: 'Remove template',
+          })
       if (!yes) return
-      await recruitmentService.deleteAssessmentBlueprint(blueprint.id)
+      try {
+        const response = await recruitmentService.deleteAssessmentBlueprint(blueprint.id)
+        setPlanNote({ ok: true, text: response.message })
+      } catch (cause) {
+        setPlanNote({ ok: false, text: cause instanceof Error ? cause.message : 'The test could not be removed.' })
+      }
       bump()
+    },
+    [bump, confirm, roundsReady],
+  )
+
+  /* ── the plan: pause, move, copy ──────────────────────────────────────────────────────────────────────────── */
+  const runPlan = useCallback(
+    async (work: () => Promise<{ message: string }>) => {
+      setPlanBusy(true)
+      setPlanNote(null)
+      try {
+        const response = await work()
+        setPlanNote({ ok: true, text: response.message })
+      } catch (cause) {
+        setPlanNote({ ok: false, text: cause instanceof Error ? cause.message : 'That could not be done.' })
+      } finally {
+        setPlanBusy(false)
+        bump()
+      }
+    },
+    [bump],
+  )
+
+  const pauseTest = useCallback((test: AssessmentBlueprintApi, paused: boolean) => runPlan(() => recruitmentService.pauseAssessmentBlueprint(test.id, paused)), [runPlan])
+
+  const moveTest = useCallback(
+    (test: AssessmentBlueprintApi, direction: 'up' | 'down') => {
+      const plan = blueprints.filter((other) => other.jobrole_id === test.jobrole_id).sort((a, b) => (a.round_no ?? 1) - (b.round_no ?? 1))
+      const at = plan.findIndex((other) => other.id === test.id)
+      const to = direction === 'up' ? at - 1 : at + 1
+      if (at < 0 || to < 0 || to >= plan.length) return Promise.resolve()
+      const order = plan.map((other) => other.id)
+      ;[order[at], order[to]] = [order[to], order[at]]
+
+      return runPlan(() => recruitmentService.reorderAssessmentPlan(test.jobrole_id, order))
+    },
+    [blueprints, runPlan],
+  )
+
+  /* ── a press on a row of Results ─────────────────────────────────────────────────────────────────────────── */
+  const pressRow = useCallback(
+    async (row: CandidateAssessmentRowApi, kind: 'resend' | 'retake' | 'next') => {
+      const next = row.actions?.next
+      const blueprintId = kind === 'next' ? next?.blueprint_id : (row.blueprint_id ?? undefined)
+
+      if (kind === 'retake') {
+        const yes = await confirm({
+          title: `Let ${row.candidate} sit Test ${row.round_no ?? 1} again?`,
+          description: 'A new attempt is sent. The first attempt, its answers and its result are kept.',
+          confirmLabel: 'Send a new attempt',
+        })
+        if (!yes) return
+      }
+
+      setRowBusy(row.id)
+      setRowNote(null)
+      try {
+        const response = await recruitmentService.inviteAssessment(row.application_id, blueprintId ?? undefined, { retake: kind === 'retake' })
+        setRowNote({ ok: true, text: response.message, url: response.data?.email_sent ? undefined : response.data?.url })
+      } catch (cause) {
+        setRowNote({ ok: false, text: cause instanceof Error ? cause.message : 'The test could not be sent.' })
+      } finally {
+        setRowBusy(null)
+        bump()
+      }
     },
     [bump, confirm],
   )
+
+  /* the plan of each role, in test order */
+  const plans = useMemo(() => {
+    const byRole = new Map<number, AssessmentBlueprintApi[]>()
+    for (const blueprint of blueprints) byRole.set(blueprint.jobrole_id, [...(byRole.get(blueprint.jobrole_id) ?? []), blueprint])
+
+    return [...byRole.values()].map((tests) => tests.sort((a, b) => (a.round_no ?? 1) - (b.round_no ?? 1)))
+  }, [blueprints])
+  const testChoices = useMemo(() => {
+    const most = blueprints.reduce((highest, blueprint) => Math.max(highest, blueprint.round_no ?? 1), 0)
+
+    return Array.from({ length: most }, (_, index) => ({ value: String(index + 1), label: `Test ${index + 1}` }))
+  }, [blueprints])
 
   const rolesWithoutTemplate = useMemo(
     () => rows.filter((row) => !row.blueprint).length,
@@ -361,6 +519,7 @@ export function CmCandidateAssessments() {
       <div role="group" aria-label="Candidate assessment views" className="flex items-center gap-1 rounded-lg bg-muted/40 p-1 self-start">
         {([
           ['results', 'Results', rows.length],
+          ['ranking', 'Ranking', null],
           ['templates', 'Exam templates', blueprints.length],
         ] as const).map(([id, label, count]) => (
           <button
@@ -376,16 +535,18 @@ export function CmCandidateAssessments() {
             )}
           >
             {label}
-            <span className="text-xs font-normal tabular-nums text-muted-foreground">{count}</span>
+            {count !== null && <span className="text-xs font-normal tabular-nums text-muted-foreground">{count}</span>}
           </button>
         ))}
       </div>
 
-      {view === 'results' ? (
+      {view === 'ranking' ? (
+        <AssessmentRanking />
+      ) : view === 'results' ? (
         <>
           {/* ── Tiles. Counted server-side over the SAME filtered set as the
                  table, so narrowing the filters narrows these too. ─────── */}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
+          <div className={cn('grid grid-cols-2 gap-4 sm:grid-cols-3', summary?.needs_decision !== undefined ? 'xl:grid-cols-7' : 'xl:grid-cols-6')}>
             {([
               ['Sent', String(summary?.total ?? 0), 'assessments sent'],
               ['In progress', String((summary?.invited ?? 0) + (summary?.started ?? 0)), `of ${summary?.total ?? 0} sent`],
@@ -399,7 +560,9 @@ export function CmCandidateAssessments() {
                   : `${summary.avg_percent}%`,
                 'across marked assessments',
               ],
-            ] as const).map(([label, value, caption]) => (
+              // a candidate a person has to decide for: a test not passed, or a pass whose next test was not sent (round-wise tests only)
+              ...(summary?.needs_decision !== undefined ? ([['Needs a decision', String(summary.needs_decision), 'candidates waiting for you']] as const) : []),
+            ] as ReadonlyArray<readonly [string, string, string]>).map(([label, value, caption]) => (
               <KpiCard
                 key={label}
                 label={label}
@@ -419,12 +582,20 @@ export function CmCandidateAssessments() {
               selectField({ key: 'outcome', label: 'Outcome', value: outcome, options: OUTCOMES, onChange: setOutcome }),
               selectField({ key: 'position', label: 'Position', value: jobId, options: jobs.map((job) => ({ value: String(job.id), label: job.title })), onChange: setJobId }),
             ]}
-            canReset={(search ? 1 : 0) + countActive([status, outcome, jobId]) > 0}
+            more={report.rounds ? [
+              moreSelect({ key: 'round', label: 'Test', value: roundNo, options: testChoices, onChange: setRoundNo }),
+              ...(report.queue ? [moreSelect({ key: 'queue', label: 'Waiting for', value: queue, options: QUEUES, onChange: setQueue, allLabel: 'Everyone' })] : []),
+              moreSelect({ key: 'decision', label: 'Decision', value: decision, options: DECISIONS, onChange: setDecision }),
+            ] : undefined}
+            canReset={(search ? 1 : 0) + countActive([status, outcome, jobId, roundNo, queue, decision]) > 0}
             onReset={() => {
               setSearch('')
               setStatus('')
               setOutcome('')
               setJobId('')
+              setRoundNo('')
+              setQueue('')
+              setDecision('')
             }}
           />
 
@@ -437,6 +608,13 @@ export function CmCandidateAssessments() {
             </p>
           )}
 
+          {rowNote && (
+            <div role="status" className={cn('flex flex-col gap-1 rounded-md border px-3 py-2 text-sm', rowNote.ok ? 'border-success/40 bg-card text-foreground' : 'border-destructive/40 bg-card text-foreground')}>
+              <span>{rowNote.text}</span>
+              {rowNote.url && <code className="break-all rounded bg-muted/60 px-2 py-1 text-xs">{rowNote.url}</code>}
+            </div>
+          )}
+
           {/* ── The report ──────────────────────────────────────────────── */}
           <div className="overflow-x-auto rounded-lg border border-border/60 bg-card shadow-sm">
             <Table>
@@ -445,6 +623,7 @@ export function CmCandidateAssessments() {
                   <TableHead className={TH}>Candidate</TableHead>
                   <TableHead className={TH}>Position</TableHead>
                   <TableHead className={TH}>Exam</TableHead>
+                  {report.rounds && <TableHead className={TH}>Test</TableHead>}
                   <TableHead className={TH}>Stage</TableHead>
                   <TableHead className={cn(TH, 'w-[190px]')}>Score</TableHead>
                   <TableHead className={TH}>
@@ -454,6 +633,7 @@ export function CmCandidateAssessments() {
                   <TableHead className={TH}>Sent by</TableHead>
                   <TableHead className={TH}>Sent</TableHead>
                   <TableHead className={TH}>Marked</TableHead>
+                  {report.rounds && <TableHead className={TH}>Next step</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -461,7 +641,7 @@ export function CmCandidateAssessments() {
                   rows.length === 0 &&
                   Array.from({ length: 4 }).map((_, index) => (
                     <TableRow key={index}>
-                      <TableCell colSpan={10}>
+                      <TableCell colSpan={report.rounds ? 12 : 10}>
                         <Skeleton className="h-6 w-full" />
                       </TableCell>
                     </TableRow>
@@ -469,7 +649,7 @@ export function CmCandidateAssessments() {
 
                 {!loading && rows.length === 0 && (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={10} className="py-14 text-center">
+                    <TableCell colSpan={report.rounds ? 12 : 10} className="py-14 text-center">
                       <div className="flex flex-col items-center gap-2">
                         <FileSpreadsheet className="size-8 text-muted-foreground/40" aria-hidden="true" />
                         <p className="text-sm font-semibold text-foreground">Nothing sent yet</p>
@@ -488,16 +668,22 @@ export function CmCandidateAssessments() {
                     row.score !== null && row.max_score
                       ? Math.round((row.score / row.max_score) * 100)
                       : null
+                  // the pass mark in percent, as it was frozen on THIS sitting; an older server sends marks only
                   const passPct =
-                    row.pass_mark !== null && row.max_score
-                      ? Math.round((row.pass_mark / row.max_score) * 100)
-                      : null
+                    row.pass_percent !== null && row.pass_percent !== undefined
+                      ? Math.round(row.pass_percent)
+                      : row.pass_mark !== null && row.max_score
+                        ? Math.round((row.pass_mark / row.max_score) * 100)
+                        : null
 
                   return (
                     <TableRow
                       key={row.id}
                       className="cursor-pointer"
-                      onClick={() => setOpenApplicationId(row.application_id)}
+                      onClick={() => {
+                        setOpenRoundNo(row.round_no)
+                        setOpenApplicationId(row.application_id)
+                      }}
                     >
                       <TableCell>
                         {/* The click is the row's; this button is what a keyboard reaches, and pressing it clicks the row. */}
@@ -524,6 +710,12 @@ export function CmCandidateAssessments() {
                           )}
                         </div>
                       </TableCell>
+                      {report.rounds && (
+                        <TableCell className="text-sm tabular-nums">
+                          {`Test ${row.round_no ?? 1} of ${Math.max(row.rounds_total ?? 1, row.round_no ?? 1)}`}
+                          {(row.attempt_no ?? 1) > 1 && <span className="block text-xs text-muted-foreground">attempt {row.attempt_no}</span>}
+                        </TableCell>
+                      )}
                       <TableCell>
                         <StatusBadge variant={statusVariant(row.status)}>
                           {statusLabel(row.status)}
@@ -555,7 +747,7 @@ export function CmCandidateAssessments() {
                                 <span
                                   className="absolute top-0 h-full w-px bg-foreground/50"
                                   style={{ left: `${Math.min(passPct, 100)}%` }}
-                                  title={`Qualifying mark: ${row.pass_mark}`}
+                                  title={row.pass_percent !== null && row.pass_percent !== undefined ? `Pass mark: ${row.pass_percent}%` : `Qualifying mark: ${row.pass_mark}`}
                                 />
                               )}
                             </div>
@@ -572,6 +764,8 @@ export function CmCandidateAssessments() {
                         ) : (
                           <StatusBadge variant="error">Not qualified</StatusBadge>
                         )}
+                        {row.needs_decision && <span className="mt-1 block text-xs font-medium text-foreground">Needs a decision</span>}
+                        {row.decision?.value && <span className="mt-1 block text-xs text-muted-foreground">{row.decision.label}</span>}
                       </TableCell>
                       <TableCell>
                         <span className="flex items-center gap-1.5 text-xs">
@@ -581,6 +775,42 @@ export function CmCandidateAssessments() {
                       </TableCell>
                       <TableCell className="text-xs tabular-nums">{shortDate(row.invited_at)}</TableCell>
                       <TableCell className="text-xs tabular-nums">{shortDate(row.graded_at)}</TableCell>
+                      {report.rounds && (
+                        <TableCell onClick={(event) => event.stopPropagation()}>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {row.actions?.next && (
+                              <Button type="button" size="sm" variant="outline" disabled={rowBusy !== null} onClick={() => void pressRow(row, 'next')}>
+                                {rowBusy === row.id ? 'Sending…' : `Invite to test ${row.actions.next.round_no}`}
+                              </Button>
+                            )}
+                            {row.actions?.resend && (
+                              <Button type="button" size="sm" variant="ghost" disabled={rowBusy !== null} onClick={() => void pressRow(row, 'resend')}>
+                                Resend
+                              </Button>
+                            )}
+                            {row.actions?.retake && (
+                              <Button type="button" size="sm" variant="ghost" disabled={rowBusy !== null} onClick={() => void pressRow(row, 'retake')}>
+                                Retake
+                              </Button>
+                            )}
+                            {/* slice S7B: only when the server says this test can have more time (it has started, is timed and was not replaced); an older server sends no such key, so no button. */}
+                            {row.can_extend === true && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={rowBusy !== null}
+                                onClick={(event) => {
+                                  returnFocus.remember(event.currentTarget)
+                                  setExtendFor({ id: row.id, candidate: row.candidate, roundNo: row.round_no, deadlineAt: row.deadline_at })
+                                }}
+                              >
+                                Give more time
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      )}
                     </TableRow>
                   )
                 })}
@@ -626,22 +856,62 @@ export function CmCandidateAssessments() {
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="max-w-2xl text-sm text-muted-foreground">
-              One template per job role. It decides what a candidate for that role is asked, and the
-              mark they must reach to move on to an interview.
+              {roundsReady
+                ? 'Give a job role a plan of tests: Test 1, Test 2 and so on, each with its own pass mark. Every candidate of a test sits the same paper. A clear pass starts the next test; anything else waits for you.'
+                : 'One template per job role. It decides what a candidate for that role is asked, and the mark they must reach to move on to an interview.'}
             </p>
             <Button
               size="sm"
               onClick={(event) => {
                 returnFocus.remember(event.currentTarget)
-                setDraft({ ...EMPTY_DRAFT })
+                setDraft(roundsReady ? { ...EMPTY_TEST } : { ...EMPTY_DRAFT })
               }}
             >
               <Plus className="mr-1.5 size-3.5" aria-hidden="true" />
-              New template
+              {roundsReady ? 'New test' : 'New template'}
             </Button>
           </div>
 
+          {planNote && (
+            <p role="status" className={cn('rounded-md border px-3 py-2 text-sm text-foreground', planNote.ok ? 'border-success/40 bg-card' : 'border-destructive/40 bg-card')}>
+              {planNote.text}
+            </p>
+          )}
+
           {blueprintsLoading && <Skeleton className="h-28 w-full" />}
+
+          {roundsReady && plans.map((tests) => (
+            <AssessmentPlanCard
+              key={tests[0].jobrole_id}
+              jobrole={tests[0].jobrole ?? 'Unknown role'}
+              department={tests[0].department_name}
+              tests={tests}
+              maxTests={maxTests}
+              busy={planBusy}
+              onAdd={() => setDraft({ ...EMPTY_TEST, jobrole_id: tests[0].jobrole_id, title: '' })}
+              onCopy={(test) => setCopyFor(test)}
+              onEdit={(test) => setDraft({
+                id: test.id,
+                department_id: test.department_id,
+                jobrole_id: test.jobrole_id,
+                title: test.title,
+                kind: test.kind ?? 'competency',
+                test_types: test.test_types,
+                question_count: test.question_count,
+                total_marks: test.total_marks,
+                pass_percent: test.pass_percent ?? undefined,
+                weight: test.weight ?? 1,
+                auto_advance: test.auto_advance !== false,
+                valid_days: test.valid_days ?? 7,
+                time_limit_minutes: test.time_limit_minutes,
+                is_active: test.is_active,
+              })}
+              onPaper={(test) => setPaperFor(test)}
+              onPause={(test, paused) => void pauseTest(test, paused)}
+              onRemove={(test) => void removeBlueprint(test)}
+              onMove={(test, direction) => void moveTest(test, direction)}
+            />
+          ))}
 
           {!blueprintsLoading && blueprints.length === 0 && (
             <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border py-14 text-center">
@@ -655,7 +925,7 @@ export function CmCandidateAssessments() {
           )}
 
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {blueprints.map((blueprint) => (
+            {!roundsReady && blueprints.map((blueprint) => (
               <div
                 key={blueprint.id}
                 className="flex flex-col gap-3 rounded-lg border border-border/60 bg-card p-4 shadow-sm"
@@ -765,7 +1035,7 @@ export function CmCandidateAssessments() {
               The score, the qualifying mark, and the reasoning recorded for every answer.
             </DialogDescription>
           </DialogHeader>
-          {openApplicationId !== null && <CandidateAssessmentBlock applicationId={openApplicationId} />}
+          {openApplicationId !== null && <CandidateAssessmentBlock applicationId={openApplicationId} roundNo={openRoundNo} />}
         </DialogContent>
       </Dialog>
 
@@ -781,7 +1051,59 @@ export function CmCandidateAssessments() {
 
       {confirmDialog}
 
-      <TemplateDialog
+      {/* slice S7B: give a candidate more time. Mounted only while it is open, so it starts fresh each time; what it did is said in the strip above the table. */}
+      {extendFor && (
+        <AssessmentExtendTimeDialog
+          target={extendFor}
+          onClose={() => setExtendFor(null)}
+          onStale={bump}
+          onDone={(done) => {
+            const ends = endTimeText(done.deadlineAt)
+            setExtendFor(null)
+            setRowNote({ ok: true, text: ends ? `${done.message} The test now ends at ${ends}.` : done.message })
+            bump()
+          }}
+          onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+        />
+      )}
+
+      <AssessmentPaperEditor
+        blueprint={paperFor}
+        onClose={() => setPaperFor(null)}
+        onChanged={bump}
+        onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+      />
+
+      <CopyPlanDialog
+        source={copyFor}
+        onClose={() => setCopyFor(null)}
+        onDone={(message) => {
+          setCopyFor(null)
+          setPlanNote({ ok: true, text: message })
+          bump()
+        }}
+        onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+      />
+
+      {roundsReady && (
+        <AssessmentTestDialog
+          draft={draft}
+          testTypes={testTypes}
+          position={draft && !draft.id ? { number: (plans.find((tests) => tests[0].jobrole_id === draft.jobrole_id)?.length ?? 0) + 1, total: (plans.find((tests) => tests[0].jobrole_id === draft.jobrole_id)?.length ?? 0) + 1 } : null}
+          saving={saving}
+          error={formError}
+          onChange={setDraft}
+          onClose={() => {
+            setDraft(null)
+            setFormError(null)
+          }}
+          onSave={() => void saveDraft()}
+          onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+          resolveAccessLink={resolveAccessLink}
+        />
+      )}
+
+      {!roundsReady && <TemplateDialog
         draft={draft}
         testTypes={testTypes}
         saving={saving}
@@ -794,8 +1116,107 @@ export function CmCandidateAssessments() {
         onSave={() => void saveDraft()}
         onCloseAutoFocus={returnFocus.onCloseAutoFocus}
         resolveAccessLink={resolveAccessLink}
-      />
+      />}
     </div>
+  )
+}
+
+/* ------------------------------------------------------------------ *
+ * Copy a role's plan to another role
+ * ------------------------------------------------------------------ */
+
+/** Pick a role that has no test yet and copy the plan there, papers included (a paper is copied, never shared). */
+function CopyPlanDialog({
+  source,
+  onClose,
+  onDone,
+  onCloseAutoFocus,
+}: {
+  source: AssessmentBlueprintApi | null
+  onClose: () => void
+  onDone: (message: string) => void
+  onCloseAutoFocus?: (event: Event) => void
+}) {
+  const [roles, setRoles] = useState<AssessmentJobRoleApi[]>([])
+  const [target, setTarget] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!source) return
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      setLoading(true)
+      setError(null)
+      setTarget('')
+      recruitmentService
+        .getAssessmentJobRoles()
+        .then((response) => {
+          if (active) setRoles(response.data ?? [])
+        })
+        .catch((cause: unknown) => {
+          if (active) setError(cause instanceof Error ? cause.message : 'The job roles could not be loaded.')
+        })
+        .finally(() => {
+          if (active) setLoading(false)
+        })
+    })
+    return () => {
+      active = false
+    }
+  }, [source])
+
+  if (!source) return null
+
+  // only a role with no test of its own: a plan is copied whole, never merged into another
+  const choices = roles.filter((role) => role.id !== source.jobrole_id && (role.tests ?? (role.has_template ? 1 : 0)) === 0)
+
+  const copy = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const response = await recruitmentService.copyAssessmentPlan(source.id, Number(target))
+      onDone(response.message)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The plan could not be copied.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
+        <DialogHeader>
+          <DialogTitle>Copy plan to another role</DialogTitle>
+          <DialogDescription>
+            Copies every test of {source.jobrole ?? 'this role'} with its pass mark and its paper. The papers are copied, not shared, so changing one never changes the other.
+          </DialogDescription>
+        </DialogHeader>
+
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-foreground">Copy to</span>
+          <Select
+            size="sm"
+            value={target}
+            placeholder={loading ? 'Loading roles…' : choices.length === 0 ? 'No role without tests' : 'Choose a job role…'}
+            disabled={loading || choices.length === 0}
+            options={choices.map((role) => ({ value: String(role.id), label: role.jobrole }))}
+            onChange={setTarget}
+          />
+          <span className="text-xs text-muted-foreground">Only roles with no test of their own are listed.</span>
+        </label>
+
+        {error && <p className="rounded-md border border-destructive/40 bg-card px-3 py-2 text-xs text-foreground">{error}</p>}
+
+        <div className="flex justify-end gap-2 border-t border-border/60 pt-3">
+          <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+          <Button size="sm" disabled={busy || !target} onClick={() => void copy()}>{busy ? 'Copying…' : 'Copy plan'}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -890,8 +1311,9 @@ function SendAssessmentDialog({
         <DialogHeader>
           <DialogTitle>Send an assessment</DialogTitle>
           <DialogDescription>
-            A fresh paper is written for the candidate&rsquo;s job role and emailed to them as a
-            personal link. They do not need an account, and the link expires in seven days.
+            {blueprints.some((blueprint) => blueprint.round_no !== undefined)
+              ? 'Sends the candidate the next test of their job role\'s plan, as a personal link by e-mail. They do not need an account. Everybody sitting a test gets the same paper.'
+              : 'A fresh paper is written for the candidate\u2019s job role and emailed to them as a personal link. They do not need an account, and the link expires in seven days.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -961,6 +1383,11 @@ function SendAssessmentDialog({
                   {application.email ? ` · ${application.email}` : ''}
                 </span>
                 {strategyLine && <span className="truncate text-xs text-muted-foreground">{strategyLine}</span>}
+                {application.tests && application.tests.length > 0 && (
+                  <span className="truncate text-xs text-muted-foreground">
+                    {application.tests.map((test) => `Test ${test.round_no}: ${test.status ? statusLabel(test.status) : 'not sent'}${test.qualified === true ? ' (passed)' : test.qualified === false ? ' (not passed)' : ''}`).join(' · ')}
+                  </span>
+                )}
               </div>
 
               {blocker?.fatal ? (
@@ -1115,7 +1542,7 @@ function TemplateDialog({
   }
 
   /* Checked here so the reason is on screen beside the field, not in a toast. */
-  const passTooHigh = draft.qualification_marks > draft.total_marks
+  const passTooHigh = (draft.qualification_marks ?? 0) > draft.total_marks
   const noTypes = draft.test_types.length === 0
   const noRole = !draft.jobrole_id
   const invalid = passTooHigh || noTypes || noRole

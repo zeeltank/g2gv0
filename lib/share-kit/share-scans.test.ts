@@ -183,7 +183,21 @@ describe('the headers of /share', () => {
 
   it('leave every other block of the config as it was (the simulation runtime and the learning sites)', async () => {
     const sources = (await configuredHeaders()).map((b) => b.source)
-    assert.deepEqual(sources, ['/sim-runtime/:path*', '/sim-runtime/assets/:path*', '/sim-runtime/index.html', '/present/:path*', '/share/:path*', '/learning/product-learning/:path*'])
+    assert.deepEqual(sources, ['/sim-runtime/:path*', '/sim-runtime/assets/:path*', '/sim-runtime/index.html', '/present/:path*', '/share/:path*', '/interview', '/interview/:path*', '/learning/product-learning/:path*'])
+  })
+})
+
+describe('the headers of /interview (the page of an outside guest interviewer, interviewer programme wave 3)', () => {
+  it('are the headers of /present, word for word, on /interview and on everything under it', async () => {
+    const all = await configuredHeaders()
+    const present = all.find((b) => b.source === '/present/:path*')
+
+    for (const source of ['/interview', '/interview/:path*']) {
+      const blocks = all.filter((b) => b.source === source)
+      assert.equal(blocks.length, 1, `one block for ${source}`)
+      assert.deepEqual(blocks[0].headers, EXPECTED_HEADERS, source)
+      assert.deepEqual(blocks[0].headers, present?.headers, source)
+    }
   })
 })
 
@@ -199,6 +213,12 @@ describe('proxy.ts', () => {
     assert.equal(call(`/share/kit/${TOKEN}`).headers.get('set-cookie'), null, 'and sets no cookie')
   })
 
+  it('lets /interview through without the sign-in cookie: an outside interviewer has no account (and sets no cookie)', () => {
+    assert.ok(passes(call('/interview')), '/interview')
+    assert.ok(passes(call('/interview?id=IV-ABCD2345')), '/interview?id=')
+    assert.equal(call('/interview?id=IV-ABCD2345').headers.get('set-cookie'), null)
+  })
+
   it('still sends a signed-out visitor to the sign-in page for a protected one (the control: the check is not blind)', () => {
     for (const path of ['/dashboard', '/profile', '/module/crm/leads']) {
       const response = call(path)
@@ -212,6 +232,6 @@ describe('proxy.ts', () => {
     const source = read('proxy.ts')
     const list = /const protectedRoutes = \[([^\]]*)\]/.exec(source)?.[1] ?? ''
     assert.ok(list.includes("'/dashboard'"), 'the control: the list was read')
-    assert.doesNotMatch(list, /share|present/)
+    assert.doesNotMatch(list, /share|present|interview/)
   })
 })

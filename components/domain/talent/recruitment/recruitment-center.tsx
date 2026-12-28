@@ -67,11 +67,16 @@ import {
 import { CancelInterviewDialog, type CancelInterviewTarget } from './cancel-interview-dialog'
 import { isHrAdmin } from '@/types/role'
 import { InterviewToolsDrawer } from './interview-tools-drawer'
+import { InterviewDebriefSheet } from '../interviews/interview-debrief-sheet'
+import { AddGuestDialog, GuestAccessDialog, GuestAccessNote } from '../interviews/interview-guest-dialogs'
+import { InterviewRemindButton } from '../interviews/interview-remind-button'
+import { canSeeGuestDetails } from '@/services/talent/interview-guests'
 import { RecruitmentSignalsTab } from './recruitment-signals-tab'
 import { BulkRecruiterDialog } from './bulk-recruiter-dialog'
 import { BulkTagDialog } from './bulk-tag-dialog'
 import { BulkEmailDialog } from './bulk-email-dialog'
 import { CandidateTags } from './bulk-tag-chips'
+import { openApplicationResume } from './open-application-resume'
 import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
 import { SegmentedControl, type SegmentedOption } from '@/components/shared/dashboard/segmented-control'
 import { choicesOf, countActive, moreSelect, selectField } from '@/lib/talent/filter-state'
@@ -401,7 +406,20 @@ export function RecruitmentCenter() {
   const tableStatus = tableStatusByTab[activeTab] ?? ''
   const setTableStatus = (value: string) =>
     setTableStatusByTab((state) => ({ ...state, [activeTab]: value }))
-  const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null)
+  const [selectedCandidate, setSelectedCandidateState] = useState<Candidate | null>(null)
+  /**
+   * The candidate whose drawer was opened by the row action "Report": it opens on the Screening tab, where the hiring rounds and the shortlist decision are. Every other way of opening or
+   * closing the drawer goes through `setSelectedCandidate`, which forgets it, so a later plain click on the same row opens on the first tab as it always did.
+   */
+  const [reportFor, setReportFor] = useState<string | null>(null)
+  const setSelectedCandidate = (candidate: Candidate | null) => {
+    setReportFor(null)
+    setSelectedCandidateState(candidate)
+  }
+  const openReport = (candidate: Candidate) => {
+    setReportFor(candidate.id)
+    setSelectedCandidateState(candidate)
+  }
   /**
    * The candidate the action drawer opens against.
    *
@@ -419,6 +437,14 @@ export function RecruitmentCenter() {
   )
   const [interviewTool, setInterviewTool] = useState<'panels' | 'feedback' | 'decision' | null>(null)
   const [decisionInterviewId, setDecisionInterviewId] = useState<string | null>(null)
+  // wave 2: the HR debrief of one interview ("Open brief and scorecards"), and where focus goes back to when it closes
+  const [debriefInterviewId, setDebriefInterviewId] = useState<number | null>(null)
+  const debriefFocus = useReturnFocus()
+  // wave 3 (outside guest interviewers): "Add guest" (administrator, HR, recruiter) and "Access details" (administrator and HR ONLY: nothing is asked of the server for anybody else)
+  const [guestInterviewId, setGuestInterviewId] = useState<number | null>(null)
+  const [guestAccess, setGuestAccess] = useState<{ interviewId: number; participantId: number; name: string } | null>(null)
+  const guestFocus = useReturnFocus()
+  const seesGuestDetails = canSeeGuestDetails(user?.role)
   const [selectedJobRecord, setSelectedJobRecord] = useState<(typeof jobRecords)[number] | null>(null)
   const [selectedInterviewRecord, setSelectedInterviewRecord] = useState<(typeof interviewRecords)[number] | null>(null)
   const [selectedOfferRecord, setSelectedOfferRecord] = useState<(typeof offerRecords)[number] | null>(null)
@@ -426,6 +452,12 @@ export function RecruitmentCenter() {
   const [confirmBusy, setConfirmBusy] = useState(false)
   /** Every outcome the person has to read: a failure, "not here, go there", or a link to hand over. */
   const [notice, setNotice] = useState<Notice | null>(null)
+  /** "Open resume" on a Candidates row (slice S8B): the server's signed address first, the stored one when the server has none; when neither opens, the notice says so in one sentence. */
+  const openResume = (candidate: Candidate) => {
+    void openApplicationResume({ applicationId: candidate.id, storedAddress: candidate.resume }).then((outcome) => {
+      if (outcome.message) setNotice({ title: 'The resume was not opened', message: outcome.message })
+    })
+  }
 
   /*
    * The hiring poster download, shared with the job drawer's own menu so the
@@ -1185,7 +1217,9 @@ export function RecruitmentCenter() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent>
                               <DropdownMenuItem onClick={() => setSelectedCandidate(candidate)}>View application</DropdownMenuItem>
-                              {candidate.resume && <DropdownMenuItem onClick={() => window.open(candidate.resume, '_blank', 'noopener,noreferrer')}>Open resume</DropdownMenuItem>}
+                              {/* THE REPORT: every test with its result and the shortlist decision, in the same drawer, on its Screening tab. */}
+                              <DropdownMenuItem onClick={() => openReport(candidate)}>Report</DropdownMenuItem>
+                              {candidate.resume && <DropdownMenuItem onClick={() => openResume(candidate)}>Open resume</DropdownMenuItem>}
                               {canProgressCandidate(candidate) && candidate.stage !== 'Rejected' && <DropdownMenuItem onClick={() => askToShortlist(candidate)}>Shortlist</DropdownMenuItem>}
                               {canProgressCandidate(candidate) && <DropdownMenuItem onClick={() => { setInterviewCandidate(candidate); setActiveAction('interview') }}>Schedule interview</DropdownMenuItem>}
                               {/* THE MISSING ENTRY POINT. Creating an offer was only
@@ -1222,6 +1256,7 @@ export function RecruitmentCenter() {
           {selectedCandidate && (
             <CandidateDetailPanel
               key={selectedCandidate.id}
+              initialTab={reportFor === selectedCandidate.id ? 'assessments' : undefined}
               // The live row, so the stage shown follows a move (the stored copy was a snapshot from when the card was clicked).
               candidate={candidates.find((item) => item.id === selectedCandidate.id) ?? selectedCandidate}
               interviewRecords={interviewRecords}
@@ -1522,13 +1557,47 @@ export function RecruitmentCenter() {
                     {interview.interviewers.length === 0 ? (
                       <span className="text-sm text-muted-foreground">—</span>
                     ) : (
-                      <div className="flex -space-x-1" title={interview.interviewers.join(', ')}>
-                        {interview.interviewers.map((name, i) => (
-                          <div key={i} className="size-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold border-2 border-card" aria-hidden="true">
-                            {initialsOf(name)}
-                          </div>
-                        ))}
-                        <span className="sr-only">{interview.interviewers.join(', ')}</span>
+                      <div>
+                        <div className="flex -space-x-1" title={interview.interviewers.join(', ')}>
+                          {interview.interviewers.map((name, i) => (
+                            <div key={i} className="size-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold border-2 border-card" aria-hidden="true">
+                              {initialsOf(name)}
+                            </div>
+                          ))}
+                          <span className="sr-only">{interview.interviewers.join(', ')}</span>
+                        </div>
+                        {/* wave 2: where each interviewer stands on the scorecard, in words (never a colour alone): submitted, still to come, or late. Absent from a server that cannot say. */}
+                        {interview.participants.length > 0 && (
+                          <ul className="mt-1 space-y-0.5" aria-label="Scorecards">
+                            {interview.participants.map((person) => (
+                              <li key={person.id} className="text-xs text-muted-foreground">
+                                {person.name}: {person.feedbackState === 'submitted' ? 'submitted' : person.feedbackState === 'did_not_attend' ? 'did not attend' : person.feedbackState === 'waived' ? 'not asked' : person.overdue ? 'overdue' : 'not yet'}
+                                {person.kind === 'guest' && (
+                                  <GuestAccessNote
+                                    name={person.name}
+                                    accessState={person.accessState === 'active' || person.accessState === 'locked' || person.accessState === 'expired' || person.accessState === 'revoked' ? person.accessState : null}
+                                    opened={person.opened}
+                                    canSeeDetails={seesGuestDetails}
+                                    onShowDetails={(opener) => { guestFocus.remember(opener); setGuestAccess({ interviewId: Number(interview.id), participantId: person.id, name: person.name }) }}
+                                  />
+                                )}
+                                {/* wave 3: a reminder by hand for somebody whose scorecard is still to come (it draws nothing for anybody else) */}
+                                <InterviewRemindButton interviewId={Number(interview.id)} participantId={person.id} name={person.name} feedbackState={person.feedbackState} interviewStatus={interview.status} />
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {/* wave 3: an outside expert with no account is added here; the interview must still be going to happen */}
+                        {canCancel && interview.participants.length > 0 && interview.status !== 'Cancelled' && (
+                          <button
+                            type="button"
+                            onClick={(event) => { guestFocus.remember(event.currentTarget); setGuestInterviewId(Number(interview.id)) }}
+                            aria-label={`Add a guest interviewer to the interview with ${interview.candidateName}`}
+                            className="mt-1 inline-flex min-h-6 items-center rounded-sm text-xs text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            Add guest
+                          </button>
+                        )}
                       </div>
                     )}
                   </TableCell>
@@ -1547,13 +1616,14 @@ export function RecruitmentCenter() {
                         aria-label={`Actions for the interview with ${interview.candidateName}`}
                         className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
                         // The row's own menu button is remembered as the menu opens (by pointer or by key), so that closing "Cancel interview" gives focus back to it and not to whatever had it before.
-                        onPointerDown={(event) => cancelFocus.remember(event.currentTarget)}
-                        onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') cancelFocus.remember(event.currentTarget) }}
+                        onPointerDown={(event) => { cancelFocus.remember(event.currentTarget); debriefFocus.remember(event.currentTarget) }}
+                        onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') { cancelFocus.remember(event.currentTarget); debriefFocus.remember(event.currentTarget) } }}
                       >
                         <MoreHorizontal className="size-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent>
-                        <DropdownMenuItem onClick={() => setInterviewTool('feedback')}>Submit feedback</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => { setDecisionInterviewId(interview.id); setInterviewTool('feedback') }}>Submit feedback</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setDebriefInterviewId(Number(interview.id))}>Open brief and scorecards</DropdownMenuItem>
                         {/* A cancelled interview never took place: it takes no hiring decision and is not moved to another day (a new interview is scheduled instead). */}
                         {interview.status !== 'Cancelled' && <DropdownMenuItem onClick={() => { setDecisionInterviewId(interview.id); setInterviewTool('decision') }}>Hiring decision</DropdownMenuItem>}
                         {interview.status !== 'Cancelled' && <DropdownMenuItem onClick={() => { setSelectedInterviewRecord(interviewRecordOf(interview.id)); setActiveAction('interview-edit') }}>Reschedule</DropdownMenuItem>}
@@ -1677,6 +1747,10 @@ export function RecruitmentCenter() {
       <RecruitmentActionDrawer action={activeAction} jobs={jobs} jobRecords={jobRecords} peopleById={peopleById} candidates={candidates} selectedJob={selectedJobRecord} selectedInterview={selectedInterviewRecord} selectedOffer={selectedOfferRecord} preselectedCandidate={interviewCandidate} onClose={() => { setActiveAction(null); setSelectedJobRecord(null); setSelectedInterviewRecord(null); setSelectedOfferRecord(null); setInterviewCandidate(null) }} onSaved={refresh} onEditJob={() => setActiveAction('job-edit')} />
       <InterviewToolsDrawer open={Boolean(interviewTool)} mode={interviewTool ?? 'panels'} interviewId={decisionInterviewId} jobs={jobs} candidates={candidates} onClose={() => { setInterviewTool(null); setDecisionInterviewId(null) }} onSaved={refresh} />
       {/* Cancel interview: drawn only while it is wanted, so it starts empty each time. When the server has cancelled it, the interviews and the application are asked for again (the candidate may have gone back to Shortlisted). */}
+      <InterviewDebriefSheet interviewId={debriefInterviewId} onClose={() => setDebriefInterviewId(null)} onCloseAutoFocus={debriefFocus.onCloseAutoFocus} />
+      {/* Outside guest interviewers: drawn only while wanted, so each starts empty. The details dialog is mounted for an administrator or HR only. */}
+      {guestInterviewId !== null && <AddGuestDialog interviewId={guestInterviewId} onClose={() => setGuestInterviewId(null)} onAdded={refresh} onCloseAutoFocus={guestFocus.onCloseAutoFocus} />}
+      {guestAccess !== null && seesGuestDetails && <GuestAccessDialog interviewId={guestAccess.interviewId} participantId={guestAccess.participantId} name={guestAccess.name} onClose={() => setGuestAccess(null)} onChanged={refresh} onCloseAutoFocus={guestFocus.onCloseAutoFocus} />}
       {cancelling && <CancelInterviewDialog interview={cancelling} onClose={() => setCancelling(null)} onCancelled={refresh} onCloseAutoFocus={cancelFocus.onCloseAutoFocus} />}
       {/* The bulk dialogs on the ticked candidates: drawn only while open, so each starts fresh. A success asks the list again (hooks/use-recruitment-bulk.ts). */}
       {bulkDialog === 'recruiter' && <BulkRecruiterDialog candidates={selectedCandidates} onClose={() => setBulkDialog(null)} onCloseAutoFocus={bulkFocus.onCloseAutoFocus} />}

@@ -286,6 +286,45 @@ export interface HiringStagesResponse {
   data: { stages: HiringStageApi[] }
 }
 
+// ---- BEGIN Talent interviewer programme, wave 4, slice S8a (28 Dec 2026): Interview rules ----
+
+/** Who may read the other interviewers' scorecards: after they have submitted their own, never, or always. The server lists the words and their labels in the setting's `options`. */
+export type InterviewVisibility = 'after_own' | 'never' | 'always'
+
+/**
+ * "Interview rules" (`talent.interview_rules`): who may read the other interviewers' scorecards (`scorecard_visibility`), how many hours a submitted scorecard can still be changed
+ * (`edit_window_hours`, 1 to 168, 24 until the organisation says otherwise), after how many hours a missing scorecard is overdue (`overdue_after_hours`, 1 to 720, 24), how reminders are
+ * paced (`first_after_minutes` 0 to 1440, 60; `repeat_every_hours` 1 to 168, 24; `max` 0 to 30, 7; `window_start` and `window_end`, both `HH:MM` on the organisation's own clock, 08:00 and
+ * 20:00), how many hours HR's Remind button leaves the same person alone (`manual_nudge_hours`, 1 to 168, 6) and how many days an outside guest can open an interview after it ends
+ * (`guest_access_days`, 1 to 30, 3). Nothing else is stored, and every key is always sent.
+ */
+export interface InterviewRulesPayload {
+  scorecard_visibility: InterviewVisibility
+  edit_window_hours: number
+  overdue_after_hours: number
+  first_after_minutes: number
+  repeat_every_hours: number
+  max: number
+  window_start: string
+  window_end: string
+  manual_nudge_hours: number
+  guest_access_days: number
+}
+
+/**
+ * One worked example of the interview rules, the preview's `examples` member for this area: a sentence the server wrote whole about one typical interview that ends at 11:00 (`sentence`),
+ * with its `key` (`amend`, `overdue`, `reminders`, `guests`) and the moment it is about (`at`, `Y-m-d H:i` on the organisation's own clock; null for the reminders, which list theirs in
+ * `times`). Worked out on the server, by the functions the programme uses.
+ */
+export interface PreviewInterviewExample {
+  key: string
+  at: string | null
+  times?: string[]
+  sentence: string
+}
+
+// ---- END slice S8a ----
+
 /**
  * "Outreach limits" (`crm.outreach_limits`): the most messages an organisation sends in a day (`daily_cap`, a whole number from 1 to 10000, or null for the system's own number), the most
  * messages one contact may get in 7 days (`weekly_per_contact`, a whole number from 1 to 50, or null for no limit), and the hours in which nothing is sent (`quiet_from` and `quiet_to`, both

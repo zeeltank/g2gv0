@@ -7,6 +7,7 @@ const PerformanceCenter = createLazyComponent(() => import('@/domain/talent/perf
 const MobilityCenter = createLazyComponent(() => import('@/domain/talent/mobility-succession').then((m) => ({ default: m.MobilityCenter })))
 const OffboardingCenter = createLazyComponent(() => import('@/domain/talent/offboarding').then((m) => ({ default: m.OffboardingCenter })))
 const AdminCenter = createLazyComponent(() => import('@/domain/talent/administration').then((m) => ({ default: m.AdminCenter })))
+const MyInterviews = createLazyComponent(() => import('@/domain/talent/interviews').then((m) => ({ default: m.MyInterviews })))
 
 // The capability screens that used to be listed here (Employee Profiles, Development & Career Paths, Certifications, My Certifications, My Capability, Capability Progress) now hang under
 // Capability Intelligence (module 2), so the shell reads them from content-map-m2.ts: the content map is keyed by the module of the sidebar ROW, not by the address. Their addresses
@@ -23,4 +24,6 @@ export const M3_CONTENT: ContentRoute[] = [
   { accessLink: '/module/talent-management/mobility-and-succession', menuId: '52', component: MobilityCenter }, // Mobility & Succession
   { accessLink: '/module/talent-management/offboarding', menuId: '171', component: OffboardingCenter }, // Offboarding
   { accessLink: '/module/talent-management/administration', menuId: '178', component: AdminCenter }, // Administration
+  // My Interviews (the interviews an employee is on, read-only). Bound by its link only: the menu row's id is made by a data migration and differs between hosts, so there is no menuId to name.
+  { accessLink: '/module/talent-management/my-interviews', component: MyInterviews }, // My Interviews
 ]

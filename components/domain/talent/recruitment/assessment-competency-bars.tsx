@@ -17,13 +17,26 @@ export function AssessmentCompetencyBars({
   competencies,
   fitPercent,
   awaiting,
+  names: givenNames,
+  detail = 'full',
+  hideFit = false,
 }: {
   competencies: CandidateAssessmentCompetencyApi[]
   fitPercent: number | null | undefined
   /** Answers still waiting for a mark: the levels are not final while there are any. */
   awaiting: number
+  /**
+   * The words for the levels, when the caller already has them. Without it the organisation's own words are read through `useProficiencyNames`, which needs a signed-in context: a page with
+   * none (an outside interviewer's) passes the words it was given, or nothing, and gets the five default words.
+   */
+  names?: Record<number, string>
+  /** `band` leaves out the percent of marks beside each competency: an interviewer reads levels and gaps, never marks. Anything else (the default) is the full result. */
+  detail?: 'full' | 'band'
+  /** Leaves out "Fit to the role", a figure an interviewer is not given. */
+  hideFit?: boolean
 }) {
-  const names = useProficiencyNames()
+  const fetchedNames = useProficiencyNames()
+  const names = givenNames ?? fetchedNames
 
   if (competencies.length === 0) return null
 
@@ -31,10 +44,12 @@ export function AssessmentCompetencyBars({
     <section aria-label="Competency result" className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 className="text-sm font-medium text-foreground">Competencies</h3>
-        <p className="text-xs text-muted-foreground" title={FIT_HELP}>
-          Fit to the role <span className="font-medium tabular-nums text-foreground">{fitText(fitPercent)}</span>
-          <span className="sr-only">. {FIT_HELP}.</span>
-        </p>
+        {!hideFit && (
+          <p className="text-xs text-muted-foreground" title={FIT_HELP}>
+            Fit to the role <span className="font-medium tabular-nums text-foreground">{fitText(fitPercent)}</span>
+            <span className="sr-only">. {FIT_HELP}.</span>
+          </p>
+        )}
       </div>
 
       <ul className="space-y-3">
@@ -48,9 +63,11 @@ export function AssessmentCompetencyBars({
                   {competency.name}
                   {competency.is_mandatory && <span className="ml-2 text-xs text-muted-foreground">Mandatory</span>}
                 </span>
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {competency.score_percent === null ? 'No marks yet' : `${Math.round(competency.score_percent)}% of the marks`}
-                </span>
+                {detail !== 'band' && (
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {competency.score_percent === null ? 'No marks yet' : `${Math.round(competency.score_percent)}% of the marks`}
+                  </span>
+                )}
               </div>
 
               <div

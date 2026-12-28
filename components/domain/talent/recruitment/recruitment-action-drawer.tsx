@@ -302,6 +302,7 @@ export function RecruitmentActionDrawer({ action, jobs, jobRecords = [], candida
           throw new Error(`Please select or enter: ${missing.join(', ')}.`)
         }
         if (!(Number(formValues.duration) > 0)) throw new Error('Duration must be a number of minutes, above zero.')
+        if ((formValues.meeting_link ?? '').trim() !== '' && !/^https?:\/\/\S+$/i.test((formValues.meeting_link ?? '').trim())) throw new Error('The meeting link must be a web address that starts with http:// or https://.')
         const candidate = candidates.find((item) => item.id === applicantId)
         if (candidate && !canProgressCandidate(candidate)) {
           throw new Error('An interview cannot be scheduled after an offer has been sent or the candidate has been hired.')
@@ -327,6 +328,10 @@ export function RecruitmentActionDrawer({ action, jobs, jobRecords = [], candida
           time: formValues.time,
           duration: formValues.duration,
           location: formValues.location,
+          // wave 2: how it is held, where to join (a web address) and what the panel is told. An empty one clears it; a server that does not know them ignores them.
+          mode: formValues.mode ?? '',
+          meeting_link: (formValues.meeting_link ?? '').trim(),
+          instructions: (formValues.instructions ?? '').trim(),
           panel_id: formValues.panel_id,
           interviewer_id: interviewerIds,
           // A new interview starts Scheduled. Rescheduling one must NOT reset it: a completed or cancelled interview moved to a new day stays what it was.
@@ -445,10 +450,21 @@ export function RecruitmentActionDrawer({ action, jobs, jobRecords = [], candida
                 { label: 'Select panel', value: '' }, ...panels.filter((panel) => ['available', 'active'].includes(panel.status.toLowerCase())).map((panel) => ({ label: panel.panel_name, value: String(panel.id) })),
               ]} />
             </Field>
-            <Field id="iv-location" label="Location or meeting link" className="sm:col-span-2">
-              <Input id="iv-location" placeholder="Room, address or video link" value={values.location ?? ''} onChange={(event) => set('location', event.target.value)} />
+            <Field id="iv-location" label="Location" className="sm:col-span-2">
+              <Input id="iv-location" maxLength={50} placeholder="Room or address" value={values.location ?? ''} onChange={(event) => set('location', event.target.value)} />
             </Field>
-            <Field id="iv-notes" label="Notes" className="sm:col-span-2">
+            <Field id="iv-mode" label="Mode">
+              <Select id="iv-mode" value={values.mode ?? ''} onChange={(value) => set('mode', value)} options={[
+                { label: 'Not set', value: '' }, { label: 'In person', value: 'in_person' }, { label: 'Video call', value: 'video' }, { label: 'Phone call', value: 'phone' },
+              ]} />
+            </Field>
+            <Field id="iv-link" label="Meeting link">
+              <Input id="iv-link" inputMode="url" autoComplete="off" placeholder="https://" value={values.meeting_link ?? ''} onChange={(event) => set('meeting_link', event.target.value)} />
+            </Field>
+            <Field id="iv-instructions" label="Instructions for the panel (shown to interviewers)" className="sm:col-span-2">
+              <Textarea id="iv-instructions" rows={3} value={values.instructions ?? ''} onChange={(event) => set('instructions', event.target.value)} />
+            </Field>
+            <Field id="iv-notes" label="Notes (private to HR)" className="sm:col-span-2">
               <Textarea id="iv-notes" value={values.notes ?? values.additional_notes ?? ''} onChange={(event) => set('notes', event.target.value)} />
             </Field>
             <div className="sm:col-span-2">
