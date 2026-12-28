@@ -16,6 +16,7 @@ import { Bot, Loader2, Play } from 'lucide-react'
 import { describeAiError } from '@/lib/intelligence/client'
 import { LMS_COURSE_BUILDER_ACCESS_LINK } from '@/lib/gtg-navigation'
 import { approveCourseAutomation, runEngine, type EngineReport } from '@/lib/intelligence/ai-engine'
+import { WorkReport } from '@/components/ai-stack/work-report'
 import { getAutopilot, runAutopilotNow, type AutopilotStatus } from '@/lib/intelligence/ai-competency-autopilot'
 
 /** Up to this many courses a request starts at once without a second click; more than this asks first. */
@@ -23,6 +24,7 @@ const AUTO_START_LIMIT = 50
 
 const SOURCES = [
   { key: 'skill', label: 'Skills' },
+  { key: 'jobrole', label: 'Job roles' },
   { key: 'competency', label: 'Competencies' },
 ] as const
 
@@ -211,6 +213,7 @@ export function CourseAutomationCard() {
               </button>
             </>
           )}
+          <WorkReport s={s} />
           {made.length > 0 && (
             <div>
               <p className="mt-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Courses made ({made.length})</p>

@@ -9,13 +9,17 @@
  * done — the exact reason and what to do next.
  */
 
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
+import { TaskPanel } from './task-panel'
+import { listTaskAgents, startTask, type TaskAgent } from '@/lib/intelligence/ai-task'
 import { AlertTriangle, ArrowLeft, Bot, Check, Cpu, Loader2, ShieldCheck, X } from 'lucide-react'
 
 import { describeAiError } from '@/lib/intelligence/client'
-import { approveCourseAutomation, approveEngine, runEngine, type CourseAutomationPlan, type EngineQuestion, type EngineReport } from '@/lib/intelligence/ai-engine'
+import { getCourseSources, type CourseSourceSummary } from '@/lib/intelligence/ai-competency-autopilot'
+import { stepChange } from '@/lib/intelligence/ai-automation'
+import { approveCourseAutomation, approveEngine, fileBugs, runEngine, type CourseAutomationPlan, type EngineQuestion, type EngineReport, type PendingChange, type QaReport } from '@/lib/intelligence/ai-engine'
 
 const EXAMPLES = [
   'Show pending leave requests by status',
@@ -23,6 +27,7 @@ const EXAMPLES = [
   'Make a course for every skill of the Sales department',
   'Generate courses for all my competencies',
   'Which employees have missing details in their profile?',
+  'Test the application and report bugs to the development team',
 ]
 
 export default function EnginePage() {
@@ -43,6 +48,38 @@ function Engine() {
   const [answers, setAnswers] = useState<{ question: string; answer: string }[]>([])
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [asked, setAsked] = useState('')
+  const [agents, setAgents] = useState<TaskAgent[]>([])
+
+  // Agents saved by earlier tasks, refreshed after each run. Without the list the page still works.
+  useEffect(() => {
+    listTaskAgents().then((r) => setAgents(r.agents)).catch(() => setAgents([]))
+  }, [report])
+
+  async function reuse(agent: TaskAgent) {
+    const text = requirement.trim() || agent.requirement
+    setBusy('run')
+    setError('')
+    setReport(null)
+    try {
+      const task = await startTask(text, agent.id)
+      setReport({ status: 'task', message: '', module: '', steps: [], agents: [], agent_summary: { existing: 1, new: 0 }, model: { calls: 0, used: [] }, seconds: 0, task })
+    } catch (e) {
+      setError(describeAiError(e))
+    } finally {
+      setBusy('')
+    }
+  }
+  const [mine, setMine] = useState<CourseSourceSummary[]>([])
+
+  // The automations already working for this organisation, so the person sees them before asking for another.
+  useEffect(() => {
+    let alive = true
+    getCourseSources().then((r) => alive && setMine(r.sources.filter((x) => x.enabled || x.requirements > 0))).catch(() => undefined)
+
+    return () => {
+      alive = false
+    }
+  }, [report])
 
   async function go(next?: { question: string; answer: string }[], text?: string, module?: string) {
     const req = (text ?? asked ?? requirement).trim() || requirement.trim()
@@ -79,6 +116,18 @@ function Engine() {
     setError('')
     try {
       setReport(await approveCourseAutomation(plan))
+    } catch (e) {
+      setError(describeAiError(e))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function reportBugs(id: string) {
+    setBusy('approve')
+    setError('')
+    try {
+      setReport(await fileBugs(id))
     } catch (e) {
       setError(describeAiError(e))
     } finally {
@@ -138,19 +187,58 @@ function Engine() {
         {busy === 'run' && <p className="mt-2 text-xs text-muted-foreground">The engine is checking the agents and your data. This can take a minute or two.</p>}
       </section>
 
+      {mine.length > 0 && (
+        <section className="mt-5 rounded-lg border border-border bg-card p-4" data-testid="my-automations">
+          <h2 className="text-sm font-semibold text-foreground">Already working for you</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">A new record that fits one of these is picked up by itself; you do not need to ask again.</p>
+          <ul className="mt-2 space-y-2">
+            {mine.map((m) => (
+              <li key={m.source} className="text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-foreground">Courses from your {m.label.toLowerCase()} <span className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${m.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>{m.enabled ? 'ON' : 'OFF'}</span></span>
+                  <Link href={`/ai/competency-autopilot${m.source === 'competency' ? '' : `?source=${m.source}`}`} className="text-xs text-primary hover:underline">Open progress</Link>
+                </div>
+                {(m.jobs ?? []).map((j) => (
+                  <p key={j.id} className="text-xs text-muted-foreground">
+                    {j.requirement || `All ${m.label.toLowerCase()}`}{j.filters.length > 0 ? ` (${j.filters.map((f) => `${f.name}: ${f.value}`).join(', ')})` : ''} · {j.done} of {j.total} have a course
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {error && (
         <div className="mt-4 flex gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {error}
         </div>
       )}
 
-      {report && <Run report={report} draft={draft} setDraft={setDraft} busy={busy} onAnswer={sendAnswers} onApprove={approve} onApproveCourses={approveCourses} onPick={(t) => { setRequirement(t); setAnswers([]); void go([], t, report.module) }} />}
+      {agents.length > 0 && (
+        <div className="mt-4 rounded-lg border border-border bg-card p-4">
+          <h2 className="text-sm font-semibold text-foreground">Your agents</h2>
+          <ul className="mt-2 space-y-2">
+            {agents.map((a) => (
+              <li key={a.id} className="flex items-start justify-between gap-3 text-sm">
+                <span><span className="font-medium text-foreground">{a.name}</span><br /><span className="text-xs text-muted-foreground">{a.requirement}</span></span>
+                <button type="button" disabled={busy !== ''} onClick={() => reuse(a)} className="shrink-0 rounded-md border border-border px-3 py-1 text-xs hover:bg-muted">Use again</button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted-foreground">Write new details in the box above before pressing Use again, or leave it empty to repeat.</p>
+        </div>
+      )}
+
+      {report?.task && <div className="mt-5"><TaskPanel key={report.task.id} initial={report.task} /></div>}
+
+      {report && !report.task && <Run report={report} draft={draft} setDraft={setDraft} busy={busy} onAnswer={sendAnswers} onApprove={approve} onFileBugs={reportBugs} onApproveCourses={approveCourses} onPick={(t) => { setRequirement(t); setAnswers([]); void go([], t, report.module) }} />}
     </main>
   )
 }
 
 function Run({
-  report, draft, setDraft, busy, onAnswer, onApprove, onApproveCourses, onPick,
+  report, draft, setDraft, busy, onAnswer, onApprove, onFileBugs, onApproveCourses, onPick,
 }: {
   report: EngineReport
   draft: Record<string, string>
@@ -158,6 +246,7 @@ function Run({
   busy: string
   onAnswer: (qs: EngineQuestion[]) => void
   onApprove: (id: string) => void
+  onFileBugs: (id: string) => void
   onApproveCourses: (plan: CourseAutomationPlan) => void
   onPick: (text: string) => void
 }) {
@@ -259,6 +348,20 @@ function Run({
 
       {report.result && <Result r={report.result} />}
 
+      {report.qa && <QaResult qa={report.qa} />}
+
+      {report.status === 'needs_approval' && report.qa && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4" data-testid="engine-qa-permission">
+          <p className="flex items-center gap-1.5 text-sm font-medium text-amber-900"><ShieldCheck className="size-4" /> Permission needed</p>
+          <p className="mt-1 text-sm text-amber-900">{report.permission}</p>
+          <button type="button" disabled={busy !== ''} onClick={() => onFileBugs(report.qa!.id)} className="mt-3 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
+            {busy === 'approve' && <Loader2 className="size-4 animate-spin" />} Yes, report them to the development team
+          </button>
+        </div>
+      )}
+
+      {report.change && <ChangeApproval key={report.change.change_id} change={report.change} permission={report.permission} />}
+
       {report.status === 'needs_approval' && report.automation_id && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-4" data-testid="engine-permission">
           <p className="flex items-center gap-1.5 text-sm font-medium text-amber-900"><ShieldCheck className="size-4" /> Permission needed</p>
@@ -289,6 +392,64 @@ function Run({
         <Link href={report.action.href} className="inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">{report.action.label}</Link>
       )}
     </section>
+  )
+}
+
+function ChangeApproval({ change, permission }: { change: PendingChange; permission?: string }) {
+  const [state, setState] = useState<'waiting' | 'writing' | 'written' | 'undone'>('waiting')
+  const [error, setError] = useState('')
+
+  async function run(steps: ('approve' | 'apply' | 'undo')[], done: 'written' | 'undone') {
+    const before = state
+    setState('writing')
+    setError('')
+    try {
+      for (const step of steps) await stepChange(change.automation_id, change.change_id, step)
+      setState(done)
+    } catch (e) {
+      setError(describeAiError(e))
+      setState(before)
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" data-testid="engine-change">
+      <p className="flex items-center gap-1.5 font-medium"><ShieldCheck className="size-4" /> {change.table}.{change.column} → “{change.value}” on {change.count} record(s)</p>
+      <p className="mt-1 text-xs">Record ids include: {change.sample_ids.join(', ')}</p>
+      {state === 'waiting' && <p className="mt-2">{permission}</p>}
+      {state === 'written' && <p className="mt-2 font-medium">Written. The old values are saved.</p>}
+      {state === 'undone' && <p className="mt-2 font-medium">Undone: the old values are back (records edited since were left as they are).</p>}
+      {error && <p className="mt-2 text-red-700" role="alert">{error}</p>}
+      {(state === 'waiting' || state === 'writing') && (
+        <button type="button" disabled={state === 'writing'} onClick={() => run(['approve', 'apply'], 'written')} className="mt-3 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-50">
+          {state === 'writing' && <Loader2 className="size-4 animate-spin" />} Yes, change {change.count} record(s)
+        </button>
+      )}
+      {state === 'written' && (
+        <button type="button" onClick={() => run(['undo'], 'undone')} className="mt-3 rounded-md border border-amber-400 px-4 py-2 font-medium">Undo</button>
+      )}
+    </div>
+  )
+}
+
+function QaResult({ qa }: { qa: QaReport }) {
+  return (
+    <div className="rounded-lg border border-border bg-card p-4" data-testid="engine-qa">
+      <h2 className="text-sm font-semibold text-foreground">Test result</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {qa.tested} of {qa.available} screen APIs tested · {qa.passed} passed · {qa.bugs.length} failed · {qa.slow.length} slow · {qa.not_tested.length} need a filter or a permission
+      </p>
+      {[{ title: 'Bugs', list: qa.bugs }, { title: 'Slow (over 5 seconds)', list: qa.slow }].map((g) => g.list.length > 0 && (
+        <div key={g.title} className="mt-3">
+          <p className="text-sm font-medium text-foreground">{g.title}</p>
+          <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
+            {g.list.map((b) => (
+              <li key={b.uri}><span className="font-medium text-foreground">/{b.uri}</span> · HTTP {b.status} · {b.ms} ms{b.detail ? <span className="block break-words">{b.detail}</span> : null}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   )
 }
 

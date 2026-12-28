@@ -10,6 +10,7 @@
 
 import { aiRequest } from './client'
 import type { AutomationReport } from './ai-automation'
+import type { TaskState } from './ai-task'
 
 export interface EngineStep {
   label: string
@@ -48,7 +49,37 @@ export interface CourseAutomationPlan {
   pace: string
 }
 
-export type EngineStatus = 'answered' | 'need_info' | 'needs_approval' | 'open_screen' | 'suggest' | 'cannot' | 'failed'
+/** What the QA tester really found: one entry per screen API it opened. */
+export interface QaCheck {
+  uri: string
+  status: number
+  ms: number
+  detail: string
+}
+
+export interface QaReport {
+  id: string
+  available: number
+  tested: number
+  passed: number
+  bugs: QaCheck[]
+  slow: QaCheck[]
+  not_tested: QaCheck[]
+  tickets: { uri: string; ticket_no: string; existing: boolean }[]
+}
+
+/** A data change waiting for the person's yes: the records are already counted, nothing is written. */
+export interface PendingChange {
+  automation_id: string
+  change_id: string
+  table: string
+  column: string
+  value: string
+  count: number
+  sample_ids: number[]
+}
+
+export type EngineStatus = 'answered' | 'need_info' | 'needs_approval' | 'open_screen' | 'suggest' | 'cannot' | 'failed' | 'task'
 
 export interface EngineReport {
   status: EngineStatus
@@ -65,6 +96,10 @@ export interface EngineReport {
   /** The question answered in plain words, worked out from the figures the agent really read. */
   answer?: string | null
   automation_id?: string
+  qa?: QaReport
+  /** A general agent working on the requirement. */
+  task?: TaskState
+  change?: PendingChange
   /** Present when the requirement is about making courses from a module's own records (skills, competencies). */
   course_automation?: CourseAutomationPlan
   course_automation_started?: boolean
@@ -86,6 +121,11 @@ export function runEngine(input: {
 
 export function approveEngine(id: string): Promise<EngineReport> {
   return aiRequest<EngineReport>(`${BASE}/${encodeURIComponent(id)}/approve`, 'POST', {})
+}
+
+/** The person's yes to reporting the bugs a test run found: one support ticket per bug. */
+export function fileBugs(qaId: string): Promise<EngineReport> {
+  return aiRequest<EngineReport>(`${BASE}/qa/${encodeURIComponent(qaId)}/file`, 'POST', {})
 }
 
 /** The administrator's yes to a course automation: stores the requirement, switches it on and starts the first cycle. */

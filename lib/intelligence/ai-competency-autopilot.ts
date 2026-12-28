@@ -61,6 +61,8 @@ export interface AutopilotStatus {
   jobs: AutopilotRequirement[]
   needs_requirement: boolean
   filter_options: Record<string, { label: string; options: { id: string; label: string }[] }>
+  /** How much was done and what could not be, with the role's tasks the courses cover (an estimate). */
+  work_report?: { done: number; could_not: { name: string; state: string; reason: string }[]; could_not_count: number; tasks: number; tasks_covered: number; tasks_not_covered: { item: string; task: string }[]; method: string | null }
   items_total: number
   flow: { waiting: number; making: number; ready: number; published: number; needs_person: number }
   log: AutopilotLogLine[]
@@ -113,6 +115,8 @@ export interface CourseSourceSummary {
   enabled: boolean
   requirements: number
   made: number
+  /** What was asked for in this module and how far each request is. */
+  jobs?: AutopilotRequirement[]
 }
 
 export interface AutopilotRun {
