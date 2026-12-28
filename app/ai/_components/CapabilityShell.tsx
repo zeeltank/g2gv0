@@ -19,6 +19,7 @@ import { ArrowLeft, ArrowUpRight } from 'lucide-react'
 
 import { getCapabilityBySlug } from '@shared/ai-intelligence-core'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
+import { cn } from '@/lib/utils'
 
 import { CapabilityLiveData } from './CapabilityLiveData'
 import { StatusChip } from './console-ui'
@@ -26,9 +27,15 @@ import { StatusChip } from './console-ui'
 export function CapabilityShell({
   slug,
   children,
+  wide,
+  hideLiveData,
 }: {
   slug: string
   children?: React.ReactNode
+  /** A capability with its own section rail (Knowledge Graph) needs more than the usual 1100px to keep the rail from crowding its content. */
+  wide?: boolean
+  /** A capability whose own content should lead, with the live-data rollup after it rather than before — the caller renders `CapabilityLiveData` itself, wherever in `children` it belongs. */
+  hideLiveData?: boolean
 }) {
   const capability = getCapabilityBySlug(slug)
   /*
@@ -49,7 +56,7 @@ export function CapabilityShell({
   const openHref = capability.href ?? (resolved && resolved !== '/dashboard' ? resolved : null)
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className={cn('mx-auto', wide ? 'max-w-[1500px]' : 'max-w-[1100px]')}>
       <Link
         href="/ai"
         className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
@@ -80,8 +87,8 @@ export function CapabilityShell({
 
       {/* Live records lead — what the capability holds for this organisation is what
           an administrator opened the screen for. The controls below act on the same
-          rows. */}
-      <CapabilityLiveData slug={capability.slug} name={capability.name} />
+          rows. Skipped when the caller wants its own content first instead. */}
+      {!hideLiveData && <CapabilityLiveData slug={capability.slug} name={capability.name} />}
 
       {children}
     </div>

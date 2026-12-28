@@ -1,22 +1,40 @@
 'use client'
 
 /**
- * Knowledge Graph — Centralized Explorer.
+ * Knowledge Graph — the one menu entry for the whole shared-graph capability family.
  *
- * A static route, so it takes precedence over `app/ai/[capability]/page.tsx`.
- * Browses the real, synchronized Neo4j graph by family (MODULE) and by
- * individual label within a family (SUBMODULE), replicating the K-12
- * LMS+PAL reference's interaction model (`CentralizedKnowledgeGraphExplorer.tsx`
- * / `ModuleKnowledgeGraph.tsx`): a click on a node selects it AND fans its
- * real relationships onto the canvas, grouped by relation+direction; a
- * second click on the same node collapses those groups again; "Expand all"
- * reopens everything already known plus probes a bounded batch of new
- * nodes; the detail panel's "Connected to" accordion drives the exact same
- * groups, so expanding a hop there expands it on the canvas too.
+ * A static route, so it takes precedence over `app/ai/[capability]/page.tsx`. This used to be
+ * just the Centralized Explorer, with Context Graph, Enrichment Review, Graph Health,
+ * Competency Relationships, Findings, Reasoning Detectors (Live) and Intelligence Quality each
+ * living at their own route and their own menu row — plus Recommendation Engine and Knowledge &
+ * RAG as two more rows for two more registry capabilities entirely. All ten are real, built
+ * screens (see each tab component's own doc comment for what it does and where its data comes
+ * from); this page's only job is to stop making the person choose the right button before they
+ * can even see what is here. One row in the menu, one page, ten tabs — `?tab=` in the URL keeps
+ * a tab bookmarkable, following the exact shape of `app/platform-services/communication/page.tsx`.
+ *
+ * The seven other static routes this replaces (`/ai/context-graph`, `/ai/graph-quarantine`,
+ * `/ai/graph-health`, `/ai/knowledge-graph-competency-relationships`,
+ * `/ai/knowledge-graph-findings`, `/ai/graph-reasoning`, `/ai/graph-intelligence-quality`) and
+ * `/ai/recommendations` now redirect here with their tab pre-selected, so an old bookmark still
+ * lands in the right place.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { List, Loader2 } from 'lucide-react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Activity,
+  BookOpen,
+  ClipboardCheck,
+  FileSearch,
+  Gauge,
+  Layers,
+  Link2,
+  List,
+  ListChecks,
+  Loader2,
+  Network,
+  Radio,
+} from 'lucide-react'
 
 import {
   fetchGraphForFamily,
@@ -39,16 +57,99 @@ import { GraphSearchBar } from '@/components/knowledge-graph/GraphSearchBar'
 import { GraphSidebarFilter } from '@/components/knowledge-graph/GraphSidebarFilter'
 import { GraphStatusPill } from '@/components/knowledge-graph/GraphStatusPill'
 import { buildHopsFromNodeDetail, groupKey, groupNodeDetailForExpansion, mergeById, type GraphHop } from '@/components/knowledge-graph/graph-hops'
+import { SectionNav, TabPanel, useUrlTab, type SectionNavItem } from '@/components/shared/scaffolds'
 
+import { CapabilityLiveData } from '../_components/CapabilityLiveData'
 import { CapabilityShell } from '../_components/CapabilityShell'
+import { CompetencyRelationshipsConsole } from './_components/CompetencyRelationshipsConsole'
+import { ContextGraphConsole } from './_components/ContextGraphConsole'
+import { FindingsConsole } from './_components/FindingsConsole'
+import { GraphHealthConsole } from './_components/GraphHealthConsole'
+import { GraphIntelligenceQualityConsole } from './_components/GraphIntelligenceQualityConsole'
+import { KnowledgeRagOverview } from './_components/KnowledgeRagOverview'
+import { QuarantineReviewConsole } from './_components/EnrichmentReviewConsole'
+import { ReasoningDetectorsConsole } from './_components/ReasoningDetectorsConsole'
+import { RecommendationConsole } from './_components/RecommendationEngineConsole'
 
 const RELATIONSHIP_LIMIT = 20
 const GROUP_EXPAND_LIMIT = 25
 
+const TABS: readonly SectionNavItem[] = [
+  { id: 'explorer', label: 'Explorer', icon: Network, description: 'Browse the live graph by family and label.' },
+  { id: 'recommendations', label: 'Recommendation Engine', icon: ListChecks, description: 'Ranked recommendations, with reasoning and evidence.' },
+  { id: 'context', label: 'Context Graph', icon: Layers, description: 'The evidence chain behind one recommendation.' },
+  { id: 'enrichment', label: 'Enrichment Review', icon: ClipboardCheck, description: 'Approve or reject entities the enrichment engine quarantined.' },
+  { id: 'health', label: 'Graph Health', icon: Activity, description: 'Quality scores, scans and fix proposals.' },
+  { id: 'competency', label: 'Competency Relationships', icon: Link2, description: 'Job role ↔ competency candidates to review.' },
+  { id: 'findings', label: 'Findings', icon: FileSearch, description: 'Validated facts, hypotheses and predictions.' },
+  { id: 'reasoning', label: 'Reasoning (Live)', icon: Radio, description: 'Run the HR/Commercial/Platform/Cross detectors live.' },
+  { id: 'quality', label: 'Intelligence Quality', icon: Gauge, description: 'The scorecard against the committed baseline.' },
+  { id: 'knowledge-rag', label: 'Knowledge & RAG', icon: BookOpen, description: 'Where this shared capability stands today.' },
+] as const
+
+const TAB_IDS: readonly string[] = TABS.map((tab) => tab.id)
+const ID_PREFIX = 'knowledge-graph'
+
 export default function KnowledgeGraphPage() {
   return (
-    <CapabilityShell slug="knowledge-graph">
-      <KnowledgeGraphExplorer />
+    <Suspense fallback={null}>
+      <KnowledgeGraphTabs />
+    </Suspense>
+  )
+}
+
+function KnowledgeGraphTabs() {
+  const [active, setActive] = useUrlTab(TAB_IDS)
+
+  return (
+    <CapabilityShell slug="knowledge-graph" wide hideLiveData>
+      <div className="mt-6 flex flex-col gap-6 lg:h-[calc(100vh-18rem)] lg:min-h-0 lg:flex-row lg:overflow-hidden">
+        <SectionNav
+          tabs={TABS}
+          active={active}
+          onChange={setActive}
+          label="Knowledge graph sections"
+          idPrefix={ID_PREFIX}
+          railTitle="Sections"
+        />
+
+        <div className="min-w-0 flex-1 lg:overflow-y-auto">
+          <TabPanel id="explorer" active={active} idPrefix={ID_PREFIX}>
+            <KnowledgeGraphExplorer />
+          </TabPanel>
+          <TabPanel id="recommendations" active={active} idPrefix={ID_PREFIX}>
+            <RecommendationConsole />
+          </TabPanel>
+          <TabPanel id="context" active={active} idPrefix={ID_PREFIX}>
+            <ContextGraphConsole />
+          </TabPanel>
+          <TabPanel id="enrichment" active={active} idPrefix={ID_PREFIX}>
+            <QuarantineReviewConsole />
+          </TabPanel>
+          <TabPanel id="health" active={active} idPrefix={ID_PREFIX}>
+            <GraphHealthConsole />
+          </TabPanel>
+          <TabPanel id="competency" active={active} idPrefix={ID_PREFIX}>
+            <CompetencyRelationshipsConsole />
+          </TabPanel>
+          <TabPanel id="findings" active={active} idPrefix={ID_PREFIX}>
+            <FindingsConsole />
+          </TabPanel>
+          <TabPanel id="reasoning" active={active} idPrefix={ID_PREFIX}>
+            <ReasoningDetectorsConsole />
+          </TabPanel>
+          <TabPanel id="quality" active={active} idPrefix={ID_PREFIX}>
+            <GraphIntelligenceQualityConsole />
+          </TabPanel>
+          <TabPanel id="knowledge-rag" active={active} idPrefix={ID_PREFIX}>
+            <KnowledgeRagOverview />
+          </TabPanel>
+        </div>
+      </div>
+
+      {/* Below the explorer and its tabs, not above — a visitor opening this page wants the
+          graph itself first, not a stats table before they can even see the navigation. */}
+      <CapabilityLiveData slug="knowledge-graph" name="Knowledge Graph" />
     </CapabilityShell>
   )
 }

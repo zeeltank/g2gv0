@@ -93,70 +93,6 @@ const AGENTIC_SCREENS = [
 ] as const
 
 /**
- * The single `ai.knowledge-graph` registry entry covers four distinct, now-real
- * screens, listed here as four menu rows the same way `ai.agents` is replaced by
- * `AGENTIC_SCREENS` above: the Centralized Explorer (every entity family, browsable
- * by label), the Context Graph (the evidence behind one recommendation, anchored in
- * the same canonical graph), Enrichment Review (the quarantine queue for entities the
- * Enrichment Engine could not auto-merge — Shared Graph Intelligence Epic 4) and
- * Graph Health (per-product quality scoring and fix proposals — Epic 6). Each carries
- * its own `href` rather than all four falling back to the capability's generic
- * description page.
- *
- * A fifth row, Competency Relationships (Self-Evolving KG phase 2), reuses this same
- * capability tile — its own write action is gated server-side by the dedicated
- * `/ai/knowledge-graph-competency-relationships,edit` right, not by this panel.
- *
- * A sixth row, Findings (Graph Reasoning), is the browser-reachable Finding contract
- * (VALIDATED_FACT/HYPOTHESIS/PREDICTION over `/api/ai/v1/findings/retrieve` and its
- * graph.patterns/graph.root-cause/graph.risk-indicators presets) — read-only, riding
- * the same `knowledge-graph,view` right the rest of this tile's rows already carry.
- *
- * A seventh row, Reasoning Detectors (Live), is `/ai/graph-reasoning` — a different
- * screen and a different capability from Findings above, not a duplicate of it: it
- * runs `graph.reason` over `InsightService`'s own deterministic HR/Commercial/
- * Platform/Cross detectors live, unpersisted and unclassified (no FACT/HYPOTHESIS/
- * PREDICTION label, no stored row), where Findings reads the already-classified,
- * already-persisted Finding contract. It was previously reachable only by typing
- * the URL directly, which — beside a same-named "Graph Reasoning" heading on the
- * Findings page — made the two trivially easy to confuse in a demo; the distinct
- * label here is deliberate disambiguation, not a rename of either screen.
- */
-const KNOWLEDGE_GRAPH_SCREENS = [
-  { id: 'knowledge-graph.centralized', label: 'Knowledge Graph', href: '/ai/knowledge-graph' },
-  { id: 'knowledge-graph.context', label: 'Context Graph', href: '/ai/context-graph' },
-  { id: 'knowledge-graph.quarantine', label: 'Enrichment Review', href: '/ai/graph-quarantine' },
-  { id: 'knowledge-graph.health', label: 'Graph Health', href: '/ai/graph-health' },
-  {
-    id: 'knowledge-graph.competency-relationships',
-    label: 'Competency Relationships',
-    href: '/ai/knowledge-graph-competency-relationships',
-  },
-  {
-    id: 'knowledge-graph.findings',
-    label: 'Findings (Graph Reasoning)',
-    href: '/ai/knowledge-graph-findings',
-  },
-  {
-    id: 'knowledge-graph.reasoning-live',
-    label: 'Reasoning Detectors (Live)',
-    href: '/ai/graph-reasoning',
-  },
-  /*
-   * An eighth row, Intelligence Quality, is `/ai/graph-intelligence-quality` — Engine 8
-   * ("Graph Intelligence Evaluation and Controlled Self-Improvement"), the exam board that
-   * scores how well Engines 1, 2, 4, 5, 6 and 7 are doing against a committed baseline.
-   * Read-only: the evaluation itself only ever runs from the command line
-   * (`php artisan intelligence:evaluate`), never from this screen.
-   */
-  {
-    id: 'knowledge-graph.quality',
-    label: 'Intelligence Quality',
-    href: '/ai/graph-intelligence-quality',
-  },
-] as const
-
-/**
  * Whether a platform service gets a tile in the panel, for the person whose access is `access`.
  *
  * Pulled out of `useMenuSections` so the rule can be tested without the shell. It is the same switch as before, with one case moved: Onboarding.
@@ -241,9 +177,11 @@ function useMenuSections(): MenuSection[] {
       case 'ai.prompts': return access.ai.prompts
       case 'ai.policies': return access.ai.policies
       case 'ai.conversational': return access.ai.conversational
-      case 'ai.knowledge-rag': return access.ai.knowledge_rag
-      case 'ai.recommendations': return access.ai.recommendations
-      case 'ai.knowledge-graph': return access.ai.knowledge_graph
+      // Knowledge & RAG and Recommendation Engine no longer get their own row — they're
+      // tabs on the unified Knowledge Graph page now, so visibility of that one row must
+      // cover whichever of the three rights a person actually holds: someone with only
+      // Recommendations access (and not the graph itself) must not lose their only way in.
+      case 'ai.knowledge-graph': return access.ai.knowledge_graph || access.ai.recommendations || access.ai.knowledge_rag
       case 'ai.evaluation': return access.ai.evaluation
       case 'ai.usage-cost': return access.ai.usage_cost
       case 'ai.audit': return access.ai.audit
@@ -275,34 +213,21 @@ function useMenuSections(): MenuSection[] {
     // label over nothing.
     .filter((column) => column.items.length > 0)
 
-  // ai.agents is excluded here — it's replaced by the "Agent Management"
-  // dropdown row below, listing its real screens instead of the one generic
-  // description page.
-  const capabilityRows: MenuLinkItem[] = AI_CAPABILITIES.filter((c) => c.id !== 'ai.agents')
+  // ai.agents is excluded here — it's replaced by the "Agent Management" dropdown row
+  // below, listing its real screens instead of the one generic description page.
+  // ai.recommendations and ai.knowledge-rag are excluded too — both are folded into
+  // the Knowledge Graph page's own tabs now rather than getting their own row.
+  const capabilityRows: MenuLinkItem[] = AI_CAPABILITIES.filter(
+    (c) => c.id !== 'ai.agents' && c.id !== 'ai.recommendations' && c.id !== 'ai.knowledge-rag',
+  )
     .filter(isCapabilityVisible)
-    .flatMap((capability) => {
-      const badge = capability.status === 'coming-soon' ? 'Soon' : undefined
-
-      if (capability.id === 'ai.knowledge-graph') {
-        return KNOWLEDGE_GRAPH_SCREENS.map((screen) => ({
-          id: screen.id,
-          label: screen.label,
-          icon: undefined,
-          href: screen.href,
-          badge,
-        }))
-      }
-
-      return [
-        {
-          id: capability.id,
-          label: capability.name,
-          icon: undefined,
-          href: resolveCapability(capability).href,
-          badge,
-        },
-      ]
-    })
+    .map((capability) => ({
+      id: capability.id,
+      label: capability.name,
+      icon: undefined,
+      href: resolveCapability(capability).href,
+      badge: capability.status === 'coming-soon' ? 'Soon' : undefined,
+    }))
 
   const agentLinks: MenuLinkItem[] = AGENTIC_SCREENS.filter((screen) => {
     const resolved = resolveAccessLink(screen.accessLink)
