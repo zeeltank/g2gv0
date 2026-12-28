@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import { compositeText, interviewCountText, levelText, rankText, recommendationsText, roundFor, testCellText, verdictText } from '@/lib/talent/assessment-ranking'
-import { recruitmentService } from '@/services/talent/recruitment'
+import { isAccessDenied, recruitmentService } from '@/services/talent/recruitment'
 import type { AssessmentComparisonApi, RankingRoundApi } from '@/types/recruitment'
 import { bandLabel, bandOf, bandTone, percentText, type BandTone } from './candidate-report-format'
 
@@ -67,10 +67,12 @@ interface Answer {
   key: string
   data: AssessmentComparisonApi | null
   error: string | null
+  /** The server refused (403): said once, with no Try again, which would only repeat it. */
+  denied: boolean
 }
 
 export function AssessmentCompareDialog({ ids, onClose, onCloseAutoFocus }: AssessmentCompareDialogProps) {
-  const [answer, setAnswer] = useState<Answer>({ key: '', data: null, error: null })
+  const [answer, setAnswer] = useState<Answer>({ key: '', data: null, error: null, denied: false })
   const [attempt, setAttempt] = useState(0)
 
   /* What was asked for, with the attempt: an answer for another request is not this one's answer (so there is no loading flag to set). */
@@ -78,6 +80,7 @@ export function AssessmentCompareDialog({ ids, onClose, onCloseAutoFocus }: Asse
   const loading = ids !== null && answer.key !== key
   const data = ids !== null && answer.key === key ? answer.data : null
   const error = ids !== null && answer.key === key ? answer.error : null
+  const denied = ids !== null && answer.key === key && answer.denied
 
   useEffect(() => {
     if (ids === null) return
@@ -86,10 +89,10 @@ export function AssessmentCompareDialog({ ids, onClose, onCloseAutoFocus }: Asse
     recruitmentService
       .compareAssessmentCandidates(ids)
       .then((result) => {
-        if (active) setAnswer({ key, data: result, error: null })
+        if (active) setAnswer({ key, data: result, error: null, denied: false })
       })
       .catch((cause: unknown) => {
-        if (active) setAnswer({ key, data: null, error: cause instanceof Error ? cause.message : 'The candidates could not be compared.' })
+        if (active) setAnswer({ key, data: null, error: cause instanceof Error ? cause.message : 'The candidates could not be compared.', denied: isAccessDenied(cause) })
       })
 
     return () => {
@@ -122,7 +125,7 @@ export function AssessmentCompareDialog({ ids, onClose, onCloseAutoFocus }: Asse
         {error && (
           <div role="alert" className="flex flex-col items-start gap-3 rounded-md border border-destructive/40 bg-card px-3 py-2 text-sm text-foreground">
             <p>{error}</p>
-            <Button variant="outline" size="sm" onClick={() => setAttempt((count) => count + 1)}>Try again</Button>
+            {!denied && <Button variant="outline" size="sm" onClick={() => setAttempt((count) => count + 1)}>Try again</Button>}
           </div>
         )}
 

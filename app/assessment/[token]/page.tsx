@@ -16,6 +16,17 @@ import {
   testPlace,
   type CandidateAssessment,
 } from '@/lib/careers-api'
+import { AssessmentStartScreen } from '@/components/domain/talent/candidate-assessment/assessment-start-screen'
+import { useAssessmentClock } from '@/components/domain/talent/candidate-assessment/use-assessment-clock'
+import { useIntegritySignals } from '@/components/domain/talent/candidate-assessment/use-integrity-signals'
+import { ANNOUNCE_TIME_UP, TIME_OVER_SENTENCE, TIME_UP_FAILED_SENTENCE } from '@/lib/talent/assessment-clock'
+import { settleWithin } from '@/lib/talent/assessment-signals'
+
+/** What is said when Start could not be pressed through (no connection): the server's own sentence is used when it sent one. */
+const START_FAILED_SENTENCE = 'The test could not be started. Check your connection and try again.'
+
+/** How long a hint on its way may hold up Submit (a hint that hangs must never cost the candidate their hand-in). */
+const SIGNAL_FLUSH_WAIT_MS = 1500
 
 /**
  * A candidate sitting their own assessment. Public: no account, no login.
@@ -31,7 +42,9 @@ import {
  * Unknown, expired and already-used all arrive as 410 carrying a sentence
  * written for a person. This page prints that sentence and never branches on
  * `reason` — branching would let someone with a guessed token tell "wrong" from
- * "expired", which is exactly what the uniform response prevents.
+ * "expired", which is exactly what the uniform response prevents. (The one reason
+ * it reads is `time_over`, a 409 on a saved answer of a LIVE link: it gives
+ * nothing about a guessed token away.)
  *
  * ── WHY ANSWERS SAVE AS YOU GO ──────────────────────────────────────────────
  *
@@ -39,6 +52,30 @@ import {
  * per question, so a dropped connection or a closed lid costs the sentence in
  * progress rather than the sitting. Submit is separate and final: it burns the
  * link, and the page says so before it is pressed.
+ *
+ * ── THE CLOCK IS THE SERVER'S, AND IT NEVER DISCARDS ANYTHING (wave 4, S7b) ──
+ *
+ * A server that keeps time says `started: false` until the candidate presses Start,
+ * and the page then shows the Start screen: what the test is, how long it is, what
+ * is recorded and why. Pressing Start asks the server to start the clock; a timed
+ * test then shows a countdown worked out from the SERVER's deadline and the SERVER's
+ * "now" (not from a number counted down here, which drifts as soon as a tab sleeps).
+ *
+ * This page used to be "untimed from its own point of view" because a countdown
+ * that DISCARDED a candidate's work on a link with no login, and no way to appeal,
+ * was not a trade worth making. That promise is kept in a new form: at zero the
+ * page only SUBMITS WHAT WAS SAVED (the server grades what was saved), the server
+ * accepts a hand-in whatever the clock says, and an answer that the server refuses
+ * for being late is never thrown away from the screen. If the hand-in cannot go
+ * (no connection) the paper stays and "Try again" is offered.
+ *
+ * An older server sends none of the new keys (`started`, `deadline_at`, ...): then
+ * there is no Start screen, no countdown, no live region and no hint is sent, and the
+ * page is exactly what it was.
+ *
+ * The page notes how many times the candidate leaves it and pastes into an answer, as
+ * a HINT for the hiring team (see use-integrity-signals.ts): never shown, never read
+ * from the answer text, never a reason to fail anyone, and said so on the Start screen.
  */
 export default function CandidateAssessmentPage({
   params,
@@ -57,12 +94,34 @@ export default function CandidateAssessmentPage({
   const [formError, setFormError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
 
+  /* ── wave 4: Start, the clock, the end of the time ─────────────────────── */
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState<string | null>(null)
+  /** The sentence of the server's `time_over`, once an autosave was refused for being late: nothing is saved from then on. */
+  const [timeOver, setTimeOver] = useState<string | null>(null)
+  /** The countdown reached zero: what was saved is being submitted. */
+  const [timeUp, setTimeUp] = useState(false)
+  /** ... and that hand-in could not go through. */
+  const [timeUpFailed, setTimeUpFailed] = useState(false)
+
   /*
    * Debounce timers, one per question, held in a ref rather than state.
    * In state, every keystroke would re-render the whole paper to store a
    * timer id nothing renders.
    */
   const timers = useRef<Record<number, ReturnType<typeof setTimeout>>>({})
+  const root = useRef<HTMLDivElement>(null)
+  const timeOverRef = useRef(false)
+  const submittingRef = useRef(false)
+  const startingRef = useRef(false)
+  const focusFirstQuestion = useRef(false)
+
+  const clock = useAssessmentClock({ token, onTimeUp: () => setTimeUp(true) })
+  const { apply: applyClock, stop: stopClock } = clock
+
+  // The hints (left the page, pasted) are collected while the paper is drawn and the test is not handed in; an older server has no `started`, and then none is collected.
+  const collecting = paper?.started === true && !done
+  const signals = useIntegritySignals({ token, active: collecting })
 
   useEffect(() => {
     let cancelled = false
@@ -81,6 +140,8 @@ export default function CandidateAssessmentPage({
           }
         }
         setAnswers(seeded)
+        // A test that has started and has a deadline (a reload, a second device) takes up its clock at once.
+        if (data.started === true && data.deadline_at) applyClock(data.deadline_at, data.server_time, data.seconds_remaining)
       })
       .catch((cause) => {
         if (cancelled) return
@@ -92,7 +153,7 @@ export default function CandidateAssessmentPage({
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, applyClock])
 
   // Every pending timer is cleared on unmount, or a save fires against a
   // component that no longer exists after the candidate navigates away.
@@ -105,6 +166,8 @@ export default function CandidateAssessmentPage({
 
   const persist = useCallback(
     async (questionId: number, value: PaperAnswer) => {
+      // The server said the time is over: nothing more is sent. (What is typed stays on the screen; Submit still works.)
+      if (timeOverRef.current) return
       setSaveState('saving')
       try {
         await assessmentApi.saveAnswer(token, questionId, {
@@ -112,7 +175,14 @@ export default function CandidateAssessmentPage({
           selected_option: value.selectedOption,
         })
         setSaveState('saved')
-      } catch {
+      } catch (cause) {
+        if (cause instanceof CareersError && cause.reason === 'time_over') {
+          timeOverRef.current = true
+          for (const pending of Object.values(timers.current)) clearTimeout(pending)
+          setTimeOver(cause.message || TIME_OVER_SENTENCE)
+          setSaveState('idle')
+          return
+        }
         // Not fatal and not shouted about: the answer is still in the field,
         // and submit sends everything again. Saying "saved" when it was not
         // would be the actual harm.
@@ -125,6 +195,7 @@ export default function CandidateAssessmentPage({
   const onAnswer = useCallback(
     (questionId: number, value: PaperAnswer) => {
       setAnswers((prev) => ({ ...prev, [questionId]: value }))
+      if (timeOverRef.current) return
 
       clearTimeout(timers.current[questionId])
       // An MCQ is one click and final, so it saves at once. Typing waits, or
@@ -135,30 +206,93 @@ export default function CandidateAssessmentPage({
     [persist],
   )
 
-  async function submit() {
-    if (!paper) return
+  /** Start: the server starts the clock (once), and the paper is drawn. */
+  async function start() {
+    if (!paper || startingRef.current) return
+    startingRef.current = true
+    setStarting(true)
+    setStartError(null)
+    try {
+      const result = await assessmentApi.start(token)
+      focusFirstQuestion.current = true
+      setPaper((current) =>
+        current
+          ? {
+              ...current,
+              started: true,
+              started_at: result.started_at,
+              deadline_at: result.deadline_at,
+              seconds_remaining: result.seconds_remaining,
+              server_time: result.server_time,
+            }
+          : current,
+      )
+      if (result.deadline_at) applyClock(result.deadline_at, result.server_time, result.seconds_remaining)
+    } catch (cause) {
+      if (cause instanceof CareersError && cause.status === 410) {
+        // a link that ended: the same one sentence as every other dead link
+        setLoadError(cause.message)
+      } else {
+        setStartError(cause instanceof CareersError ? cause.message : START_FAILED_SENTENCE)
+      }
+    } finally {
+      startingRef.current = false
+      setStarting(false)
+    }
+  }
+
+  /** After Start, focus goes to the first question (it was on the heading of the Start screen). */
+  const started = paper?.started === true
+  useEffect(() => {
+    if (!focusFirstQuestion.current || !started) return
+    focusFirstQuestion.current = false
+    root.current?.querySelector<HTMLElement>('textarea, input')?.focus()
+  }, [started])
+
+  async function submit(origin: 'button' | 'time' = 'button') {
+    if (!paper || submittingRef.current) return
+    submittingRef.current = true
     setFormError(null)
+    setTimeUpFailed(false)
     setSubmitting(true)
     try {
       // Flush anything still waiting on a debounce, so the last sentence
-      // typed is never lost to the submit that follows it.
+      // typed is never lost to the submit that follows it. (Once the server has
+      // said the time is over it takes no more answers: only the hand-in is sent.)
       for (const [id, timer] of Object.entries(timers.current)) {
         clearTimeout(timer)
         const qid = Number(id)
         if (answers[qid]) await persist(qid, answers[qid])
       }
+      // The hints waiting go BEFORE the hand-in (the server stops counting once the test is handed in); a hint that hangs never holds the candidate up.
+      if (collecting) await settleWithin(signals.flush(), SIGNAL_FLUSH_WAIT_MS)
       const result = await assessmentApi.submit(token)
+      stopClock()
       setDone(result.message)
     } catch (cause) {
-      setFormError(
-        cause instanceof CareersError
-          ? cause.message
-          : 'Your answers could not be submitted. Please try again.',
-      )
+      if (origin === 'time') {
+        setTimeUpFailed(true)
+      } else {
+        setFormError(
+          cause instanceof CareersError
+            ? cause.message
+            : 'Your answers could not be submitted. Please try again.',
+        )
+      }
     } finally {
+      submittingRef.current = false
       setSubmitting(false)
     }
   }
+
+  // The time is up: submit what was saved. (`submit` is read through a ref so this sees the latest answers, and the effect is first in line to do so.)
+  const submitRef = useRef(submit)
+  useEffect(() => {
+    submitRef.current = submit
+  })
+  useEffect(() => {
+    if (timeUp) void submitRef.current('time')
+  }, [timeUp])
 
   const questions: PaperQuestion[] = (paper?.questions ?? []).map((q) => ({
     id: q.id,
@@ -175,7 +309,11 @@ export default function CandidateAssessmentPage({
   }).length
 
   return (
-    <div className="@container/assessment mx-auto w-full max-w-3xl px-4 py-10 @2xl/assessment:px-6 @2xl/assessment:py-16">
+    <div
+      ref={root}
+      onPaste={signals.onPaste}
+      className="@container/assessment mx-auto w-full max-w-3xl px-4 py-10 @2xl/assessment:px-6 @2xl/assessment:py-16"
+    >
       {loading ? (
         <div className="animate-pulse space-y-3">
           <div className="h-24 rounded-xl bg-muted/50" />
@@ -199,6 +337,8 @@ export default function CandidateAssessmentPage({
             You can close this page. The link will not open again.
           </p>
         </div>
+      ) : paper && paper.started === false ? (
+        <AssessmentStartScreen paper={paper} starting={starting} error={startError} onStart={() => void start()} />
       ) : paper ? (
         <div className="flex flex-col gap-6">
           <header className="flex flex-col gap-1">
@@ -229,13 +369,41 @@ export default function CandidateAssessmentPage({
             questions={questions}
             answers={answers}
             onAnswer={onAnswer}
-            /* Untimed from this page's point of view: the limit is guidance
-               shown in the header, and nothing is auto-submitted. A countdown
-               that discarded a candidate's work on an unauthenticated link,
-               with no way to appeal, is not a trade worth making. */
-            secondsLeft={null}
-            disabled={submitting}
+            /* The countdown is the SERVER's: worked out from its deadline and its own
+               "now" (see use-assessment-clock.ts), and null (untimed) for a test that
+               has no deadline, and for a server that does not keep time. */
+            secondsLeft={clock.secondsLeft}
+            disabled={submitting || timeOver !== null}
           />
+
+          {timeUp && !timeUpFailed && (
+            <p className="text-sm font-medium text-foreground" data-testid="time-up">
+              {ANNOUNCE_TIME_UP}
+            </p>
+          )}
+
+          {timeUpFailed && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-card px-3 py-2 text-sm text-foreground"
+              data-testid="time-up-failed"
+            >
+              <span>{TIME_UP_FAILED_SENTENCE}</span>
+              <Button size="sm" variant="outline" onClick={() => void submit('time')} disabled={submitting}>
+                Try again
+              </Button>
+            </div>
+          )}
+
+          {timeOver !== null && (
+            <p
+              role="alert"
+              className="rounded-md border border-warning/40 bg-card px-3 py-2 text-sm text-foreground"
+              data-testid="time-over"
+            >
+              {timeOver}
+            </p>
+          )}
 
           {formError && (
             <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -286,6 +454,13 @@ export default function CandidateAssessmentPage({
           </div>
         </div>
       ) : null}
+
+      {/* The three sentences of the clock, spoken once each (5 minutes, 1 minute, time is up), for a person who cannot see the badge. Outside the paper; only a server that keeps time has it. */}
+      {paper && paper.started !== undefined && (
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-testid="time-announcer">
+          {clock.announcement}
+        </div>
+      )}
     </div>
   )
 }

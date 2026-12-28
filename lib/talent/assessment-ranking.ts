@@ -45,7 +45,8 @@ export const NOT_RANKED_NOTE = 'A candidate with a test still to do is listed bu
 
 /** The reason a test is missing, as words; an unknown code (a newer server) reads as "no result" rather than inventing a reason. */
 export function missingReasonText(reason: string | null | undefined): string {
-  return reason !== undefined && reason !== null && reason in MISSING_REASON_WORDS ? MISSING_REASON_WORDS[reason as CompositeMissingReason] : MISSING_REASON_WORDS.no_result
+  // an OWN key only: `in` also finds what every object inherits ("toString", "constructor"), which would print a function
+  return reason !== undefined && reason !== null && Object.prototype.hasOwnProperty.call(MISSING_REASON_WORDS, reason) ? MISSING_REASON_WORDS[reason as CompositeMissingReason] : MISSING_REASON_WORDS.no_result
 }
 
 /** "Reasoning (not sent yet), Typing (not finished)". */

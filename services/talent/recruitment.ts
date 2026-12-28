@@ -18,6 +18,8 @@ import type {
 } from '@/types/recruitment'
 import type { InterviewTransport, ParticipantAction } from '@/types/my-interviews'
 import type { AssessmentComparisonApi, AssessmentRankingApi } from '@/types/recruitment' // slice S7A
+import type { ApplicationResumeLinkApi } from '@/types/recruitment' // slice S8B
+import type { AssessmentExtendResultApi } from '@/types/recruitment' // slice S7B
 import { interviewDebriefService } from './interview-debrief'
 
 function contextParams(extra?: Record<string, string>) {
@@ -659,4 +661,44 @@ export const recruitmentService = {
     return result.data
   },
   // ---- END slice S7A ----
+
+  // ---- BEGIN slice S8B (wave 4): HR's signed link to a resume -----------------------------------------------------------------------------------------------------
+  /**
+   * A SHORT-LIVED SIGNED ADDRESS OF ONE CANDIDATE'S RESUME (HR, a recruiter, the administrator): GET /talent/applications/{id}/resume-link, `{url, expires_at, file_name}`. The address works for
+   * about five minutes and is made on the server, so the files can be private and HR can still open them. It is asked for when somebody presses "Open resume" and is NEVER kept.
+   *
+   * It THROWS when no address can be handed out: a server that has not got the route yet (404, the older kind), a refusal (403), the server's own 404 "The resume could not be opened. It may not
+   * be on file.", a failed call, and an answer that is not a web address (only http and https are ever opened). The screens then fall back to the stored address, as they always did
+   * (components/domain/talent/recruitment/open-application-resume.ts).
+   */
+  async getApplicationResumeLink(applicationId: LaravelId): Promise<ApplicationResumeLinkApi> {
+    const id = Number(applicationId)
+    if (!Number.isInteger(id) || id <= 0) throw new Error('That application could not be identified.')
+
+    const result = await apiClient.get<{ status?: number; data?: Partial<ApplicationResumeLinkApi> | null }>(`/talent/applications/${id}/resume-link`, contextParams())
+    const given = result?.data ?? null
+    const url = typeof given?.url === 'string' ? given.url.trim() : ''
+    // only a web address is ever opened: anything else the server might send is refused here
+    if (!/^https?:\/\//i.test(url)) throw new Error('The resume could not be opened. It may not be on file.')
+
+    return { url, expires_at: typeof given?.expires_at === 'string' ? given.expires_at : '', file_name: typeof given?.file_name === 'string' ? given.file_name : '' }
+  },
+  // ---- END slice S8B ----
+
+  // ---- BEGIN slice S7B (wave 4): give a candidate more time -------------------------------------------------------------------------------------------------------
+  /**
+   * GIVE A CANDIDATE MORE TIME on a test that has started (HR, a recruiter, the administrator): POST /talent/assessment/sittings/{id}/extend with `{minutes: 5..240, reason: 1..200 characters}`.
+   * The candidate keeps the same link; the server moves the deadline later from the later of now and the old deadline, lengthens the link when it would end first, and writes an audit line with
+   * the minutes and the reason. `{id}` is the id of the SITTING (a row of Results), not of the application.
+   *
+   * It THROWS the server's own sentence when it refuses: 422 "Say why more time is being given." (no reason), the minutes outside 5 to 240, and 409 for a test that was handed in, was replaced by a
+   * retake, has no time limit, has not started, or on a host that has not been updated. `message` of the answer is "The candidate now has N more minutes."
+   */
+  async extendSittingTime(sittingId: number, minutes: number, reason: string) {
+    return apiClient.post<{ status: number; message: string; data: AssessmentExtendResultApi }>(
+      `/talent/assessment/sittings/${sittingId}/extend`,
+      { ...contextParams(), minutes, reason },
+    )
+  },
+  // ---- END slice S7B ----
 }

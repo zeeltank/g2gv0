@@ -182,7 +182,7 @@ function DebriefBody({ debrief, onDone }: { debrief: InterviewDebrief; onDone: (
       ) : (
         <>
           <MySection title="Scorecards" description={scorecardsInWords(debrief.counts.submitted, debrief.counts.expected)}>
-            {debrief.counts.overdue > 0 ? <p className="mb-3 text-sm text-foreground">{debrief.counts.overdue === 1 ? '1 scorecard is' : `${debrief.counts.overdue} scorecards are`} more than a day late.</p> : null}
+            {debrief.counts.overdue > 0 ? <p className="mb-3 text-sm text-foreground">{debrief.counts.overdue === 1 ? '1 scorecard is' : `${debrief.counts.overdue} scorecards are`} overdue.</p> : null}
             <PeopleSection debrief={debrief} onDone={onDone} />
           </MySection>
 

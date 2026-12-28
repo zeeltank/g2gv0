@@ -43,6 +43,8 @@ import { recruitmentService } from '@/services/talent/recruitment'
 import { CandidateAssessmentBlock } from '@/components/domain/talent/recruitment/candidate-assessment-block'
 import { AssessmentPaperEditor } from '@/components/domain/talent/recruitment/assessment-paper-editor'
 import { AssessmentPlanCard } from '@/components/domain/talent/recruitment/assessment-plan-card'
+import { AssessmentExtendTimeDialog, type ExtendTarget } from '@/components/domain/talent/recruitment/assessment-extend-time-dialog' // slice S7B
+import { endTimeText } from '@/components/domain/talent/recruitment/assessment-time-format' // slice S7B
 import { AssessmentRanking } from '@/components/domain/talent/recruitment/assessment-ranking'
 import { AssessmentTestDialog } from '@/components/domain/talent/recruitment/assessment-test-dialog'
 import { FIT_HELP, fitText, pagerText, postingsLine, roleGuidance, templateStrategyLine } from '@/components/domain/talent/recruitment/assessment-format'
@@ -241,6 +243,8 @@ export function CmCandidateAssessments() {
   const [rowBusy, setRowBusy] = useState<number | null>(null)
   const [rowNote, setRowNote] = useState<{ ok: boolean; text: string; url?: string } | null>(null)
   const [openRoundNo, setOpenRoundNo] = useState<number | undefined>(undefined)
+  /* slice S7B: the row "Give more time" was pressed on (a server that keeps the clock says which rows can have more time). */
+  const [extendFor, setExtendFor] = useState<ExtendTarget | null>(null)
 
   /* -- Dialogs -- */
   const [openApplicationId, setOpenApplicationId] = useState<number | null>(null)
@@ -789,6 +793,21 @@ export function CmCandidateAssessments() {
                                 Retake
                               </Button>
                             )}
+                            {/* slice S7B: only when the server says this test can have more time (it has started, is timed and was not replaced); an older server sends no such key, so no button. */}
+                            {row.can_extend === true && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={rowBusy !== null}
+                                onClick={(event) => {
+                                  returnFocus.remember(event.currentTarget)
+                                  setExtendFor({ id: row.id, candidate: row.candidate, roundNo: row.round_no, deadlineAt: row.deadline_at })
+                                }}
+                              >
+                                Give more time
+                              </Button>
+                            )}
                           </div>
                         </TableCell>
                       )}
@@ -1031,6 +1050,22 @@ export function CmCandidateAssessments() {
       />
 
       {confirmDialog}
+
+      {/* slice S7B: give a candidate more time. Mounted only while it is open, so it starts fresh each time; what it did is said in the strip above the table. */}
+      {extendFor && (
+        <AssessmentExtendTimeDialog
+          target={extendFor}
+          onClose={() => setExtendFor(null)}
+          onStale={bump}
+          onDone={(done) => {
+            const ends = endTimeText(done.deadlineAt)
+            setExtendFor(null)
+            setRowNote({ ok: true, text: ends ? `${done.message} The test now ends at ${ends}.` : done.message })
+            bump()
+          }}
+          onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+        />
+      )}
 
       <AssessmentPaperEditor
         blueprint={paperFor}

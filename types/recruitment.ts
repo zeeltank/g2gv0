@@ -1048,3 +1048,53 @@ export interface AssessmentComparisonApi {
   ranked: number
 }
 // ---- END slice S7A ----
+
+// ---- BEGIN slice S8B (Talent interviewer programme, wave 4, 28 Dec 2026): HR's signed link to a resume ------------------------------------------------------------
+// GET /talent/applications/{id}/resume-link (HR, a recruiter, the administrator): `{status: 1, data: {url, expires_at, file_name}}`. The address works for 5 minutes and is made on the
+// server; it is asked for when somebody presses "Open resume" and is never kept.
+
+export interface ApplicationResumeLinkApi {
+  /** A web address that works for a few minutes. */
+  url: string
+  /** When it stops working (ISO 8601). Empty from a server that does not say. */
+  expires_at: string
+  /** The name of the file in the store, for the screens that print one. */
+  file_name: string
+}
+// ---- END slice S8B ----
+
+// ---- BEGIN slice S7B (Talent interviewer programme, wave 4, 28 Dec 2026): the server's clock and the integrity hints, as HR reads them ----------------------------------
+// These keys are declared HERE, in the slice's own block, and merge with the interfaces above (an interface declared twice in one module is one interface). Every one is optional: a
+// server that has not got the clock sends none of them, and then the screens show nothing of it.
+
+/** How many times the candidate's page lost focus and how many times something was pasted into an answer: HINTS for a person to read, never a verdict. */
+export interface AssessmentIntegrityApi {
+  left_page: number
+  pasted: number
+}
+
+/** A test of the candidate report (HR audience only). */
+export interface CandidateReportRoundApi {
+  integrity?: AssessmentIntegrityApi
+  /**
+   * The time the test allowed, in minutes. NOT sent by the server at the time of writing (the pack carries the time taken and the time over, not the limit): the screen reads it when a
+   * newer server sends it, and otherwise works the allowed time out from the two it has when the test ran over.
+   */
+  time_limit_minutes?: number | null
+}
+
+/** A row of the Results list (`GET talent/assessment/candidates`). The server always sends all three on a host that has the clock. */
+export interface CandidateAssessmentRowApi {
+  integrity?: AssessmentIntegrityApi
+  /** When a started, timed test ends (ISO 8601, UTC); null before it starts, and for an untimed one. */
+  deadline_at?: string | null
+  /** HR may give this candidate more time: the test has started, is timed, and was not replaced by a retake. */
+  can_extend?: boolean
+}
+
+/** What `POST talent/assessment/sittings/{id}/extend` answers: the new end of the test and of the link. */
+export interface AssessmentExtendResultApi {
+  deadline_at: string | null
+  token_expires_at: string | null
+}
+// ---- END slice S7B ----

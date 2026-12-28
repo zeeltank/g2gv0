@@ -14,6 +14,7 @@ import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { useCandidateScreeningResult } from '@/hooks/use-recruitment'
 import { CandidateAssessmentBlock } from '../recruitment/candidate-assessment-block'
+import { useApplicationResume } from '../recruitment/open-application-resume'
 
 /**
  * One person's profile, from their real record.
@@ -86,6 +87,8 @@ type ProfileTab = 'overview' | 'screening' | 'assessment' | 'documents'
 export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps) {
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview')
   const query = useCandidateScreeningResult(profileId ?? null)
+  /** The two resume buttons (slice S8B): the server's signed address first, the stored one when the server has none. */
+  const resume = useApplicationResume()
 
   const application = query.data?.application ?? null
   const screening = query.data?.screening ?? null
@@ -112,6 +115,7 @@ export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps)
   const certifications = listOf(application?.certifications)
 
   const resumeUrl = application?.resume_path ?? null
+  const resumeTarget = { applicationId: application?.id ?? profileId, storedAddress: resumeUrl }
   const photo = application?.candidate_photo ?? application?.photo ?? null
 
   const tabs: { id: ProfileTab; label: string }[] = [
@@ -193,15 +197,16 @@ export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps)
                 <span className="flex items-center gap-1"><MapPin className="size-3" />{application.current_location}</span>
               )}
             </div>
+            {resume.messageAt('header') && <p role="alert" className="text-xs text-foreground">{resume.messageAt('header')}</p>}
           </div>
 
           <div className="flex shrink-0 gap-2">
             <Button
               variant="outline"
               size="sm"
-              disabled={!resumeUrl}
+              disabled={!resumeUrl || resume.busy}
               title={resumeUrl ? 'Open the résumé' : 'No résumé on file'}
-              onClick={() => resumeUrl && window.open(resumeUrl, '_blank', 'noopener,noreferrer')}
+              onClick={() => resumeUrl && void resume.open(resumeTarget, 'header')}
             >
               <Eye className="mr-1.5 size-3.5" /> Résumé
             </Button>
@@ -385,7 +390,8 @@ export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps)
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => window.open(resumeUrl, '_blank', 'noopener,noreferrer')}
+                    disabled={resume.busy}
+                    onClick={() => void resume.open(resumeTarget, 'documents')}
                   >
                     <Download className="mr-1.5 size-3.5" /> Open
                   </Button>
@@ -395,6 +401,7 @@ export function TalentProfileView({ profileId, onBack }: TalentProfileViewProps)
                   No documents on file. A résumé is attached when the candidate applies.
                 </p>
               )}
+              {resume.messageAt('documents') && <p role="alert" className="text-sm text-foreground">{resume.messageAt('documents')}</p>}
             </CardContent>
           </Card>
         )}

@@ -76,6 +76,7 @@ import { BulkRecruiterDialog } from './bulk-recruiter-dialog'
 import { BulkTagDialog } from './bulk-tag-dialog'
 import { BulkEmailDialog } from './bulk-email-dialog'
 import { CandidateTags } from './bulk-tag-chips'
+import { openApplicationResume } from './open-application-resume'
 import { DashboardFilters } from '@/components/shared/dashboard/dashboard-filters'
 import { SegmentedControl, type SegmentedOption } from '@/components/shared/dashboard/segmented-control'
 import { choicesOf, countActive, moreSelect, selectField } from '@/lib/talent/filter-state'
@@ -451,6 +452,12 @@ export function RecruitmentCenter() {
   const [confirmBusy, setConfirmBusy] = useState(false)
   /** Every outcome the person has to read: a failure, "not here, go there", or a link to hand over. */
   const [notice, setNotice] = useState<Notice | null>(null)
+  /** "Open resume" on a Candidates row (slice S8B): the server's signed address first, the stored one when the server has none; when neither opens, the notice says so in one sentence. */
+  const openResume = (candidate: Candidate) => {
+    void openApplicationResume({ applicationId: candidate.id, storedAddress: candidate.resume }).then((outcome) => {
+      if (outcome.message) setNotice({ title: 'The resume was not opened', message: outcome.message })
+    })
+  }
 
   /*
    * The hiring poster download, shared with the job drawer's own menu so the
@@ -1212,7 +1219,7 @@ export function RecruitmentCenter() {
                               <DropdownMenuItem onClick={() => setSelectedCandidate(candidate)}>View application</DropdownMenuItem>
                               {/* THE REPORT: every test with its result and the shortlist decision, in the same drawer, on its Screening tab. */}
                               <DropdownMenuItem onClick={() => openReport(candidate)}>Report</DropdownMenuItem>
-                              {candidate.resume && <DropdownMenuItem onClick={() => window.open(candidate.resume, '_blank', 'noopener,noreferrer')}>Open resume</DropdownMenuItem>}
+                              {candidate.resume && <DropdownMenuItem onClick={() => openResume(candidate)}>Open resume</DropdownMenuItem>}
                               {canProgressCandidate(candidate) && candidate.stage !== 'Rejected' && <DropdownMenuItem onClick={() => askToShortlist(candidate)}>Shortlist</DropdownMenuItem>}
                               {canProgressCandidate(candidate) && <DropdownMenuItem onClick={() => { setInterviewCandidate(candidate); setActiveAction('interview') }}>Schedule interview</DropdownMenuItem>}
                               {/* THE MISSING ENTRY POINT. Creating an offer was only

@@ -61,6 +61,7 @@ export function AssessmentRanking() {
   /* -- the postings to choose from -- */
   const [jobs, setJobs] = useState<JobPostingApi[] | null>(null)
   const [jobsError, setJobsError] = useState<string | null>(null)
+  const [jobsDenied, setJobsDenied] = useState(false)
   const [jobsAttempt, setJobsAttempt] = useState(0)
 
   useEffect(() => {
@@ -72,12 +73,14 @@ export function AssessmentRanking() {
         if (active) {
           setJobs(list)
           setJobsError(null)
+          setJobsDenied(false)
         }
       })
       .catch((cause: unknown) => {
         if (active) {
           setJobs([])
           setJobsError(cause instanceof Error ? cause.message : 'The job postings could not be loaded.')
+          setJobsDenied(isAccessDenied(cause))
         }
       })
 
@@ -159,7 +162,8 @@ export function AssessmentRanking() {
       {jobsError && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-card px-3 py-2 text-sm text-foreground">
           <span>{jobsError}</span>
-          <Button variant="outline" size="sm" onClick={() => setJobsAttempt((count) => count + 1)}>Try again</Button>
+          {/* a refusal is said once: pressing Try again would only repeat it */}
+          {!jobsDenied && <Button variant="outline" size="sm" onClick={() => setJobsAttempt((count) => count + 1)}>Try again</Button>}
         </div>
       )}
 
@@ -172,6 +176,9 @@ export function AssessmentRanking() {
             value={jobId}
             onChange={(value) => {
               setJobId(value)
+              // a posting chosen again later starts again with nothing ticked and nothing explained: the key of an answer is the same one it had the first time
+              setTickState({ key: '', ids: [] })
+              setChosenState({ key: '', id: null })
               setSaved(null)
             }}
             options={options}

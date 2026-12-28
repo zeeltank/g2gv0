@@ -39,11 +39,14 @@ function CandidateAssessmentCard({
   applicationId,
   candidateStage,
   roundNo,
+  roundsTotal = null,
 }: {
   applicationId: LaravelId
   candidateStage?: string
   /** The test (Test 1, Test 2 ...) whose result is shown; absent = the last one the candidate sat. */
   roundNo?: number
+  /** slice S7B (P1): how many tests the plan has, from the candidate report; null/absent = not known (an older server, no report), and then the card is what it always was. */
+  roundsTotal?: number | null
 }) {
   const [result, setResult] = useState<CandidateAssessmentResultApi | null>(null)
   const [loading, setLoading] = useState(true)
@@ -142,6 +145,8 @@ function CandidateAssessmentCard({
   const marked = result?.answers?.filter((a) => a.score !== null).length ?? 0
   const totalAnswers = result?.answers?.length ?? 0
   const awaiting = totalAnswers - marked
+  // slice S7B (P1): the LAST test of the plan, passed. The server's next-test rule falls back on the last test, so "Send the next test" there would send the same test again: it is not offered.
+  const planDone = result !== null && roundsTotal !== null && roundsTotal > 0 && Boolean(result.round_no) && result.qualified === true && (result.round_no ?? 0) >= roundsTotal
 
   return (
     <div className="@container/assess rounded-lg border border-border/60 p-4">
@@ -314,18 +319,24 @@ function CandidateAssessmentCard({
           )}
 
           <div className="flex flex-wrap items-center gap-2 border-t border-border/40 pt-3">
-            <Button size="sm" variant="outline" onClick={() => void invite()} disabled={inviting}>
-              {inviting ? (
-                <>
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
-                  Writing…
-                </>
-              ) : result.round_no && result.qualified === true ? (
-                'Send the next test'
-              ) : (
-                'Send a new assessment'
-              )}
-            </Button>
+            {planDone ? (
+              <p className="text-xs text-foreground" data-testid="plan-done">
+                All tests of this plan are done. To sit a test again, use Retake in Results.
+              </p>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => void invite()} disabled={inviting}>
+                {inviting ? (
+                  <>
+                    <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden="true" />
+                    Writing…
+                  </>
+                ) : result.round_no && result.qualified === true ? (
+                  'Send the next test'
+                ) : (
+                  'Send a new assessment'
+                )}
+              </Button>
+            )}
             {link && (
               <Button size="sm" variant="ghost" onClick={() => void copyLink()}>
                 {copied ? (
@@ -341,11 +352,13 @@ function CandidateAssessmentCard({
                 )}
               </Button>
             )}
-            <span className="text-[10px] text-muted-foreground">
-              {result.round_no
-                ? 'A test that was sent and not finished gets a new link and keeps its progress. A finished test is only sent again from Results, with Retake.'
-                : 'Sending a new one invalidates the previous link.'}
-            </span>
+            {!planDone && (
+              <span className="text-[10px] text-muted-foreground">
+                {result.round_no
+                  ? 'A test that was sent and not finished gets a new link and keeps its progress. A finished test is only sent again from Results, with Retake.'
+                  : 'Sending a new one invalidates the previous link.'}
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -376,10 +389,18 @@ export function CandidateAssessmentBlock({
   /** Show this test (Test 1, Test 2 ...) rather than the last one the candidate sat: the Results list opens the row's own test. */
   roundNo?: number
 }) {
+  // slice S7B (P1): how many tests the plan has, as the report above reads it, kept WITH the application it was read for (a block that is shown for another candidate does not use the last one's)
+  const [planSize, setPlanSize] = useState<{ applicationId: LaravelId; total: number | null } | null>(null)
+  const roundsTotal = planSize !== null && planSize.applicationId === applicationId ? planSize.total : null
+
   return (
     <div className="flex flex-col gap-4">
-      <CandidateReportSection applicationId={applicationId} onStageChanged={onStageChanged} />
-      <CandidateAssessmentCard applicationId={applicationId} candidateStage={candidateStage} roundNo={roundNo} />
+      <CandidateReportSection
+        applicationId={applicationId}
+        onStageChanged={onStageChanged}
+        onRoundsTotal={(total) => setPlanSize({ applicationId, total })}
+      />
+      <CandidateAssessmentCard applicationId={applicationId} candidateStage={candidateStage} roundNo={roundNo} roundsTotal={roundsTotal} />
     </div>
   )
 }

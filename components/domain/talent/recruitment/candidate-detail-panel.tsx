@@ -36,6 +36,7 @@ import { useCandidateScreeningResult } from '@/hooks/use-recruitment'
 import { ResumeReviewBlock } from './resume-review-block'
 import { CandidateAssessmentBlock } from './candidate-assessment-block'
 import { CandidateTags } from './bulk-tag-chips'
+import { useApplicationResume } from './open-application-resume'
 
 interface CandidateDetailPanelProps {
   candidate: Candidate | null
@@ -96,6 +97,8 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
   const profileQuery = useCandidateScreeningResult(candidate?.id ?? null)
   const application = profileQuery.data?.application ?? null
   const screening = profileQuery.data?.screening ?? null
+  /** The resume buttons (slice S8B): they ask the server for a signed address first and fall back to the stored one. */
+  const resume = useApplicationResume()
 
   useEffect(() => {
     if (!candidate) return
@@ -153,15 +156,11 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
   const candidateSkills = (application?.skills ?? '').split(/[,;|\n]/).map((skill) => skill.trim()).filter(Boolean)
   const resumeUrl = application?.resume_path ?? candidate.resume
 
+  // slice S8B: the three resume buttons ask the server for a signed address first (open-application-resume.ts); `resumeUrl` is the stored one they fall back to
+  const resumeTarget = { applicationId: candidate.id, storedAddress: resumeUrl }
   const downloadResume = () => {
     if (!resumeUrl) return
-    const link = document.createElement('a')
-    link.href = resumeUrl
-    link.download = `${candidate.name.replace(/\s+/g, '-')}-resume`
-    link.rel = 'noopener noreferrer'
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
+    void resume.download(resumeTarget, `${candidate.name.replace(/\s+/g, '-')}-resume`, 'buttons')
   }
 
   return (
@@ -261,7 +260,7 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
                   {/* The file name, not the storage path it lives under. */}
                   <span className="text-sm text-primary font-medium truncate max-w-[160px]">{row.value ? String(row.value).split('?')[0].split('/').pop() : '—'}</span>
                   {row.value ? (
-                    <button type="button" aria-label="Open resume" onClick={() => window.open(row.value as string, '_blank', 'noopener,noreferrer')} className="text-muted-foreground hover:text-primary transition-colors">
+                    <button type="button" aria-label="Open resume" disabled={resume.busy} onClick={() => void resume.open(resumeTarget, 'details')} className="text-muted-foreground hover:text-primary transition-colors disabled:opacity-50">
                       <Download className="size-3.5" />
                     </button>
                   ) : null}
@@ -271,6 +270,7 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
               )}
             </div>
           ))}
+          {resume.messageAt('details') && <p role="alert" className="text-right text-xs text-foreground">{resume.messageAt('details')}</p>}
         </div>
 
         {/* Tabs */}
@@ -418,9 +418,10 @@ export function CandidateDetailPanel({ candidate, onClose, onViewProfile, onSave
                   <CandidateAssessmentBlock applicationId={candidate.id} candidateStage={candidate.stage} onStageChanged={onSaved} />
                   <div className="flex flex-wrap justify-end gap-2 border-t border-border/40 pt-3">
                     {application?.profile_url && <Button size="sm" variant="outline" onClick={() => window.open(application.profile_url!, '_blank', 'noopener,noreferrer')}><Eye className="mr-1.5 size-3.5" />View Profile</Button>}
-                    <Button size="sm" variant="outline" disabled={!resumeUrl} onClick={() => resumeUrl && window.open(resumeUrl, '_blank', 'noopener,noreferrer')}><Eye className="mr-1.5 size-3.5" />View Resume</Button>
-                    <Button size="sm" variant="outline" disabled={!resumeUrl} onClick={downloadResume}><Download className="mr-1.5 size-3.5" />Download Resume</Button>
+                    <Button size="sm" variant="outline" disabled={!resumeUrl || resume.busy} onClick={() => resumeUrl && void resume.open(resumeTarget, 'buttons')}><Eye className="mr-1.5 size-3.5" />View Resume</Button>
+                    <Button size="sm" variant="outline" disabled={!resumeUrl || resume.busy} onClick={downloadResume}><Download className="mr-1.5 size-3.5" />Download Resume</Button>
                   </div>
+                  {resume.messageAt('buttons') && <p role="alert" className="text-right text-xs text-foreground">{resume.messageAt('buttons')}</p>}
                 </div>
               ) : (
                 /* The hiring rounds and the shortlist decision do not wait for the AI's reading of the CV: a candidate with no screening result still has tests and a decision. */

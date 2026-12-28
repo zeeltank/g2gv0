@@ -10,7 +10,7 @@ import { failure, myTalentScreen, ok, type Call } from './my-talent-kit'
  *
  * EXPECTED, written before the assertions:
  *   header      the candidate and the role, the interview's facts (when, how long, where, how, the link, the instructions for the panel)
- *   counts      "1 of 3 scorecards are in." and how many are more than a day late
+ *   counts      "1 of 3 scorecards are in." and how many are overdue (not "more than a day late": the organisation sets how late is overdue)
  *   people      each person with where they stand IN WORDS (Submitted, Draft saved, Not asked, Not submitted), an outside guest named as one, the reason somebody was excused, and ONE action that
  *               fits: Send back (asks first), Excuse, or Ask again
  *   matrix      criteria down the side and the interviewers across the top; a person with no scorecard is "No scorecard"; a draft shows that one is saved and NEVER a word of it
@@ -110,11 +110,12 @@ describe('the HR debrief', () => {
     assert.deepEqual(asked(screen).filter((call) => call.startsWith('GET')), ['GET /interview-schedules/71/brief'])
   })
 
-  it('says how many scorecards are in and how many are more than a day late', async () => {
+  it('says how many scorecards are in and how many are overdue (the organisation sets how late is overdue: Master Setup > Interview rules)', async () => {
     const screen = await openDebrief()
 
     assert.match(text(screen), /1 of 3 scorecards are in\./)
-    assert.match(text(screen), /1 scorecard is more than a day late\./)
+    assert.match(text(screen), /1 scorecard is overdue\./)
+    assert.doesNotMatch(text(screen), /more than a day late/)
   })
 
   it('lists every person with where they stand in words, the guest as one, and the reason somebody was excused', async () => {
