@@ -79,7 +79,7 @@ export interface PendingChange {
   sample_ids: number[]
 }
 
-export type EngineStatus = 'answered' | 'need_info' | 'needs_approval' | 'open_screen' | 'suggest' | 'cannot' | 'failed' | 'task'
+export type EngineStatus = 'answered' | 'need_info' | 'needs_approval' | 'open_screen' | 'suggest' | 'cannot' | 'failed' | 'task' | 'role_tasks' | 'role_agents' | 'choose_agent'
 
 export interface EngineReport {
   status: EngineStatus
@@ -99,6 +99,12 @@ export interface EngineReport {
   qa?: QaReport
   /** A general agent working on the requirement. */
   task?: TaskState
+  /** "Do the tasks of a job role": every task worked on and reported as completed / partly done / not done. */
+  role_tasks?: RoleTasksRun
+  /** "Make an agent from a job role": the roles with their readiness, to pick one from. */
+  role_agents?: RoleAgentList
+  /** The agents that already fit the requirement, to pick from before any work starts. */
+  agent_choice?: AgentChoice
   change?: PendingChange
   /** Present when the requirement is about making courses from a module's own records (skills, competencies). */
   course_automation?: CourseAutomationPlan
@@ -108,6 +114,81 @@ export interface EngineReport {
   next?: string
 }
 
+export interface RoleTask {
+  n: number
+  function: string
+  task: string
+  status: 'queued' | 'completed' | 'partly' | 'not_done'
+  deliverable: string
+  reason: string
+  /** Why a task was not done: the data is not there, it needs a person, or it needs another system. */
+  blocker: '' | 'not_enough_data' | 'needs_person' | 'needs_system'
+  /** The data of this organisation that was read for the task. */
+  data: { source: string; total: number }[]
+}
+
+export interface RoleTasksRun {
+  id: string
+  status: 'working' | 'paused' | 'done'
+  message: string
+  role: { id: number; name: string; department: string | null }
+  total_tasks: number
+  tasks: RoleTask[]
+  counts: { completed: number; partly: number; not_done: number; queued: number; total: number }
+  note: string
+}
+
+export interface AgentOption {
+  key: string
+  name: string
+  purpose: string
+  module: string
+  kind: string
+  active: boolean
+  why_not: string | null
+  last_run: { at: string; status: string } | null
+  matched: string[]
+}
+
+export interface AgentChoice {
+  requirement: string
+  agents: AgentOption[]
+}
+
+export interface RoleCandidate {
+  id: number
+  name: string
+  department: string | null
+  checks: { description: boolean; tasks: boolean; skills: boolean; tools: boolean }
+  score: number
+  ready: boolean
+  missing: string[]
+  counts: { tasks: number; skills: number; agent_tasks: number }
+  agent_id: number | null
+}
+
+export interface RoleAgentList {
+  institute: string | null
+  department: string | null
+  not_ready: number
+  ready: number
+  total: number
+  candidates: RoleCandidate[]
+}
+
+export interface RoleAgentBuilt {
+  id: number
+  key: string
+  name: string
+  role: string
+  department: string | null
+  status: string
+  tools: string[]
+  tasks: number
+  skills: number
+  already_existed: boolean
+}
+
 const BASE = '/orchestration/engine'
 
 export function runEngine(input: {
@@ -115,6 +196,10 @@ export function runEngine(input: {
   module?: string
   answers?: { question: string; answer: string }[]
   build_anyway?: boolean
+  /** An agent that already exists, chosen by the person: the work goes to it. */
+  use_agent?: string
+  /** The person chose to make a new agent instead of using one that exists. */
+  skip_choice?: boolean
 }): Promise<EngineReport> {
   return aiRequest<EngineReport>(`${BASE}/run`, 'POST', input)
 }
@@ -137,4 +222,63 @@ export function approveCourseAutomation(plan: CourseAutomationPlan): Promise<Eng
     language: plan.language,
     run_now: true,
   })
+}
+
+/** Works on the next few tasks of a job-role run; the screen calls this while it says "working". */
+export function continueRoleTasks(id: string): Promise<RoleTasksRun> {
+  return aiRequest<RoleTasksRun>(`${BASE}/role-tasks/${encodeURIComponent(id)}/continue`, 'POST', {})
+}
+
+/** The person picked a job role: its draft agent is built from the role's own data. */
+export function buildRoleAgent(jobRoleId: number): Promise<RoleAgentBuilt> {
+  return aiRequest<RoleAgentBuilt>(`${BASE}/role-agent`, 'POST', { job_role_id: jobRoleId })
+}
+
+export interface MyRoleAgent {
+  id: number
+  job_role_id: number
+  key: string
+  name: string
+  description: string
+  department: string
+  tools: string[]
+  status: string
+  created_at: string | null
+}
+
+/** Every agent made from a job role in the signed-in organisation. */
+export function listRoleAgents(): Promise<{ agents: MyRoleAgent[] }> {
+  return aiRequest<{ agents: MyRoleAgent[] }>(`${BASE}/role-agents`, 'GET')
+}
+
+/** The agent is given its job: every task of its role, worked on and reported as completed / partly done / not done. */
+export function startRoleAgentTasks(agentId: number): Promise<RoleTasksRun> {
+  return aiRequest<RoleTasksRun>(`${BASE}/role-agent/${agentId}/tasks`, 'POST', {})
+}
+
+/** The agent is given a request in plain words; it works with the application's own APIs and asks before any change. */
+export function startRoleAgentWork(agentId: number, request: string): Promise<TaskState> {
+  return aiRequest<TaskState>(`${BASE}/role-agent/${agentId}/work`, 'POST', { request })
+}
+
+/** The person's yes to switching a job-role agent on (active) or pausing it. */
+export function setRoleAgentActive(agentId: number, active: boolean): Promise<{ id: number; key: string; name: string; status: string }> {
+  return aiRequest(`${BASE}/role-agent/${agentId}/status`, 'POST', { active })
+}
+
+/** Opens a finished or running job-role run again, by its id. */
+export function getRoleTasksRun(id: string): Promise<RoleTasksRun> {
+  return aiRequest<RoleTasksRun>(`${BASE}/role-tasks/${encodeURIComponent(id)}`, 'GET')
+}
+
+export interface RoleRunSummary {
+  id: string
+  at: string
+  status: 'working' | 'paused' | 'done'
+  counts: RoleTasksRun['counts']
+}
+
+/** The runs a job-role agent has already made, newest first. */
+export function listRoleAgentRuns(agentId: number): Promise<{ runs: RoleRunSummary[] }> {
+  return aiRequest<{ runs: RoleRunSummary[] }>(`${BASE}/role-agent/${agentId}/runs`, 'GET')
 }

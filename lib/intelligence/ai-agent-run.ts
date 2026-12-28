@@ -49,6 +49,7 @@ export function runAgent<T = Record<string, unknown>>(
   agent: string,
   context: Record<string, unknown> = {},
   module = 'lms',
+  product = 'g2g',
 ): Promise<AgentRunOutcome<T>> {
-  return aiRequest('/orchestration/agent/run', 'POST', { agent, product: 'g2g', module, context })
+  return aiRequest('/orchestration/agent/run', 'POST', { agent, product, module, context })
 }
