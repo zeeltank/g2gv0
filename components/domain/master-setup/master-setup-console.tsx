@@ -19,6 +19,7 @@ import { designationGradesKind } from './designation-grades-form'
 import { documentNumbersKind } from './document-numbers-form'
 import { documentRetentionKind } from './document-retention-form'
 import { hiringStagesKind } from './hiring-stages-form'
+import { interviewRulesKind } from './interview-rules-form'
 import { leavePolicyKind } from './leave-policy-form'
 import { lossReasonsKind } from './loss-reasons-form'
 import { outreachLimitsKind } from './outreach-limits-form'
@@ -46,6 +47,7 @@ const OPENERS: Readonly<Record<string, Opener>> = {
   'performance.rating_scale': opener(ratingScaleKind),
   'capability.credential_reminders': opener(credentialRemindersKind),
   'talent.hiring_stages': opener(hiringStagesKind),
+  'talent.interview_rules': opener(interviewRulesKind),
   'crm.outreach_limits': opener(outreachLimitsKind),
   'crm.document_numbers': opener(documentNumbersKind),
   'crm.sales_terms': opener(salesTermsKind),

@@ -490,6 +490,18 @@ export const COPY = {
   outreachExampleOpen: (time: string) => `At ${time} a message can be sent.`,
   outreachExampleHeld: (time: string, until: string | null) => (until ? `At ${time} a message waits until ${until}.` : `At ${time} a message is not sent.`),
 
+  // Interview rules: how interview scorecards are asked for, read and changed, how reminders are paced, and how long an outside guest can open an interview. The label and the help of each
+  // setting are the server's own words for it; what is here is what the screen adds.
+  interviewGroupScorecards: 'Scorecards',
+  interviewGroupReminders: 'Reminders',
+  interviewGroupGuests: 'Outside guests',
+  interviewBoundsHint: (min: number, max: number) => `Use a whole number from ${min} to ${max}.`,
+  interviewUnit: (unit: string | null, count: number) => (unit === null || unit === '' ? '' : count === 1 ? unit.replace(/s$/, '') : unit),
+  interviewAlwaysWarning: "Everyone on the panel will see each other's ratings before they write their own. That is known to make people copy each other, so the ratings stop being independent.",
+  interviewNothingSaved: 'Nothing is saved yet. Until you save, everyone works with the rules shown here.',
+  interviewNothingToSet: 'Nothing can be set here yet.',
+  interviewSaveNote: 'Scorecards already submitted and reminders already sent are not changed.',
+
   // Document numbers: how invoices, quotes and sales orders are numbered, a random code or the organisation's own numbered series
   numberingModeLabel: 'Numbering',
   numberingRandom: 'Random code',
