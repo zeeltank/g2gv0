@@ -17,6 +17,7 @@ import type {
   CandidateReportApi, ShortlistDecisionPayload, ShortlistDecisionResultApi, PendingInterviewApi,
 } from '@/types/recruitment'
 import type { InterviewTransport, ParticipantAction } from '@/types/my-interviews'
+import type { AssessmentComparisonApi, AssessmentRankingApi } from '@/types/recruitment' // slice S7A
 import { interviewDebriefService } from './interview-debrief'
 
 function contextParams(extra?: Record<string, string>) {
@@ -634,4 +635,28 @@ export const recruitmentService = {
       contextParams(params?.q ? { q: params.q } : undefined),
     )
   },
+
+  // ---- BEGIN slice S7A (wave 4): the ranking and the comparison -------------------------------------------------------------------------------------------------
+  /**
+   * THE CANDIDATES OF ONE POSTING WHO SAT ITS TESTS, ranked by the composite of their tests (HR, a recruiter, the administrator): rows with the composite, the rank, each test and the decision.
+   *
+   * `null` means "not available here" (a server that has not got the route yet, or a posting it does not know): the screen says so quietly and does not offer Try again. A refusal (403) and any
+   * other failure are thrown, so the screen can say it.
+   */
+  async getAssessmentRanking(jobId: LaravelId): Promise<AssessmentRankingApi | null> {
+    try {
+      const result = await apiClient.get<{ status: number; data: AssessmentRankingApi | null }>('/talent/assessment/ranking', contextParams({ job_id: String(jobId) }))
+      return result.data ?? null
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) return null
+      throw cause
+    }
+  },
+
+  /** TWO TO FIVE CANDIDATES OF ONE POSTING side by side. The server's own sentence is thrown when it refuses (fewer than two, more than five, two postings, somebody not found). */
+  async compareAssessmentCandidates(applicationIds: ReadonlyArray<number>): Promise<AssessmentComparisonApi> {
+    const result = await apiClient.get<{ status: number; data: AssessmentComparisonApi }>('/talent/assessment/compare', contextParams({ ids: applicationIds.join(',') }))
+    return result.data
+  },
+  // ---- END slice S7A ----
 }

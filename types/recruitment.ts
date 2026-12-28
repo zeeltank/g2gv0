@@ -931,3 +931,120 @@ export interface ShortlistDecisionResultApi {
   moved: boolean
   stage: string | null
 }
+
+// ---- BEGIN slice S7A (Talent interviewer programme, wave 4, 26 Dec 2026): the composite, the ranking and the comparison -------------------------------------------
+// GET /talent/assessment/ranking?job_id= and GET /talent/assessment/compare?ids= (HR, a recruiter, the administrator). The server does every sum; nothing here is computed on this side.
+
+/** Why a test is not part of a candidate's composite: the server's four words. */
+export type CompositeMissingReason = 'not_sent' | 'in_progress' | 'awaiting_marks' | 'no_result'
+
+export interface CompositePartApi {
+  round_no: number
+  name: string
+  percent: number
+  weight: number
+}
+
+export interface CompositeMissingApi {
+  round_no: number
+  name: string
+  reason: CompositeMissingReason
+}
+
+/** The composite of one candidate's tests: SUM(percent x weight) / SUM(weight) over the tests that were decided. `percent` is null (never 0) when none was. */
+export interface CompositeApi {
+  percent: number | null
+  /** Every test of the role's plan is decided. Only a complete candidate is given a rank. */
+  complete: boolean
+  parts: CompositePartApi[]
+  missing: CompositeMissingApi[]
+  /** The sum in words with the numbers: `(Aptitude 80% x 1 + Reasoning 100% x 2) / 3 = 93.3%`. */
+  formula: string
+}
+
+export interface RankingRoundApi {
+  round_no: number
+  name: string
+  state: 'invited' | 'started' | 'submitted' | 'graded'
+  band: ReportBand
+  /** TRI-STATE: passed, not passed, and NULL for "not decided yet". */
+  qualified: boolean | null
+  percent: number | null
+  pass_percent: number | null
+  weight: number
+  attempt_no: number
+}
+
+/** A column of the table: one test of the posting's job role. A test candidates sat that the plan no longer has comes with `in_plan: false`. */
+export interface RankingTestApi {
+  round_no: number
+  name: string
+  weight: number
+  pass_percent: number | null
+  in_plan: boolean
+}
+
+export interface RankingRowApi {
+  application_id: number
+  candidate: string
+  status: string | null
+  /** The organisation's own word for the board stage. */
+  stage: string
+  /** NULL: not ranked (a test is still to do). Ties share a rank (1, 1, 3). */
+  rank: number | null
+  tied: boolean
+  composite: CompositeApi
+  rounds: RankingRoundApi[]
+  /** NULL on a server that has not got the decision columns. */
+  verdict: { value: ShortlistDecision | null; label: string } | null
+}
+
+export interface AssessmentRankingJobApi {
+  id: number
+  title: string
+  jobrole_id: number | null
+}
+
+export interface AssessmentRankingApi {
+  job: AssessmentRankingJobApi
+  tests: RankingTestApi[]
+  rows: RankingRowApi[]
+  summary: { candidates: number; ranked: number; not_ranked: number }
+  /** Every candidate of the posting who sat a test; `rows` is cut at `limit` (500) and `truncated` says so. */
+  total: number
+  limit: number
+  truncated: boolean
+}
+
+export interface CompareCompetencyApi {
+  competency_id: number
+  name: string
+  required_level: number | null
+  /** NULL: the candidate was not measured on it. */
+  level: number | null
+  gap: number | null
+  mandatory: boolean
+}
+
+/** The interview side of a candidate as counts only, never a word of a scorecard. */
+export interface CompareInterviewsApi {
+  count: number
+  scorecards_in: number
+  recommendations: { strong_yes: number; yes: number; no: number; strong_no: number }
+}
+
+export interface CompareCandidateApi extends RankingRowApi {
+  /** The same competencies in the same order for every candidate of the comparison. */
+  competencies: CompareCompetencyApi[]
+  interviews: CompareInterviewsApi
+}
+
+export interface AssessmentComparisonApi {
+  job: AssessmentRankingJobApi
+  tests: RankingTestApi[]
+  /** In the order of the ranking. */
+  candidates: CompareCandidateApi[]
+  /** How many candidates of the posting are ranked (a rank reads "2 of 7"). */
+  ranked: number
+}
+// ---- END slice S7A ----

@@ -43,6 +43,7 @@ import { recruitmentService } from '@/services/talent/recruitment'
 import { CandidateAssessmentBlock } from '@/components/domain/talent/recruitment/candidate-assessment-block'
 import { AssessmentPaperEditor } from '@/components/domain/talent/recruitment/assessment-paper-editor'
 import { AssessmentPlanCard } from '@/components/domain/talent/recruitment/assessment-plan-card'
+import { AssessmentRanking } from '@/components/domain/talent/recruitment/assessment-ranking'
 import { AssessmentTestDialog } from '@/components/domain/talent/recruitment/assessment-test-dialog'
 import { FIT_HELP, fitText, pagerText, postingsLine, roleGuidance, templateStrategyLine } from '@/components/domain/talent/recruitment/assessment-format'
 import { AssessmentRolePicker } from '@/components/domain/talent/recruitment/assessment-role-picker'
@@ -197,7 +198,7 @@ function shortDate(value: string | null) {
 }
 
 export function CmCandidateAssessments() {
-  const [view, setView] = useState<'results' | 'templates'>('results')
+  const [view, setView] = useState<'results' | 'templates' | 'ranking'>('results')
   const { confirm, confirmDialog } = useConfirm()
 
   /* -- Report -- */
@@ -514,6 +515,7 @@ export function CmCandidateAssessments() {
       <div role="group" aria-label="Candidate assessment views" className="flex items-center gap-1 rounded-lg bg-muted/40 p-1 self-start">
         {([
           ['results', 'Results', rows.length],
+          ['ranking', 'Ranking', null],
           ['templates', 'Exam templates', blueprints.length],
         ] as const).map(([id, label, count]) => (
           <button
@@ -529,12 +531,14 @@ export function CmCandidateAssessments() {
             )}
           >
             {label}
-            <span className="text-xs font-normal tabular-nums text-muted-foreground">{count}</span>
+            {count !== null && <span className="text-xs font-normal tabular-nums text-muted-foreground">{count}</span>}
           </button>
         ))}
       </div>
 
-      {view === 'results' ? (
+      {view === 'ranking' ? (
+        <AssessmentRanking />
+      ) : view === 'results' ? (
         <>
           {/* ── Tiles. Counted server-side over the SAME filtered set as the
                  table, so narrowing the filters narrows these too. ─────── */}
