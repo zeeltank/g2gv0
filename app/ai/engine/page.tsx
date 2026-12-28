@@ -13,6 +13,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { TaskPanel } from './task-panel'
+import { JobRoleTasks } from './job-role-tasks'
 import { listTaskAgents, startTask, type TaskAgent } from '@/lib/intelligence/ai-task'
 import { AlertTriangle, ArrowLeft, Bot, Check, Cpu, Loader2, ShieldCheck, X } from 'lucide-react'
 
@@ -55,14 +56,14 @@ function Engine() {
     listTaskAgents().then((r) => setAgents(r.agents)).catch(() => setAgents([]))
   }, [report])
 
-  async function reuse(agent: TaskAgent) {
-    const text = requirement.trim() || agent.requirement
+  /** Starts the task agent directly, with a saved agent's tools or with a job role's tasks. */
+  async function runTask(text: string, agentId?: string) {
     setBusy('run')
     setError('')
     setReport(null)
     try {
-      const task = await startTask(text, agent.id)
-      setReport({ status: 'task', message: '', module: '', steps: [], agents: [], agent_summary: { existing: 1, new: 0 }, model: { calls: 0, used: [] }, seconds: 0, task })
+      const task = await startTask(text, agentId)
+      setReport({ status: 'task', message: '', module: '', steps: [], agents: [], agent_summary: { existing: agentId ? 1 : 0, new: agentId ? 0 : 1 }, model: { calls: 0, used: [] }, seconds: 0, task })
     } catch (e) {
       setError(describeAiError(e))
     } finally {
@@ -215,6 +216,8 @@ function Engine() {
         </div>
       )}
 
+      <JobRoleTasks disabled={busy !== ''} onStart={(text) => void runTask(text)} />
+
       {agents.length > 0 && (
         <div className="mt-4 rounded-lg border border-border bg-card p-4">
           <h2 className="text-sm font-semibold text-foreground">Your agents</h2>
@@ -222,7 +225,7 @@ function Engine() {
             {agents.map((a) => (
               <li key={a.id} className="flex items-start justify-between gap-3 text-sm">
                 <span><span className="font-medium text-foreground">{a.name}</span><br /><span className="text-xs text-muted-foreground">{a.requirement}</span></span>
-                <button type="button" disabled={busy !== ''} onClick={() => reuse(a)} className="shrink-0 rounded-md border border-border px-3 py-1 text-xs hover:bg-muted">Use again</button>
+                <button type="button" disabled={busy !== ''} onClick={() => void runTask(requirement.trim() || a.requirement, a.id)} className="shrink-0 rounded-md border border-border px-3 py-1 text-xs hover:bg-muted">Use again</button>
               </li>
             ))}
           </ul>
