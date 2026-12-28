@@ -13,7 +13,9 @@ import {
   ANSWERS_NOTICE,
   CareersError,
   formatDeadline,
+  paperWaitsForStart,
   testPlace,
+  type AssessmentQuestion,
   type CandidateAssessment,
 } from '@/lib/careers-api'
 import { AssessmentStartScreen } from '@/components/domain/talent/candidate-assessment/assessment-start-screen'
@@ -24,6 +26,20 @@ import { settleWithin } from '@/lib/talent/assessment-signals'
 
 /** What is said when Start could not be pressed through (no connection): the server's own sentence is used when it sent one. */
 const START_FAILED_SENTENCE = 'The test could not be started. Check your connection and try again.'
+
+/** What is said when the clock was started but the paper that goes with it did not arrive (Start can be pressed again: the server starts the clock once, and gives the same times). */
+const PAPER_FAILED_SENTENCE = 'The test has started, but the questions could not be loaded. Check your connection and press Start again. The time keeps running.'
+
+/** The answers the server already holds, by question, so reopening the link restores the sitting rather than showing a blank paper. */
+function seedAnswers(questions: AssessmentQuestion[]): Record<number, PaperAnswer> {
+  const seeded: Record<number, PaperAnswer> = {}
+  for (const q of questions) {
+    if (q.answer) {
+      seeded[q.id] = q.format === 'mcq' ? { selectedOption: q.answer } : { text: q.answer }
+    }
+  }
+  return seeded
+}
 
 /** How long a hint on its way may hold up Submit (a hint that hangs must never cost the candidate their hand-in). */
 const SIGNAL_FLUSH_WAIT_MS = 1500
@@ -68,6 +84,14 @@ const SIGNAL_FLUSH_WAIT_MS = 1500
  * accepts a hand-in whatever the clock says, and an answer that the server refuses
  * for being late is never thrown away from the screen. If the hand-in cannot go
  * (no connection) the paper stays and "Try again" is offered.
+ *
+ * A timed test sends NO QUESTION until Start is pressed (`question_count` says how many
+ * there are, `questions` is empty), so the paper cannot be read in the browser's network
+ * tab and answered from elsewhere before the clock runs. Pressing Start starts the clock
+ * and then asks the server for the paper (and whatever was saved of it). If that second
+ * call fails the Start screen stays, says so, and Start can be pressed again: the server
+ * starts the clock once and answers the same times. An older server sends the questions
+ * with the page, and then nothing is asked for.
  *
  * An older server sends none of the new keys (`started`, `deadline_at`, ...): then
  * there is no Start screen, no countdown, no live region and no hint is sent, and the
@@ -133,13 +157,7 @@ export default function CandidateAssessmentPage({
         setLoadError(null)
         // Seed from what the server already holds, so reopening the link
         // restores the sitting rather than showing a blank paper.
-        const seeded: Record<number, PaperAnswer> = {}
-        for (const q of data.questions) {
-          if (q.answer) {
-            seeded[q.id] = q.format === 'mcq' ? { selectedOption: q.answer } : { text: q.answer }
-          }
-        }
-        setAnswers(seeded)
+        setAnswers(seedAnswers(data.questions))
         // A test that has started and has a deadline (a reload, a second device) takes up its clock at once.
         if (data.started === true && data.deadline_at) applyClock(data.deadline_at, data.server_time, data.seconds_remaining)
       })
@@ -206,19 +224,28 @@ export default function CandidateAssessmentPage({
     [persist],
   )
 
-  /** Start: the server starts the clock (once), and the paper is drawn. */
+  /** Start: the server starts the clock (once), the paper is asked for when the server kept it back until now, and the paper is drawn. */
   async function start() {
     if (!paper || startingRef.current) return
     startingRef.current = true
     setStarting(true)
     setStartError(null)
+    // Did the server start the clock? Then a failure after that is about the paper and not about Start, and pressing Start again is safe (it starts nothing twice and answers the same times).
+    let clockStarted = false
     try {
       const result = await assessmentApi.start(token)
+      clockStarted = true
+      // A timed test sends no question before Start: the paper comes now, with whatever the server already holds of it. An older server sent it with the page, and nothing is asked for.
+      const drawn = paperWaitsForStart(paper) ? await assessmentApi.show(token) : null
+      // the server says there are questions and still sends none: an empty paper with a Submit button is never drawn
+      if (drawn && paperWaitsForStart(drawn)) throw new Error('The paper did not come with Start.')
       focusFirstQuestion.current = true
+      if (drawn) setAnswers(seedAnswers(drawn.questions))
       setPaper((current) =>
         current
           ? {
               ...current,
+              ...(drawn ? { questions: drawn.questions, total_marks: drawn.total_marks, question_count: drawn.question_count } : {}),
               started: true,
               started_at: result.started_at,
               deadline_at: result.deadline_at,
@@ -232,6 +259,9 @@ export default function CandidateAssessmentPage({
       if (cause instanceof CareersError && cause.status === 410) {
         // a link that ended: the same one sentence as every other dead link
         setLoadError(cause.message)
+      } else if (clockStarted) {
+        // the clock runs and the paper did not come: say so, and keep the button (the Start screen stays until the paper is in hand)
+        setStartError(PAPER_FAILED_SENTENCE)
       } else {
         setStartError(cause instanceof CareersError ? cause.message : START_FAILED_SENTENCE)
       }

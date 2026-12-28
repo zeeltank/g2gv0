@@ -3,14 +3,14 @@
 import { useEffect, useRef } from 'react'
 import { Clock3, FileText, Loader2, Save, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ANSWERS_NOTICE, formatDeadline, testPlace, type CandidateAssessment } from '@/lib/careers-api'
+import { ANSWERS_NOTICE, formatDeadline, questionCountOf, testPlace, type CandidateAssessment } from '@/lib/careers-api'
 import { minutesWord } from '@/lib/talent/assessment-clock'
 
 /**
  * THE START SCREEN of the candidate's page (Talent interviewer programme, wave 4, slice S7b, 28 Dec 2026).
  *
  * Shown when the server says the test has NOT been started (`started: false`): what the test is, how long it is, what happens when the time is up, what the page records and why, and one
- * button. The clock starts when the candidate presses Start, and the server keeps it. The questions are not drawn here.
+ * button. The clock starts when the candidate presses Start, and the server keeps it. The questions are not drawn here (and a timed test does not even send them until Start is pressed).
  *
  * Plain words, no exclamation marks. Focus lands on the heading when the screen appears (a keyboard or screen-reader user starts reading from the top); the page moves it to the first
  * question after Start. An older server never says `started`, and then this screen is never drawn.
@@ -54,7 +54,8 @@ export function AssessmentStartScreen({
 
   const place = testPlace(paper.round)
   const timed = typeof paper.time_limit_minutes === 'number' && paper.time_limit_minutes > 0
-  const count = paper.questions.length
+  // the server's own count: a timed test sends no question before Start (they are asked for when Start is pressed)
+  const count = questionCountOf(paper)
   const open = formatDeadline(paper.expires_at)
 
   return (
