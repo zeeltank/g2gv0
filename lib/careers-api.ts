@@ -239,7 +239,12 @@ export type CandidateAssessment = {
   /** The server's own "now" (ISO-8601 UTC), so a browser with a wrong clock can correct itself. */
   server_time?: string
   // ---- END slice S7B ----
-  /** In THIS sitting's own order: every candidate of a test sits the same paper, in an order of their own. */
+  /**
+   * How many questions the paper has, whether or not they came with this answer. A timed test that has not been started comes with NO question (`questions` is empty) and this number, so the
+   * Start screen can say "N questions"; the paper is asked for again after Start. Absent from an older server, which always sends the questions.
+   */
+  question_count?: number
+  /** In THIS sitting's own order: every candidate of a test sits the same paper, in an order of their own. Empty before Start for a timed test (see `question_count`). */
   questions: AssessmentQuestion[]
 }
 
@@ -260,6 +265,16 @@ export type AssessmentSignalType = 'left_page' | 'pasted'
 /** "Test 2 of 3", or null when the test is not part of a plan. */
 export function testPlace(round: CandidateAssessment['round']): string | null {
   return round ? `Test ${round.no} of ${Math.max(round.total, round.no)}` : null
+}
+
+/** How many questions the paper has: the server's own count when it sends one (it sends no question before Start), else what came. */
+export function questionCountOf(paper: Pick<CandidateAssessment, 'question_count' | 'questions'>): number {
+  return typeof paper.question_count === 'number' ? paper.question_count : paper.questions.length
+}
+
+/** Does the server keep the paper back until Start (it says there are questions and sent none)? An older server sends them with the page, and then this is false. */
+export function paperWaitsForStart(paper: Pick<CandidateAssessment, 'question_count' | 'questions'>): boolean {
+  return paper.questions.length === 0 && typeof paper.question_count === 'number' && paper.question_count > 0
 }
 
 /** What every candidate is told above their answers (India's DPDP rules: say what the answers are for, and how to have them corrected or deleted). */

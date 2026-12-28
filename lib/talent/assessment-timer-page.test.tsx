@@ -9,6 +9,9 @@
  *     the time, what happens when the time is up, what is recorded and that it is a hint, and the notice; for an untimed test the marks and "no time limit"; the questions are NOT drawn;
  *     focus is on the heading; Start asks the server once (a second press does nothing), the paper is drawn and focus is on the first question; a failed Start says why and keeps the button;
  *     a link that ended says the one sentence of every dead link;
+ *   - THE PAPER COMES WITH START: a timed test sends no question before Start (the server's count says "4 questions"); the paper is asked for only after the server says the clock runs, comes back
+ *     with what was saved, a failed ask keeps the Start screen and says so (the next press brings it), a link that ended says the one sentence of every dead link, an empty paper is never drawn,
+ *     and an older server that sends the questions with the page is asked for nothing more;
  *   - THE COUNTDOWN follows the server's clock: right with a browser clock five hours wrong, right again after a jump, picks up more time given by HR when the server is asked again (every
  *     3 minutes, and when the tab is shown again), and does not exist for an untimed test, for a test that was already running before the server kept time, or for an older server;
  *   - THE LIVE REGION says "5 minutes left", "1 minute left" and "Time is up. Your answers are being submitted." once each, and is not drawn for an older server;
@@ -307,6 +310,122 @@ describe('the Start screen', () => {
     await t.pass(10 * MINUTE)
     assert.equal(badge(t), null)
     assert.equal(t.calls.shows, 1, 'no clock to ask the server about')
+  })
+})
+
+// ── the paper comes with Start ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A server that keeps the paper back until Start: it says how many questions there are and sends none. */
+const held = (extra: Record<string, unknown> = {}) => notStarted({ questions: [], question_count: 4, ...extra })
+
+const PAPER_FAILED = 'The test has started, but the questions could not be loaded. Check your connection and press Start again. The time keeps running.'
+
+describe('the paper comes with Start', () => {
+  it('says how many questions there are from the server\'s count, draws none, and asks for the paper only after the server says the clock runs', async () => {
+    const gate = new Held<typeof STARTED>()
+    const t = await mountPage({ data: held(), laterShows: [running()], start: () => gate.promise })
+
+    assert.equal(t.k.one('[data-testid="start-facts"]')?.textContent?.replace(/\s+/g, ' '), '4 questions · 20 marks in total · open until 30 Dec 2026')
+    assert.ok(!text(t).includes('Question number'), 'no question is on the page')
+    assert.equal(t.k.all('input[type="radio"], textarea').length, 0)
+    assert.equal(t.calls.shows, 1)
+
+    await t.k.click(startButton(t)!)
+    await t.settle()
+    assert.equal(t.calls.starts, 1)
+    assert.equal(t.calls.shows, 1, 'the paper is not asked for before the server says the clock runs')
+
+    await t.k.act(async () => { gate.resolve(STARTED) })
+    await t.settle()
+
+    assert.equal(t.calls.shows, 2, 'and it is asked for once, straight after')
+    assert.equal(t.k.one('[data-testid="start-screen"]'), null)
+    assert.ok(text(t).includes('Question number 4') && text(t).includes('Written question 3'), 'the paper is drawn')
+    assert.equal(badge(t), '30:00')
+    assert.equal(t.k.one('[data-testid="start-error"]'), null)
+    const first = t.k.one('input[type="radio"], textarea')
+    assert.ok(first && hasFocus(t, first), 'focus is on the first question')
+  })
+
+  it('brings back what was saved with the paper: a pick and a written answer are restored and the count of unanswered questions is right', async () => {
+    const t = await mountPage({
+      data: held(),
+      laterShows: [running({ questions: [mcq(4, 'Right'), written(3, 'half a sentence'), mcq(2), mcq(1)] })],
+    })
+
+    await press(t)
+
+    const checked = (t.k.all('input[type="radio"]') as HTMLInputElement[]).filter((r) => r.checked).map((r) => r.value)
+    assert.deepEqual(checked, ['Right'], 'the pick of question 4 is restored')
+    assert.equal((t.k.one('textarea') as HTMLTextAreaElement).value, 'half a sentence')
+    assert.ok(text(t).includes('2 question(s) unanswered'))
+  })
+
+  it('says so when the paper did not come after Start, keeps the Start screen and the button, and the next press brings it', async () => {
+    const t = await mountPage({ data: held(), laterShows: [new Error('offline'), running()] })
+
+    await press(t)
+    assert.equal(t.calls.starts, 1)
+    assert.equal(t.k.one('[data-testid="start-error"]')?.textContent, PAPER_FAILED)
+    assert.equal(t.k.one('[data-testid="start-error"]')?.getAttribute('role'), 'alert')
+    assert.ok(t.k.one('[data-testid="start-screen"]'), 'the Start screen stays')
+    assert.ok(startButton(t) && !startButton(t)!.disabled, 'the button is there to press again')
+    assert.ok(!text(t).includes('Submit assessment'))
+    assert.equal(badge(t), null)
+
+    await press(t)
+    assert.equal(t.calls.starts, 2, 'Start is pressed again (the server answers the same times)')
+    assert.equal(t.calls.shows, 3)
+    assert.equal(t.k.one('[data-testid="start-screen"]'), null)
+    assert.ok(text(t).includes('Question number 4'))
+    assert.equal(badge(t), '30:00')
+  })
+
+  it('prints the one sentence of every dead link when the link ended between Start and the paper', async () => {
+    const { CareersError } = require('../../lib/careers-api') as typeof import('../../lib/careers-api')
+    const t = await mountPage({ data: held(), laterShows: [new CareersError('This assessment link has expired.', 410, undefined, 'expired')] })
+
+    await press(t)
+    assert.ok(text(t).includes('This link cannot be opened'))
+    assert.ok(text(t).includes('This assessment link has expired.'))
+    assert.equal(t.k.one('[data-testid="start-screen"]'), null)
+  })
+
+  it('never draws an empty paper: a server that still sends no question after Start gets the same sentence and keeps the Start screen', async () => {
+    const t = await mountPage({ data: held(), laterShows: [running({ questions: [], question_count: 4 })] })
+
+    await press(t)
+    assert.equal(t.k.one('[data-testid="start-error"]')?.textContent, PAPER_FAILED)
+    assert.ok(t.k.one('[data-testid="start-screen"]'))
+    assert.ok(!text(t).includes('Submit assessment'))
+  })
+
+  it('asks for nothing more after Start when the paper came with the page (an older server)', async () => {
+    const t = await mountPage({ data: notStarted() })
+
+    await press(t)
+    assert.equal(t.calls.shows, 1, 'no second call')
+    assert.ok(text(t).includes('Question number 4'))
+    assert.equal(t.k.one('[data-testid="start-screen"]'), null)
+  })
+})
+
+describe('the two helpers of the paper', () => {
+  it('count the questions the server says the paper has, else the ones that came', () => {
+    const { questionCountOf } = require('../../lib/careers-api') as typeof import('../../lib/careers-api')
+
+    assert.equal(questionCountOf({ question_count: 4, questions: [] }), 4)
+    assert.equal(questionCountOf({ questions: [mcq(1), mcq(2)] as never }), 2, 'an older server sends no count')
+    assert.equal(questionCountOf({ question_count: 0, questions: [] }), 0)
+  })
+
+  it('say the paper waits for Start only when the server says there are questions and sent none', () => {
+    const { paperWaitsForStart } = require('../../lib/careers-api') as typeof import('../../lib/careers-api')
+
+    assert.equal(paperWaitsForStart({ question_count: 4, questions: [] }), true)
+    assert.equal(paperWaitsForStart({ question_count: 4, questions: [mcq(1)] as never }), false, 'it came')
+    assert.equal(paperWaitsForStart({ questions: [] }), false, 'an older server sends no count: nothing to wait for')
+    assert.equal(paperWaitsForStart({ question_count: 0, questions: [] }), false, 'a paper with no question has nothing to ask for')
   })
 })
 
