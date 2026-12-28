@@ -9,22 +9,14 @@ import type { LaravelContext } from '@/lib/laravel-context'
 import { ApiError } from '@/services/core'
 import { opportunitiesService, type ProviderCheck, type ProvidersResponse } from '@/services/signals/opportunities'
 import { Fact, Notice, Surface } from './signals-ui'
+import { SearchProviderSection } from './search-provider-section'
+import { activeProviderLabel, connectionState } from '@/lib/signals/search-provider-model'
 
 type Data = ProvidersResponse['data']
 
 function when(value?: string | null) {
   if (!value) return 'never'
   return new Date(value).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
-/**
- * "Connected" means a real request succeeded. A key merely being present is shown as
- * "Configured, not tested", never as connected.
- */
-function connection(configured: boolean, test: ProviderCheck | null) {
-  if (!configured) return { label: 'Not configured', variant: 'destructive' as const }
-  if (!test) return { label: 'Configured, not tested', variant: 'muted' as const }
-  return test.ok ? { label: 'Connected', variant: 'success' as const } : { label: 'Test failed', variant: 'destructive' as const }
 }
 
 function ProviderCard({
@@ -44,7 +36,7 @@ function ProviderCard({
   canTest: boolean
   onTest: () => void
 }) {
-  const state = connection(configured, test)
+  const state = connectionState(configured, test)
   return (
     <div className="min-w-0 space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -76,7 +68,7 @@ function ProviderCard({
 export function ProviderStatusPanel({ context, canTest, onChanged }: { context: LaravelContext; canTest: boolean; onChanged?: () => void }) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
-  const [testing, setTesting] = useState<'ai' | 'search' | null>(null)
+  const [testing, setTesting] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -90,17 +82,21 @@ export function ProviderStatusPanel({ context, canTest, onChanged }: { context: 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Intentional: load status on mount
   useEffect(() => { void load() }, [load])
 
-  async function test(which: 'ai' | 'search') {
+  const reload = useCallback(async () => {
+    await load()
+    onChanged?.()
+  }, [load, onChanged])
+
+  async function testAi() {
     if (testing) return
-    setTesting(which)
+    setTesting(true)
     try {
-      await opportunitiesService.testProvider(context, which)
-      await load()
-      onChanged?.()
+      await opportunitiesService.testProvider(context, 'ai')
+      await reload()
     } catch (cause) {
       setError(cause instanceof ApiError || cause instanceof Error ? cause.message : 'The test could not be run.')
     } finally {
-      setTesting(null)
+      setTesting(false)
     }
   }
 
@@ -112,39 +108,28 @@ export function ProviderStatusPanel({ context, canTest, onChanged }: { context: 
   return (
     <section aria-label="Connections" className="space-y-3">
       <Surface>
-        <div className="grid divide-y divide-border/60 @3xl:grid-cols-2 @3xl:divide-x @3xl:divide-y-0">
+        <div className="divide-y divide-border/60">
           <ProviderCard
             title="AI provider"
             configured={ai.configured}
             test={ai.last_test}
-            testing={testing === 'ai'}
+            testing={testing}
             canTest={canTest}
-            onTest={() => void test('ai')}
+            onTest={() => void testAi()}
             facts={[
               { label: 'Provider', value: ai.provider_label ?? 'Not selected' },
               { label: 'Model', value: ai.model ?? '—' },
-              { label: 'Status', value: ai.configured ? 'Configured & Verified' : 'Not configured' },
+              { label: 'Status', value: ai.configured ? 'Configured' : 'Not configured' },
             ]}
           />
-          <ProviderCard
-            title="Web search provider"
-            configured={search.configured}
-            test={search.last_test}
-            testing={testing === 'search'}
-            canTest={canTest}
-            onTest={() => void test('search')}
-            facts={[
-              { label: 'Provider', value: search.driver === 'none' ? 'Not selected' : search.driver },
-              { label: 'Status', value: search.configured ? 'Configured & Verified' : 'Not configured' },
-            ]}
-          />
+          <SearchProviderSection context={context} search={search} canTest={canTest} reload={reload} />
         </div>
         <div className="border-t border-border/60 p-4">
           <dl className="grid gap-4 @xl:grid-cols-2 text-xs">
             <Fact label="Daily Schedule">
               {schedule.enabled ? `${schedule.frequency} at ${schedule.time} ${schedule.timezone}` : 'Manual on-demand research'}
             </Fact>
-            <Fact label="Search Engine">Tavily Live Web Discovery</Fact>
+            <Fact label="Search Engine">{activeProviderLabel(search)}</Fact>
           </dl>
         </div>
       </Surface>

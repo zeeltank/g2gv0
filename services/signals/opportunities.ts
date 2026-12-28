@@ -5,6 +5,7 @@
 
 import { apiClient } from '@/services/core'
 import { postRefusing } from '@/services/signals/run-refusal'
+import type { savePayload, SearchProviderId, SearxngSettings } from '@/lib/signals/search-provider-model'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { dataConnectorMockApi, isDataConnectorMockModeEnabled } from '@/lib/signals/data-connectors-mock'
 import type { ProductFilterOption } from '@/services/signal-review/signal-types'
@@ -684,10 +685,23 @@ export interface ProvidersResponse {
     }
     search: {
       driver: string
-      env_keys: string
+      label: string
+      /** 'tenant' = chosen here; 'environment' = the server default; 'unreadable' = a saved choice that cannot be read. */
+      source: 'tenant' | 'environment' | 'unreadable'
+      env_keys: string | null
       key_masked: string | null
       configured: boolean
       last_test: ProviderCheck | null
+      providers: {
+        id: SearchProviderId
+        name: string
+        description: string
+        selected: boolean
+        configured: boolean
+        key_masked: string | null
+        last_test: ProviderCheck | null
+      }[]
+      searxng_settings: SearxngSettings
     }
     schedule: { enabled: boolean; frequency: string; time: string; timezone: string; next_run_at: string | null }
     runtime: {
@@ -1099,8 +1113,12 @@ export const opportunitiesService = {
 
   getProviders: (c: LaravelContext) => apiClient.get<ProvidersResponse>('/signals/providers', base(c)),
 
-  testProvider: (c: LaravelContext, which: 'ai' | 'search') =>
-    apiClient.post<{ status: number; data: ProviderCheck }>(`/signals/providers/${which}/test?${qs(c)}`, {}),
+  /** `provider` tests that search provider's saved settings; without it the active one is tested. */
+  testProvider: (c: LaravelContext, which: 'ai' | 'search', provider?: SearchProviderId) =>
+    apiClient.post<{ status: number; data: ProviderCheck }>(`/signals/providers/${which}/test?${qs(c)}`, provider ? { provider } : {}),
+
+  saveSearchProvider: (c: LaravelContext, body: ReturnType<typeof savePayload>) =>
+    apiClient.put<{ status: number; message: string; data: ProvidersResponse['data']['search'] }>(`/signals/providers/search?${qs(c)}`, body),
 
   getRun: (c: LaravelContext, runId: number) =>
     apiClient.get<{ status: number; data: ResearchRun }>(`/signals/research/runs/${runId}`, base(c)),
