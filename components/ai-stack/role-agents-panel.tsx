@@ -156,7 +156,7 @@ export function MyRoleAgents({ refresh }: { refresh: number }) {
   if (!agents || agents.length === 0) return null
   return (
     <section className="rounded-xl border bg-card p-5 text-sm" data-testid="my-role-agents">
-      <p className="text-base font-semibold">Agents made from job roles ({agents.length})</p>
+      <p className="text-base font-semibold">Agents made by the engine ({agents.length})</p>
       <p className="text-xs text-muted-foreground">Stored with your organisation&apos;s agents. <Link href="/ai/agent-engine" className="text-blue-600 underline">Open all agents</Link></p>
       <ul className="mt-2 divide-y">
         {agents.map((a) => {
@@ -168,15 +168,16 @@ export function MyRoleAgents({ refresh }: { refresh: number }) {
                 <ActivateRoleAgent agentId={a.id} name={a.name} status={a.status} onChanged={(st) => setAgents((list) => (list ?? []).map((x) => (x.id === a.id ? { ...x, status: st } : x)))} />
               </p>
               <p className="text-xs text-muted-foreground">{a.department} · tools: {a.tools.join(', ') || 'none'}{a.created_at ? ` · made ${new Date(a.created_at).toLocaleDateString()}` : ''}</p>
-              {a.job_role_id > 0 && (
+              {a.status !== 'deployed' && <p className="mt-2 text-xs text-amber-800">Switch it on first. It does no work until you do.</p>}
+              {a.status === 'deployed' && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" disabled={busyId !== null} onClick={() => void doTasks(a.id)} className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50">
+                  {a.job_role_id > 0 && <button type="button" disabled={busyId !== null} onClick={() => void doTasks(a.id)} className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50">
                     {mine && <Loader2 className="size-3 animate-spin" />} {mine ? 'Starting…' : "Do the role's tasks"}
-                  </button>
+                  </button>}
                   <button type="button" disabled={busyId !== null} onClick={() => setOpenId(openId === a.id ? null : a.id)} className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50">Give it a request</button>
                 </div>
               )}
-              {openId === a.id && (
+              {openId === a.id && a.status === 'deployed' && (
                 <div className="mt-2 flex gap-2">
                   <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Tell it what you need, in your own words" className="min-w-0 flex-1 rounded-md border bg-background px-3 py-1.5 text-xs" />
                   <button type="button" disabled={busyId !== null || text.trim().length < 3} onClick={() => void giveRequest(a.id)} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50">Send</button>
