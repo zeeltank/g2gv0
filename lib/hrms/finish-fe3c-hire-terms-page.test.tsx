@@ -82,7 +82,8 @@ function grid(t: Page) {
     title: /Salary Grid — \d{4}/.test(text),
     rows: ['Asha Rao', 'Dev Patel'].filter((name) => t.k.all('tbody tr').some((row) => textOf(row).includes(name))),
     heads: ['Basic', 'Provident fund'].filter((head) => t.k.all('thead th').some((cell) => textOf(cell).startsWith(head))),
-    inputs: t.k.all('tbody input[type="number"]').length,
+    // The amount boxes: text boxes with a decimal keypad (AmountInput), not type="number", so a cleared box can really be empty.
+    inputs: t.k.all('tbody input[inputmode="decimal"]').length,
     buttons: ['Export CSV', 'Save Structure', 'Search'].filter((name) => buttonNamed(t, new RegExp(name)) !== null),
   }
 }
