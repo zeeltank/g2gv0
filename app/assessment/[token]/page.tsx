@@ -358,7 +358,7 @@ export default function CandidateAssessmentPage({
             </h1>
             <p className="text-sm text-muted-foreground">
               {paper.total_marks} marks in total
-              {paper.time_limit_minutes ? ` · about ${paper.time_limit_minutes} minutes` : ''}
+              {paper.time_limit_minutes ? ` · about ${paper.time_limit_minutes} ${paper.time_limit_minutes === 1 ? 'minute' : 'minutes'}` : ''}
               {paper.expires_at ? ` · open until ${formatDeadline(paper.expires_at)}` : ''}
             </p>
           </header>

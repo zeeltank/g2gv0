@@ -27,6 +27,7 @@ import {
   levelText,
   missingList,
   missingReasonText,
+  postingLabels,
   rankText,
   rankingCsv,
   rankingCsvColumns,
@@ -44,6 +45,44 @@ const ranking = (): AssessmentRankingApi => clone(RANKING_JSON.data) as unknown 
 
 const round = (over: Partial<RankingRoundApi> = {}): RankingRoundApi => ({
   round_no: 1, name: 'Aptitude', state: 'graded', band: 'strong', qualified: true, percent: 80, pass_percent: 60, weight: 1, attempt_no: 1, ...over,
+})
+
+describe('the picker\'s words for a posting', () => {
+  const posting = (id: number, title: string, department_name: string | null, location = '', status = '') => ({ id, title, department_name, location, status })
+
+  it('is "Title · Department", or the title alone when there is no department', () => {
+    const labels = postingLabels([posting(1, 'Accountant', 'Finance'), posting(2, 'Quiet posting', null), posting(3, 'Librarian', '  ')])
+
+    assert.equal(labels.get('1'), 'Accountant · Finance')
+    assert.equal(labels.get('2'), 'Quiet posting')
+    assert.equal(labels.get('3'), 'Librarian', 'a department that is only spaces is none')
+  })
+
+  // FOUND IN THE BROWSER RUN of 28 Dec 2026: two postings called "E2E-CLOSURE delete hired" read the same, and the first one chosen was the one nobody had applied to
+  it('tells two postings that read the same apart by their place and status', () => {
+    const labels = postingLabels([posting(381, 'Clerk', 'Admin', 'Pune', 'Active'), posting(383, 'Clerk', 'Admin', 'Surat', 'Closed'), posting(5, 'Peon', 'Admin', 'Pune', 'Active')])
+
+    assert.equal(labels.get('381'), 'Clerk · Admin · Pune · Active')
+    assert.equal(labels.get('383'), 'Clerk · Admin · Surat · Closed')
+    assert.equal(labels.get('5'), 'Peon · Admin', 'a posting that reads differently is left as it was')
+  })
+
+  it('adds the posting\'s number when even the place and status read the same, so every label is its own', () => {
+    const labels = postingLabels([posting(10, 'Clerk', 'Admin', 'Pune', 'Active'), posting(11, 'Clerk', 'Admin', 'Pune', 'Active'), posting(12, 'Clerk', 'Admin', 'Surat', 'Active')])
+
+    assert.equal(labels.get('10'), 'Clerk · Admin · Pune · Active · no. 10')
+    assert.equal(labels.get('11'), 'Clerk · Admin · Pune · Active · no. 11')
+    assert.equal(labels.get('12'), 'Clerk · Admin · Surat · Active')
+    assert.equal(new Set(labels.values()).size, 3)
+  })
+
+  it('works without a place or a status (the fields are optional) and for an empty list', () => {
+    const labels = postingLabels([{ id: 1, title: 'Clerk' }, { id: 2, title: 'Clerk' }])
+
+    assert.equal(labels.get('1'), 'Clerk · no. 1')
+    assert.equal(labels.get('2'), 'Clerk · no. 2')
+    assert.equal(postingLabels([]).size, 0)
+  })
 })
 
 describe('the words for a test that is missing', () => {

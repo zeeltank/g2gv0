@@ -43,6 +43,45 @@ export const COMPOSITE_HOW = 'The composite is each test\'s percent times its we
 /** Said under the table whatever is chosen: why some candidates have no rank. */
 export const NOT_RANKED_NOTE = 'A candidate with a test still to do is listed but not ranked.'
 
+/** What the picker needs of a posting. */
+export interface PostingForLabel {
+  id: number | string
+  title: string
+  department_name?: string | null
+  location?: string | null
+  status?: string | null
+}
+
+/**
+ * The text of each posting in the picker, by posting number: "Title · Department". Two postings that read the same (one role opened twice) get their place and their status as well, and when
+ * even that reads the same, their number: HR must be able to tell which opening they are choosing (found in the browser run of 28 Dec 2026: two "E2E-CLOSURE delete hired" postings, and the
+ * first one chosen was the one nobody had applied to).
+ */
+export function postingLabels(jobs: ReadonlyArray<PostingForLabel>): Map<string, string> {
+  const clean = (value: string | null | undefined) => (typeof value === 'string' ? value.trim() : '')
+  const base = (job: PostingForLabel) => (clean(job.department_name) ? `${job.title} · ${clean(job.department_name)}` : job.title)
+
+  const groups = new Map<string, PostingForLabel[]>()
+  for (const job of jobs) groups.set(base(job), [...(groups.get(base(job)) ?? []), job])
+
+  const labels = new Map<string, string>()
+
+  for (const [label, same] of groups) {
+    if (same.length === 1) {
+      labels.set(String(same[0].id), label)
+      continue
+    }
+
+    const fuller = same.map((job) => ({ job, text: [label, clean(job.location), clean(job.status)].filter(Boolean).join(' · ') }))
+    const times = new Map<string, number>()
+    for (const { text } of fuller) times.set(text, (times.get(text) ?? 0) + 1)
+
+    for (const { job, text } of fuller) labels.set(String(job.id), (times.get(text) ?? 0) > 1 ? `${text} · no. ${job.id}` : text)
+  }
+
+  return labels
+}
+
 /** The reason a test is missing, as words; an unknown code (a newer server) reads as "no result" rather than inventing a reason. */
 export function missingReasonText(reason: string | null | undefined): string {
   // an OWN key only: `in` also finds what every object inherits ("toString", "constructor"), which would print a function

@@ -272,6 +272,20 @@ describe('choosing a posting', () => {
     assert.deepEqual(m.k.all('[role="option"]').map((node) => textOf(node)), ['Accountant · Finance', 'Librarian · Library', 'Quiet posting'])
   })
 
+  // FOUND IN THE BROWSER RUN of 28 Dec 2026: two postings with one title read the same in the picker, and the first one chosen was the one nobody had applied to
+  it('tells two postings with one title apart in the picker, by their place and status', async () => {
+    const twice = [
+      { id: 1, title: 'Accountant', department_name: 'Finance', location: 'Pune', status: 'Active' },
+      { id: 2, title: 'Accountant', department_name: 'Finance', location: 'Surat', status: 'Closed' },
+      { id: 4, title: 'Librarian', department_name: 'Library', location: 'Pune', status: 'Active' },
+    ]
+    const m = await mountRanking({ postings: () => ok(twice) })
+
+    await m.k.click(m.picker())
+    await m.k.tick(20)
+    assert.deepEqual(m.k.all('[role="option"]').map((node) => textOf(node)), ['Accountant · Finance · Pune · Active', 'Accountant · Finance · Surat · Closed', 'Librarian · Library'])
+  })
+
   it('asks the ranking of the chosen posting once, with its number, and says how many are ranked', async () => {
     const m = await mountRanking()
     await m.choose('Accountant')

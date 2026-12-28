@@ -17,6 +17,7 @@ import {
   completeText,
   compositeText,
   formulaLine,
+  postingLabels,
   rankText,
   rankingCsvColumns,
   rankingFileName,
@@ -145,13 +146,14 @@ export function AssessmentRanking() {
     setSaved(`The ranking was saved as ${name}.`)
   }, [data])
 
-  const options = useMemo(
-    () =>
-      [...(jobs ?? [])]
-        .sort((a, b) => a.title.localeCompare(b.title))
-        .map((job) => ({ value: String(job.id), label: job.department_name ? `${job.title} · ${job.department_name}` : job.title })),
-    [jobs],
-  )
+  const options = useMemo(() => {
+    const labels = postingLabels(jobs ?? [])
+
+    return [...(jobs ?? [])]
+      .map((job) => ({ value: String(job.id), label: labels.get(String(job.id)) ?? job.title, title: job.title }))
+      .sort((a, b) => a.title.localeCompare(b.title) || a.label.localeCompare(b.label))
+      .map(({ value, label }) => ({ value, label }))
+  }, [jobs])
 
   return (
     <div className="flex flex-col gap-4">
