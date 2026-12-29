@@ -5,11 +5,11 @@
  * switch the agent on so new tasks are linked by themselves. Nothing is written without a click here.
  */
 
-import { useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
 import { describeAiError } from '@/lib/intelligence/client'
-import { taskMapping, type TaskMapping } from '@/lib/intelligence/ai-engine'
+import { taskMapping, taskMappingStatus, type TaskMapping } from '@/lib/intelligence/ai-engine'
 
 export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
   const [data, setData] = useState(initial)
@@ -17,10 +17,9 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
-  const stop = useRef(false)
 
-  // A low-confidence match is left unticked: the person chooses it, it is never chosen for them.
-  const ticked = (s: TaskMapping['suggestions'][number]) => !(off[s.task_id] ?? s.confidence === 'low')
+  // Anything less than high confidence is left unticked: the person chooses it, it is never chosen for them.
+  const ticked = (s: TaskMapping['suggestions'][number]) => !(off[s.task_id] ?? s.confidence !== 'high')
   const chosen = data.suggestions.filter(ticked).map((s) => s.task_id)
 
   async function act(name: string, work: () => Promise<TaskMapping>, done?: (r: TaskMapping) => string) {
@@ -38,28 +37,12 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
     }
   }
 
-  // Batch after batch until nothing is left, Stop is pressed, or something goes wrong. Each batch is saved as it goes.
-  async function linkAll() {
-    stop.current = false
-    setBusy('old')
-    setError('')
-    let saved = 0
-    try {
-      let left = data.not_checked
-      while (left > 0 && !stop.current) {
-        const r = await taskMapping('old')
-        setData(r)
-        saved += r.saved ?? 0
-        setNote(`${saved} link(s) saved, ${r.not_checked} task(s) still to check.`)
-        if (r.not_checked >= left) break // no progress: do not keep calling
-        left = r.not_checked
-      }
-    } catch (e) {
-      setError(describeAiError(e))
-    } finally {
-      setBusy('')
-    }
-  }
+  // The agent works on the server. While it is on, the screen only reads its progress (which also wakes it when it is due).
+  useEffect(() => {
+    if (!data.auto) return
+    const timer = setInterval(() => void taskMappingStatus().then(setData).catch(() => undefined), 20000)
+    return () => clearInterval(timer)
+  }, [data.auto])
 
   const button = 'inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50'
   const plain = 'rounded-md border border-border px-4 py-2 text-sm font-medium disabled:opacity-50'
@@ -68,7 +51,12 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5 text-sm" data-testid="task-mapping">
       <div>
-        <p className="text-base font-semibold text-foreground">Daily tasks and job role tasks</p>
+        <p className="text-base font-semibold text-foreground">{data.agent_name ?? 'Daily tasks and job role tasks'}</p>
+        <p className={`mt-1 text-xs font-medium ${data.auto ? 'text-emerald-700' : 'text-muted-foreground'}`} aria-live="polite">
+          {!data.auto ? 'Not started' : data.include_old && data.not_checked > 0 ? 'Working by itself' : 'On: new tasks are linked by themselves'}
+          {data.auto && data.last_auto ? ` · last run ${data.last_auto.at}: ${data.last_auto.linked} linked` : data.auto ? ' · starting' : ''}
+        </p>
+        {data.auto && data.last_auto?.error && <p className="mt-1 text-xs text-red-700">Last run stopped: {data.last_auto.error} It tries again by itself.</p>}
         <p className="mt-1 text-muted-foreground">
           {data.total} tasks · {data.linked} linked · {data.unlinked} not linked · {data.not_checked} still to check
         </p>
@@ -80,13 +68,13 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
         <button type="button" className={button} disabled={busy !== '' || data.not_checked === 0} onClick={() => act('suggest', () => taskMapping('suggest'))}>
           {spin('suggest')} Find matches for the next 20
         </button>
-        {busy === 'old' ? (
-          <button type="button" className={plain} onClick={() => (stop.current = true)}>
-            <Loader2 className="mr-1.5 inline size-4 animate-spin" /> Stop after this batch
+        {data.auto ? (
+          <button type="button" className={plain} disabled={busy !== ''} onClick={() => act('auto', () => taskMapping('auto', { on: false }))}>
+            {spin('auto')} Stop
           </button>
         ) : (
-          <button type="button" className={plain} disabled={busy !== '' || data.not_checked === 0} onClick={() => void linkAll()}>
-            Check all {data.not_checked} and save the sure ones
+          <button type="button" className={button} disabled={busy !== ''} onClick={() => act('auto', () => taskMapping('auto', { on: true, include_old: true }))}>
+            {spin('auto')} Start: do all {data.not_checked} and keep doing new ones
           </button>
         )}
         {data.can_undo > 0 && (
@@ -117,21 +105,9 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
         </div>
       )}
 
-      <label className="flex items-start gap-2 border-t border-border pt-3">
-        <input type="checkbox" className="mt-1" checked={data.auto} disabled={busy !== ''} onChange={(e) => act('auto', () => taskMapping('auto', { on: e.target.checked, include_old: data.include_old }))} />
-        <span>
-          <span className="font-medium text-foreground">Keep linking new tasks by itself</span>
-          <span className="block text-xs text-muted-foreground">
-            Every 5 minutes, only tasks added from now, only when highly sure. The rest wait here for you. Runs on the server&rsquo;s scheduler, with this page closed too.
-            {data.last_auto ? ` Last run ${data.last_auto.at}: ${data.last_auto.linked} linked.` : data.auto ? ' It has not run yet.' : ''}
-          </span>
-        </span>
-      </label>
-
-      <label className="flex items-start gap-2 pl-6">
-        <input type="checkbox" className="mt-1" checked={data.auto && data.include_old} disabled={busy !== ''} onChange={(e) => act('auto', () => taskMapping('auto', { on: true, include_old: e.target.checked }))} />
-        <span className="text-xs text-muted-foreground">Also finish the older tasks in the background, only the sure matches.</span>
-      </label>
+      <p className="border-t border-border pt-3 text-xs text-muted-foreground">
+        Once started you do not need to ask again. It saves only the sure matches and leaves the others here for you. It runs while the system is in use, about every 5 minutes, even with this page closed.
+      </p>
 
       {note && <p className="text-emerald-700" aria-live="polite">{note}</p>}
       {error && <p className="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{error}</p>}

@@ -121,6 +121,7 @@ export interface EngineReport {
 }
 
 export interface TaskMapping {
+  agent_name: string | null
   total: number
   linked: number
   unlinked: number
@@ -131,7 +132,7 @@ export interface TaskMapping {
   auto: boolean
   auto_since: string | null
   include_old: boolean
-  last_auto: { at: string; checked: number; linked: number; waiting: number } | null
+  last_auto: { at: string; checked: number; linked: number; waiting: number; error?: string } | null
   suggestions: { task_id: number; task: string; employee: string; role_task: string; confidence: 'high' | 'medium' | 'low'; reason: string }[]
   saved?: number
   removed?: number
@@ -142,6 +143,7 @@ export function taskMapping(step: 'suggest' | 'apply' | 'undo' | 'auto' | 'old',
 }
 
 export interface TaskReview {
+  agent_name: string | null
   waiting: number
   auto: boolean
   send_back: boolean
@@ -167,6 +169,9 @@ export interface DailyAgent {
 export function dailyAgents(step: 'list' | 'add' | 'run' | 'switch', body: { requirement?: string; id?: number; on?: boolean } = {}): Promise<{ agents: DailyAgent[] }> {
   return step === 'list' ? aiRequest<{ agents: DailyAgent[] }>('/orchestration/daily-agents', 'GET') : aiRequest<{ agents: DailyAgent[] }>(`/orchestration/daily-agents/${step}`, 'POST', body)
 }
+
+export const taskMappingStatus = () => aiRequest<TaskMapping>('/orchestration/task-mapping', 'GET')
+export const taskReviewStatus = () => aiRequest<TaskReview>('/orchestration/task-review', 'GET')
 
 export interface RoleTask {
   n: number

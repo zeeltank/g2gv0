@@ -15,6 +15,7 @@ import { useSearchParams } from 'next/navigation'
 import { TaskPanel } from './task-panel'
 import { TaskReviewPanel } from '@/components/ai-stack/task-review-panel'
 import { DailyAgentsPanel } from '@/components/ai-stack/daily-agents-panel'
+import { SavedTaskAgents } from '@/components/ai-stack/saved-task-agents'
 import { TaskMappingPanel } from '@/components/ai-stack/task-mapping-panel'
 import { EngineStepper } from '@/components/ai-stack/engine-stepper'
 import { NewAgentPanel } from '@/components/ai-stack/new-agent-panel'
@@ -197,6 +198,9 @@ function Engine() {
       <div className={view === 'request' ? 'mt-5 space-y-5' : 'hidden'}>
         <EngineStepper stage={stage} />
 
+        {/* What is already working by itself is on the screen without asking for it again. */}
+        {!report && busy !== 'run' && view === 'request' && <SavedTaskAgents onlyRunning />}
+
         {openRun && !closedRun && !report && (
           <div data-testid="opened-run">
             {opened ? <RoleTasksPanel key={opened.id} initial={opened} /> : openError ? <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{openError}</p> : <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Opening the saved result…</p>}
@@ -286,6 +290,7 @@ function Engine() {
 
       {view === 'saved' && (
         <div className="mt-5 space-y-5">
+          <SavedTaskAgents />
           <DailyAgentsPanel refresh={agentsTick} />
           <MyRoleAgents refresh={agentsTick} />
           {mine.length > 0 && (
