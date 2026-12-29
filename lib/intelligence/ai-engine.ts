@@ -121,6 +121,7 @@ export interface EngineReport {
 }
 
 export interface TaskMapping {
+  working?: boolean
   agent_name: string | null
   total: number
   linked: number

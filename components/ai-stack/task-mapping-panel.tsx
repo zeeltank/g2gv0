@@ -37,12 +37,13 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
     }
   }
 
-  // The agent works on the server. While it is on, the screen only reads its progress (which also wakes it when it is due).
+  // The agent works on the server and may have moved on since this card was drawn: the card keeps reading its real state.
   useEffect(() => {
-    if (!data.auto) return
-    const timer = setInterval(() => void taskMappingStatus().then(setData).catch(() => undefined), 20000)
+    const read = () => void taskMappingStatus().then(setData).catch(() => undefined)
+    read()
+    const timer = setInterval(read, 15000)
     return () => clearInterval(timer)
-  }, [data.auto])
+  }, [])
 
   const button = 'inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50'
   const plain = 'rounded-md border border-border px-4 py-2 text-sm font-medium disabled:opacity-50'
@@ -53,7 +54,7 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
       <div>
         <p className="text-base font-semibold text-foreground">{data.agent_name ?? 'Daily tasks and job role tasks'}</p>
         <p className={`mt-1 text-xs font-medium ${data.auto ? 'text-emerald-700' : 'text-muted-foreground'}`} aria-live="polite">
-          {!data.auto ? 'Not started' : data.include_old && data.not_checked > 0 ? 'Working by itself' : 'On: new tasks are linked by themselves'}
+          {!data.auto ? 'Not started' : data.working ? 'Checking tasks now…' : data.include_old && data.not_checked > 0 ? 'Working by itself' : 'On: new tasks are linked by themselves'}
           {data.auto && data.last_auto ? ` · last run ${data.last_auto.at}: ${data.last_auto.linked} linked` : data.auto ? ' · starting' : ''}
         </p>
         {data.auto && data.last_auto?.error && <p className="mt-1 text-xs text-red-700">Last run stopped: {data.last_auto.error} It tries again by itself.</p>}
@@ -65,7 +66,7 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={button} disabled={busy !== '' || data.not_checked === 0} onClick={() => act('suggest', () => taskMapping('suggest'))}>
+        <button type="button" className={button} disabled={busy !== '' || data.working || data.not_checked === 0} onClick={() => act('suggest', () => taskMapping('suggest'))}>
           {spin('suggest')} Find matches for the next 20
         </button>
         {data.auto ? (
