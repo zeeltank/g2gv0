@@ -1,33 +1,19 @@
 'use client'
 
 /**
- * The connected accounts, each with a small health word, above the calendar. Clicking an account narrows the whole screen to it (click again to let it go). Accounts that need an
- * administrator (a permission that ends soon, one that must be renewed, one never switched on) are named in one calm line under the strip, with the way to fix it.
+ * The accounts that can publish, above the calendar: one equal tile per account (logo, name on one line, one short status). Clicking a tile narrows the whole screen to that account
+ * (click again to let it go). Accounts that cannot publish are not shown here and are not talked about: the strip is for the ones in use. The one exception is when NO account can
+ * publish: then one calm line takes the place of the tiles, with the way to the Connectors screen for an administrator.
  */
-import Link from 'next/link'
-import type { ComponentType } from 'react'
-import { CheckCircle2, CircleSlash, Clock, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { accountHealth, accountName, accountsNeedingAttention, attentionSentence, type AccountHealthKind } from '@/lib/social/workspace-accounts'
+import { accountLabel } from '@/lib/social/account-label'
+import { accountHealth, accountName } from '@/lib/social/workspace-accounts'
 import type { SocialAccount } from '@/services/social'
-import { PlatformIcon } from './social-platform'
-
-type IconComponent = ComponentType<{ className?: string }>
-
-const HEALTH_ICON: Record<AccountHealthKind, { Icon: IconComponent; tone: string }> = {
-  ready: { Icon: CheckCircle2, tone: 'text-[color-mix(in_oklab,var(--success)_60%,var(--foreground))]' },
-  expiring: { Icon: Clock, tone: 'text-[color-mix(in_oklab,var(--warning)_55%,var(--foreground))]' },
-  renew: { Icon: TriangleAlert, tone: 'text-[color-mix(in_oklab,var(--destructive)_55%,var(--foreground))]' },
-  not_enabled: { Icon: CircleSlash, tone: 'text-muted-foreground' },
-}
-
-const HEALTH_TEXT: Record<AccountHealthKind, string> = {
-  ready: 'text-muted-foreground',
-  expiring: 'text-[color-mix(in_oklab,var(--warning)_55%,var(--foreground))]',
-  renew: 'text-[color-mix(in_oklab,var(--destructive)_55%,var(--foreground))]',
-  not_enabled: 'text-muted-foreground',
-}
+import { platformLabel } from './social-platform'
+import { AccountBadge, HealthMark } from './social-account-badge'
+import { SocialAccountsNotice } from './social-accounts-notice'
+import { EASE, FOCUS_RING } from './social-composer-tones'
 
 export function SocialAccountStrip({ accounts, selectedIds, now, canDecide, onToggle, onClear }: {
   accounts: readonly SocialAccount[]
@@ -38,56 +24,54 @@ export function SocialAccountStrip({ accounts, selectedIds, now, canDecide, onTo
   onClear: () => void
 }) {
   if (accounts.length === 0) return null
-  const attention = accountsNeedingAttention(accounts, now)
+  const ready = accounts.filter((account) => account.ready)
+  if (ready.length === 0) {
+    return (
+      <section aria-label="Connected accounts">
+        <SocialAccountsNotice lead="No account can publish yet." follow={canDecide ? undefined : 'Ask an administrator to switch publishing on.'} fix={canDecide} />
+      </section>
+    )
+  }
+  const shown = ready.filter((account) => selectedIds.includes(account.id)).length
 
   return (
     <section aria-label="Connected accounts" className="space-y-2">
-      <ul className="flex flex-wrap items-center gap-2">
-        {accounts.map((account) => {
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11.5rem),1fr))] gap-2">
+        {ready.map((account) => {
           const health = accountHealth(account, now)
-          const { Icon, tone } = HEALTH_ICON[health.kind]
+          const name = accountName(account)
           const pressed = selectedIds.includes(account.id)
           return (
-            <li key={account.id}>
+            <li key={account.id} className="flex min-w-0">
               <button
                 type="button"
                 aria-pressed={pressed}
+                aria-label={`${platformLabel(account.platform)} ${name}: ${health.label}`}
                 title={`${health.detail} ${pressed ? 'Click to show every account again.' : 'Click to show only this account.'}`}
                 onClick={() => onToggle(account.id)}
                 className={cn(
-                  'flex min-h-11 max-w-full items-center gap-2.5 rounded-lg border px-3 py-1.5 text-left transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                  pressed ? 'border-primary bg-primary/10' : 'border-border bg-card hover:bg-accent',
+                  'flex h-16 w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left',
+                  EASE,
+                  FOCUS_RING,
+                  pressed ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/25' : 'border-border bg-card hover:border-input hover:bg-accent/50',
                 )}
               >
-                <PlatformIcon platform={account.platform} boxed />
-                <span className="min-w-0">
-                  <span className="block max-w-56 truncate text-sm font-medium text-foreground">{accountName(account)}</span>
-                  <span className={cn('flex items-center gap-1 text-xs', HEALTH_TEXT[health.kind])}>
-                    <Icon className={cn('size-3.5 shrink-0', tone)} />
-                    {health.label}
-                  </span>
+                <AccountBadge platform={account.platform} />
+                <span className="min-w-0 flex-1">
+                  <span translate="no" className="block truncate text-sm font-medium leading-5 text-foreground">{accountLabel(name)}</span>
+                  <HealthMark kind={health.kind}>{health.label}</HealthMark>
                 </span>
               </button>
             </li>
           )
         })}
-        {selectedIds.length > 0 && (
-          <li>
-            <Button type="button" variant="ghost" size="lg" className="max-sm:h-11" onClick={onClear}>Show every account</Button>
-          </li>
-        )}
       </ul>
 
-      {attention.length > 0 && (
-        <p className="flex items-start gap-2 text-sm text-muted-foreground">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-[color-mix(in_oklab,var(--warning)_55%,var(--foreground))]" aria-hidden="true" />
-          <span>
-            {attention.map(attentionSentence).join('. ')}.{' '}
-            {canDecide
-              ? <Link href="/ingestion" className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">Fix this on the Connectors screen</Link>
-              : 'Ask an administrator to fix this on the Connectors screen.'}
-          </span>
-        </p>
+      {selectedIds.length > 0 && (
+        <div className="flex items-center justify-between gap-3 px-1 text-sm text-muted-foreground">
+          <span>Showing {shown} of {ready.length} {ready.length === 1 ? 'account' : 'accounts'}</span>
+          <Button type="button" variant="ghost" size="lg" className="max-sm:h-11" onClick={onClear}>Show every account</Button>
+        </div>
       )}
     </section>
   )

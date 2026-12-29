@@ -4,6 +4,7 @@
  * The server decides (`ready`, `needs_reconnect`, `publish_expires_at`); this only turns its answer into one short word and one plain sentence, and says who fixes it.
  */
 import { formatWhen, platformLabel } from '@/components/domain/crm/social/social-platform'
+import { accountLabel } from './account-label'
 import type { SocialAccount, SocialAccountsResponse, SocialLimits, SocialViewer } from '@/services/social'
 
 /** What the screen needs from the accounts answer, in the shapes the components take. */
@@ -36,7 +37,7 @@ export type AccountHealthKind = 'ready' | 'expiring' | 'renew' | 'not_enabled'
 
 export interface AccountHealth {
   kind: AccountHealthKind
-  /** The short word beside the account ("Ready", "Expires in 5 days", "Renew publishing", "Not enabled"). */
+  /** The short word beside the account ("Ready", "Expires in 5 days", "Renew", "Not enabled"). */
   label: string
   /** One plain sentence for a tooltip or the attention line. */
   detail: string
@@ -83,7 +84,7 @@ export function accountHealth(account: SocialAccount, now: Date): AccountHealth 
     const reason = account.publish_error?.trim()
     return {
       kind: 'renew',
-      label: 'Renew publishing',
+      label: 'Renew',
       detail: reason ? `${name}: ${reason}${/[.!?]$/.test(reason) ? '' : '.'}` : `${name} cannot publish: the permission to publish ended or was refused.`,
     }
   }
@@ -105,11 +106,33 @@ export function publishingState(accounts: readonly SocialAccount[]): PublishingS
   return accounts.some((account) => account.ready) ? 'some_ready' : 'none_ready'
 }
 
-/** A sentence for the attention line: "LinkedIn Acme expires in 5 days". */
+/** A sentence about one account: "LinkedIn Acme: expires in 5 days". The screen does not print these in a paragraph; a screen reader is given them. */
 export function attentionSentence(item: AttentionItem): string {
   const { account, health } = item
   const who = `${platformLabel(account.platform)} ${accountName(account)}`
   if (health.kind === 'expiring') return `${who}: ${health.label.toLowerCase()}`
   if (health.kind === 'renew') return `${who} needs its publishing renewed`
   return `${who} has publishing switched off`
+}
+
+/** What a person is told when they press an account that cannot publish: one short sentence, and who fixes it. */
+export interface AccountNotice {
+  /** "Publishing is off for Scholar clone." */
+  lead: string
+  /** "Switch it on in Connectors." for an administrator, "Ask an administrator to switch it on." for everyone else. */
+  follow: string
+  /** The viewer may fix it (an administrator), so the notice offers the way to the Connectors screen. */
+  canFix: boolean
+}
+
+/** The notice for one account, or null when it can publish (an account whose permission only ends soon still can). House style: no contractions. */
+export function accountNotice(account: SocialAccount, now: Date, canDecide: boolean): AccountNotice | null {
+  const { kind } = accountHealth(account, now)
+  if (kind !== 'not_enabled' && kind !== 'renew') return null
+  const toDo = kind === 'renew' ? 'renew it' : 'switch it on'
+  return {
+    lead: `Publishing is off for ${accountLabel(accountName(account), 40)}.`,
+    follow: canDecide ? `${toDo.charAt(0).toUpperCase()}${toDo.slice(1)} in Connectors.` : `Ask an administrator to ${toDo}.`,
+    canFix: canDecide,
+  }
 }

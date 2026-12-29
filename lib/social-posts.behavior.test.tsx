@@ -482,11 +482,29 @@ describe('a YouTube post', () => {
     assert.deepEqual(asked[asked.length - 1].platforms, ['youtube'])
   })
 
-  it('says a YouTube channel that needs renewing, with the network named', async () => {
+  it('keeps a YouTube channel that needs renewing out of the strip, and says nothing about it', async () => {
     const expired: SocialAccount = { ...YOUTUBE_ACCOUNT, ready: false, publish_status: 'expired', publish_error: 'The permission to publish ended.', needs_reconnect: true }
-    const screen = await track({ canDecide: true, accounts: [...ACCOUNTS, expired] })
-    assert.match(screen.text(), /YouTube Acme Channel needs its publishing renewed/)
-    assert.match(screen.text(), /Renew publishing/)
+    await track({ canDecide: true, accounts: [...ACCOUNTS, expired] })
+    const strip = document.querySelector('section[aria-label="Connected accounts"]')
+    assert.ok(strip, 'the strip is there')
+    assert.equal(strip.querySelectorAll('li button').length, 1, 'only the account that can publish is a tile')
+    assert.ok(!/Channel|Renew|publish/i.test(strip.textContent ?? ''), 'and nothing is said about the other one')
+    assert.ok(!strip.querySelector('[data-accounts-notice]'), 'no notice row')
+  })
+
+  it('speaks about connectors in the strip only when no account can publish at all', async () => {
+    const off: SocialAccount = { ...YOUTUBE_ACCOUNT, ready: false, publish_status: null }
+    await track({ canDecide: true, accounts: [off] })
+    const line = document.querySelector('section[aria-label="Connected accounts"] [data-accounts-notice]')
+    assert.equal(line?.textContent?.replace('Open Connectors', ''), 'No account can publish yet.')
+    assert.ok(line?.querySelector('a[href="/ingestion"]'), 'an administrator is given the way to the Connectors screen')
+    assert.equal(document.querySelectorAll('section[aria-label="Connected accounts"] li button').length, 0, 'the line takes the place of the tiles')
+    await current?.close()
+    current = null
+    await track({ canDecide: false, accounts: [off] })
+    const writerLine = document.querySelector('section[aria-label="Connected accounts"] [data-accounts-notice]')
+    assert.equal(writerLine?.textContent, 'No account can publish yet. Ask an administrator to switch publishing on.')
+    assert.ok(!writerLine?.querySelector('a'), 'a writer cannot fix it, so no link')
   })
 })
 

@@ -62,6 +62,7 @@ function sentenceFor(event: SocialEvent, who: string, account: string): { senten
     case 'confirmed_published': return { sentence: `${who} confirmed it is live on ${account}`, note: null, tone: 'good' }
     case 'confirmed_not_published': return { sentence: `${who} confirmed it is not on ${account}`, note: null, tone: 'warn' }
     case 'duplicated': return { sentence: `${who} made this as a copy`, note: detail, tone: 'neutral' }
+    case 'agent_created': return { sentence: 'Written by the agent', note: detail, tone: 'neutral' }
     default: {
       const words = event.action.replace(/_/g, ' ')
       return { sentence: `${words.charAt(0).toUpperCase()}${words.slice(1)}`, note: detail, tone: 'neutral' }
