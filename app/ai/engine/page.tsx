@@ -263,11 +263,22 @@ function Engine() {
         </div>
       )}
 
+      {report && !report.task_review && !report.task_mapping && (report.agents?.length ?? 0) > 0 && (
+        <ul className="mt-4 space-y-1 rounded-xl border bg-card p-4 text-sm" data-testid="request-agents">
+          {report.agents.map((a) => (
+            <li key={a.key} className="flex flex-wrap items-center gap-2">
+              <span className="font-medium text-foreground">{a.name}</span>
+              <span className="rounded-full border border-border px-2 py-0.5 text-xs">{a.origin === 'new' ? 'New agent' : 'Existing agent used'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {report?.task && <div><TaskPanel key={report.task.id} initial={report.task} onDaily={() => setAgentsTick((n) => n + 1)} /></div>}
 
-      {report?.task_review && <div><TaskReviewPanel initial={report.task_review} /></div>}
+      {report?.task_review && <div><TaskReviewPanel initial={report.task_review} origin={report.agents[0]?.origin} /></div>}
 
-      {report?.task_mapping && <div><TaskMappingPanel initial={report.task_mapping} /></div>}
+      {report?.task_mapping && <div><TaskMappingPanel initial={report.task_mapping} origin={report.agents[0]?.origin} /></div>}
 
       {report?.agent_choice && (
         <div>

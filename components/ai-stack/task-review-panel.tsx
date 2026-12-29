@@ -9,12 +9,13 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
 
+import { AgentState } from '@/components/ai-stack/agent-state'
 import { describeAiError } from '@/lib/intelligence/client'
 import { taskReview, taskReviewStatus, type TaskReview } from '@/lib/intelligence/ai-engine'
 
 const APPROVALS = '/module/task-management/task-management-dashboard?tab=approvals'
 
-export function TaskReviewPanel({ initial }: { initial: TaskReview }) {
+export function TaskReviewPanel({ initial, origin }: { initial: TaskReview; origin?: string }) {
   const [data, setData] = useState(initial)
   const [sendBack, setSendBack] = useState(false)
   const [busy, setBusy] = useState('')
@@ -67,6 +68,7 @@ export function TaskReviewPanel({ initial }: { initial: TaskReview }) {
     <section className="space-y-4 rounded-xl border bg-card p-5 text-sm" data-testid="task-review">
       <div>
         <p className="text-base font-semibold text-foreground">{data.agent_name ?? 'Check and approve completed tasks'}</p>
+        {data.agent_name && <AgentState origin={origin} active={!!data.active} busy={busy !== ''} onActivate={() => act('activate', () => taskReview('activate'))} />}
         <p className="mt-1 text-muted-foreground">{data.waiting} completed task(s) are not approved.</p>
         <Link href={APPROVALS} className="text-xs text-primary hover:underline">Open them in Task Management → Approvals</Link>
       </div>
@@ -75,7 +77,7 @@ export function TaskReviewPanel({ initial }: { initial: TaskReview }) {
         <div>
           <p className="font-medium text-emerald-700">Ready to approve ({clear.length})</p>
           {list(clear, true)}
-          <button type="button" className={`${button} mt-3`} disabled={busy !== ''} onClick={() => act('approve', () => taskReview('approve', { task_ids: clear.map((p) => p.task_id) }))}>
+          <button type="button" className={`${button} mt-3`} disabled={busy !== '' || !data.active} onClick={() => act('approve', () => taskReview('approve', { task_ids: clear.map((p) => p.task_id) }))}>
             {spin('approve')} Approve these {clear.length}
           </button>
           <p className="mt-1 text-xs text-muted-foreground">Recorded as approved by you, exactly like pressing Approve on the approvals screen.</p>
@@ -96,7 +98,9 @@ export function TaskReviewPanel({ initial }: { initial: TaskReview }) {
       {note && <p className="text-emerald-700" aria-live="polite">{note}</p>}
 
       <div className="space-y-2 border-t border-border pt-3">
-        {data.auto ? (
+        {!data.active ? (
+          <p className="text-muted-foreground">Activate the agent above to approve tasks or start automation.</p>
+        ) : data.auto ? (
           <>
             <p className="font-medium text-emerald-700">Automation is on: newly completed tasks are checked by themselves.</p>
             <p className="text-xs text-muted-foreground">

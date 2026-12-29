@@ -9,10 +9,11 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
 
+import { AgentState } from '@/components/ai-stack/agent-state'
 import { describeAiError } from '@/lib/intelligence/client'
 import { taskMapping, taskMappingStatus, type TaskMapping } from '@/lib/intelligence/ai-engine'
 
-export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
+export function TaskMappingPanel({ initial, origin }: { initial: TaskMapping; origin?: string }) {
   const [data, setData] = useState(initial)
   const [off, setOff] = useState<Record<number, boolean>>({})
   const [busy, setBusy] = useState('')
@@ -54,6 +55,7 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
     <section className="space-y-4 rounded-xl border bg-card p-5 text-sm" data-testid="task-mapping">
       <div>
         <p className="text-base font-semibold text-foreground">{data.agent_name ?? 'Daily tasks and job role tasks'}</p>
+        {data.agent_name && <AgentState origin={origin} active={!!data.active} busy={busy !== ''} onActivate={() => act('activate', () => taskMapping('activate'))} />}
         <p className={`mt-1 text-xs font-medium ${data.auto ? 'text-emerald-700' : 'text-muted-foreground'}`} aria-live="polite">
           {!data.auto ? 'Not started' : data.working ? 'Checking tasks now…' : data.include_old && data.not_checked > 0 ? 'Working by itself' : 'On: new tasks are linked by themselves'}
           {data.auto && data.last_auto ? ` · last run ${data.last_auto.at}: ${data.last_auto.linked} linked` : data.auto ? ' · starting' : ''}
@@ -72,7 +74,7 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
         <button type="button" className={button} disabled={busy !== '' || data.working || data.not_checked === 0} onClick={() => act('suggest', () => taskMapping('suggest'))}>
           {spin('suggest')} Find matches for the next 20
         </button>
-        {data.auto ? (
+        {!data.active ? null : data.auto ? (
           <button type="button" className={plain} disabled={busy !== ''} onClick={() => act('auto', () => taskMapping('auto', { on: false }))}>
             {spin('auto')} Stop
           </button>
@@ -102,7 +104,7 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
               </li>
             ))}
           </ul>
-          <button type="button" className={`${button} mt-3`} disabled={busy !== '' || chosen.length === 0} onClick={() => act('apply', () => taskMapping('apply', { task_ids: chosen.slice(0, 200) }), (r) => `${r.saved} link(s) saved.`)}>
+          <button type="button" className={`${button} mt-3`} disabled={busy !== '' || !data.active || chosen.length === 0} onClick={() => act('apply', () => taskMapping('apply', { task_ids: chosen.slice(0, 200) }), (r) => `${r.saved} link(s) saved.`)}>
             {spin('apply')} Save {chosen.length} link(s)
           </button>
           <p className="mt-1 text-xs text-muted-foreground">A linked task counts towards the employee&rsquo;s job role work, including competency evidence.</p>
