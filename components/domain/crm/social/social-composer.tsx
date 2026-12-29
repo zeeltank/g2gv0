@@ -7,7 +7,7 @@
  * The pieces: account picker, text and link, media uploader, schedule picker, checks, previews (one file each), the controller hook (the form and the calls), the actions bar and the
  * result panel. The platform rules are mirrored from the server in `lib/social/content-rules.ts`.
  */
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Eye, Lock, PenLine, TriangleAlert } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useReturnFocus } from '@/hooks/use-return-focus'
@@ -18,6 +18,7 @@ import { parseLocal } from '@/lib/social/composer-dates'
 import { trackOf } from '@/lib/social/composer-result'
 import { accountLabel, sentenceList } from '@/lib/social/composer-state'
 import { capabilitiesFor } from '@/lib/social/content-rules'
+import { scrollMainToTop } from '@/lib/social/scroll-top'
 import type { SocialAccount, SocialLimits, SocialPost, SocialViewer } from '@/services/social'
 import { SocialAccountPicker } from './social-account-picker'
 import { SocialChecks } from './social-checks'
@@ -71,6 +72,15 @@ function ComposerBody(props: SocialComposerProps & { onCreated: (id: number) => 
   const root = useRef<HTMLDivElement>(null)
   const returnFocus = useReturnFocus()
   const [step, setStep] = useState<'edit' | 'preview'>('edit')
+
+  // The shell has ONE scrolling content area (lib/social/scroll-top.ts), shared by the calendar and this screen, so a screen inherits the scroll position of the one before it. The big button is at
+  // the bottom of a long form: without this, the result it brings, and the calendar after Done, open scrolled down. So the composer opens at its top, the result opens at its top (and the form
+  // again after "Write another post"), and when the composer goes (Done, Back, a delete) the screen it hands back starts at its top. Before paint, so nobody sees the new screen at the old
+  // position for a frame. It moves no focus: the result's heading keeps the focus it takes. An error does not send the form to its top: it sits in the bar that stays in view, which brings it in
+  // by the least movement (ComposerActions).
+  const phase = c.outcome ? 'result' : 'form'
+  useLayoutEffect(() => { scrollMainToTop(root.current) }, [phase])
+  useLayoutEffect(() => () => scrollMainToTop(), [])
 
   const chosenNames = c.chosen.map((account) => `${platformLabel(account.platform)} ${accountLabel(account)}`)
   const failedTargets = c.status === 'failed' ? (c.current?.targets ?? []).filter((target) => target.status === 'failed') : []

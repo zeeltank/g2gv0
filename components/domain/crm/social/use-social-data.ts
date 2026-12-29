@@ -16,6 +16,7 @@ import { useMounted } from './social-workspace-browser'
 import {
   socialService, type SocialCalendarItem, type SocialCalendarQuery, type SocialCalendarResponse, type SocialPost, type SocialPostQuery, type SocialPostsResponse, type SocialStatus,
 } from '@/services/social'
+import { socialAgentService, type AgentOptions } from '@/services/social/agent'
 
 interface RequestState<T> {
   data: T | null
@@ -32,7 +33,7 @@ const MINUTE = 60 * 1000
 /** Focus and visibility often fire together; the second one adds nothing. */
 const DEBOUNCE_MS = 1000
 
-function useRefreshingRequest<T>(options: { key: string; enabled: boolean; load: () => Promise<T>; refreshMs: number; paused?: boolean; failure: string }) {
+export function useRefreshingRequest<T>(options: { key: string; enabled: boolean; load: () => Promise<T>; refreshMs: number; paused?: boolean; failure: string }) {
   const { key, enabled, refreshMs, failure } = options
   const [state, setState] = useState<RequestState<T>>({ data: null, loading: false, refreshing: false, error: '', denied: false })
   const sequence = useRef(0)
@@ -112,6 +113,22 @@ export function useSocialAccounts(context: LaravelContext) {
   })
   // The session is only known in the browser: the server render and the first client paint must not claim it is missing.
   return { ...request, sessionMissing: mounted && !ready }
+}
+
+// ── the agent ─────────────────────────────────────────────────────────────────
+
+/**
+ * Whether the agent is switched on for this organisation, and what it offers (products, picture sources, whether a video can be made). Asked once the workspace has opened, then
+ * again every ten minutes and when the person comes back to the tab. An answer that never came (the server is old, the agent is off, the network failed) is the same as "off": the
+ * workspace is then exactly the one it always was, so `on` is true only when the server said so.
+ */
+export function useAgentOptions(context: LaravelContext, enabled: boolean) {
+  const ready = isLaravelContextReady(context)
+  const request = useRefreshingRequest<AgentOptions>({
+    key: 'agent-options', enabled: ready && enabled, refreshMs: 10 * MINUTE, failure: 'Unable to load the agent.',
+    load: async () => (await socialAgentService.options(context)).data,
+  })
+  return { ...request, options: request.data, on: request.data?.enabled === true }
 }
 
 // ── the calendar ──────────────────────────────────────────────────────────────

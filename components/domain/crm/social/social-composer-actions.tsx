@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import { CalendarClock, CircleCheck, CircleX, Info, Loader2, RefreshCw, Save, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -47,6 +48,10 @@ function formatClock(date: Date): string {
  */
 export function ComposerActions({ action, busy, canSaveDraft, canSend, blockers, error, notice, saveState, onSaveDraft, onSend, onFix }: ComposerActionsProps) {
   const PrimaryIcon = ICON[action.kind]
+  // An error appears in this bar, which stays in view while the form scrolls. If it is ever not fully in view it is brought in by the least movement: the form is not sent to its top (the person
+  // is in the middle of writing) and focus stays where it is (the alert is announced by its role).
+  const errorBox = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (error) errorBox.current?.scrollIntoView?.({ block: 'nearest' }) }, [error])
   const savingDraft = busy?.origin === 'draft'
   const sending = busy?.origin === 'send'
   const justSaved = saveState.kind === 'saved'
@@ -64,7 +69,7 @@ export function ComposerActions({ action, busy, canSaveDraft, canSend, blockers,
       <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
         <div className="min-w-0 flex-1 text-sm" aria-live="polite">
           {error ? (
-            <div role="alert" className="flex flex-wrap items-start gap-x-2 gap-y-1 text-foreground">
+            <div ref={errorBox} role="alert" className="flex flex-wrap items-start gap-x-2 gap-y-1 text-foreground">
               <CircleX className={cn('mt-0.5 size-4 shrink-0', TONE_TEXT.error)} aria-hidden="true" />
               <div className="min-w-0 flex-1 space-y-1">
                 <p>{error.message}</p>
