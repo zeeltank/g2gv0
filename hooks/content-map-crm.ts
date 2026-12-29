@@ -8,6 +8,8 @@ const LeadListView = createLazyComponent(() => import('@/domain/crm/lead-list-vi
 const OrganizationListView = createLazyComponent(() => import('@/domain/crm/organization-list-view').then((m) => ({ default: m.OrganizationListView })))
 const CampaignListView = createLazyComponent(() => import('@/domain/crm/campaign-list-view').then((m) => ({ default: m.CampaignListView })))
 
+const SocialPostsView = createLazyComponent(() => import('@/domain/crm/social-posts-view').then((m) => ({ default: m.SocialPostsView })))
+
 // Sales phase. Each of these is a real, working list view screen.
 const OpportunityListView = createLazyComponent(() => import('@/domain/crm/opportunity-list-view').then((m) => ({ default: m.OpportunityListView })))
 const QuoteListView = createLazyComponent(() => import('@/domain/crm/quote-list-view').then((m) => ({ default: m.QuoteListView })))
@@ -61,6 +63,7 @@ export const CRM_CONTENT: ContentRoute[] = [
   // 7. Multi-Channel Campaigns (Unified CRM + GTM)
   { accessLink: '/gtm/campaigns', component: CampaignsView },
   { accessLink: '/module/crm/marketing/campaigns', component: CampaignListView },
+  { accessLink: '/module/crm/marketing/social-posts', component: SocialPostsView },
 
   // 8. Outreach and the Outreach Approvals queue were merged into the Messages view of the Outreach tab of Market Signals (27 Nov 2026). The two old addresses are redirect pages under
   // app/gtm/outreach and app/module/crm/marketing/outreach-approvals, so nothing is mapped here.
