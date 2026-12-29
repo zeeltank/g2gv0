@@ -27,7 +27,7 @@ const TARGET_STATUS: Record<SocialTarget['status'], string> = {
   pending: 'Not posted yet', publishing: 'Publishing', published: 'Published', failed: 'Failed', needs_check: 'Needs checking',
 }
 
-const PLATFORM = { facebook_page: 'Facebook', instagram_business: 'Instagram' } as const
+const PLATFORM = { facebook_page: 'Facebook', instagram_business: 'Instagram', linkedin: 'LinkedIn' } as const
 
 const EVENT: Record<string, string> = {
   created: 'Created', edited: 'Edited', submitted: 'Submitted for approval', approved: 'Approved', rejected: 'Rejected', scheduled: 'Scheduled',
@@ -100,14 +100,14 @@ export function SocialPostsView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-foreground">Social Posts</h1>
-          <p className="text-sm text-muted-foreground">Facebook Page and Instagram. Nothing is published without approval.</p>
+          <p className="text-sm text-muted-foreground">Facebook Page, Instagram and LinkedIn Page. Nothing is published without approval.</p>
         </div>
         <Button onClick={() => setOpen('new')}><Plus className="size-4" /> New post</Button>
       </div>
 
       {loaded && accounts.every((account) => !account.ready) && (
         <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
-          No account can publish yet. An administrator connects a Facebook Page or Instagram account on the Connectors screen, then chooses “Enable publishing”.
+          No account can publish yet. An administrator connects a Facebook Page, Instagram or LinkedIn account on the Connectors screen, then chooses “Enable publishing”.
         </p>
       )}
       {notReady.length > 0 && notReady.length < accounts.length && (
@@ -246,7 +246,7 @@ function PostDialog({ post, accounts, me, context, onClose, onChanged, onStale }
 
           <fieldset className="space-y-1">
             <legend className="text-sm font-medium">Post to</legend>
-            {accounts.length === 0 && <p className="text-sm text-muted-foreground">No Facebook Page or Instagram account is connected.</p>}
+            {accounts.length === 0 && <p className="text-sm text-muted-foreground">No Facebook Page, Instagram or LinkedIn account is connected.</p>}
             {accounts.map((account) => (
               <label key={account.id} className="flex items-center gap-2 text-sm">
                 <input type="checkbox" disabled={frozen} checked={input.connectorIds.includes(account.id)}

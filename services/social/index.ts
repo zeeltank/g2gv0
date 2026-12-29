@@ -4,7 +4,7 @@ import { apiClient } from '@/services/core'
 import type { LaravelContext } from '@/lib/laravel-context'
 
 export type SocialStatus = 'draft' | 'pending_approval' | 'approved' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'needs_check'
-export type SocialPlatform = 'facebook_page' | 'instagram_business'
+export type SocialPlatform = 'facebook_page' | 'instagram_business' | 'linkedin'
 
 export interface SocialAccount {
   id: number
