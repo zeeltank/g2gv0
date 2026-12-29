@@ -108,6 +108,10 @@ export interface EngineReport {
   /** An agent made from the requirement itself: saved as not active; the person switches it on, then it does the work. */
   new_agent?: NewAgent
   change?: PendingChange
+  /** Daily tasks linked to job role tasks: counts and the suggestions waiting for a yes. */
+  task_mapping?: TaskMapping
+  /** Checking completed tasks and approving them. */
+  task_review?: TaskReview
   /** Present when the requirement is about making courses from a module's own records (skills, competencies). */
   course_automation?: CourseAutomationPlan
   course_automation_started?: boolean
@@ -115,6 +119,60 @@ export interface EngineReport {
   action?: { label: string; href: string }
   next?: string
 }
+
+export interface TaskMapping {
+  working?: boolean
+  agent_name: string | null
+  total: number
+  linked: number
+  unlinked: number
+  without_role: number
+  not_checked: number
+  no_match: number
+  can_undo: number
+  auto: boolean
+  auto_since: string | null
+  include_old: boolean
+  last_auto: { at: string; checked: number; linked: number; waiting: number; error?: string } | null
+  suggestions: { task_id: number; task: string; employee: string; role_task: string; confidence: 'high' | 'medium' | 'low'; reason: string }[]
+  saved?: number
+  removed?: number
+}
+
+export function taskMapping(step: 'suggest' | 'apply' | 'undo' | 'auto' | 'old', body: { task_ids?: number[]; on?: boolean; include_old?: boolean } = {}): Promise<TaskMapping> {
+  return aiRequest<TaskMapping>(`/orchestration/task-mapping/${step}`, 'POST', body)
+}
+
+export interface TaskReview {
+  agent_name: string | null
+  waiting: number
+  auto: boolean
+  send_back: boolean
+  preview: { task_id: number; task: string; employee: string; decision: 'approve' | 'unclear'; remark: string }[]
+  history: { at: string; task: string; employee: string; outcome: string }[]
+  last_auto: { at: string; checked: number; approved: number; sent_back: number; left: number } | null
+}
+
+export function taskReview(step: 'preview' | 'auto', body: { on?: boolean; send_back?: boolean } = {}): Promise<TaskReview> {
+  return aiRequest<TaskReview>(`/orchestration/task-review/${step}`, 'POST', body)
+}
+
+export interface DailyAgent {
+  id: number
+  name: string
+  requirement: string
+  on: boolean
+  last_at: string | null
+  last_status: string | null
+  answer: string
+}
+
+export function dailyAgents(step: 'list' | 'add' | 'run' | 'switch', body: { requirement?: string; id?: number; on?: boolean } = {}): Promise<{ agents: DailyAgent[] }> {
+  return step === 'list' ? aiRequest<{ agents: DailyAgent[] }>('/orchestration/daily-agents', 'GET') : aiRequest<{ agents: DailyAgent[] }>(`/orchestration/daily-agents/${step}`, 'POST', body)
+}
+
+export const taskMappingStatus = () => aiRequest<TaskMapping>('/orchestration/task-mapping', 'GET')
+export const taskReviewStatus = () => aiRequest<TaskReview>('/orchestration/task-review', 'GET')
 
 export interface RoleTask {
   n: number

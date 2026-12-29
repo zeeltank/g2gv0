@@ -13,6 +13,10 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { TaskPanel } from './task-panel'
+import { TaskReviewPanel } from '@/components/ai-stack/task-review-panel'
+import { DailyAgentsPanel } from '@/components/ai-stack/daily-agents-panel'
+import { SavedTaskAgents } from '@/components/ai-stack/saved-task-agents'
+import { TaskMappingPanel } from '@/components/ai-stack/task-mapping-panel'
 import { EngineStepper } from '@/components/ai-stack/engine-stepper'
 import { NewAgentPanel } from '@/components/ai-stack/new-agent-panel'
 import { AgentChoicePanel } from '@/components/ai-stack/agent-choice-panel'
@@ -32,6 +36,7 @@ const EXAMPLES = [
   'Make a course for every skill of the Sales department',
   'Generate courses for all my competencies',
   'Which employees have missing details in their profile?',
+  'Link the daily tasks people add in the calendar to their job role responsibilities',
   'Test the application and report bugs to the development team',
 ]
 
@@ -58,6 +63,9 @@ function Engine() {
   const [agentsTick, setAgentsTick] = useState(0)
   const [opened, setOpened] = useState<RoleTasksRun | null>(null)
   const [openError, setOpenError] = useState('')
+  // The screen shows one thing: the request in hand. Earlier work and saved agents are on their own tab.
+  const [view, setView] = useState<'request' | 'saved'>('request')
+  const [closedRun, setClosedRun] = useState(false)
 
   // A saved result opened from a link (?run=...): the person lands on exactly what was done.
   useEffect(() => {
@@ -101,6 +109,16 @@ function Engine() {
     setDraft({})
     setReport(null)
     void go([], requirement, '')
+  }
+
+  function newRequest() {
+    setReport(null)
+    setRequirement('')
+    setAsked('')
+    setAnswers([])
+    setDraft({})
+    setError('')
+    setClosedRun(true)
   }
 
   async function sendAnswers(qs: EngineQuestion[]) {
@@ -148,14 +166,14 @@ function Engine() {
 
   const stage: 1 | 2 | 3 | 4 = !report && busy !== 'run'
     ? 1
-    : busy === 'run' || !report || ['choose_agent', 'agent_created', 'role_agents', 'need_info', 'needs_approval'].includes(report.status)
+    : busy === 'run' || !report || ['choose_agent', 'agent_created', 'role_agents', 'task_mapping', 'task_review', 'need_info', 'needs_approval'].includes(report.status)
       ? 2
       : (report.role_tasks && report.role_tasks.status !== 'done') || (report.task && report.task.status === 'working')
         ? 3
         : 4
 
   return (
-    <main className="mx-auto max-w-6xl p-6">
+    <main className="mx-auto max-w-3xl p-6">
       <Link href="/ai" className="mb-3 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" /> AI agents
       </Link>
@@ -163,23 +181,41 @@ function Engine() {
         <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Bot className="size-6" /></span>
         <div>
           <h1 className="text-2xl font-semibold text-foreground">Ask the AI engine</h1>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Say what you need, in any words. The engine shows the agents you already have that can do it, or makes a new one. The work uses only your organisation&rsquo;s own data,
-            and if something cannot be done you are told exactly why.
-          </p>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">Say what you need, in any words. If it cannot be done you are told why.</p>
         </div>
       </div>
 
-      <EngineStepper stage={stage} />
+      <div className="mt-5 flex gap-1 border-b border-border" role="tablist">
+        <button type="button" role="tab" aria-selected={view === 'request'} onClick={() => setView('request')} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${view === 'request' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground'}`}>
+          Current request
+        </button>
+        <button type="button" role="tab" aria-selected={view === 'saved'} onClick={() => setView('saved')} className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${view === 'saved' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground'}`}>
+          My agents and history
+        </button>
+      </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 space-y-5">
-          {openRun && (
-            <div data-testid="opened-run">
-              {opened ? <RoleTasksPanel key={opened.id} initial={opened} /> : openError ? <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{openError}</p> : <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Opening the saved result…</p>}
+      {/* Kept mounted while the other tab is open, so work that is running carries on. */}
+      <div className={view === 'request' ? 'mt-5 space-y-5' : 'hidden'}>
+        <EngineStepper stage={stage} />
+
+        {/* What is already working by itself is on the screen without asking for it again. */}
+        {!report && busy !== 'run' && view === 'request' && <SavedTaskAgents onlyRunning />}
+
+        {openRun && !closedRun && !report && (
+          <div data-testid="opened-run">
+            {opened ? <RoleTasksPanel key={opened.id} initial={opened} /> : openError ? <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{openError}</p> : <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Opening the saved result…</p>}
+          </div>
+        )}
+
+        {report ? (
+          <section className="flex items-start justify-between gap-3 rounded-xl border bg-card p-4">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-muted-foreground uppercase">Your request</p>
+              <p className="mt-1 text-sm whitespace-pre-wrap text-foreground">{asked}</p>
             </div>
-          )}
-
+            <button type="button" disabled={busy !== ''} onClick={newRequest} className="shrink-0 rounded-md border border-border px-3 py-1.5 text-xs font-medium disabled:opacity-50">New request</button>
+          </section>
+        ) : (
           <section className="rounded-xl border bg-card p-5">
             <label className="flex items-center gap-2 text-sm font-semibold text-foreground" htmlFor="req">
               <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">1</span> What do you need?
@@ -219,6 +255,7 @@ function Engine() {
               </ul>
             )}
           </section>
+        )}
 
       {error && (
         <div className="mt-4 flex gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
@@ -226,7 +263,11 @@ function Engine() {
         </div>
       )}
 
-      {report?.task && <div><TaskPanel key={report.task.id} initial={report.task} /></div>}
+      {report?.task && <div><TaskPanel key={report.task.id} initial={report.task} onDaily={() => setAgentsTick((n) => n + 1)} /></div>}
+
+      {report?.task_review && <div><TaskReviewPanel initial={report.task_review} /></div>}
+
+      {report?.task_mapping && <div><TaskMappingPanel initial={report.task_mapping} /></div>}
 
       {report?.agent_choice && (
         <div>
@@ -245,10 +286,13 @@ function Engine() {
       {report?.role_tasks && <div><RoleTasksPanel key={report.role_tasks.id} initial={report.role_tasks} /></div>}
 
       {report && !report.task && <Run report={report} draft={draft} setDraft={setDraft} busy={busy} onAnswer={sendAnswers} onApprove={approve} onFileBugs={reportBugs} onApproveCourses={approveCourses} onPick={(t) => { setRequirement(t); setAnswers([]); void go([], t, report.module) }} />}
-          <MyRoleAgents refresh={agentsTick} />
-        </div>
+      </div>
 
-        <aside className="space-y-5">
+      {view === 'saved' && (
+        <div className="mt-5 space-y-5">
+          <SavedTaskAgents />
+          <DailyAgentsPanel refresh={agentsTick} />
+          <MyRoleAgents refresh={agentsTick} />
           {mine.length > 0 && (
             <section className="rounded-xl border bg-card p-5" data-testid="my-automations">
               <h2 className="text-sm font-semibold text-foreground">Already working for you</h2>
@@ -270,8 +314,8 @@ function Engine() {
               </ul>
             </section>
           )}
-        </aside>
-      </div>
+        </div>
+      )}
     </main>
   )
 }
@@ -305,10 +349,8 @@ function Run({
         {report.next && <p className="mt-1 text-xs opacity-80">What to do next: {report.next}</p>}
       </div>
 
-      <div className="rounded-lg border border-border bg-card p-4">
-        <h2 className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          <Bot className="size-3.5" /> What the engine did{report.module ? ` · ${report.module}` : ''}
-        </h2>
+      <details className="rounded-lg border border-border bg-card p-4">
+        <summary className="cursor-pointer text-xs font-semibold tracking-wide text-muted-foreground uppercase">How it was done</summary>
         <ol className="mt-2 space-y-1.5">
           {report.steps.map((s, i) => (
             <li key={i} className="flex gap-2 text-sm">
@@ -344,7 +386,7 @@ function Run({
             </p>
           </div>
         </div>
-      </div>
+      </details>
 
       {report.status === 'need_info' && report.questions && (
         <div className="rounded-lg border border-border bg-card p-4" data-testid="engine-questions">
