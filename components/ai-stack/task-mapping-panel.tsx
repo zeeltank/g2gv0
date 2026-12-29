@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
 
 import { describeAiError } from '@/lib/intelligence/client'
@@ -64,6 +65,8 @@ export function TaskMappingPanel({ initial }: { initial: TaskMapping }) {
         {data.without_role > 0 && <p className="mt-1 text-xs text-muted-foreground">{data.without_role} cannot be matched: the person has no job role with tasks. Give them a job role first.</p>}
         {data.no_match > 0 && <p className="mt-1 text-xs text-muted-foreground">{data.no_match} fit none of the person&rsquo;s job role tasks and are left unlinked.</p>}
       </div>
+
+      <Link href="/module/task-management/task-management-dashboard" className="block text-xs text-primary hover:underline">Open the tasks in Task Management</Link>
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={busy !== '' || data.working || data.not_checked === 0} onClick={() => act('suggest', () => taskMapping('suggest'))}>

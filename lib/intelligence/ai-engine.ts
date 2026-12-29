@@ -148,12 +148,14 @@ export interface TaskReview {
   waiting: number
   auto: boolean
   send_back: boolean
-  preview: { task_id: number; task: string; employee: string; decision: 'approve' | 'unclear'; remark: string }[]
-  history: { at: string; task: string; employee: string; outcome: string }[]
+  preview: { task_id: number; task: string; employee: string; decision: 'approve' | 'unclear'; remark: string; written?: string; attachment?: string }[]
+  approved_now?: number
+  refused?: string[]
+  history: { at: string; task: string; employee: string; outcome: string; decision?: string; remark?: string }[]
   last_auto: { at: string; checked: number; approved: number; sent_back: number; left: number } | null
 }
 
-export function taskReview(step: 'preview' | 'auto', body: { on?: boolean; send_back?: boolean } = {}): Promise<TaskReview> {
+export function taskReview(step: 'preview' | 'approve' | 'auto', body: { on?: boolean; send_back?: boolean; task_ids?: number[] } = {}): Promise<TaskReview> {
   return aiRequest<TaskReview>(`/orchestration/task-review/${step}`, 'POST', body)
 }
 
