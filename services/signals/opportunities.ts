@@ -975,7 +975,7 @@ export interface DataConnectorInfo {
   last_error: string | null
   /** WhatsApp Business only: the address to register as the webhook in the Meta dashboard. Never carries the verify token. */
   webhook_url?: string | null
-  /** Facebook Page and Instagram only: the separate permission to publish. */
+  /** Facebook Page, Instagram and LinkedIn only: the separate permission to publish. */
   publishing?: { enabled: boolean; status: string | null; error: string | null } | null
   history: ConnectorSyncInfo[]
 }
@@ -1293,7 +1293,7 @@ export const opportunitiesService = {
     return apiClient.post<{ status: number; data: { authorization_url: string } }>(`/signals/ingestion/connectors/${id}/oauth?${qs(c)}`, {})
   },
 
-  /** Administrators only: asks Meta for the publish permission, apart from the read connection. */
+  /** Administrators only: asks Meta or LinkedIn for the publish permission, apart from the read connection. */
   authorizePublishing: (c: LaravelContext, id: number) =>
     apiClient.post<{ status: number; data: { authorization_url: string } }>(`/signals/ingestion/connectors/${id}/publish-oauth?${qs(c)}`, {}),
 
