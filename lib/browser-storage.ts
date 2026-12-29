@@ -121,6 +121,13 @@ export const CLEARED_ON_SIGN_OUT: BrowserKey[] = [
     where: 'Assign a task',
     tenantBound: true,
   },
+  {
+    key: 'g2g-social:last-accounts:',
+    prefix: true,
+    label: 'Last accounts chosen for a post',
+    where: 'Social Media Publishing',
+    tenantBound: true,
+  },
 
   /* ── unfinished work and counters ──────────────────────────────────────── */
   {

@@ -94,6 +94,10 @@ export class ApiError extends Error {
      * exists to stop exactly that.
      */
     readonly twoFactorRequired: boolean = false,
+    /** The server's own word for the refusal (the `code` of its JSON answer), where it gave one. Not called `code`: older subclasses of this error declare their own `code`. */
+    readonly refusalCode?: string,
+    /** Every rule a refused request breaks, where the server listed them (`violations` of its JSON answer); the `message` holds only the first. */
+    readonly violations?: ReadonlyArray<{ code: string; platform?: string; message: string }>,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -105,6 +109,17 @@ export class ApiError extends Error {
   }
 }
 
+/** Keeps the entries of a server `violations` list that carry a sentence; anything else is dropped. */
+function readViolations(value: unknown): ReadonlyArray<{ code: string; platform?: string; message: string }> | undefined {
+  if (!Array.isArray(value)) return undefined
+  const kept = value.flatMap((entry) => {
+    const item = entry as { code?: unknown; platform?: unknown; message?: unknown } | null
+    if (!item || typeof item.message !== 'string' || item.message.trim() === '') return []
+    return [{ code: typeof item.code === 'string' ? item.code : '', ...(typeof item.platform === 'string' ? { platform: item.platform } : {}), message: item.message }]
+  })
+  return kept.length > 0 ? kept : undefined
+}
+
 async function buildApiError(response: Response) {
   try {
     const payload = (await response.clone().json()) as {
@@ -113,6 +128,8 @@ async function buildApiError(response: Response) {
       detail?: string
       error?: string
       two_factor_required?: boolean
+      code?: string
+      violations?: unknown
     }
 
     if (payload?.message) {
@@ -123,6 +140,8 @@ async function buildApiError(response: Response) {
         // `error` is the other name this codebase uses for the same thing.
         payload.detail ?? payload.error,
         payload.two_factor_required === true,
+        typeof payload.code === 'string' ? payload.code : undefined,
+        readViolations(payload.violations),
       )
     }
   } catch {

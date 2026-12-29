@@ -36,6 +36,10 @@
   --color-surface-muted: var(--surface-muted);
   --color-brand-navy: var(--brand-navy);
   --color-brand-navy-light: var(--brand-navy-light);
+  --color-social-facebook: var(--social-facebook);
+  --color-social-instagram: var(--social-instagram);
+  --color-social-linkedin: var(--social-linkedin);
+  --color-social-youtube: var(--social-youtube);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-hover: var(--sidebar-hover);
@@ -136,6 +140,12 @@
   --brand-navy: #071943;
   --brand-navy-light: #2563eb;
 
+  /* Social publishing: each network's own colour, for its logo and its small chips only (Social Media Publishing). */
+  --social-facebook: hsl(214 89% 52%);
+  --social-instagram: hsl(336 78% 52%);
+  --social-linkedin: hsl(210 90% 40%);
+  --social-youtube: hsl(0 84% 48%);
+
   --chart-blue: hsl(221 83% 53%);
   --chart-red: hsl(0 84% 60%);
   --chart-yellow: hsl(38 92% 50%);
@@ -228,6 +238,11 @@
   /* Brand-specific colors */
   --brand-navy: #1e40af;
   --brand-navy-light: #3b82f6;
+
+  --social-facebook: hsl(214 89% 64%);
+  --social-instagram: hsl(336 78% 66%);
+  --social-linkedin: hsl(210 90% 58%);
+  --social-youtube: hsl(0 84% 62%);
 
   --chart-blue: hsl(221 83% 62%);
   --chart-red: hsl(0 84% 66%);
