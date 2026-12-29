@@ -18,6 +18,7 @@ import { ApprovalFilterBar } from './approval-filters'
 import { ApprovalRow, ledgerColumns } from './approval-row'
 import { bulkNotice, decisionAnnouncement } from './approval-text'
 import type { DecisionApplied, DecisionResult, DecisionState, SettledKind } from './approval-types'
+import { ApprovalAgentStrip } from './approval-agent-strip'
 import { ApprovalsBulkBar } from './approvals-bulk-bar'
 
 const TAB_LABELS: Record<ApprovalView, string> = { pending: 'Awaiting approval', approved: 'Approved', sent_back: 'Sent back' }
@@ -311,6 +312,7 @@ export function ApprovalsView({ onOpen, decide, onSendBack, subscribe, onBulkDec
 
   return (
     <div className="space-y-4">
+      <ApprovalAgentStrip onChanged={refresh} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           {counts

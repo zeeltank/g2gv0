@@ -102,25 +102,42 @@ export function TaskReviewPanel({ initial, origin }: { initial: TaskReview; orig
           <p className="text-muted-foreground">Activate the agent above to approve tasks or start automation.</p>
         ) : data.auto ? (
           <>
-            <p className="font-medium text-emerald-700">Automation is on: newly completed tasks are checked by themselves.</p>
-            <p className="text-xs text-muted-foreground">
-              {data.last_auto ? `Last run ${data.last_auto.at}: ${data.last_auto.approved} approved, ${data.last_auto.sent_back} sent back, ${data.last_auto.left} left for you.` : 'No run yet.'}
+            <p className="font-medium text-emerald-700">
+              {data.include_old ? 'Automation is on: waiting and new completed tasks are approved by themselves.' : 'Automation is on: newly completed tasks are checked by themselves.'}
             </p>
-            <button type="button" className={plain} disabled={busy !== ''} onClick={() => act('auto', () => taskReview('auto', { on: false }))}>
-              {spin('auto')} Stop automation
-            </button>
+            <p className="text-xs text-muted-foreground">
+              {data.last_auto ? `Last run ${data.last_auto.at}: ${data.last_auto.approved} approved, ${data.last_auto.sent_back} sent back, ${data.last_auto.left} left for you.` : 'Starting. The first results appear here in a few minutes.'}
+            </p>
+            {data.last_auto?.error && <p className="text-xs text-red-700">Last run stopped: {data.last_auto.error} It tries again by itself.</p>}
+            <div className="flex flex-wrap gap-2">
+              {!data.include_old && data.waiting > 0 && (
+                <button type="button" className={button} disabled={busy !== ''} onClick={() => act('old', () => taskReview('auto', { on: true, include_old: true, send_back: data.send_back }))}>
+                  {spin('old')} Also approve the clear ones among the {data.waiting} waiting
+                </button>
+              )}
+              <button type="button" className={plain} disabled={busy !== ''} onClick={() => act('auto', () => taskReview('auto', { on: false }))}>
+                {spin('auto')} Stop automation
+              </button>
+            </div>
           </>
         ) : (
           <>
-            <p className="font-medium text-foreground">Should I keep doing this by myself from now on?</p>
+            <p className="font-medium text-foreground">Should I approve by myself?</p>
             <label className="flex items-start gap-2">
               <input type="checkbox" className="mt-1" checked={sendBack} onChange={(e) => setSendBack(e.target.checked)} />
-              <span>Also send unclear tasks back to the employee with the reason <span className="block text-xs text-muted-foreground">Unticked, they stay pending for you.</span></span>
+              <span>Also send newly completed unclear tasks back to the employee with the reason <span className="block text-xs text-muted-foreground">Tasks already waiting are never sent back. Unticked, everything unclear stays pending.</span></span>
             </label>
-            <button type="button" className={button} disabled={busy !== ''} onClick={() => act('auto', () => taskReview('auto', { on: true, send_back: sendBack }))}>
-              {spin('auto')} Yes, start automation
-            </button>
-            <p className="text-xs text-muted-foreground">It runs while the system is in use, about every 5 minutes. Approvals are recorded in your name.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={button} disabled={busy !== ''} onClick={() => act('old', () => taskReview('auto', { on: true, include_old: true, send_back: sendBack }))}>
+                {spin('old')} Yes: the {data.waiting} waiting now and new ones
+              </button>
+              <button type="button" className={plain} disabled={busy !== ''} onClick={() => act('auto', () => taskReview('auto', { on: true, send_back: sendBack }))}>
+                {spin('auto')} Yes: only new ones
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Only tasks whose submitted work clearly shows they were done are approved, in your name. The agent cannot take an approval back. It runs while the system is in use, about every 5 minutes.
+            </p>
           </>
         )}
       </div>
