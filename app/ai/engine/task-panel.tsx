@@ -9,9 +9,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Loader2, ShieldCheck, X } from 'lucide-react'
 
 import { describeAiError } from '@/lib/intelligence/client'
+import { dailyAgents } from '@/lib/intelligence/ai-engine'
 import { answerTask, continueTask, decideTask, resumeTask, type TaskState } from '@/lib/intelligence/ai-task'
 
-export function TaskPanel({ initial }: { initial: TaskState }) {
+export function TaskPanel({ initial, onDaily }: { initial: TaskState; onDaily?: () => void }) {
+  // Asked once when the work is finished; running it every day needs this click.
+  const [daily, setDaily] = useState<'ask' | 'saving' | 'saved' | 'no'>('ask')
   const [task, setTask] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -114,6 +117,41 @@ export function TaskPanel({ initial }: { initial: TaskState }) {
         <div className={`rounded-lg border p-4 text-sm ${task.status === 'done' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-red-200 bg-red-50 text-red-900'}`}>
           <p className="whitespace-pre-wrap font-medium">{task.answer}</p>
           {task.changed > 0 && <p className="mt-1 text-xs">{task.changed} change(s) made{task.verified ? ' and checked.' : '. Please check them on the screen; the agent could not confirm them.'}</p>}
+        </div>
+      )}
+
+      {task.status === 'done' && task.changed === 0 && daily !== 'no' && (
+        <div className="rounded-lg border border-border bg-card p-4 text-sm">
+          {daily === 'saved' ? (
+            <p className="text-emerald-700">Saved. It now runs every day; see it in the “My agents and history” tab.</p>
+          ) : (
+            <>
+              <p className="font-medium text-foreground">Do you want this every day?</p>
+              <p className="text-xs text-muted-foreground">It runs once a day without asking again. It only reads your data; it changes and sends nothing.</p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  className={button}
+                  disabled={daily === 'saving'}
+                  onClick={async () => {
+                    setDaily('saving')
+                    setError('')
+                    try {
+                      await dailyAgents('add', { requirement: task.requirement.slice(0, 1400) })
+                      setDaily('saved')
+                      onDaily?.()
+                    } catch (e) {
+                      setError(describeAiError(e))
+                      setDaily('ask')
+                    }
+                  }}
+                >
+                  Yes, run it every day
+                </button>
+                <button type="button" className="rounded-md border border-border px-4 py-2" onClick={() => setDaily('no')}>No</button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
