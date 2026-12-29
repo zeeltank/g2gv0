@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Send,
   AlertCircle,
   CheckCircle2,
   Clock3,
@@ -361,6 +362,8 @@ export function DataConnectorsPanel({
   const [connectingId, setConnectingId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // A failed platform sign-in keeps its own message: the list reload that follows must not wipe it.
+  const [returnError, setReturnError] = useState<string | null>(null)
 
   // Modals
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
@@ -418,7 +421,7 @@ export function DataConnectorsPanel({
     if (!returned) return
     const message = oauthReturnMessage(returned)
     if (message.tone === 'danger') {
-      setError(message.text)
+      setReturnError(message.text)
     } else {
       setNotice(message.text)
     }
@@ -541,6 +544,21 @@ export function DataConnectorsPanel({
     } catch (err) {
       setError(apiErrorText(err, 'Could not connect this provider.'))
       await load(true)
+    } finally {
+      endBusy(connector.id)
+    }
+  }
+
+  const handleEnablePublishing = async (connector: DataConnectorInfo) => {
+    startBusy(connector.id)
+    setError(null)
+    setNotice(null)
+    try {
+      const res = await timed(opportunitiesService.authorizePublishing(context, connector.id))
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- absolute provider URL issued by the server, not an internal route
+      window.location.assign(res.data.authorization_url)
+    } catch (err) {
+      setError(apiErrorText(err, 'Could not start the publish permission.'))
     } finally {
       endBusy(connector.id)
     }
@@ -759,6 +777,13 @@ export function DataConnectorsPanel({
           </div>
         ))}
 
+        {returnError && (
+          <div role="alert" className="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5 text-xs text-foreground">
+            <AlertCircle className="size-4 shrink-0 text-primary" />
+            <span>{returnError}</span>
+          </div>
+        )}
+
         {error && (
           <div className="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5 text-xs text-foreground">
             <AlertCircle className="size-4 shrink-0 text-primary" />
@@ -968,6 +993,12 @@ export function DataConnectorsPanel({
                       <DropdownMenuItem disabled={isTesting || isBusy} onSelect={() => void handleTestConnection(connector)}>
                         <Wifi className="size-3.5" /> Test connection
                       </DropdownMenuItem>
+                      {canManageSettings && connector.publishing && canSync && (
+                        <DropdownMenuItem disabled={isBusy} onSelect={() => void handleEnablePublishing(connector)}
+                          title="Meta will ask for the current read permissions too. Keep them ticked, or signal sync may stop.">
+                          <Send className="size-3.5" /> {connector.publishing.enabled ? 'Renew publishing' : 'Enable publishing'}
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem onSelect={() => setScheduleConnector(connector)}>
                         <Clock3 className="size-3.5" /> Schedule
                       </DropdownMenuItem>
@@ -996,6 +1027,13 @@ export function DataConnectorsPanel({
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
+
+                {connector.publishing && (connector.publishing.enabled || connector.publishing.error) && (
+                  <p className="text-xs text-muted-foreground">
+                    {connector.publishing.enabled ? 'Publishing enabled.' : 'Publishing not enabled.'}
+                    {connector.publishing.error ? ` ${connector.publishing.error}` : ''}
+                  </p>
+                )}
 
                 {/* Test Result Notice */}
                 {testResult && (

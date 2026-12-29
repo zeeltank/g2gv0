@@ -56,7 +56,7 @@ export function connectorStatusInfo(
 }
 
 export interface OAuthReturn {
-  result: 'success' | 'pending' | 'error'
+  result: 'success' | 'pending' | 'error' | 'publish_success' | 'publish_error'
   reason: string | null
   connectorId: number | null
 }
@@ -65,7 +65,7 @@ export interface OAuthReturn {
 export function parseOAuthReturn(search: string): OAuthReturn | null {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
   const result = params.get('connector_oauth')
-  if (result !== 'success' && result !== 'pending' && result !== 'error') return null
+  if (result !== 'success' && result !== 'pending' && result !== 'error' && result !== 'publish_success' && result !== 'publish_error') return null
   const id = Number(params.get('connector_id'))
   return {
     result,
@@ -90,6 +90,13 @@ const OAUTH_ERRORS: Record<string, string> = {
 }
 
 export function oauthReturnMessage(value: OAuthReturn): { tone: 'success' | 'warning' | 'danger'; text: string } {
+  // The separate publish permission; the connection used for reading is not changed by it.
+  if (value.result === 'publish_success') {
+    return { tone: 'success', text: 'Publishing is enabled for this account.' }
+  }
+  if (value.result === 'publish_error') {
+    return { tone: 'danger', text: 'Publishing was not enabled. The connector card shows why. Reading and signal sync are not affected.' }
+  }
   if (value.result === 'success') {
     return { tone: 'success', text: 'Account connected. You can now sync this connector.' }
   }
