@@ -60,6 +60,7 @@ import {
 } from 'lucide-react';
 
 import { AgentManagement } from './agents/AgentManagement';
+import { SavedTaskAgents } from './saved-task-agents';
 import { RunAgentDialog } from './agents/RunAgentDialog';
 import { useBrainResource } from './agents/useBrainResource';
 import { usePermission } from './adapters/use-permission';
@@ -200,6 +201,8 @@ export function AiStackAutomationsScreen({ module }: { module: AiStackModule }) 
 
   return (
     <div className="space-y-6">
+      {/* The agents the AI engine made for daily task work: the same state and controls as on the engine page. */}
+      {module.key === 'task_management' && <SavedTaskAgents />}
       {module.boundAgent ? (
         <BoundAgentPanel module={module} agent={module.boundAgent} />
       ) : (
