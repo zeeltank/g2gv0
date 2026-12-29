@@ -1,76 +1,137 @@
 'use client'
 
-/** The task check agent: see what it would do ("Check now" writes nothing), then give the one approval that switches it on. */
+/**
+ * The task check agent: it shows what it found for every completed task, approves the clear ones after one yes, keeps the
+ * others pending with the reason, and then asks whether to keep doing this by itself.
+ */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
 
+import { AgentState } from '@/components/ai-stack/agent-state'
 import { describeAiError } from '@/lib/intelligence/client'
-import { taskReview, type TaskReview } from '@/lib/intelligence/ai-engine'
+import { taskReview, taskReviewStatus, type TaskReview } from '@/lib/intelligence/ai-engine'
 
-export function TaskReviewPanel({ initial }: { initial: TaskReview }) {
+const APPROVALS = '/module/task-management/task-management-dashboard?tab=approvals'
+
+export function TaskReviewPanel({ initial, origin }: { initial: TaskReview; origin?: string }) {
   const [data, setData] = useState(initial)
-  const [sendBack, setSendBack] = useState(true)
-  const [busy, setBusy] = useState(false)
+  const [sendBack, setSendBack] = useState(false)
+  const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [note, setNote] = useState('')
 
-  async function act(work: () => Promise<TaskReview>) {
-    setBusy(true)
+  // The agent works on the server: the card keeps reading what it has done.
+  useEffect(() => {
+    const read = () => void taskReviewStatus().then(setData).catch(() => undefined)
+    read()
+    const timer = setInterval(read, 15000)
+    return () => clearInterval(timer)
+  }, [])
+
+  async function act(name: string, work: () => Promise<TaskReview>) {
+    setBusy(name)
     setError('')
+    setNote('')
     try {
-      setData(await work())
+      const r = await work()
+      setData(r)
+      if (name === 'approve') setNote([`${r.approved_now ?? 0} task(s) approved.`, ...(r.refused ?? [])].join(' '))
     } catch (e) {
       setError(describeAiError(e))
     } finally {
-      setBusy(false)
+      setBusy('')
     }
   }
+
+  const clear = data.preview.filter((p) => p.decision === 'approve')
+  const unclear = data.preview.filter((p) => p.decision !== 'approve')
+  const approved = data.history.filter((h) => h.decision === 'approve')
+  const button = 'inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50'
+  const plain = 'inline-flex items-center gap-1.5 rounded-md border border-border px-4 py-2 text-sm font-medium disabled:opacity-50'
+  const spin = (name: string) => busy === name && <Loader2 className="size-4 animate-spin" />
+
+  const list = (items: TaskReview['preview'], good: boolean) => (
+    <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto">
+      {items.map((p) => (
+        <li key={p.task_id} className="rounded-lg border border-border p-3">
+          <p className="font-medium text-foreground">{p.task} <span className="text-xs font-normal text-muted-foreground">· {p.employee}</span></p>
+          <p className="text-xs text-muted-foreground">Submitted: {p.written || 'nothing written'}{p.attachment ? ` · file: ${p.attachment}` : ''}</p>
+          <p className={`text-xs ${good ? 'text-emerald-700' : 'text-amber-700'}`}>{good ? 'Meets the task: ' : 'Missing: '}{p.remark}</p>
+        </li>
+      ))}
+    </ul>
+  )
 
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5 text-sm" data-testid="task-review">
       <div>
-        <p className="text-base font-semibold text-foreground">Check and approve completed tasks</p>
+        <p className="text-base font-semibold text-foreground">{data.agent_name ?? 'Check and approve completed tasks'}</p>
+        {data.agent_name && <AgentState origin={origin} active={!!data.active} busy={busy !== ''} onActivate={() => act('activate', () => taskReview('activate'))} />}
         <p className="mt-1 text-muted-foreground">{data.waiting} completed task(s) are not approved.</p>
+        <Link href={APPROVALS} className="text-xs text-primary hover:underline">Open them in Task Management → Approvals</Link>
       </div>
 
-      <button type="button" disabled={busy} onClick={() => act(() => taskReview('preview'))} className="inline-flex items-center gap-1.5 rounded-md border border-border px-4 py-2 font-medium disabled:opacity-50">
-        {busy && <Loader2 className="size-4 animate-spin" />} Check now (changes nothing)
-      </button>
-
-      {data.preview.length > 0 && (
-        <ul className="max-h-80 space-y-2 overflow-y-auto">
-          {data.preview.map((p) => (
-            <li key={p.task_id} className="rounded-lg border border-border p-3">
-              <p className="font-medium text-foreground">{p.task} <span className="text-xs font-normal text-muted-foreground">· {p.employee}</span></p>
-              <p className={`text-xs ${p.decision === 'approve' ? 'text-emerald-700' : 'text-amber-700'}`}>{p.decision === 'approve' ? 'Would approve' : 'Would ask'}: {p.remark}</p>
-            </li>
-          ))}
-        </ul>
+      {clear.length > 0 && (
+        <div>
+          <p className="font-medium text-emerald-700">Ready to approve ({clear.length})</p>
+          {list(clear, true)}
+          <button type="button" className={`${button} mt-3`} disabled={busy !== '' || !data.active} onClick={() => act('approve', () => taskReview('approve', { task_ids: clear.map((p) => p.task_id) }))}>
+            {spin('approve')} Approve these {clear.length}
+          </button>
+          <p className="mt-1 text-xs text-muted-foreground">Recorded as approved by you, exactly like pressing Approve on the approvals screen.</p>
+        </div>
       )}
 
+      {unclear.length > 0 && (
+        <div>
+          <p className="font-medium text-amber-700">Stays pending ({unclear.length})</p>
+          {list(unclear, false)}
+        </div>
+      )}
+
+      <button type="button" className={plain} disabled={busy !== ''} onClick={() => act('preview', () => taskReview('preview'))}>
+        {spin('preview')} {data.preview.length > 0 ? 'Check again' : 'Check the waiting tasks'}
+      </button>
+
+      {note && <p className="text-emerald-700" aria-live="polite">{note}</p>}
+
       <div className="space-y-2 border-t border-border pt-3">
-        {!data.auto && (
-          <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-1" checked={sendBack} onChange={(e) => setSendBack(e.target.checked)} />
-            <span>Send unclear tasks back to the employee with the remark <span className="block text-xs text-muted-foreground">The task becomes “On Hold” until it is completed again. Unticked, it just waits for you.</span></span>
-          </label>
+        {!data.active ? (
+          <p className="text-muted-foreground">Activate the agent above to approve tasks or start automation.</p>
+        ) : data.auto ? (
+          <>
+            <p className="font-medium text-emerald-700">Automation is on: newly completed tasks are checked by themselves.</p>
+            <p className="text-xs text-muted-foreground">
+              {data.last_auto ? `Last run ${data.last_auto.at}: ${data.last_auto.approved} approved, ${data.last_auto.sent_back} sent back, ${data.last_auto.left} left for you.` : 'No run yet.'}
+            </p>
+            <button type="button" className={plain} disabled={busy !== ''} onClick={() => act('auto', () => taskReview('auto', { on: false }))}>
+              {spin('auto')} Stop automation
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="font-medium text-foreground">Should I keep doing this by myself from now on?</p>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1" checked={sendBack} onChange={(e) => setSendBack(e.target.checked)} />
+              <span>Also send unclear tasks back to the employee with the reason <span className="block text-xs text-muted-foreground">Unticked, they stay pending for you.</span></span>
+            </label>
+            <button type="button" className={button} disabled={busy !== ''} onClick={() => act('auto', () => taskReview('auto', { on: true, send_back: sendBack }))}>
+              {spin('auto')} Yes, start automation
+            </button>
+            <p className="text-xs text-muted-foreground">It runs while the system is in use, about every 5 minutes. Approvals are recorded in your name.</p>
+          </>
         )}
-        <label className="flex items-start gap-2">
-          <input type="checkbox" className="mt-1" checked={data.auto} disabled={busy} onChange={(e) => act(() => taskReview('auto', { on: e.target.checked, send_back: sendBack }))} />
-          <span>
-            <span className="font-medium text-foreground">I approve: do this by itself every day</span>
-            <span className="block text-xs text-muted-foreground">
-              Only tasks completed from now on. Approvals are recorded in your name. Runs every 5 minutes on the server’s scheduler.
-              {data.last_auto ? ` Last run ${data.last_auto.at}: ${data.last_auto.approved} approved, ${data.last_auto.sent_back} sent back.` : data.auto ? ' It has not run yet.' : ''}
-            </span>
-          </span>
-        </label>
       </div>
 
       {data.history.length > 0 && (
-        <ul className="max-h-60 space-y-1 overflow-y-auto text-xs text-muted-foreground">
-          {data.history.map((h, i) => <li key={i}>{h.at} · {h.task} · {h.employee} · {h.outcome}</li>)}
-        </ul>
+        <div>
+          <p className="text-xs font-medium text-foreground">Done so far: {approved.length} approved, {data.history.length - approved.length} not approved</p>
+          <ul className="mt-1 max-h-60 space-y-1 overflow-y-auto text-xs text-muted-foreground">
+            {data.history.map((h, i) => <li key={i}>{h.at} · {h.task} · {h.employee} · {h.outcome}{h.decision === 'approve' ? '' : ` · ${h.remark}`}</li>)}
+          </ul>
+        </div>
       )}
 
       {error && <p className="rounded-md border border-red-200 bg-red-50 p-3 text-red-800" role="alert">{error}</p>}
