@@ -140,7 +140,7 @@ export function JobRow({ task, now, headingLevel, editing, saving, running, resu
           </Notice>
           {result.output && (
             <details className="text-xs">
-              <summary className="min-h-10 cursor-pointer text-muted-foreground sm:min-h-8">What it printed</summary>
+              <summary className="min-h-10 cursor-pointer text-muted-foreground sm:min-h-8">What it said</summary>
               <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-muted p-3 font-mono text-foreground">{result.output}</pre>
             </details>
           )}
@@ -161,19 +161,19 @@ export function JobRow({ task, now, headingLevel, editing, saving, running, resu
           <ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', detailsOpen && 'rotate-180')} strokeWidth={1.5} aria-hidden="true" />
         </Button>
         <dl id={detailsId} hidden={!detailsOpen} className="grid gap-x-4 gap-y-2 pt-1 text-sm sm:grid-cols-[auto_1fr]">
-          <dt className="text-muted-foreground">Schedule as written</dt>
+          <dt className="text-muted-foreground">Schedule code</dt>
           <dd className="font-mono text-foreground">{task.expression}</dd>
           {ownSchedule && (
             <>
-              <dt className="text-muted-foreground">Shipped as</dt>
+              <dt className="text-muted-foreground">Schedule code the system ships with</dt>
               <dd className="font-mono text-foreground">{task.shipped_expression}</dd>
             </>
           )}
-          <dt className="text-muted-foreground">Name used by the system</dt>
+          <dt className="text-muted-foreground">Job name</dt>
           <dd className="break-words font-mono text-foreground">{task.key}</dd>
           {guards.length > 0 && (
             <>
-              <dt className="text-muted-foreground">How it is guarded</dt>
+              <dt className="text-muted-foreground">Safeguards</dt>
               <dd className="text-foreground"><ul className="list-disc space-y-1 pl-5">{guards.map((guard) => <li key={guard}>{guard}</li>)}</ul></dd>
             </>
           )}

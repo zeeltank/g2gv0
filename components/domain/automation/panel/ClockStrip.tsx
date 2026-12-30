@@ -5,7 +5,9 @@ import { ChevronDown, CircleCheck, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { ribbonOf } from '@/lib/automation/clock-ribbon'
 import { clockDetails, hostLine } from '@/lib/automation/clock-words'
+import { ClockRibbon } from './ClockRibbon'
 import { BUTTON_TOUCH, NOTE_TONE } from './look'
 import { useClockHealth } from './use-clock-health'
 
@@ -50,34 +52,41 @@ export function ClockStrip({ className }: { className?: string }) {
   }
 
   const { health, checkedAt } = clock
-  const stopped = health.status === 'stopped' || health.status === 'never'
+  // A clock that starts and fails is as stopped as one that does not start: nothing it is meant to start gets done. A slow clock (every 30 minutes, say) works, but late, so it is
+  // a warning and not an alarm, and it is never drawn as "running" in the calm tone. The server decides all of this (S4-CLOCK-CONTRACT.md); an older server sends neither field and
+  // the strip draws exactly what it always drew.
+  const failing = health.problem === 'failing'
+  const stopped = health.status === 'stopped' || health.status === 'never' || failing
   const late = health.status === 'late'
-  const tone = stopped ? NOTE_TONE.error : late ? NOTE_TONE.caution : NOTE_TONE.info
-  const Icon = stopped || late ? TriangleAlert : CircleCheck
+  const slow = health.rhythm === 'slow' && !stopped && !late
+  const tone = stopped ? NOTE_TONE.error : late || slow ? NOTE_TONE.caution : NOTE_TONE.info
+  const Icon = stopped || late || slow ? TriangleAlert : CircleCheck
   const now = checkedAt ?? new Date(0)
   // The organisation's own zone comes with the answer; an older server sends none, and then no day is named (clock-words.ts).
   const zone = health.zone ?? null
+  // The last hour as a picture, from the same starts the sentence was written from; null from an older server.
+  const ribbon = ribbonOf(health.ticks, now)
 
   return (
     <div className={className}>
-      <div
-        role={stopped ? 'alert' : 'status'}
-        className={cn('flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border px-3 text-sm', stopped ? 'py-3 font-medium' : 'py-2', tone)}
-      >
-        <Icon className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-        <p className="min-w-0 flex-1 break-words">{health.message}</p>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className={cn(BUTTON_TOUCH, 'font-normal')}
-          aria-expanded={open}
-          aria-controls={detailsId}
-          onClick={() => setOpen((value) => !value)}
-        >
-          Details
-          <ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} strokeWidth={1.5} aria-hidden="true" />
-        </Button>
+      <div role={stopped ? 'alert' : 'status'} className={cn('rounded-lg border px-3 text-sm', stopped ? 'py-3' : 'py-2', tone)}>
+        <div className={cn('flex flex-wrap items-start gap-x-3 gap-y-2', stopped && 'font-medium')}>
+          <Icon className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          <p className="min-w-0 flex-1 break-words">{health.message}</p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn(BUTTON_TOUCH, 'font-normal')}
+            aria-expanded={open}
+            aria-controls={detailsId}
+            onClick={() => setOpen((value) => !value)}
+          >
+            Details
+            <ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', open && 'rotate-180')} strokeWidth={1.5} aria-hidden="true" />
+          </Button>
+        </div>
+        {ribbon && <ClockRibbon ribbon={ribbon} className="mt-2 sm:pl-7" />}
       </div>
 
       <div id={detailsId} hidden={!open} className="mt-2 space-y-3 rounded-lg border border-border bg-card p-4 text-sm">

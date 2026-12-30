@@ -60,7 +60,8 @@ const STATUS_ICON: Record<ConsoleStatus, React.ComponentType<{ className?: strin
 // should read as calm and intentional, never as a warning.
 const STATUS_CLASS: Record<ConsoleStatus, string> = {
   live: 'border-border bg-background text-foreground',
-  'in-progress': 'border-primary/30 bg-primary/10 text-primary',
+  // The word is the foreground colour: primary text on its own 10% tint measures 4.31:1 at this size, under the 4.5:1 a 12 px chip needs (axe found it on the Workflows page).
+  'in-progress': 'border-primary/30 bg-primary/10 text-foreground',
   'coming-soon': 'border-border bg-muted text-muted-foreground',
 }
 

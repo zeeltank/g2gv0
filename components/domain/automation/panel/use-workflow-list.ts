@@ -175,5 +175,6 @@ export function useWorkflowList(module: string | null, filters: WorkflowFilters)
 
   const reload = useCallback(() => setToken((value) => value + 1), [])
 
-  return { ...state, loadMore, reload }
+  // `reloads` counts Refresh and actions only (not a change of filters or "Show more"), for whatever has to follow the list without following the person's filters.
+  return { ...state, loadMore, reload, reloads: token }
 }

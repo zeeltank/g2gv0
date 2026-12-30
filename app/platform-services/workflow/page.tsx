@@ -42,7 +42,7 @@ function WorkflowConsole() {
   const access = usePlatformServicesAccess()
 
   return (
-    <ServiceShell slug="workflow">
+    <ServiceShell slug="workflow" quietHeader>
       <div className="mt-6">
         <WorkflowTabs
           moduleKey={moduleKey}

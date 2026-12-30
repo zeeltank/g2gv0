@@ -55,8 +55,26 @@ export function hostLine(host: ClockHost, now: Date, zone: string | null): strin
   return `${host.host?.trim() || 'A server'}: ${parts.join(', ')}${plain ? ', and its last pass reported a problem' : ''}.`
 }
 
+/** How often the clock really starts, in words. Null from a server that does not say (older than S4-CLOCK-CONTRACT.md): the line is then left out. */
+export function rhythmWords(health: Pick<ClockHealth, 'rhythm' | 'cadence_seconds'>): string | null {
+  if (health.rhythm === undefined) return null
+  if (health.rhythm === 'every_minute') return 'Every minute.'
+  if (health.rhythm === 'slow') {
+    const every = Math.max(2, Math.round((health.cadence_seconds ?? 0) / 60))
+
+    return `Only every ${every} minutes, so a workflow can start up to ${every} minutes after its time.`
+  }
+
+  return 'Not known yet: it has not run often enough to tell.'
+}
+
 export function clockDetails(health: ClockHealth, now: Date, zone: string | null): DetailLine[] {
+  const rhythm = rhythmWords(health)
   const lines: DetailLine[] = [
+    ...(rhythm === null ? [] : [{ label: 'How often it runs', text: rhythm }]),
+    ...(health.problem === 'failing'
+      ? [{ label: 'What is wrong', text: `The clock starts${health.ledger_last_start_at ? ` (it last did ${agoWords(health.ledger_last_start_at, now, zone)})` : ''}, but each time it starts it fails, so nothing it should start gets done.` }]
+      : []),
     { label: 'Last time it ran', text: health.last_tick_at ? agoWords(health.last_tick_at, now, zone) : 'It has never run.' },
     {
       label: 'Waiting to start',

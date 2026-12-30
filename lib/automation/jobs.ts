@@ -18,6 +18,17 @@ export function jobTitle(task: Pick<ScheduledTask, 'label' | 'command' | 'key'>)
   return task.label?.trim() || task.command?.trim() || task.key
 }
 
+/**
+ * What tells one job row from another, for the screen's own bookkeeping (a React key, which row is being edited, whose notice is whose). `key` is the artisan command, and two jobs
+ * may share one command with different arguments (the knowledge-graph load for leave and for payroll is `kg:ingest-hr-activity` twice, at 03:25 and 03:35), so it is NOT unique:
+ * two rows with one key made React warn, and a notice or an editor opened on one appeared on both. The catalogue key tells them apart where there is one; 22 of the 41 jobs the
+ * server lists today have none (`task_key` is null), so the rest are told apart by their schedule as well. Two entries with one command AND one schedule are one job listed twice,
+ * which `scheduler:preflight` already refuses ("a command is scheduled twice").
+ */
+export function jobRowId(task: Pick<ScheduledTask, 'key' | 'task_key' | 'expression'>): string {
+  return task.task_key ?? `${task.key} ${task.expression}`
+}
+
 /** "02:30 * * * *" is not five boxes; this reads one expression as the five. Null when it is not five words. */
 export function splitExpression(expression: string): CronBoxes | null {
   const parts = expression.trim().split(/\s+/)

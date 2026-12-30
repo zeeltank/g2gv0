@@ -13,6 +13,7 @@ import { HistoryAnchor, TEXT_LINK, type HistoryLink } from './HistoryAnchor'
 import { BUTTON_TOUCH } from './look'
 import { Notice, SignInAgain } from './Notice'
 import { StatusChip } from './StatusChip'
+import { WeekBar } from './WeekBar'
 
 /** The area a workflow belongs to, in the words of the product: "HRMS", or "Several areas" for a workflow that uses more than one. */
 export function areaLabel(module: string): string {
@@ -73,7 +74,10 @@ export function WorkflowRow({ row, now, busy, notice, showArea, defer, history, 
           {showArea && <li className="break-words">Area: {areaLabel(row.module)}</li>}
           {next && <li className="break-words">{next}</li>}
           <li className="break-words">{row.last_run ? `Last run: ${last}` : last}</li>
-          <li className="break-words">{weekLine(row)}</li>
+          <li className="flex flex-wrap items-center gap-2 break-words">
+            {weekLine(row)}
+            <WeekBar runs={row.runs_7d} />
+          </li>
         </ul>
 
         {attention && (

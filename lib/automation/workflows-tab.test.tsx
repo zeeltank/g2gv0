@@ -41,7 +41,9 @@ async function open(world: World, search = '', moduleKey: 'lms' | null = null, s
   return m
 }
 
-const listCalls = (m: Awaited<ReturnType<typeof open>>) => m.calls.filter((c) => c.method === 'GET' && c.path === '/automations')
+/** The reads of the LIST. The three one-row reads that fill the summary row (`limit=1`, one per status) are counted by `figureCalls`, not here. */
+const listCalls = (m: Awaited<ReturnType<typeof open>>) => m.calls.filter((c) => c.method === 'GET' && c.path === '/automations' && c.query.get('limit') !== '1')
+const figureCalls = (m: Awaited<ReturnType<typeof open>>) => m.calls.filter((c) => c.method === 'GET' && c.path === '/automations' && c.query.get('limit') === '1')
 const settle = async (m: Awaited<ReturnType<typeof open>>) => { await m.k.tick(30); await m.k.tick(30) }
 
 describe('Workflows tab: the list', () => {

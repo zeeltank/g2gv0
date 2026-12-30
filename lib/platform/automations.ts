@@ -377,6 +377,27 @@ export interface ClockHealth {
   now?: string
   /** The organisation's own time zone, so the clock's Details can name a day in the organisation's calendar without another request. */
   zone?: string
+  /**
+   * How often the clock really starts, from the gaps between its starts and not from the age of the last one (docs: Docs/week-2026-12-28/S4-CLOCK-CONTRACT.md). `every_minute`,
+   * `slow` (a start every few minutes, such as every 30) or `unknown`. Absent from a server older than the contract: the strip then draws what it always drew.
+   */
+  rhythm?: ClockRhythm
+  /** The typical gap between starts, in seconds, or null when there are too few starts to tell. */
+  cadence_seconds?: number | null
+  /** `failing`: the clock starts, but nothing it starts gets done (every recent start failed or never reported). Null otherwise. */
+  problem?: 'failing' | null
+  /** The starts of the last hour, oldest first, at most 60: the one-hour picture. */
+  ticks?: ClockTick[]
+  /** When the clock last started, whatever came of it (ISO UTC), or null. */
+  ledger_last_start_at?: string | null
+}
+
+export type ClockRhythm = 'every_minute' | 'slow' | 'unknown'
+
+export interface ClockTick {
+  /** ISO UTC. */
+  at: string
+  outcome: 'ok' | 'failed' | 'skipped' | 'open'
 }
 
 /** A page of workflows or runs, with the server's clock and (for runs) the organisation's zone. */

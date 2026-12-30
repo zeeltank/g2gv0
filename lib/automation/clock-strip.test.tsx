@@ -61,6 +61,49 @@ describe('the clock strip: what it says', () => {
     assert.ok(!m.text().includes('The clock is running.'), 'expected: !m.text().includes(The clock is running.)')
   })
 
+  it('draws the last hour as one picture with its sentence as the name, and the same sentence in words under it', async () => {
+    const now = new Date()
+    const minute = (back: number) => new Date(Math.floor(now.getTime() / 60_000) * 60_000 - back * 60_000 + 3_000).toISOString().replace(/\.\d{3}Z$/, 'Z')
+    const ticks = Array.from({ length: 60 }, (_, i) => ({ at: minute(59 - i), outcome: 'ok' as const })).filter((t) => Date.parse(t.at) <= now.getTime())
+    const m = await open({ health: clockHealth({ rhythm: 'every_minute', cadence_seconds: 60, problem: null, ticks, message: 'The clock is running every minute.' }) })
+    const picture = m.k.one('[role="img"]')!
+    assert.ok(picture, 'a picture')
+    assert.ok((picture.getAttribute('aria-label') ?? '').startsWith('The last hour, one mark for each minute. Ran '), picture.getAttribute('aria-label') ?? '')
+    assert.equal(picture.querySelectorAll('span').length, 60, 'sixty marks')
+    assert.ok(m.text().includes('An hour ago') && m.text().includes('Now'))
+    assert.ok(/Ran \d+ times in the last hour\./.test(m.text()), 'the same thing in words')
+    assert.ok(m.k.one('[role="alert"]') === null, 'a clock that starts every minute is not an alarm')
+  })
+
+  it('draws a slow clock as a warning, not as the calm line: it works, but only every 30 minutes', async () => {
+    const message = 'The clock is running, but only every 30 minutes. Workflows and reminders can start up to 30 minutes late. Ask the person who looks after the server to run it every minute.'
+    const m = await open({ health: clockHealth({ rhythm: 'slow', cadence_seconds: 1800, problem: null, ticks: [], message }) })
+    assert.ok(m.text().includes(message))
+    assert.ok(m.k.one('[role="alert"]') === null, 'a warning, not an alarm')
+    const box = m.k.one('[role="status"]')!
+    assert.ok(box.className.includes('border-amber-500'), 'the caution look, not the calm one: ' + box.className)
+    await m.press(m.button('Details'))
+    assert.ok(m.text().includes('Only every 30 minutes, so a workflow can start up to 30 minutes after its time.'))
+  })
+
+  it('draws a clock that starts but fails as an alarm, with the picture of failed starts and who to ask', async () => {
+    const message = 'The clock starts every minute, but every run fails, so nothing scheduled is being done. Ask the person who looks after the server to run the clock by hand and read the first message it prints.'
+    const now = new Date()
+    const ticks = Array.from({ length: 30 }, (_, i) => ({ at: new Date(now.getTime() - i * 60_000 - 2_000).toISOString().replace(/\.\d{3}Z$/, 'Z'), outcome: 'failed' as const }))
+    const m = await open({ health: clockHealth({ status: 'stopped', problem: 'failing', rhythm: 'every_minute', cadence_seconds: 60, ticks, ledger_last_start_at: ticks[0].at, message, seconds_since: 86_000 }) })
+    assert.equal(m.k.one('[role="alert"]')!.textContent!.includes(message), true, 'announced as an alert')
+    assert.ok(/Ran 30 times in the last hour, 30 failed\./.test(m.text()), 'the picture\'s sentence names the failures')
+    await m.press(m.button('Details'))
+    assert.ok(m.text().includes('but each time it starts it fails, so nothing it should start gets done.'))
+  })
+
+  it('draws exactly what it always drew when the server sends none of the new fields (an older server): no picture, no new line', async () => {
+    const m = await open({ health: clockHealth() })
+    assert.equal(m.k.one('[role="img"]'), null)
+    await m.press(m.button('Details'))
+    assert.ok(!m.text().includes('How often it runs'))
+  })
+
   it('shows the server\'s message for a clock that has never run, and says who to ask', async () => {
     const message = 'The clock has never run on this system, so no scheduled workflow has started yet. Ask the person who looks after the server.'
     const m = await open({ health: clockHealth({ status: 'never', message, last_tick_at: null, seconds_since: null, hosts: [] }) })

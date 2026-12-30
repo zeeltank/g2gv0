@@ -7,17 +7,21 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useConfirm } from '@/components/shared/scaffolds/use-confirm'
-import type { AutomationRow, AutomationScopeType } from '@/lib/platform/automations'
+import type { AutomationRow, AutomationScopeType, RegistryTemplate } from '@/lib/platform/automations'
 import { AutomationBuilder } from '@/components/domain/automation/builder/AutomationBuilder'
 import { isFilteredView, type WorkflowFilters } from '@/lib/automation/filters'
+import { workflowTiles } from '@/lib/automation/tiles'
 import { countOf } from '@/lib/automation/words'
 import type { RowActionId } from '@/lib/automation/rows'
 import type { HistoryLink } from './HistoryAnchor'
 import { BUTTON_TOUCH } from './look'
 import { Notice, SignInAgain } from './Notice'
+import { ReadyMadePanel } from './ReadyMadePanel'
+import { SummaryTiles } from './SummaryTiles'
 import { useReturnFocus } from './use-return-focus'
 import type { FilterControl } from './use-filters'
 import { strayText, useWorkflowActions } from './use-workflow-actions'
+import { useWorkflowCounts } from './use-workflow-counts'
 import { useWorkflowList } from './use-workflow-list'
 import { WorkflowDrawer } from './WorkflowDrawer'
 import { WorkflowRow } from './WorkflowRow'
@@ -61,9 +65,15 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
   const actions = useWorkflowActions({ confirm, reload: list.reload })
   /** The workflow in the drawer, as the list last held it. It is kept when the list stops holding it, so the drawer does not close under the person. */
   const [drawer, setDrawer] = useState<AutomationRow | null>(null)
-  const [builder, setBuilder] = useState<{ id: number | null; key: number } | null>(null)
+  const [builder, setBuilder] = useState<{ id: number | null; key: number; template: RegistryTemplate | null } | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const returnFocus = useReturnFocus()
+  // The summary row: what is on, paused and a draft, read again whenever the list is. Shown once there is a workflow to count, so an empty list is not four zeros.
+  const counts = useWorkflowCounts(module, list.phase === 'ready' ? list.reloads + 1 : 0)
+  const countsAreZero = counts.counts.on === 0 && counts.counts.paused === 0 && counts.counts.draft === 0
+  // A list that holds a workflow cannot have three zeros behind it: that is the figures from before the workflow existed, still being read again (the first one was just switched
+  // on, say). The room for the row is kept, and the figures are drawn when they have caught up, so the page does not jump.
+  const figuresAreReady = counts.ready && !(countsAreZero && list.rows.length > 0)
 
   const filtered = isFilteredView(filters, { moduleFixed: module !== null })
   const inList = drawer === null ? null : list.rows.find((row) => row.id === drawer.id) ?? null
@@ -84,11 +94,11 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
   const rowIds = new Set(list.rows.map((row) => row.id))
   const strays = Object.entries(actions.notices).filter(([id]) => !rowIds.has(Number(id)) && Number(id) !== drawer?.id)
 
-  const openBuilder = (id: number | null) => {
+  const openBuilder = (id: number | null, template: RegistryTemplate | null = null) => {
     returnFocus.remember(drawer !== null)
     setSaved(null)
     setDrawer(null)
-    setBuilder({ id, key: Date.now() })
+    setBuilder({ id, key: Date.now(), template })
   }
 
   /**
@@ -112,6 +122,9 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
       <p className="max-w-prose text-sm text-muted-foreground">
         A workflow does a set of steps for you on its own: when you press Run, when something happens, or on a schedule.
       </p>
+
+      {list.phase === 'ready' && figuresAreReady && !countsAreZero && <SummaryTiles label="Workflow figures" tiles={workflowTiles(counts.counts)} />}
+      {list.phase === 'ready' && list.rows.length > 0 && !figuresAreReady && <Skeleton role="status" aria-label="Loading the figures" className="h-[88px] rounded-xl motion-reduce:animate-none" />}
 
       <WorkflowsToolbar control={control} moduleFixed={module !== null} filtered={filtered} refreshing={list.refreshing} onNew={() => openBuilder(null)} onRefresh={list.reload} />
 
@@ -152,11 +165,22 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
       )}
 
       {list.phase === 'ready' && list.rows.length === 0 && !list.hasMore && !filtered && (
-        <EmptyState
-          className="py-10"
-          title="No workflows yet"
-          description="Nothing here yet. Start from a ready-made workflow."
-          action={<Button type="button" className={BUTTON_TOUCH} onClick={() => openBuilder(null)}><Plus className="size-4" strokeWidth={1.5} aria-hidden="true" />New workflow</Button>}
+        <ReadyMadePanel
+          onSwitchedOn={({ template }) => {
+            setSaved(`Switched on: ${template.title}. It is in your list now, and you can pause it at any time.`)
+            list.reload()
+          }}
+          onUnknown={list.reload}
+          onCustomise={(template) => openBuilder(null, template)}
+          onOpenDraft={(id) => openBuilder(id)}
+          fallback={(
+            <EmptyState
+              className="py-10"
+              title="No workflows yet"
+              description="Nothing here yet. Start from a ready-made workflow."
+              action={<Button type="button" className={BUTTON_TOUCH} onClick={() => openBuilder(null)}><Plus className="size-4" strokeWidth={1.5} aria-hidden="true" />New workflow</Button>}
+            />
+          )}
         />
       )}
 
@@ -232,6 +256,7 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
           open
           onClose={() => { setBuilder(null); returnFocus.restore() }}
           automationId={builder.id}
+          template={builder.template ?? undefined}
           defaults={module ? { module } : undefined}
           allowedScopes={allowedScopes}
           onSaved={({ activated }) => {

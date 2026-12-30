@@ -58,7 +58,8 @@ async function open(world: World, tab: 'tab' | 'panel', options: { moduleKey?: '
 
 const latest = () => seen[seen.length - 1]?.props
 const builder = (m: Awaited<ReturnType<typeof open>>) => m.k.one('[data-builder]')
-const lists = (m: Awaited<ReturnType<typeof open>>) => m.calls.filter((c) => c.method === 'GET' && c.path === '/automations')
+/** The reads of the LIST. The three one-row reads that fill the summary row (`limit=1`) are not list reads. */
+const lists = (m: Awaited<ReturnType<typeof open>>) => m.calls.filter((c) => c.method === 'GET' && c.path === '/automations' && c.query.get('limit') !== '1')
 const WORKFLOWS = [automationRow({ id: 1 }), automationRow({ id: 2, name: 'Birthday notice' })]
 
 describe('the hand-off to the builder', () => {
