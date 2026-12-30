@@ -88,6 +88,8 @@ import { useOrgReference } from '../onboarding/org-reference'
 import { WorkLocationField } from '../onboarding/work-location-field'
 import { toIsoDate } from '../onboarding/date-value'
 import { MyExit } from './my-exit'
+import { ExitAccessSection } from './exit-access-section'
+import { FinalDuesOpener } from './final-dues-opener'
 import {
   blankExitCaseForm,
   DEFAULT_NOTICE_DAYS,
@@ -2121,6 +2123,7 @@ export function OffboardingManagementCenter() {
                           <div className="flex flex-col gap-0.5">
                             <span className="text-xs font-semibold text-foreground">{task.item}</span>
                             <span className="text-[11px] font-medium text-muted-foreground">{task.department} department</span>
+                            <FinalDuesOpener task={task} context={context} caseId={activeCaseDetails.id} />
                           </div>
                           <div className="flex items-center gap-2">
                             {(['Pending', 'Cleared', 'N/A'] as const).map((st) => (
@@ -2144,6 +2147,9 @@ export function OffboardingManagementCenter() {
                         </div>
                       ))}
                     </div>
+
+                    {/* The doors that close when somebody leaves, and what is still waiting on them. */}
+                    <ExitAccessSection context={context} caseId={activeCaseDetails.id} />
                   </div>
                 )}
 

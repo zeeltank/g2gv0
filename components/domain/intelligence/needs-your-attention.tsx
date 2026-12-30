@@ -9,7 +9,9 @@ import { useAuth } from '@/components/auth/gtg-auth'
 import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { cn } from '@/lib/utils'
 import { getLaravelContext } from '@/lib/laravel-context'
+import { menuRightsFrom, useRawMenu } from '@/components/domain/crm/people/people-rights'
 import { TASK_MY_TASKS_ACCESS_LINK } from '@/lib/gtg-navigation'
+import { FINDING_TASK_ACCESS_LINK, NO_TASK_RIGHT_SENTENCE, mayCreateFromFinding } from '@/lib/intelligence-center/task-right'
 import { myTasksTaskHref } from '@/lib/task/task-link'
 import { CHIP_TONE } from '@/lib/org-accounts/tones'
 import { attentionFailureSentence, attentionView, fingerprint, headlineSources, isCompleted, isLookupFingerprint, showingLine, taskDraft, type FindingTaskDraft } from '@/lib/intelligence-center/attention'
@@ -142,6 +144,9 @@ function FormHost({ Composer: Given, load, form }: { Composer?: Composer; load: 
  * for a plain employee at all: showsAttentionCard in lib/intelligence-center/attention.ts. This stays as the card's own rule for any other place that mounts it.) The Assign Task form's code is
  * fetched when it is first needed, and a failed fetch is a line beside the button, never an error that replaces the page (FormHost).
  *
+ * WHO IS OFFERED "CREATE TASK" is Role and Permissions' call (lib/intelligence-center/task-right.ts): Add on the Task Management Dashboard row, an administrator always. The lookup's `can_create` is
+ * the server's word; a person without the right still reads the findings and sees the tasks they already made, and is told in one line what to ask for.
+ *
  * "CREATE TASK" opens the Assign Task form (the one place the product makes tasks) with the finding's title, the server's suggested action, one line saying where the task came from, a due
  * date a week away and the viewer as the person it is for. The manager changes what they want and saves. The key the form sends with the create comes from the SERVER (the lookup below), made from the finding, the person and the
  * week, so pressing the button again gives back the first task, and the row says "Task created" after the form closes, and after a reload, for this manager only. What the guard does and
@@ -156,19 +161,24 @@ export function NeedsYourAttention({ service = intelligenceService, tasks = find
   const rows = view?.kind === 'rows' ? view.rows : NO_ROWS
   const asked = rows.map((row) => fingerprint(row.key)).filter(isLookupFingerprint).join(',')
 
-  // Which of these findings already have a task: asked once for the rows on screen. An answer for other rows (an older answer) is not used.
-  const [lookup, setLookup] = useState<{ asked: string; items: FindingTaskItems; failed: boolean } | null>(null)
+  // Which of these findings already have a task, and whether this person may create one: asked once for the rows on screen. An answer for other rows (an older answer) is not used.
+  const [lookup, setLookup] = useState<{ asked: string; items: FindingTaskItems; canCreate: boolean | null; failed: boolean } | null>(null)
   useEffect(() => {
     if (asked === '') return
     let current = true
     tasks.lookup(asked.split(',')).then(
-      (items) => { if (current) setLookup({ asked, items, failed: false }) },
-      () => { if (current) setLookup({ asked, items: {}, failed: true }) },
+      (answer) => { if (current) setLookup({ asked, items: answer.items, canCreate: answer.canCreate, failed: false }) },
+      () => { if (current) setLookup({ asked, items: {}, canCreate: null, failed: true }) },
     )
     return () => { current = false }
   }, [asked, tasks])
   const answered = lookup !== null && lookup.asked === asked ? lookup : null
   const waiting = asked !== '' && answered === null
+
+  // Who is offered "Create task": Role and Permissions' answer (the lookup's `can_create`); until it comes, or when it cannot, the menu the person already holds (lib/intelligence-center/task-right.ts).
+  const { nodes: menuNodes } = useRawMenu()
+  const sidebarAdd = useMemo(() => menuRightsFrom(menuNodes, [FINDING_TASK_ACCESS_LINK]).add, [menuNodes])
+  const mayCreate = mayCreateFromFinding({ serverSays: answered?.canCreate ?? null, role: user?.role, sidebarAdd })
 
   // Tasks made from this card since the page opened: the row says "Task created" at once, without asking again.
   const [made, setMade] = useState<Record<string, FindingTask>>({})
@@ -286,7 +296,7 @@ export function NeedsYourAttention({ service = intelligenceService, tasks = find
                       </Link>
                     )}
                   </div>
-                ) : (
+                ) : mayCreate ? (
                   <Button
                     type="button"
                     data-action="create-task"
@@ -297,12 +307,14 @@ export function NeedsYourAttention({ service = intelligenceService, tasks = find
                     <Plus className="size-4" aria-hidden="true" />
                     Create task
                   </Button>
-                )}
+                ) : null}
               </div>
             </li>
           )
         })}
       </ul>
+
+      {!waiting && !mayCreate && <p className="mt-3 text-xs text-muted-foreground" data-no-task-right>{NO_TASK_RIGHT_SENTENCE}</p>}
 
       {answered?.failed && (
         <p className="mt-3 text-xs text-muted-foreground" data-lookup-failed>We could not check which of these already have a task, so a task may exist for one of them.</p>

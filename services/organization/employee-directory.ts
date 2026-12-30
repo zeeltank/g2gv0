@@ -68,6 +68,13 @@ export type DirectoryEmployee = {
   department_name: string | null
   jobrole: string | null
   jobrole_id: number | null
+  /** True for a person who has left. Sent on every row by a server that has the former-employee rule; absent on an older one. */
+  is_former?: boolean
+  /** The day they left (their last working day), "YYYY-MM-DD", when the server sends one. */
+  last_working_day?: string | null
+  /** The step of the grade ladder the person holds (a `ReferenceData.grades` code) and its words ("G2"), or null. On every row, for HR and administrators, when the organisation has a ladder; absent otherwise. */
+  grade_code?: string | null
+  grade?: string | null
 }
 
 /** The single-employee shape adds the fields the drawer edits. */
@@ -154,6 +161,8 @@ export type ListMeta = {
   total: number
   empty_is_expected: boolean
   empty_reason: string | null
+  /** True when this answer can be filtered by `grade` and its rows carry `grade_code` and `grade` (HR or an administrator, and the organisation has a ladder). Absent on an older server. */
+  grade_filter?: boolean
 }
 
 export type EmployeeListResponse = {
@@ -194,6 +203,10 @@ export type EmployeeFilters = {
   locationId?: string
   /** '0' | '1' | '' - kept as a string so '0' survives the truthiness check. */
   status?: string
+  /** `show` lists people who have left with everybody else, `only` lists only them. Left out, the list is current employees only, as it always was. */
+  former?: 'show' | 'only'
+  /** A step of the grade ladder (its code) to narrow the list to, or `_none` for the people who hold none. HR and administrators only: the server refuses it for anybody else. */
+  grade?: string
   /** Custom fields to narrow the list by: field id to what is asked for. Only the ones the person was offered as filters are accepted by the server. */
   custom?: Record<string, string>
   /** One list-visible custom field to order by. */
@@ -347,6 +360,8 @@ function listParams(context: LaravelContext, filters: EmployeeFilters = {}) {
     ...(filters.jobroleId ? { jobrole_id: filters.jobroleId } : {}),
     ...(filters.locationId ? { location_id: filters.locationId } : {}),
     ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.former ? { former: filters.former } : {}),
+    ...(filters.grade ? { grade: filters.grade } : {}),
     ...customFilterParams(filters.custom),
     ...customSortParams(filters.customSort),
   }

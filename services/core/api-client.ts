@@ -5,6 +5,7 @@
 
 import { resolveApiBaseUrl, resolveWebBaseUrl } from '@/lib/api-config'
 import { readLaravelSession } from '@/lib/laravel-session'
+import { reactToRefusal } from '@/lib/auth/exit-access-actions'
 
 /**
  * The caller's Sanctum token as an `Authorization: Bearer` header.
@@ -151,6 +152,20 @@ async function buildApiError(response: Response) {
   return new ApiError(`API Error: ${response.status} ${response.statusText}`, response.status)
 }
 
+/**
+ * The error of a refused request, after the answers that mean "this person has left" have been acted on (lib/auth/exit-access): a 401 `login_switched_off`, or a plain 401 on the identity
+ * call `/account/me` (the server deleted their sign-ins), signs out and goes to the sign-in page; a 403 `former_employee` goes to My HR. Any other refusal comes back as `buildApiError` made
+ * it, and the caller throws it exactly as before.
+ *
+ * `sentToken` is the session the request was made with. An answer to a request made with a session that is no longer the stored one (the person signed out and in again while it was in the
+ * air, or an earlier answer already ended it) says nothing about the session stored now, so it is not acted on.
+ */
+async function refusalOf(response: Response, endpoint: string, sentToken?: string) {
+  const failure = await buildApiError(response)
+  if (sentToken === undefined || readLaravelSession()?.token === sentToken) reactToRefusal(failure, endpoint)
+  return failure
+}
+
 class ApiClient {
   private baseUrl: string
 
@@ -168,6 +183,7 @@ class ApiClient {
     }
 
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
+    const sentToken = readLaravelSession()?.token
     const response = await fetch(url, {
       method,
       headers: {
@@ -193,7 +209,7 @@ class ApiClient {
     })
 
     if (!response.ok) {
-      throw await buildApiError(response)
+      throw await refusalOf(response, endpoint, sentToken)
     }
 
     return response.json()
@@ -241,7 +257,7 @@ class ApiClient {
       headers: { Accept: 'application/pdf, application/json', ...authHeader() },
     })
 
-    if (!response.ok) throw await buildApiError(response)
+    if (!response.ok) throw await refusalOf(response, endpoint)
 
     return response.blob()
   }
@@ -270,7 +286,7 @@ class ApiClient {
       signal,
     })
 
-    if (!response.ok) throw await buildApiError(response)
+    if (!response.ok) throw await refusalOf(response, endpoint)
     if (response.status !== 200) {
       void response.body?.cancel().catch(() => undefined)
       throw new ApiError(`API Error: ${response.status} ${response.statusText}`, response.status)

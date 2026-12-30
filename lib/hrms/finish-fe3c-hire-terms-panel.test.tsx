@@ -64,7 +64,7 @@ describe('what HR reads', () => {
 
       assert.equal(reads(t).length, 1, `${role}: one read`)
       assert.match(text, /^Hired on an offer /, `${role}: the heading comes first`)
-      assert.match(text, /Recorded when the offer was accepted\. Only HR can see this\./)
+      assert.match(text, /Employment type and CTC were recorded when the offer was accepted; designation and grade are what the person holds now\. Only HR can see this\./)
       assert.match(text, /Employment type Full-Time/)
       assert.match(text, /Designation Senior Teacher/)
       assert.match(text, /Grade L3/)
@@ -100,7 +100,7 @@ describe('what HR reads', () => {
     const t = await open('hr_manager', answering(FULL), { framed: true, name: 'Asha Rao' })
     const text = pageText(t)
 
-    assert.match(text, /^Hired on an offer Asha Rao\. Recorded when the offer was accepted\. Only HR can see this\./)
+    assert.match(text, /^Hired on an offer Asha Rao\. Employment type and CTC were recorded when the offer was accepted; designation and grade are what the person holds now\. Only HR can see this\./)
     assert.ok(t.k.one('h2'), 'the heading is a card title, like its neighbours on a page')
     assert.ok(t.k.one('section') === null, 'and it is not the plain part of a drawer')
   })

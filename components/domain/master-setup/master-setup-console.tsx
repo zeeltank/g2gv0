@@ -21,6 +21,7 @@ import { documentRetentionKind } from './document-retention-form'
 import { hiringStagesKind } from './hiring-stages-form'
 import { interviewRulesKind } from './interview-rules-form'
 import { leavePolicyKind } from './leave-policy-form'
+import { leavingRulesKind } from './leaving-rules-form'
 import { lossReasonsKind } from './loss-reasons-form'
 import { outreachLimitsKind } from './outreach-limits-form'
 import { PolicyAreaScreen, type PolicyAreaScreenProps } from './policy-area-screen'
@@ -42,6 +43,7 @@ function opener<P>(kind: PolicyKind<P>): Opener {
 const OPENERS: Readonly<Record<string, Opener>> = {
   'leave.policy': opener(leavePolicyKind),
   'people.probation_notice': opener(probationNoticeKind),
+  'people.leaving_rules': opener(leavingRulesKind),
   'task.priority_sla': opener(taskSlaKind),
   'capability.scale': opener(capabilityScaleKind),
   'performance.rating_scale': opener(ratingScaleKind),

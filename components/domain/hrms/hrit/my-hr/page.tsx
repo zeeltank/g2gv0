@@ -14,6 +14,7 @@ import { getLaravelContext } from '@/lib/laravel-context'
 import { myHrService, type MyHrSummary, type MyPayslip } from '@/services/hrms/my-hr'
 import { MyPayBreakdown } from './components/MyPayBreakdown'
 import { MyDocuments } from './components/MyDocuments'
+import { FormerEmployeeNotice } from './components/FormerEmployeeNotice'
 
 /**
  * My HR — the employee's own view of themselves. F-130.
@@ -39,7 +40,17 @@ function formatDate(value: string | null): string {
   return parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+/** The page, with the sentence a person who has left is shown above it (nothing for everybody else). Above the body, so it is there in its loading and failed states too. */
 export default function MyHrPage() {
+  return (
+    <>
+      <FormerEmployeeNotice />
+      <MyHrPageBody />
+    </>
+  )
+}
+
+function MyHrPageBody() {
   const { user, isLoading: authLoading } = useAuth()
   const router = useRouter()
 

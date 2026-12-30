@@ -42,4 +42,11 @@ export interface Employee {
   /** The center this person works at; null until one is assigned. */
   location_id?: number | null;
   location_name?: string | null;
+  /** True for a person who has left (the list shows them only when asked to). */
+  is_former?: boolean;
+  /** The day they left (their last working day), "YYYY-MM-DD". */
+  last_working_day?: string | null;
+  /** The step of the grade ladder the person holds (a code) and its words ("G2"). Sent to HR and administrators only, and only when the organisation has a ladder. The words are NOT the `grade` a save sends (that is a code). */
+  grade_code?: string | null;
+  grade_words?: string | null;
 }
