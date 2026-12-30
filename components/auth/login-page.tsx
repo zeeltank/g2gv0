@@ -8,6 +8,7 @@ import { CredentialForm } from '@/components/auth/login/credential-form'
 import { ForgotPasswordPanel } from '@/components/auth/login/forgot-password-panel'
 import { SpiralGallery } from '@/components/auth/login/spiral-gallery'
 import { TwoFactorStep } from '@/components/auth/login/two-factor-step'
+import { SwitchedOffNotice } from '@/components/auth/login/switched-off-notice'
 import { GtgBrandMark } from '@/components/shell/gtg-brand-mark'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { passwordService } from '@/services/auth/password'
@@ -387,6 +388,8 @@ export function LoginPage() {
                     : 'Welcome back to your workspace.'}
               </p>
             </div>
+
+            <SwitchedOffNotice />
 
             {error && (
               <Alert

@@ -101,6 +101,10 @@ export const CLEARED_ON_SIGN_OUT: BrowserKey[] = [
   { key: 'gtg-sidebar-cache-v3:', prefix: true, where: 'Sidebar', tenantBound: true },
   { key: 'gtg-account-me:', prefix: true, where: 'Account', tenantBound: true },
   { key: 'gtg-next-steps:', prefix: true, where: 'Onboarding', tenantBound: true },
+  // What is kept for a person whose exit has closed their doors (lib/auth/exit-access-actions.ts): the sign-in page's reason, the My HR notice, and the count that stops a page from sending them round in circles.
+  { key: 'gtg-login-notice', where: 'Sign-in' },
+  { key: 'gtg-former-employee-notice', where: 'My HR' },
+  { key: 'gtg-former-employee-hops', where: 'My HR' },
 
   /* ── where you were and how it looked ──────────────────────────────────── */
   { key: 'gtg-last-visited', label: 'Last page you were on', where: 'Navigation' },

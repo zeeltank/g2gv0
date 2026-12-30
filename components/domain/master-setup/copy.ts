@@ -639,6 +639,27 @@ export const COPY = {
   retentionNothingToSet: 'Nothing can be set here yet.',
   retentionSaveNote: 'No document is deleted and nobody is told.',
 
+  // Leaving the company: what a person can still open after their last working day, and how a day of pay and unserved notice are worked out for their final dues.
+  // The label and the help of each box are the server's own words; these stand in when it sends none.
+  leavingGroup: 'After the last working day',
+  leavingGroupDues: 'Final dues',
+  leavingLabel: {
+    access_grace_days: 'Days a person can still open their payslips and documents after their last working day',
+    day_of_pay_basis: "One day of pay is a month's pay divided by",
+    recover_unserved_notice: 'A person who resigns and does not serve all their notice',
+  } as Record<'access_grace_days' | 'day_of_pay_basis' | 'recover_unserved_notice', string>,
+  leavingHelp: {
+    access_grace_days:
+      'On their last working day they work as usual. The day after, they can open only their own payslips and documents. When these days are over their login is switched off, and payroll and the attendance grid stop listing them (they list only people whose login is on), so keep the days long enough to run the payroll of the last month. Use 0 to switch the login off the day after the last working day.',
+    day_of_pay_basis: 'The first choice is what payroll does today. This values one day in the draft final dues and in leave cash-in. Payroll itself is not changed: it pays by the days of the month.',
+    recover_unserved_notice: "While this is not decided, the draft final dues says it needs HR's input and the total stays open. A person whose job is ended by the organisation is never charged.",
+  } as Record<'access_grace_days' | 'day_of_pay_basis' | 'recover_unserved_notice', string>,
+  leavingBoundsHint: (min: number, max: number) => `Use a whole number from ${min} to ${max}.`,
+  leavingUnit: (count: number) => plural(count, 'day', 'days'),
+  leavingNothingSaved: 'Nothing is saved yet. Until you save, everyone works with the rules shown here.',
+  leavingNothingToSet: 'Nothing can be set here yet.',
+  leavingSaveNote: 'A login that is already switched off is not turned back on.',
+
   // Leaving with unsaved rules
   leaveTitle: 'Leave without saving?',
   leaveBody: 'You changed rules that are not saved. Leaving discards them.',

@@ -42,4 +42,8 @@ export interface Employee {
   /** The center this person works at; null until one is assigned. */
   location_id?: number | null;
   location_name?: string | null;
+  /** True for a person who has left (the list shows them only when asked to). */
+  is_former?: boolean;
+  /** The day they left (their last working day), "YYYY-MM-DD". */
+  last_working_day?: string | null;
 }

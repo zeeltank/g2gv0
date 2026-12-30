@@ -45,6 +45,8 @@ import { customColumnsThatFit } from '@/lib/fields/columns-that-fit'
 import { useListFields, type AnswerReader } from '@/lib/fields/use-list-fields'
 import { employeeDirectoryCsv } from '@/lib/fields/directory-csv'
 import type { CustomListSort } from '@/lib/fields/list-params'
+import { FormerEmployeeNote, FormerEmployeesFilter } from './employee-directory-parts/former-employee'
+import { FORMER_DEFAULT, formerIsFiltering, formerParam, type FormerChoice } from '@/lib/organization/former-employees'
 
 // The window's width, as the table needs it: it decides how many custom fields fit as columns (the first ones in the order set in Field settings; a download carries all of them, read when it is asked for).
 const subscribeToWidth = (notify: () => void) => {
@@ -112,6 +114,8 @@ function toEmployee(row: DirectoryEmployee): Employee {
     shift_name: row.shift_name,
     location_id: row.location_id ?? null,
     location_name: row.location_name ?? null,
+    is_former: row.is_former === true,
+    last_working_day: row.last_working_day ?? null,
   }
 }
 
@@ -123,6 +127,7 @@ export function EmployeeDirectory() {
   const [departmentFilter, setDepartmentFilter] = React.useState('')
   const [jobRoleFilter, setJobRoleFilter] = React.useState('')
   const [statusFilter, setStatusFilter] = React.useState('')
+  const [formerFilter, setFormerFilter] = React.useState<FormerChoice>(FORMER_DEFAULT)
   const [selectedIds, setSelectedIds] = React.useState<string[]>([])
   const [isAddSheetOpen, setIsAddSheetOpen] = React.useState(false)
   const [isImportOpen, setIsImportOpen] = React.useState(false)
@@ -196,6 +201,7 @@ export function EmployeeDirectory() {
           departmentId: departmentFilter || undefined,
           jobroleId: jobRoleFilter || undefined,
           status: statusFilter || undefined,
+          former: formerParam(formerFilter),
           custom: customFilter,
           customSort,
         })
@@ -218,7 +224,7 @@ export function EmployeeDirectory() {
         setLoading(false)
       }
     },
-    [context, searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter, customFilter, customSort],
+    [context, searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter, formerFilter, customFilter, customSort],
   )
 
   React.useEffect(() => {
@@ -448,6 +454,7 @@ export function EmployeeDirectory() {
           <div className="flex flex-col">
             <span className="font-semibold text-foreground">{row.full_name}</span>
             <span className="text-xs text-muted-foreground">{row.email || '—'}</span>
+            <FormerEmployeeNote row={row} />
           </div>
         </div>
       ),
@@ -521,7 +528,7 @@ export function EmployeeDirectory() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [customFields.shownColumns, customFields.textOf, customSort])
 
-  const hasFilters = Boolean(searchQuery || locationFilter || departmentFilter || jobRoleFilter || statusFilter || Object.values(customFilter).some(Boolean))
+  const hasFilters = Boolean(searchQuery || locationFilter || departmentFilter || jobRoleFilter || statusFilter || formerIsFiltering(formerFilter) || Object.values(customFilter).some(Boolean))
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 space-y-6 duration-500 ease-out">
@@ -650,9 +657,11 @@ export function EmployeeDirectory() {
             setDepartmentFilter('')
             setJobRoleFilter('')
             setStatusFilter('')
+            setFormerFilter(FORMER_DEFAULT)
             setCustomSort(null)
             clearCustomFilters()
           }} />
+          <FormerEmployeesFilter value={formerFilter} onChange={setFormerFilter} />
           <CustomFieldFilters
             fields={customFields.filters}
             values={customFilter}
@@ -708,6 +717,7 @@ export function EmployeeDirectory() {
                       <div className="min-w-0 max-w-full">
                         <p className="truncate text-sm font-semibold text-foreground">{row.full_name}</p>
                         <p className="truncate text-[11px] text-muted-foreground">{row.email || '—'}</p>
+                        <FormerEmployeeNote row={row} className="justify-center" />
                       </div>
                       <div className="w-full min-w-0 space-y-0.5 text-xs">
                         <p className={cn('truncate text-[11px]', row.location_name ? 'text-muted-foreground' : 'text-muted-foreground/70')}>
