@@ -497,6 +497,15 @@ describe('System jobs: loading, error and details', () => {
     assert.ok(job(m, 'readiness:recompute'), 'expected: job(m, readiness:recompute)')
   })
 
+  it('says a refusal as a calm note: who it is for, who to ask, nothing to retry and nothing red', async () => {
+    const m = await open({ answers: { 'GET /scheduler/tasks': failure(403, 'Your role does not have access to this screen.') } })
+    assert.ok(m.text().includes('System jobs are for administrators'), 'expected: m.text().includes(System jobs are for administrators)')
+    assert.ok(m.text().includes('Your role does not have access to this screen. Ask an administrator if you need access.'), 'the server\'s sentence, then who to ask')
+    assert.ok(!m.text().includes('could not be loaded'), 'a refusal is not a failure')
+    assert.equal(m.button('Try again'), null, 'trying again cannot help')
+    assert.equal(m.k.all('[class*="destructive"]').length, 0, 'nothing is drawn as an error')
+  })
+
   it('says "Sign in again" when the session has ended', async () => {
     const m = await open({ answers: { 'GET /scheduler/tasks': failure(401, 'Unauthenticated.') } })
     assert.equal(m.button('Sign in again')?.getAttribute('href'), '/login')

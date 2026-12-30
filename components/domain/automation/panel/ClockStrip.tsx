@@ -39,11 +39,13 @@ export function ClockStrip({ className }: { className?: string }) {
 
   if (clock.phase === 'error' || !clock.health) {
     const about = clock.signedOut || clock.forbidden
+    // The server's own words may end without a full stop ("Server Error"); our sentence follows, so it gets one.
+    const said = (clock.error ?? 'We could not check whether the clock is running.').trim()
 
     return (
       <div role="status" className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-sm', NOTE_TONE.caution, className)}>
         <TriangleAlert className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-        <p className="min-w-0 flex-1 break-words">{clock.error ?? 'We could not check whether the clock is running.'}{about ? '' : ' Scheduled workflows may not be starting.'}</p>
+        <p className="min-w-0 flex-1 break-words">{/[.!?]$/.test(said) ? said : `${said}.`}{about ? '' : ' Scheduled workflows may not be starting.'}</p>
         {clock.signedOut
           ? <a href="/login" className={cn('inline-flex items-center rounded-lg border border-input bg-background px-3 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50', BUTTON_TOUCH)}>Sign in again</a>
           : clock.forbidden ? null : <Button type="button" variant="outline" size="sm" className={BUTTON_TOUCH} onClick={clock.retry}>Try again</Button>}

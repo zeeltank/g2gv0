@@ -122,6 +122,12 @@ describe('the clock strip: what it says', () => {
     assert.equal(healthCalls(m).length, 2)
   })
 
+  it('puts a full stop between the server\'s words and its own sentence when the server\'s words have none', async () => {
+    const m = await open({ answers: { 'GET /automations/health': failure(500, 'Server Error') } })
+    assert.ok(m.text().includes('Server Error. Scheduled workflows may not be starting.'), 'expected: m.text().includes(Server Error. Scheduled workflows may not be starting.)')
+    assert.ok(!m.text().includes('Server Error Scheduled'), 'the two sentences are not run together')
+  })
+
   it('says "Sign in again" when the session has ended', async () => {
     const m = await open({ answers: { 'GET /automations/health': failure(401, 'Unauthenticated.') } })
     assert.ok(m.text().includes('Your session has ended. Sign in again to carry on.'), 'expected: m.text().includes(Your session has ended. Sign in again to carry on.)')

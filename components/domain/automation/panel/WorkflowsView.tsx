@@ -15,6 +15,7 @@ import { countOf } from '@/lib/automation/words'
 import type { RowActionId } from '@/lib/automation/rows'
 import type { HistoryLink } from './HistoryAnchor'
 import { BUTTON_TOUCH } from './look'
+import { NoAccess } from './NoAccess'
 import { Notice, SignInAgain } from './Notice'
 import { ReadyMadePanel } from './ReadyMadePanel'
 import { SummaryTiles } from './SummaryTiles'
@@ -148,7 +149,9 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
         </div>
       )}
 
-      {list.phase === 'error' && list.error && (
+      {list.phase === 'error' && list.error?.forbidden && <NoAccess title="You cannot see these workflows" reason={list.error.message} />}
+
+      {list.phase === 'error' && list.error && !list.error.forbidden && (
         <ErrorState
           className="py-10"
           title="The workflows could not be loaded"

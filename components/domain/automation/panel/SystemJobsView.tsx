@@ -21,6 +21,7 @@ import { formatCount } from '@/lib/automation/words'
 import { BUTTON_TOUCH } from './look'
 import { JobRow, type JobNotice } from './JobRow'
 import { Notice, SignInAgain } from './Notice'
+import { NoAccess } from './NoAccess'
 import { SummaryTiles } from './SummaryTiles'
 
 /**
@@ -192,7 +193,9 @@ export function SystemJobsView({ moduleKey }: { moduleKey: string | null }) {
         </div>
       )}
 
-      {!loaded && error && (
+      {!loaded && error?.forbidden && <NoAccess title="System jobs are for administrators" reason={error.message} />}
+
+      {!loaded && error && !error.forbidden && (
         <ErrorState
           className="py-10"
           title="The system jobs could not be loaded"
