@@ -4,6 +4,7 @@
  * The server is the authority (it refuses anything not allowed); this only decides which buttons are worth showing, so nobody is offered a step that cannot work.
  */
 import type { SocialErrorCode, SocialPost, SocialTarget, SocialTargetStatus, SocialViewer } from '@/services/social'
+import { canEditPublished } from './remote-actions'
 
 export interface DrawerOffer {
   /** Edit opens the composer. Not offered once the post has reached an account. */
@@ -24,6 +25,8 @@ export interface DrawerOffer {
   plan: boolean
   duplicate: boolean
   remove: boolean
+  /** Change the words of a post that is live (an administrator; LinkedIn and Facebook): the drawer's "Edit published text". */
+  editLive: boolean
   /** An administrator who wrote this post may not approve it when a second approver is required. */
   needsAnotherApprover: boolean
   /** Something that stops submit / schedule / publish whatever the role: "Choose at least one account." */
@@ -42,7 +45,7 @@ export function drawerOffer(post: Pick<SocialPost, 'status' | 'locked' | 'deleta
   const plannable = status === 'draft' || status === 'pending_approval' || status === 'approved'
 
   return {
-    edit: !post.locked && status !== 'publishing' && status !== 'published',
+    edit: !post.locked && status !== 'publishing' && status !== 'published' && status !== 'removed',
     editWithdrawsApproval: status === 'approved' || status === 'scheduled',
     submit: status === 'draft' && !post.locked && !blocker && (!admin || needsAnotherApprover),
     approve: admin && status === 'pending_approval' && !needsAnotherApprover && !blocker,
@@ -53,7 +56,8 @@ export function drawerOffer(post: Pick<SocialPost, 'status' | 'locked' | 'deleta
     publishNow: canRelease ? 'release' : admin && (status === 'approved' || status === 'scheduled') && !blocker ? 'publish' : null,
     plan: plannable && !post.locked,
     duplicate: true,
-    remove: post.deletable !== false && !post.locked && status !== 'publishing',
+    remove: post.deletable !== false && !post.locked && status !== 'publishing' && status !== 'removed',
+    editLive: canEditPublished(post, viewer),
     needsAnotherApprover,
     blocker,
   }
@@ -61,8 +65,8 @@ export function drawerOffer(post: Pick<SocialPost, 'status' | 'locked' | 'deleta
 
 // ── one account's delivery ────────────────────────────────────────────────────
 
-export type StepKey = 'waiting' | 'publishing' | 'live' | 'failed' | 'check'
-export type StepState = 'done' | 'current' | 'upcoming' | 'failed' | 'check'
+export type StepKey = 'waiting' | 'publishing' | 'live' | 'failed' | 'check' | 'removed'
+export type StepState = 'done' | 'current' | 'upcoming' | 'failed' | 'check' | 'removed'
 
 export interface TrackStep {
   key: StepKey
@@ -70,7 +74,7 @@ export interface TrackStep {
   state: StepState
 }
 
-/** Waiting > Publishing > Live, with the last step turning into Failed or Needs checking when that is what happened. */
+/** Waiting > Publishing > Live, with the last step turning into Failed, Needs checking or Removed when that is what happened. */
 export function trackSteps(status: SocialTargetStatus): TrackStep[] {
   switch (status) {
     case 'pending':
@@ -81,6 +85,8 @@ export function trackSteps(status: SocialTargetStatus): TrackStep[] {
       return [{ key: 'waiting', label: 'Waiting', state: 'done' }, { key: 'publishing', label: 'Publishing', state: 'done' }, { key: 'live', label: 'Live', state: 'done' }]
     case 'failed':
       return [{ key: 'waiting', label: 'Waiting', state: 'done' }, { key: 'publishing', label: 'Publishing', state: 'done' }, { key: 'failed', label: 'Failed', state: 'failed' }]
+    case 'removed':
+      return [{ key: 'waiting', label: 'Waiting', state: 'done' }, { key: 'publishing', label: 'Publishing', state: 'done' }, { key: 'removed', label: 'Removed', state: 'removed' }]
     case 'needs_check':
     default:
       return [{ key: 'waiting', label: 'Waiting', state: 'done' }, { key: 'publishing', label: 'Publishing', state: 'done' }, { key: 'check', label: 'Needs checking', state: 'check' }]
@@ -161,6 +167,7 @@ export function postSignature(post: Pick<SocialPost, 'status' | 'targets'>): str
 /** The line under an account's track: what is true of it right now. */
 export function deliveryCaption(post: Pick<SocialPost, 'status' | 'scheduled_for'>, target: Pick<SocialTarget, 'status' | 'published_at' | 'next_attempt_at'>, now: Date): string {
   if (target.status === 'published') return 'Live'
+  if (target.status === 'removed') return 'Deleted from the account. The history below keeps a record.'
   if (target.status === 'publishing') return 'Being sent right now.'
   if (target.status === 'pending' && target.next_attempt_at) return 'The network was busy. It will try again by itself.'
   if (target.status === 'pending') {
@@ -174,7 +181,7 @@ export function deliveryCaption(post: Pick<SocialPost, 'status' | 'scheduled_for
 }
 
 /** The one sentence at the top of the "Next step" panel: what this post needs now, from where this person stands. */
-export function nextStepSentence(post: Pick<SocialPost, 'status' | 'scheduled_for'>, offer: Pick<DrawerOffer, 'blocker' | 'needsAnotherApprover'>, viewer: Pick<SocialViewer, 'canDecide'>, now: Date): string {
+export function nextStepSentence(post: Pick<SocialPost, 'status' | 'scheduled_for'>, offer: Pick<DrawerOffer, 'blocker' | 'needsAnotherApprover'> & Partial<Pick<DrawerOffer, 'editLive'>>, viewer: Pick<SocialViewer, 'canDecide'>, now: Date): string {
   switch (post.status) {
     case 'draft':
       if (offer.blocker) return offer.blocker
@@ -192,7 +199,10 @@ export function nextStepSentence(post: Pick<SocialPost, 'status' | 'scheduled_fo
     case 'publishing':
       return 'It is being sent to the accounts right now. This page updates by itself.'
     case 'published':
+      if (offer.editLive) return 'It is live. You can change its words on the accounts that allow it, or delete it from an account. To change anything else, copy it to start a new post.'
       return 'It is live on every chosen account. A post that is live cannot be changed: copy it to start a new one.'
+    case 'removed':
+      return 'It was deleted from its accounts. Our history keeps a record. To post it again, use Duplicate.'
     case 'failed':
       return 'Nothing went out twice. Each account below shows what happened and what to do next.'
     case 'needs_check':

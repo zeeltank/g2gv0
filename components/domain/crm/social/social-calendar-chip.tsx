@@ -2,8 +2,8 @@
 
 /**
  * One post on the calendar: the story of the post in a glance. The logos of its accounts, the time, the first words and a status icon. A post that is only WANTED (a draft, one
- * waiting for approval, an approved one with no time yet) is a dashed outline with no fill; a post that is DECIDED (scheduled, publishing, published, failed, needs checking) is a
- * tint with the same colours and the same text contrast as the status chip everywhere else in the module.
+ * waiting for approval, an approved one with no time yet) is a dashed outline with no fill; a post that is DECIDED (scheduled, publishing, published, failed, needs checking, removed) is a
+ * tint with the same colours and the same text contrast as the status chip everywhere else in the module (a removed post is the neutral grey one).
  */
 import { CircleDashed, Loader2, Play } from 'lucide-react'
 import type { EventContentArg } from '@fullcalendar/core'
@@ -18,6 +18,7 @@ const FILLED: Record<Exclude<ChipAppearance, 'planned'>, Parameters<typeof statu
   published: { variant: 'success' },
   failed: { variant: 'error' },
   needs_check: { variant: 'warning' },
+  removed: { variant: 'inactive' },
 }
 
 /** The colour classes of a chip. Exported so the legend draws the very same thing. */

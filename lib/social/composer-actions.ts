@@ -56,7 +56,7 @@ export function primaryAction(context: ActionContext): PrimaryAction {
   const resubmit = (note: string): PrimaryAction => ({ kind: 'resubmit', label: 'Save and resubmit', busyLabel: 'Saving…', note })
   const none = (note: string): PrimaryAction => ({ kind: 'none', label: '', busyLabel: '', note })
 
-  if (status === 'publishing' || status === 'published' || status === 'needs_check') return none('This post has reached an account, so it can no longer be changed.')
+  if (status === 'publishing' || status === 'published' || status === 'needs_check' || status === 'removed') return none('This post has reached an account, so it can no longer be changed.')
 
   // A writer, or an administrator who may not approve their own post.
   if (!viewer.canDecide || mustHaveSecondApprover({ viewer, createdBy: context.createdBy, contentChanged, status })) {

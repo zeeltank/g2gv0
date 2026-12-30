@@ -62,6 +62,11 @@ function sentenceFor(event: SocialEvent, who: string, account: string): { senten
     case 'confirmed_published': return { sentence: `${who} confirmed it is live on ${account}`, note: null, tone: 'good' }
     case 'confirmed_not_published': return { sentence: `${who} confirmed it is not on ${account}`, note: null, tone: 'warn' }
     case 'duplicated': return { sentence: `${who} made this as a copy`, note: detail, tone: 'neutral' }
+    case 'removed': return { sentence: `${who} deleted it from ${account}`, note: null, tone: 'neutral' }
+    case 'remove_failed': return { sentence: `${account}: it could not be deleted`, note: detail, tone: 'bad' }
+    case 'edited_remote': return { sentence: `${who} changed the words of the post`, note: detail, tone: 'neutral' }
+    case 'remote_text_changed': return { sentence: `${account}: the words were changed`, note: null, tone: 'good' }
+    case 'edit_remote_failed': return { sentence: `${account}: the words could not be changed`, note: detail, tone: 'bad' }
     case 'agent_created': return { sentence: 'Written by the agent', note: detail, tone: 'neutral' }
     default: {
       const words = event.action.replace(/_/g, ' ')

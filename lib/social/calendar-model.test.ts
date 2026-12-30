@@ -123,7 +123,7 @@ describe('which posts can be moved, and where', () => {
   })
 
   it('moves nothing that is being published, live, failed or doubtful, and says why', () => {
-    for (const status of ['publishing', 'published', 'failed', 'needs_check'] as const) {
+    for (const status of ['publishing', 'published', 'failed', 'needs_check', 'removed'] as const) {
       const rule = dragRule({ status, locked: false }, admin)
       assert.equal(rule.allowed, false, status)
       assert.ok((rule.reason ?? '').length > 10, `${status} has a reason`)
@@ -165,6 +165,12 @@ describe('how a post looks on the calendar', () => {
     assert.equal(chipAppearance('published', 'published'), 'published')
     assert.equal(chipAppearance('failed', 'scheduled'), 'failed')
     assert.equal(chipAppearance('needs_check', 'scheduled'), 'needs_check')
+  })
+
+  it('draws a removed post as the neutral grey one, whatever kind of time it sits at', () => {
+    assert.equal(chipAppearance('removed', 'published'), 'removed')
+    assert.equal(chipAppearance('removed', 'planned'), 'removed')
+    assert.equal(timeLead('removed', 'published'), 'Was published')
   })
 
   it('never lets a planned post look decided, even if the server sends an odd status', () => {

@@ -9,8 +9,9 @@ import { apiClient, ApiError, buildApiUrl } from '@/services/core'
 import { readLaravelSession } from '@/lib/laravel-session'
 import type { LaravelContext } from '@/lib/laravel-context'
 
-export type SocialStatus = 'draft' | 'pending_approval' | 'approved' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'needs_check'
-export type SocialTargetStatus = 'pending' | 'publishing' | 'published' | 'failed' | 'needs_check'
+/** `removed`: the post was live and an administrator deleted it from its accounts. The record and its history stay; a post is `removed` when every account is, a mix stays `published`. */
+export type SocialStatus = 'draft' | 'pending_approval' | 'approved' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'needs_check' | 'removed'
+export type SocialTargetStatus = 'pending' | 'publishing' | 'published' | 'failed' | 'needs_check' | 'removed'
 export type SocialPlatform = 'facebook_page' | 'instagram_business' | 'linkedin' | 'youtube'
 export type SocialMediaKind = 'image' | 'video'
 
@@ -72,6 +73,16 @@ export interface SocialViewer {
   requireSecondApprover: boolean
 }
 
+/** What the network lets this app do with a post that is already live on one account. */
+export interface SocialRemote {
+  /** The post may be deleted from this account (LinkedIn, Facebook). */
+  can_remove: boolean
+  /** Its words may be changed on this account (LinkedIn, Facebook). */
+  can_edit: boolean
+  /** For a LIVE account that allows neither (Instagram, YouTube, a post confirmed by hand with no saved id): the plain sentence that says why. Null for every other account. */
+  why_not: string | null
+}
+
 export interface SocialTarget {
   id: number
   connector_id: number
@@ -85,6 +96,8 @@ export interface SocialTarget {
   attempts: number
   /** When the next automatic attempt happens, for a target waiting out a back-off. */
   next_attempt_at: string | null
+  /** Absent from an older server: nothing is then offered on a live account. */
+  remote?: SocialRemote
 }
 
 export interface SocialEvent {
@@ -181,6 +194,22 @@ export interface SocialCalendarQuery {
 }
 
 type PostResponse = { status: number; data: SocialPost }
+
+/** What happened to one live account when its words were changed: `skipped` is an account whose network does not allow it (`message` says why). */
+export type SocialEditOutcome = 'updated' | 'failed' | 'skipped'
+
+export interface SocialEditResult {
+  target_id: number
+  platform: SocialPlatform
+  account_name: string | null
+  outcome: SocialEditOutcome
+  /** The reason for a `failed` or `skipped` account; null when it was updated. */
+  message: string | null
+}
+
+export interface SocialEditPublishedResponse extends PostResponse {
+  results: SocialEditResult[]
+}
 
 export interface SocialAccountsResponse {
   status: number
@@ -312,4 +341,15 @@ export const socialService = {
 
   resolve: (c: LaravelContext, id: number, targetId: number, body: { result: 'published' | 'not_published'; permalink?: string; confirm?: boolean }) =>
     apiClient.post<PostResponse>(`/social/posts/${id}/targets/${targetId}/resolve?${qs(c)}`, body),
+
+  /**
+   * Delete the post from ONE account where it is live (an administrator; LinkedIn and Facebook only). It cannot be undone on the network, so the server wants `confirm: true`
+   * (409 `confirmation_required` without it). The account stays in our history with the status `removed`; the answer is the post.
+   */
+  removeTarget: (c: LaravelContext, id: number, targetId: number) =>
+    apiClient.post<PostResponse & { message?: string }>(`/social/posts/${id}/targets/${targetId}/remove?${qs(c)}`, { confirm: true }),
+
+  /** Change the words of a post that is already live, on every live account whose network allows it. The answer is the post and one result per live account. */
+  editPublished: (c: LaravelContext, id: number, message: string) =>
+    apiClient.post<SocialEditPublishedResponse>(`/social/posts/${id}/edit-published?${qs(c)}`, { message }),
 }

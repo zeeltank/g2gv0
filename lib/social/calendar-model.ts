@@ -13,7 +13,7 @@ export type CalendarView = 'month' | 'week'
 export type PostAtKind = 'scheduled' | 'planned' | 'published'
 
 /** How a chip looks: one word per look. `planned` is the dashed outline (wanted, not decided); every other word is a filled tint. */
-export type ChipAppearance = 'planned' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'needs_check'
+export type ChipAppearance = 'planned' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'needs_check' | 'removed'
 
 export const WEEK_STARTS_ON = 1 as const
 /** The hour a post starts at when a whole day is clicked in the month. */
@@ -111,6 +111,7 @@ const NOT_MOVABLE: Partial<Record<SocialStatus, string>> = {
   published: 'It is already live, so it cannot be moved.',
   failed: 'It did not publish. Open it to try again.',
   needs_check: 'The network did not say whether it posted. Open it and check the account first.',
+  removed: 'It was deleted from its accounts, so it cannot be moved.',
 }
 
 export function dragRule(post: Pick<SocialPost, 'status' | 'locked'>, viewer: Pick<SocialViewer, 'canDecide'>): DragRule {
@@ -137,6 +138,7 @@ export function checkMove(start: Date | null, now: Date): MoveCheck {
 export function timeLead(status: SocialStatus, kind: PostAtKind | 'none'): string {
   if (kind === 'none') return 'No date yet'
   if (status === 'published') return 'Published'
+  if (status === 'removed') return 'Was published'
   if (status === 'scheduled') return 'Scheduled for'
   if (status === 'publishing') return 'Due'
   if (status === 'failed' || status === 'needs_check') return 'Was due'
@@ -157,6 +159,7 @@ export function chipTime(at: Date): string {
 // ── how a post looks on the calendar ──────────────────────────────────────────
 
 export function chipAppearance(status: SocialStatus, kind: PostAtKind): ChipAppearance {
+  if (status === 'removed') return 'removed'
   if (kind === 'planned') return 'planned'
   if (status === 'draft' || status === 'pending_approval' || status === 'approved') return 'planned'
   if (status === 'scheduled') return 'scheduled'

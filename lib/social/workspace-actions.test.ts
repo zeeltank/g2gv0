@@ -56,6 +56,20 @@ describe('what the drawer offers an administrator', () => {
     }
   })
 
+  it('offers a removed post a copy and nothing else, and a live post "Edit published text" only to an administrator and only where an account can take it', () => {
+    const gone = offer('removed', admin, { locked: true })
+    assert.deepEqual([gone.edit, gone.remove, gone.editLive, gone.plan, gone.duplicate], [false, false, false, false, true])
+    const live = (viewer: typeof admin, can_edit: boolean) => offer('published', viewer, { locked: true, targets: [makeTarget({ status: 'published', remote: { can_remove: can_edit, can_edit, why_not: null } })] }).editLive
+    assert.deepEqual([live(admin, true), live(admin, false), live(writer, true)], [true, false, false])
+  })
+
+  it('says what a removed post is, and what a live one can still do', () => {
+    const none = { blocker: null, needsAnotherApprover: false }
+    assert.match(nextStepSentence({ status: 'removed', scheduled_for: null }, none, admin, NOW), /deleted from its accounts.*use Duplicate/)
+    assert.match(nextStepSentence({ status: 'published', scheduled_for: null }, { ...none, editLive: true }, admin, NOW), /change its words.*delete it from an account/)
+    assert.match(nextStepSentence({ status: 'published', scheduled_for: null }, none, writer, NOW), /cannot be changed: copy it/)
+  })
+
   it('lets a failed post be edited, but not a post that needs checking (it has reached an account)', () => {
     assert.equal(offer('failed').edit, true)
     assert.equal(offer('needs_check', admin, { locked: true }).edit, false)
@@ -109,6 +123,12 @@ describe('one account\'s delivery track', () => {
     assert.deepEqual([failed[2].key, failed[2].label, failed[2].state], ['failed', 'Failed', 'failed'])
     const doubt = trackSteps('needs_check')
     assert.deepEqual([doubt[2].key, doubt[2].label, doubt[2].state], ['check', 'Needs checking', 'check'])
+  })
+
+  it('ends in Removed, in words as well as colour, for an account the post was deleted from', () => {
+    const gone = trackSteps('removed')
+    assert.deepEqual(gone.map((s) => [s.label, s.state]), [['Waiting', 'done'], ['Publishing', 'done'], ['Removed', 'removed']])
+    assert.match(deliveryCaption({ status: 'removed', scheduled_for: null }, makeTarget({ status: 'removed' }), NOW), /history below keeps a record/)
   })
 })
 

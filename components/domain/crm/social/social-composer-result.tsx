@@ -20,6 +20,7 @@ function stepsOf(state: TrackState): { label: string; look: StepLook }[] {
     case 'sending': return [{ label: 'Waiting', look: 'done' }, { label: 'Publishing', look: 'current' }, { label: 'Live', look: 'todo' }]
     case 'live': return [{ label: 'Waiting', look: 'done' }, { label: 'Publishing', look: 'done' }, { label: 'Live', look: 'done' }]
     case 'failed': return [{ label: 'Waiting', look: 'done' }, { label: 'Publishing', look: 'done' }, { label: 'Failed', look: 'failed' }]
+    case 'removed': return [{ label: 'Waiting', look: 'done' }, { label: 'Publishing', look: 'done' }, { label: 'Removed', look: 'todo' }]
     default: return [{ label: 'Waiting', look: 'done' }, { label: 'Publishing', look: 'done' }, { label: 'Needs checking', look: 'check' }]
   }
 }

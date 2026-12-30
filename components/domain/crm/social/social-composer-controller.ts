@@ -24,7 +24,7 @@ export interface Busy {
   fraction: number | null
 }
 
-const LOCKED_STATUSES = ['publishing', 'published', 'needs_check']
+const LOCKED_STATUSES = ['publishing', 'published', 'needs_check', 'removed']
 
 /**
  * Everything the composer does that is not drawing: the form, what it is allowed to do now, the calls to the server and their order. One place, so the screen reads as a layout.

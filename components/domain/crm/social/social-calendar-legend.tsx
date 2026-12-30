@@ -18,6 +18,7 @@ const KEY: { appearance: ChipAppearance; status: SocialStatus; label: string }[]
   { appearance: 'published', status: 'published', label: 'Published' },
   { appearance: 'failed', status: 'failed', label: 'Failed' },
   { appearance: 'needs_check', status: 'needs_check', label: 'Needs checking' },
+  { appearance: 'removed', status: 'removed', label: 'Removed' },
 ]
 
 export function SocialCalendarLegend({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

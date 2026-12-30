@@ -1,5 +1,5 @@
 /**
- * Shared look of Social Media Publishing: the three networks (logo, name, colour), the eight post statuses (word, icon, tone) and the time helpers. EVERY screen of the module
+ * Shared look of Social Media Publishing: the three networks (logo, name, colour), the nine post statuses (word, icon, tone) and the time helpers. EVERY screen of the module
  * (calendar, list, drawer, composer, previews) takes its platform and status look from here, so a status is the same chip everywhere. Written once, before the tracks split;
  * change it only through the caller (the main session).
  *
@@ -7,7 +7,7 @@
  */
 import type { ComponentType, ReactNode } from 'react'
 import { format } from 'date-fns'
-import { CalendarClock, CheckCircle2, ClipboardCheck, Hourglass, Loader2, PencilLine, SearchCheck, TriangleAlert } from 'lucide-react'
+import { CalendarClock, CheckCircle2, ClipboardCheck, Hourglass, Loader2, PencilLine, SearchCheck, Trash2, TriangleAlert } from 'lucide-react'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/utils'
 import type { SocialMedia, SocialPlatform, SocialPost, SocialStatus, SocialTargetStatus } from '@/services/social'
@@ -112,7 +112,7 @@ export interface StatusMeta {
   spin?: boolean
 }
 
-export const STATUS_ORDER: SocialStatus[] = ['draft', 'pending_approval', 'approved', 'scheduled', 'publishing', 'published', 'failed', 'needs_check']
+export const STATUS_ORDER: SocialStatus[] = ['draft', 'pending_approval', 'approved', 'scheduled', 'publishing', 'published', 'failed', 'needs_check', 'removed']
 
 export const STATUS_META: Record<SocialStatus, StatusMeta> = {
   draft: { label: 'Draft', hint: 'Still being written. Nobody has to act yet.', variant: 'inactive', Icon: PencilLine },
@@ -123,6 +123,7 @@ export const STATUS_META: Record<SocialStatus, StatusMeta> = {
   published: { label: 'Published', hint: 'Live on every chosen account.', variant: 'success', Icon: CheckCircle2 },
   failed: { label: 'Failed', hint: 'At least one account did not take it. Nothing went out twice.', variant: 'error', Icon: TriangleAlert },
   needs_check: { label: 'Needs checking', hint: 'The network did not say whether it posted. Look at the account before doing anything else.', variant: 'warning', Icon: SearchCheck },
+  removed: { label: 'Removed', hint: 'Deleted from its accounts. The history is kept.', variant: 'inactive', Icon: Trash2 },
 }
 
 export const TARGET_STATUS_META: Record<SocialTargetStatus, { label: string; variant: StatusVariant }> = {
@@ -131,6 +132,7 @@ export const TARGET_STATUS_META: Record<SocialTargetStatus, { label: string; var
   published: { label: 'Live', variant: 'success' },
   failed: { label: 'Failed', variant: 'error' },
   needs_check: { label: 'Needs checking', variant: 'warning' },
+  removed: { label: 'Removed', variant: 'inactive' },
 }
 
 /** The one status chip of the module: icon + word, so colour is never the only signal. */
@@ -156,13 +158,13 @@ export function TargetStatusChip({ status, className }: { status: SocialTargetSt
 
 export type PostTimeKind = 'scheduled' | 'planned' | 'published' | 'none'
 
-/** Where a post sits in time: published = when it went live, scheduled/in progress = its time, a draft or approved post = the date its author wants. */
+/** Where a post sits in time: published (or later removed) = when it went live, scheduled/in progress = its time, a draft or approved post = the date its author wants. */
 export function postTime(post: Pick<SocialPost, 'status' | 'scheduled_for' | 'planned_for' | 'targets'>): { at: Date | null; kind: PostTimeKind } {
-  if (post.status === 'published') {
+  if (post.status === 'published' || post.status === 'removed') {
     const times = post.targets.map((target) => (target.published_at ? new Date(target.published_at).getTime() : NaN)).filter((value) => !Number.isNaN(value))
     if (times.length > 0) return { at: new Date(Math.max(...times)), kind: 'published' }
   }
-  if (['scheduled', 'publishing', 'published', 'failed', 'needs_check'].includes(post.status) && post.scheduled_for) return { at: new Date(post.scheduled_for), kind: 'scheduled' }
+  if (['scheduled', 'publishing', 'published', 'failed', 'needs_check', 'removed'].includes(post.status) && post.scheduled_for) return { at: new Date(post.scheduled_for), kind: 'scheduled' }
   if (post.planned_for) return { at: new Date(post.planned_for), kind: 'planned' }
   if (post.scheduled_for) return { at: new Date(post.scheduled_for), kind: 'scheduled' }
   return { at: null, kind: 'none' }
