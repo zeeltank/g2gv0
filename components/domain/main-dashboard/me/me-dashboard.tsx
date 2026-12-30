@@ -43,6 +43,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { KPICard } from '@/components/shared/business'
 import { ContextualInsights } from '@/components/domain/intelligence'
+import { NeedsYourAttention } from '@/components/domain/intelligence/needs-your-attention'
 import { showsAttentionCard } from '@/lib/intelligence-center/attention'
 import { chartStatusColors } from '@/lib/chart-colors'
 import { useRouter } from 'next/navigation'
@@ -465,7 +466,8 @@ export function MeDashboard() {
       <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
           <h1 className="text-xl font-bold text-foreground">{getGreeting(me?.name ?? user?.name ?? 'there')}</h1>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+          {/* A div, not a p: while the job role loads this holds a Skeleton, which is a div, and a div inside a p is invalid HTML (React logs a hydration error for it). */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             {me?.jobrole ? (
               <>
                 <span className="font-medium text-foreground">{me.jobrole}</span>
@@ -479,7 +481,7 @@ export function MeDashboard() {
               // letting someone discover it four times.
               <span className="text-warning">{me?.jobrole_note ?? 'No job role is set against your record.'}</span>
             )}
-          </p>
+          </div>
         </div>
 
         <div className="flex shrink-0 flex-row flex-wrap items-center gap-2">
@@ -495,7 +497,7 @@ export function MeDashboard() {
       </header>
 
       {/* Intelligence for this person only (self scope is decided by the server from the token). Fetches on its own; shows nothing if not available. Drawn for the plain employee only: every other
-          role has the "Needs your attention" card above the dashboard (main-dashboard.tsx), and one Intelligence call for each dashboard is enough. */}
+          role has the "Needs your attention" widget in the first row of widgets below, and one Intelligence call for each dashboard is enough. */}
       {!showsAttentionCard(user?.role) && <ContextualInsights surface="me_dashboard" className="mb-0" />}
 
       {/* ── TILES ──────────────────────────────────────────────────────── */}
@@ -584,7 +586,7 @@ export function MeDashboard() {
       </section>
 
       {/* ── ROW 1: my work ─────────────────────────────────────────────── */}
-      <section className="grid gap-4 lg:grid-cols-3">
+      <section className={cn('grid grid-cols-1 gap-4 lg:grid-cols-3', showsAttentionCard(user?.role) && 'xl:grid-cols-4')}>
         <Widget
           title="My work by status"
           icon={ClipboardList}
@@ -703,10 +705,13 @@ export function MeDashboard() {
             </ul>
           )}
         </Widget>
+
+        {/* The findings that need a manager (every role but the plain employee): the last widget of the row; under a wide screen it takes the whole row below the other three. */}
+        {showsAttentionCard(user?.role) && <NeedsYourAttention className="lg:col-span-3 xl:col-span-1" />}
       </section>
 
       {/* ── ROW 2: capability and how the work is done ─────────────────── */}
-      <section className="grid gap-4 lg:grid-cols-3">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Widget
           title="My capability against my role"
           icon={Target}
@@ -899,7 +904,7 @@ export function MeDashboard() {
       </section>
 
       {/* ── ROW 3: learning, procedures, attendance ────────────────────── */}
-      <section className="grid gap-4 lg:grid-cols-3">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Widget
           title="Courses for me"
           icon={GraduationCap}
@@ -1006,7 +1011,7 @@ export function MeDashboard() {
       </section>
 
       {/* ── ROW 4: HR record ───────────────────────────────────────────── */}
-      <section className="grid gap-4 lg:grid-cols-4">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-4">
         <Widget
           title="My leave"
           icon={CalendarDays}
@@ -1147,7 +1152,7 @@ export function MeDashboard() {
       </section>
 
       {/* ── ROW 5: activity ────────────────────────────────────────────── */}
-      <section className="grid gap-4">
+      <section className="grid grid-cols-1 gap-4">
         <Widget title="Recent activity on my record" icon={Activity}>
           {signalsLoading ? (
             <Loading rows={3} />

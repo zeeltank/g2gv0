@@ -89,6 +89,8 @@ interface Options {
   dashboardAdd?: boolean
   /** What the server says about the viewer's right to create a task from a finding (`can_create`). Left out: yes. Null: the server did not say (an older one). */
   canCreate?: boolean | null
+  /** The grid placement the dashboard gives the card (a column span, say). */
+  className?: string
   /** How the form is fetched, given the recording form to hand back. When set, the card is not given a form of its own and has to fetch it, as on the real dashboard. */
   loadComposer?: (recording: ComponentType<ComposerProps>) => Promise<ComponentType<ComposerProps>>
   /** Puts an error boundary above the card, as the route has above the dashboard: what it catches is what would have replaced the whole page. */
@@ -139,7 +141,7 @@ async function mount(options: Options = {}) {
   const { AuthContext } = require('../../components/auth/gtg-auth') as typeof import('../../components/auth/gtg-auth')
   /* eslint-enable @typescript-eslint/no-require-imports */
   const fetchForm = options.loadComposer
-  const element = h(NeedsYourAttention, { service, tasks, ...(fetchForm ? { loadComposer: () => fetchForm(FakeComposer) } : { Composer: FakeComposer }), now: () => new Date(2026, 11, 30, 9, 30) })
+  const element = h(NeedsYourAttention, { service, tasks, className: options.className, ...(fetchForm ? { loadComposer: () => fetchForm(FakeComposer) } : { Composer: FakeComposer }), now: () => new Date(2026, 11, 30, 9, 30) })
   const withRole = options.role ? h(AuthContext.Provider, { value: { user: { id: '2', role: options.role } } as never }, element) : element
   const wrapped = options.boundary ? h(await errorBoundary(), null, withRole) : withRole
   await screen.mount(wrapped, 40)
@@ -245,11 +247,19 @@ describe('the card: what it asks and what it shows', () => {
     assert.equal(broken.k.one('[role="alert"]'), null)
   })
 
-  it('shows nothing at all when this account may not see Intelligence (401, 403) or it is switched off (503)', async () => {
+  it('keeps its place with ONE calm line when this account may not see Intelligence (401, 403) or it is switched off (503): no error, no retry, no rows, never the server\'s words', async () => {
+    const line: Record<number, RegExp> = { 401: /Intelligence is not open to your role/, 403: /Intelligence is not open to your role/, 503: /Intelligence is switched off right now/ }
     for (const status of [401, 403, 503]) {
       const card = await mount({ service: { insights: failWith(status) } })
-      assert.equal(card.k.one('section'), null, `HTTP ${status}`)
-      assert.equal(textOf(card.k.w.document.body), '', `HTTP ${status}`)
+      const frame = card.k.one('section[data-intelligence-surface="needs_attention"]')
+      assert.ok(frame, `HTTP ${status}: the widget keeps its place in the grid`)
+      assert.equal(frame.getAttribute('data-intelligence-state'), 'unavailable', `HTTP ${status}`)
+      assert.match(card.text(), line[status], `HTTP ${status}`)
+      assert.doesNotMatch(card.text(), /SQLSTATE|secret detail/, `HTTP ${status}`)
+      assert.ok(card.k.one('[role="alert"]') === null, `HTTP ${status}: not an error on somebody's dashboard`)
+      assert.ok(!card.k.withText('Try again'), `HTTP ${status}: nothing to retry`)
+      assert.equal(card.rows().length, 0)
+      assert.equal(card.lookups.length, 0)
       await disposeAll()
     }
   })
@@ -305,13 +315,20 @@ describe('the card: what it asks and what it shows', () => {
     assert.equal(card.lookups.length, 1, 'the lookup is asked once the findings are there')
   })
 
-  it('shows nothing when no check ran, and nothing to a person of the self scope who has no management finding', async () => {
+  it('keeps its place with one calm line when no check ran, and for a person of the self scope who has no management finding (their own finding is in their own widget)', async () => {
     const noCheck = await mount({ meta: { detectors_run: 0 } })
-    assert.equal(noCheck.k.one('section'), null)
+    const frame = noCheck.k.one('section[data-intelligence-surface="needs_attention"]')
+    assert.ok(frame, 'the widget keeps its place in the grid')
+    assert.equal(frame.getAttribute('data-intelligence-state'), 'hidden')
+    assert.match(noCheck.text(), /Nothing to show yet/)
+    assert.equal(noCheck.rows().length, 0)
+    assert.equal(noCheck.lookups.length, 0)
     await disposeAll()
 
     const mine = await mount({ insights: [finding('hr.leave_attention', 'attention', 'waiting', { audience: 'self' })], meta: { scope: 'self' } })
-    assert.equal(mine.k.one('section'), null, 'their own finding is in their own widget')
+    assert.equal(mine.k.one('section[data-intelligence-surface="needs_attention"]')?.getAttribute('data-intelligence-state'), 'hidden')
+    assert.match(mine.text(), /Nothing to show yet/)
+    assert.doesNotMatch(mine.text(), /hr\.leave_attention/, 'their own finding is not listed here')
     assert.equal(mine.lookups.length, 0, 'nothing on screen, nothing to look up')
   })
 
@@ -425,6 +442,108 @@ describe('the card: "Task created"', () => {
 
     assert.equal(card.createButtons().length, 5)
     assert.doesNotMatch(card.text(), /Task created/)
+  })
+})
+
+describe('the card: a widget of the dashboard, not a page-wide banner (30 Dec 2026)', () => {
+  const frameOf = (card: Awaited<ReturnType<typeof mount>>) => card.k.one('section[data-intelligence-surface="needs_attention"]') as HTMLElement
+
+  it('has the surface of the widgets beside it and the same small title', async () => {
+    const ready = await mount()
+
+    for (const word of ['h-full', 'rounded-xl', 'border', 'bg-card', 'shadow-card']) assert.ok(frameOf(ready).className.split(/\s+/).includes(word), `ready: ${word}`)
+    assert.ok(ready.k.one('h2')?.className.includes('text-sm'), 'the same small title as a Widget')
+    assert.equal(textOf(ready.k.one('h2')), 'Needs your attention', 'the title is the title, nothing else inside it')
+  })
+
+  it('is as tall as its row while it loads', async () => {
+    const pending = deferred<{ status: number; data: ReturnType<typeof insightsData> }>()
+    const loading = await mount({ service: { insights: () => pending.promise } })
+
+    try {
+      assert.ok(frameOf(loading).className.includes('h-full'))
+    } finally {
+      await loading.k.act(async () => { pending.resolve({ status: 1, data: insightsData([]) }) })
+    }
+  })
+
+  it('is as tall as its row when nothing needs attention', async () => {
+    const empty = await mount({ insights: [], meta: { states: { ok: 14 } } })
+
+    assert.ok(frameOf(empty).className.includes('h-full'))
+  })
+
+  it('is as tall as its row when Intelligence is not open to the role', async () => {
+    const refused = await mount({ service: { insights: failWith(403) } })
+
+    assert.ok(frameOf(refused).className.includes('h-full'))
+  })
+
+  it('takes the grid placement the dashboard gives it and keeps its own look', async () => {
+    const card = await mount({ className: 'lg:col-span-3 xl:col-span-1' })
+
+    assert.ok(frameOf(card).className.includes('lg:col-span-3'))
+    assert.ok(frameOf(card).className.includes('xl:col-span-1'))
+    assert.ok(frameOf(card).className.includes('h-full'))
+  })
+
+  it('says in a small count beside the title how many findings need a look: the server\'s count, or the rows when it gave none, and nothing when there are none', async () => {
+    const counted = await mount()
+    assert.equal(textOf(counted.k.one('[data-count]')), '7', 'seven came back and five are shown')
+    await disposeAll()
+
+    const uncounted = await mount({ service: { insights: async () => ({ status: 1, data: { insights: SEVEN, meta: META } }) } })
+    assert.equal(textOf(uncounted.k.one('[data-count]')), '5', 'no count from the server: the rows on screen, no figure made up')
+    await disposeAll()
+
+    const none = await mount({ insights: [], meta: { states: { ok: 14 } } })
+    assert.ok(none.k.one('[data-count]') === null, 'no findings: no count')
+  })
+
+  it('draws each finding as its title (two lines at most) and one line of the server\'s sentence, and a press on the title opens that one finding in place', async () => {
+    const card = await mount()
+    const toggle = (index: number) => card.rows()[index].querySelector('h3 button') as HTMLElement
+    const sentence = (index: number) => card.rows()[index].querySelector('p') as HTMLElement
+    const title = (index: number) => toggle(index).querySelector('span') as HTMLElement
+
+    assert.equal(toggle(0).getAttribute('aria-expanded'), 'false')
+    assert.ok(title(0).className.includes('line-clamp-2'))
+    assert.ok(sentence(0).className.includes('line-clamp-1'))
+    assert.match(textOf(sentence(0)), /12 things happened for commercial\.deal_health gtm\./, 'the whole sentence is in the page; only the look is shortened')
+
+    await card.press(toggle(0))
+
+    assert.equal(toggle(0).getAttribute('aria-expanded'), 'true')
+    assert.ok(!title(0).className.includes('line-clamp-2'))
+    assert.ok(!sentence(0).className.includes('line-clamp-1'))
+    assert.equal(toggle(1).getAttribute('aria-expanded'), 'false', 'only the finding that was pressed')
+    assert.ok(title(1).className.includes('line-clamp-2'))
+    assert.equal(card.lookups.length, 1, 'opening a finding asks the server nothing')
+    assert.equal(card.k.all('[data-fake-composer]').length, 0, 'and creates nothing')
+
+    await card.press(toggle(0))
+
+    assert.equal(toggle(0).getAttribute('aria-expanded'), 'false', 'a second press closes it')
+    assert.ok(title(0).className.includes('line-clamp-2'))
+  })
+
+  it('puts the severity word on every finding and a coloured edge beside it as a hint only', async () => {
+    const card = await mount()
+
+    assert.ok(card.rows()[0].className.includes('border-l-orange-500'), 'high')
+    assert.match(textOf(card.rows()[0].querySelector('[data-chip="severity"]')), /High priority/)
+    assert.ok(card.rows()[4].className.includes('border-l-amber-500'), 'needs a look')
+    assert.match(textOf(card.rows()[4].querySelector('[data-chip="severity"]')), /Needs a look/)
+  })
+
+  it('ends with the provisional-thresholds note and the way into Intelligence, and the "Showing 5 of N" line under them', async () => {
+    const card = await mount()
+
+    assert.match(card.text(), /Provisional thresholds/)
+    const link = card.k.withText('Open Intelligence', 'a')
+    assert.ok(link)
+    assert.equal(link.getAttribute('href'), '/intelligence')
+    assert.equal(textOf(card.k.one('[data-more-findings]')), 'Showing 5 of 7 findings that need a look')
   })
 })
 

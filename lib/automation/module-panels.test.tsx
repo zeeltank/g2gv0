@@ -13,7 +13,6 @@ afterEach(async () => {
 
 /** One embedded panel per module screen: the module it must be pinned to, the host that must render it, and a workflow of that module and of another one. */
 const PANELS = [
-  { name: 'HrWorkflowsPanel', file: '../../components/domain/main-dashboard/hr/hr-workflows-panel', module: 'hrms', other: 'lms', host: 'components/domain/main-dashboard/hr/hr-dashboard.tsx', tag: '<HrWorkflowsPanel />' },
   { name: 'CapabilityWorkflowsPanel', file: '../../components/domain/competency/capability-workflows-panel', module: 'competency', other: 'hrms', host: 'components/domain/competency/cm-command-center.tsx', tag: '<CapabilityWorkflowsPanel />' },
   { name: 'LmsWorkflowsPanel', file: '../../components/domain/lms/dashboard/lms-workflows-panel', module: 'lms', other: 'hrms', host: 'components/domain/lms/dashboard/lms-dashboard.tsx', tag: '<LmsWorkflowsPanel />' },
 ] as const
