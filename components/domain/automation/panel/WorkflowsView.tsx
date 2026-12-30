@@ -67,7 +67,8 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
   /** The workflow in the drawer, as the list last held it. It is kept when the list stops holding it, so the drawer does not close under the person. */
   const [drawer, setDrawer] = useState<AutomationRow | null>(null)
   const [builder, setBuilder] = useState<{ id: number | null; key: number; template: RegistryTemplate | null } | null>(null)
-  const [saved, setSaved] = useState<string | null>(null)
+  /** What the person did last that ended in a sentence. `focus`: the sentence stands where a button was (the ready-made card that was pressed), so it takes the focus. */
+  const [saved, setSaved] = useState<{ text: string; focus: boolean } | null>(null)
   const returnFocus = useReturnFocus()
   // The summary row: what is on, paused and a draft, read again whenever the list is. Shown once there is a workflow to count, so an empty list is not four zeros.
   const counts = useWorkflowCounts(module, list.phase === 'ready' ? list.reloads + 1 : 0)
@@ -129,7 +130,7 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
 
       <WorkflowsToolbar control={control} moduleFixed={module !== null} filtered={filtered} refreshing={list.refreshing} onNew={() => openBuilder(null)} onRefresh={list.reload} />
 
-      {saved && <Notice tone="success">{saved}</Notice>}
+      {saved && <Notice tone="success" focusOnShow={saved.focus}>{saved.text}</Notice>}
       {actions.pageNotice && (
         <Notice tone={actions.pageNotice.tone}>
           <span className="min-w-0 break-words">{actions.pageNotice.text}</span>
@@ -170,7 +171,7 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
       {list.phase === 'ready' && list.rows.length === 0 && !list.hasMore && !filtered && (
         <ReadyMadePanel
           onSwitchedOn={({ template }) => {
-            setSaved(`Switched on: ${template.title}. It is in your list now, and you can pause it at any time.`)
+            setSaved({ text: `Switched on: ${template.title}. It is in your list now, and you can pause it at any time.`, focus: true })
             list.reload()
           }}
           onUnknown={list.reload}
@@ -265,7 +266,7 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
           onSaved={({ activated }) => {
             setBuilder(null)
             returnFocus.restore()
-            setSaved(activated ? 'Saved, and switched on.' : 'Saved.')
+            setSaved({ text: activated ? 'Saved, and switched on.' : 'Saved.', focus: false })
             list.reload()
           }}
         />

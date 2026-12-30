@@ -133,6 +133,7 @@ describe('the hand-off to the builder', () => {
     await m.k.tick(30)
     assert.equal(builder(m), null)
     assert.ok(m.text().includes('Saved.'))
+    assert.notEqual((m.k.w.document.activeElement as HTMLElement | null)?.getAttribute('role'), 'status', 'the sentence does not take the focus: it goes back to where the person was')
     assert.equal(lists(m).length, before + 1)
   })
 

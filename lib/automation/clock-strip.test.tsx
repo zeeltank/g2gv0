@@ -72,6 +72,7 @@ describe('the clock strip: what it says', () => {
     assert.equal(picture.querySelectorAll('span').length, 60, 'sixty marks')
     assert.ok(m.text().includes('An hour ago') && m.text().includes('Now'))
     assert.ok(/Ran \d+ times in the last hour\./.test(m.text()), 'the same thing in words')
+    assert.equal(m.k.one('figcaption')!.getAttribute('aria-hidden'), 'true', 'the caption is for the eye: the picture\'s own name says it, and the strip is a live region')
     assert.ok(m.k.one('[role="alert"]') === null, 'a clock that starts every minute is not an alarm')
   })
 

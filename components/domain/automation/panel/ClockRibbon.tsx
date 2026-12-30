@@ -21,7 +21,8 @@ export function ClockRibbon({ ribbon, className }: { ribbon: Ribbon; className?:
       <div role="img" aria-label={`The last hour, one mark for each minute. ${ribbon.caption}`} className="flex h-6 items-end gap-px">
         {ribbon.slots.map((slot, index) => <span key={index} aria-hidden="true" className={cn('min-w-px flex-1 rounded-sm', MARK[slot])} />)}
       </div>
-      <figcaption className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
+      {/* The picture's own name already says all of this, so a screen reader would hear it twice; and the strip is a live region, so a count that changes every minute here would be read out every minute. */}
+      <figcaption aria-hidden="true" className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
         <span>An hour ago</span>
         <span>{ribbon.caption}</span>
         <span>Now</span>

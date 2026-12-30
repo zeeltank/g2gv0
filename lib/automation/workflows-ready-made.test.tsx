@@ -141,6 +141,14 @@ describe('Workflows tab: ready-made workflows when nothing is switched on yet', 
     assert.equal(listCalls(m).length, 2, 'the list is read again')
   })
 
+  it('moves the focus to the sentence that says it was switched on, because the button that was pressed goes away with its card', async () => {
+    const m = await open(world())
+    await m.press(m.button(`Switch on: ${WELCOME}`))
+    const said = m.k.w.document.activeElement as HTMLElement | null
+    assert.equal(said?.getAttribute('role'), 'status', 'the focus is on the sentence, not on the page')
+    assert.ok((said?.textContent ?? '').includes(`Switched on: ${WELCOME}`), said?.textContent ?? '')
+  })
+
   it('keeps the room for the summary row and draws it, with the new figure, once the first workflow is switched on', async () => {
     const w = world()
     // The fake server keeps what the test tells it to keep: a workflow made by "POST" is a row from then on, and switching it on makes it a live one.
