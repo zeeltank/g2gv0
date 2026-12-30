@@ -90,6 +90,8 @@ export interface CommandCenterViewProps {
   decisions?: DashboardDecisionsProps
   /** The organisation's five level words (QF18), so a level is always shown with its word. Defaults to Awareness ... Strategic Leadership. */
   levelWords?: Record<number, string>
+  /** "Competencies without a course", drawn right under the gaps. It asks the server for its own list, so it arrives ready-made; absent (an older caller, a test) means it is not drawn. */
+  courseless?: React.ReactNode
 }
 
 /* ------------------------------------------------------------------ *
@@ -323,7 +325,7 @@ const STAT_GRID = 'grid grid-cols-2 gap-4 lg:grid-cols-4'
  */
 export function CommandCenterView({
   filters, onFilterChange, onReset, loading, error, onRetry, data, filterOptions, notice, onDismissNotice, onOpen,
-  canRateOthers = true, view = 'organisation', onViewChange, calendar, analytics, decisions, levelWords, today,
+  canRateOthers = true, view = 'organisation', onViewChange, calendar, analytics, decisions, levelWords, today, courseless,
 }: CommandCenterViewProps) {
   const go = (to: Destination) => onOpen(to.link, to.query, to.name)
   const quickActions = quickActionsFor(canRateOthers)
@@ -453,6 +455,7 @@ export function CommandCenterView({
           <div className={DASHBOARD_GRID}>
             <TrendPanel analytics={slot} words={words} />
             <GapsPanel health={capability} words={words} onFix={(hasCourse) => go(hasCourse ? ASSIGNMENTS : GAP_INBOX)} onOpenInbox={() => go(GAP_INBOX)} />
+            {courseless}
 
             <Panel
               id={DO_NEXT_ID}

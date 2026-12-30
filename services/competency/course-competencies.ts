@@ -93,6 +93,30 @@ export interface CourseCompetencySaveResult {
   }
 }
 
+export interface CourseCompetencyAppendInput {
+  course_id: number
+  competency_id: number
+  proficiency_level?: number | null
+  is_primary?: boolean
+}
+
+export interface CourseCompetencyAppendResult {
+  status: number
+  message: string
+  /** true = the course already had this competency (HTTP 200, nothing was written); false = a new link was made (HTTP 201). */
+  already_linked: boolean
+  /** The link as it now stands. */
+  data: {
+    id: number
+    course_id: number
+    competency_id: number
+    competency_name: string
+    competency_code: string | null
+    proficiency_level: number | null
+    is_primary: boolean
+  }
+}
+
 export const courseCompetenciesService = {
   /** GET /competency/course-map — what one course already develops. */
   list: (context: LaravelContext, courseId: number) =>
@@ -113,6 +137,19 @@ export const courseCompetenciesService = {
       ...withLaravelParams(context),
       course_id: courseId,
       items,
+    }),
+
+  /**
+   * POST /competency/course-map/append — ADD ONE competency to a course, nothing else.
+   *
+   * This is the call for "this course should also build competency X". It inserts one row and deletes none, so it never needs the course's list first (`save` above is the sync that
+   * would wipe the rest). Pressing it twice, or two people pressing it at once, gives one link: the second answer is `already_linked: true`. The course and the competency must be the
+   * caller's own and not deleted (404 otherwise). HR/Admin only, like `save`.
+   */
+  append: (context: LaravelContext, input: CourseCompetencyAppendInput) =>
+    apiClient.post<CourseCompetencyAppendResult>('/competency/course-map/append', {
+      ...withLaravelParams(context),
+      ...input,
     }),
 
   /** DELETE /competency/course-map/{id} — drop one mapping row. */
