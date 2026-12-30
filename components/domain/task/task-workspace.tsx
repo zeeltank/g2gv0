@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Toast } from '@/components/ui/toast'
 import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/page-tabs'
+import { DutyLinksView } from './duty-links/duty-links-view'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { columnCountText, dueDisplay, pickOngoing, pickQuick, workloadBar } from '@/lib/task/ongoing-display'
 import { adjustCounts, patchRow, stripApprovalKeys } from '@/lib/task/approvals'
@@ -70,8 +71,8 @@ const EMPTY_SUMMARY: WorkspaceSummary = {
  * tabs are only what is shown, each named and counted, and each its own
  * address (`?tab=`), so a link opens the same view.
  */
-type DashTab = 'tasks' | 'approvals' | 'extensions' | 'backlog' | 'analytics'
-const TAB_IDS: readonly DashTab[] = ['tasks', 'approvals', 'extensions', 'backlog', 'analytics']
+type DashTab = 'tasks' | 'approvals' | 'extensions' | 'duty_links' | 'backlog' | 'analytics'
+const TAB_IDS: readonly DashTab[] = ['tasks', 'approvals', 'extensions', 'duty_links', 'backlog', 'analytics']
 
 /** Read once on mount, so a shared link or a reload lands on the same view. Next's own hooks are not used: there is no Suspense boundary above this screen. */
 function readUrl(): { tab: DashTab; layout: DashboardLayout } {
@@ -212,6 +213,7 @@ export function TaskWorkspace() {
     { id: 'tasks', label: 'Tasks', count: summary.active },
     { id: 'approvals', label: 'Approvals', count: summary.pending_review },
     { id: 'extensions', label: 'Extensions', count: summary.extension_pending },
+    { id: 'duty_links', label: 'Duty links' },
     { id: 'backlog', label: 'Backlog', count: backlogCount },
     { id: 'analytics', label: 'Analytics' },
   ]
@@ -478,6 +480,13 @@ export function TaskWorkspace() {
     <TabPanel id="extensions" active={tab} idPrefix="tm-dash">
       <div className="pt-4">
         <ExtensionRequestsView onChanged={() => setReload((value) => value + 1)} onOpenTask={(id) => setSelected({ id, row: null })} />
+      </div>
+    </TabPanel>
+
+    {/* DUTY LINKS (S1, 30 Dec 2026): tasks made without a job-role duty, each with the duty it looks like; a manager approves or skips. Nothing is linked on its own. */}
+    <TabPanel id="duty_links" active={tab} idPrefix="tm-dash">
+      <div className="pt-4">
+        <DutyLinksView onOpenTask={(id) => setSelected({ id, row: null })} />
       </div>
     </TabPanel>
 

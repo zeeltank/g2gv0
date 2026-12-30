@@ -12,6 +12,7 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { addOneHourToClock } from './time-follow'
 import { useSlaDefault } from '@/hooks/use-sla-default'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { DutySuggestions, attachedDutyFor, type DutyAttachment } from './duty-suggestions'
 import { readLaravelSession } from '@/lib/laravel-session'
 import {
   departmentForPrefill,
@@ -281,6 +282,8 @@ export function CreateTaskModal({
   const [assignees, setAssignees] = useState<string[]>([])
   const [title, setTitle] = useState(''); const [description, setDescription] = useState('')
   const [selectedTaskId, setSelectedTaskId] = useState('')
+  // A duty the person chose for a typed title (S1, 30 Dec 2026): it is sent only while the title and the one assignee are still the ones it was chosen for.
+  const [dutyAttachment, setDutyAttachment] = useState<DutyAttachment | null>(null)
   const [taskSearch, setTaskSearch] = useState('')
   // Title source, and whether a typed title should join the role's library.
   const [titleSource, setTitleSource] = useState<TitleSource>('catalogue')
@@ -1231,7 +1234,7 @@ export function CreateTaskModal({
          * a custom title (line 903) and typing in the search (line 916). So a
          * non-empty value here always means a row the user actually clicked.
          */
-        jobRoleTaskId: titleSource === 'catalogue' ? selectedTaskId : '',
+        jobRoleTaskId: titleSource === 'catalogue' ? selectedTaskId : attachedDutyFor(dutyAttachment, title, assignees),
         idempotencyKey: submissionKey.current,
       })
       if (response.status_code !== undefined && Number(response.status_code) !== 1) throw new Error(response.message || 'Task creation failed.')
@@ -1762,6 +1765,7 @@ export function CreateTaskModal({
        {titleSource === 'custom'
          ? <div className="space-y-2">
              <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Describe the task to be done" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" />
+             {!isEdit && <DutySuggestions title={title} assigneeId={assignees.length === 1 ? assignees[0] : null} attached={dutyAttachment} onAttach={setDutyAttachment} />}
              {/* Promotes a one-off title into the role's library so the next
                  person assigning this role can pick it from the list. */}
              {!isEdit && <label className="flex items-center gap-2 text-xs text-muted-foreground">
