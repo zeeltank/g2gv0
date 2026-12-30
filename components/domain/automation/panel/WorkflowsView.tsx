@@ -78,6 +78,8 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
   const figuresAreReady = counts.ready && !(countsAreZero && list.rows.length > 0)
 
   const filtered = isFilteredView(filters, { moduleFixed: module !== null })
+  /** No workflow at all and no filter on: the list is empty because nothing was ever made (the ready-made workflows are offered instead), so there is nothing to search or filter. */
+  const nothingYet = list.phase === 'ready' && list.rows.length === 0 && !list.hasMore && !filtered
   const inList = drawer === null ? null : list.rows.find((row) => row.id === drawer.id) ?? null
   const drawerRow = inList ?? drawer
   /** The drawer's workflow is not among the rows now, and the list is not in the middle of being read: say why instead of leaving the person to wonder. */
@@ -128,7 +130,7 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
       {list.phase === 'ready' && figuresAreReady && !countsAreZero && <SummaryTiles label="Workflow figures" tiles={workflowTiles(counts.counts)} />}
       {list.phase === 'ready' && list.rows.length > 0 && !figuresAreReady && <Skeleton role="status" aria-label="Loading the figures" className="h-[88px] rounded-xl motion-reduce:animate-none" />}
 
-      <WorkflowsToolbar control={control} moduleFixed={module !== null} filtered={filtered} refreshing={list.refreshing} onNew={() => openBuilder(null)} onRefresh={list.reload} />
+      <WorkflowsToolbar control={control} moduleFixed={module !== null} filtered={filtered} bare={nothingYet} refreshing={list.refreshing} onNew={() => openBuilder(null)} onRefresh={list.reload} />
 
       {saved && <Notice tone="success" focusOnShow={saved.focus}>{saved.text}</Notice>}
       {actions.pageNotice && (
@@ -168,7 +170,7 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
         </Notice>
       )}
 
-      {list.phase === 'ready' && list.rows.length === 0 && !list.hasMore && !filtered && (
+      {nothingYet && (
         <ReadyMadePanel
           onSwitchedOn={({ template }) => {
             setSaved({ text: `Switched on: ${template.title}. It is in your list now, and you can pause it at any time.`, focus: true })

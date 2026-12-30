@@ -74,12 +74,13 @@ export function ClockStrip({ className }: { className?: string }) {
       <div role={stopped ? 'alert' : 'status'} className={cn('rounded-lg border px-3 text-sm', stopped ? 'py-3' : 'py-2', tone)}>
         <div className={cn('flex flex-wrap items-start gap-x-3 gap-y-2', stopped && 'font-medium')}>
           <Icon className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-          <p className="min-w-0 flex-1 break-words">{health.message}</p>
+          {/* On a phone the sentence takes the whole row (less the icon) and "Details" wraps beneath it: beside the button it was squeezed into six short lines. */}
+          <p className="min-w-0 flex-1 basis-[calc(100%-1.75rem)] break-words sm:basis-0">{health.message}</p>
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className={cn(BUTTON_TOUCH, 'font-normal')}
+            className={cn(BUTTON_TOUCH, 'font-normal max-sm:ml-7')}
             aria-expanded={open}
             aria-controls={detailsId}
             onClick={() => setOpen((value) => !value)}

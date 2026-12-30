@@ -129,6 +129,26 @@ describe('Workflows tab: ready-made workflows when nothing is switched on yet', 
     assert.equal(m.calls.filter((c) => c.method !== 'GET').length, 0, 'looking makes nothing')
   })
 
+  it('draws only Refresh and New workflow above the ready-made workflows: with nothing to search or filter, the search box, the chips and the filter boxes are not drawn, and New workflow steps back', async () => {
+    const m = await open(world())
+    assert.equal(m.k.all('input[type="search"]').length, 0, 'no search box')
+    assert.equal(m.k.all('[aria-pressed]').length, 0, 'no status chips')
+    assert.equal(m.k.all('select').length, 0, 'no filter boxes')
+    assert.ok(m.button('Refresh the list'), 'Refresh stays')
+    const create = m.buttons().find((b) => (b.textContent ?? '').trim() === 'New workflow')
+    assert.ok(create, 'New workflow stays')
+    assert.ok(!create.className.includes('bg-primary'), `the ready-made "Switch on" is the one primary button, not this one: ${create.className}`)
+    assert.ok((m.button(`Switch on: ${WELCOME}`) as HTMLButtonElement).className.includes('bg-primary'), 'and "Switch on" is')
+  })
+
+  it('keeps the whole toolbar when a filter is on, even if it finds nothing, so the person can clear it', async () => {
+    const m = await open(world(), 'status=paused')
+    assert.equal(m.k.all('input[type="search"]').length, 1, 'the search box is there')
+    assert.ok(m.k.all('[aria-pressed]').length > 0, 'and the status chips')
+    assert.ok(m.button('Clear filters'), 'and a way to clear')
+    assert.ok(!m.text().includes('Start from a ready-made workflow'), 'while a filter is on this is not "nothing yet"')
+  })
+
   it('makes the workflow from the template and switches it on with ONE click, then says so and reads the list again', async () => {
     const m = await open(world())
     await m.press(m.button(`Switch on: ${WELCOME}`))
