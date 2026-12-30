@@ -339,7 +339,8 @@ describe('the Create Task form after a rename', () => {
   it('reads and sends keys only: the form never looks a label up', () => {
     const source = readFileSync(join(process.cwd(), 'components', 'domain', 'task', 'create-task-modal.tsx'), 'utf8')
     assert.doesNotMatch(source, /priorityLabel|usePriorityText|usePriorityLabels|optionLabel|choice\.label/, 'a label is for reading: nothing in the form that is saved or posted can come from one')
-    assert.match(source, /skills: \[\], priority, kras/, 'the webhook to the outside carries the held key')
+    // The browser no longer posts the task to an outside address at all (S1, 30 Dec 2026: it used to send the held key, among the title, description, assignees, KRA and KPI, to an n8n test URL).
+    assert.doesNotMatch(source, /sendAssignmentWebhook|webhook-test|n8n\.triz/, 'nothing in the form posts the task to an outside address')
     assert.match(source, /priority, repeatDays: send\.repeatDays, dueDate: send\.dueDate/, 'and so does the save, beside the repeat and the date that lib/task/create-repeat.ts decides')
     // A saved template keeps the KEY too (Chain C2 / W9): the held `priority` goes in as it is, never as a word read from the choices.
     const template = source.slice(source.indexOf('const templatePayload = '), source.indexOf('  function close() {'))

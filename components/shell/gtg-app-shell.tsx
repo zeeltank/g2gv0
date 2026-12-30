@@ -1023,6 +1023,8 @@ export function GtgAppShell({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          // The route checks who is asking with Laravel from this header (S1, 30 Dec 2026); the user, company and role in `context` below are ignored by it.
+          ...(laravelContext.token ? { Authorization: `Bearer ${laravelContext.token}` } : {}),
         },
         body: JSON.stringify({
           responseMode: 'json',

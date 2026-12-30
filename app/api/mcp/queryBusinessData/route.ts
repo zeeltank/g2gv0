@@ -1,8 +1,16 @@
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
+import { resolveAuthenticatedTenant } from "@/lib/crm/request-auth";
 import { queryBusinessData } from "@/lib/mcp/client/mcpClient";
 
 export const runtime = "nodejs";
+
+/*
+ * LEAVE ANALYTICS ACROSS ALL COMPANIES (S1, 30 Dec 2026). The route had no sign-in check, and the SQL behind it (lib/mcp/server/sql/*, `WHERE 1 = 1`) reads EVERY company: measured on the
+ * development database, the 2026 leave rows it reads belong to four organisations, so employee names and leave counts of other companies come back. A sign-in check alone would only
+ * limit that leak to "anyone with a login". No screen calls this route today, so it is switched off for everybody until the queries are limited to the caller's own company; a deployment
+ * with ONE company can switch it on with MCP_BUSINESS_DATA_ALL_COMPANIES=true.
+ */
 
 const queryBusinessDataRouteSchema = z.object({
   analysisType: z.enum([
@@ -28,6 +36,23 @@ const queryBusinessDataRouteSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const session = await resolveAuthenticatedTenant(request);
+  if (!session) {
+    return NextResponse.json(
+      { error: "Sign in to use leave analytics." },
+      { status: 401 }
+    );
+  }
+  if (process.env.MCP_BUSINESS_DATA_ALL_COMPANIES !== "true") {
+    return NextResponse.json(
+      {
+        error:
+          "Leave analytics is switched off until it is limited to your own company.",
+      },
+      { status: 403 }
+    );
+  }
+
   try {
     const body = await request.json();
     const input = queryBusinessDataRouteSchema.parse(body);

@@ -3,6 +3,8 @@ import {
   type UIMessage,
 } from "ai";
 import { NextResponse } from "next/server";
+import { resolveAuthenticatedTenant } from "@/lib/crm/request-auth";
+import { verifiedChatContext } from "@/lib/ai/conversation/verified-context";
 import {
   conversationRequestSchema,
   generateConversationResponse,
@@ -88,6 +90,18 @@ function toConversationMessages(messages: Array<UIMessage | SimpleChatMessage>) 
 }
 
 export async function POST(request: Request) {
+  // WHO IS ASKING COMES FROM THE VERIFIED SIGN-IN, NEVER FROM THE REQUEST BODY (S1, 30 Dec 2026). This route spends the Google key and used to believe the user, the company, the role and the
+  // token it was told in `context`: anyone could chat as anyone, with the role they chose. The bearer token is checked by Laravel (`/account/me`); the user, the company and the role are
+  // what Laravel says about that token, and the token the tools use is that same header token.
+  const session = await resolveAuthenticatedTenant(request);
+  if (!session) {
+    return NextResponse.json(
+      { error: "Sign in again to use the assistant." },
+      { status: 401 }
+    );
+  }
+  const bearerToken = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+
   try {
     const rawBody = (await request.json()) as {
       messages?: Array<UIMessage | SimpleChatMessage>;
@@ -105,6 +119,7 @@ export async function POST(request: Request) {
 
     const body = conversationRequestSchema.parse({
       ...rawBody,
+      context: verifiedChatContext(rawBody.context, session, bearerToken),
       messages: rawBody.messages ? toConversationMessages(rawBody.messages) : [],
     });
 

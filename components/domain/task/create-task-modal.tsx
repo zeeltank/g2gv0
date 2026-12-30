@@ -1235,8 +1235,9 @@ export function CreateTaskModal({
         // Remembering is a convenience; failing to remember is not an error.
       }
       if (!response.replayed) {
+        // The title, description, assignees, KRA and KPI used to be posted from the browser to an n8n TEST address here. The server already posts to the organisation's own webhook when a task
+        // is made (`services.n8n.task_webhook`, N8N_TASK_WEBHOOK_URL), so nothing leaves the browser for a third address any more.
         await notifyAssignedUsers(assignees)
-        void sendAssignmentWebhook(response.task_id ?? response.taskId ?? response.id ?? response.data?.task_id ?? response.data?.taskId ?? response.data?.id)
       }
 
       // One submit can create several rows (a recurring task becomes one per
@@ -1441,22 +1442,6 @@ export function CreateTaskModal({
       // network call to an unknown recipient.
     }
     window.dispatchEvent(new CustomEvent('notificationUpdated'))
-  }
-
-  async function sendAssignmentWebhook(taskId?: string | number) {
-    try {
-      await fetch('https://n8n.triz.co.in/webhook-test/task-assigned', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          task_id: taskId, task_title: title.trim(), task_description: description,
-          assigned_users: assignees, assigned_by: getLaravelContext().userId,
-          department, job_role: roles.find((role) => role.id === jobRole)?.name ?? '',
-          observer: observerId, repeat_days: repeatOn ? String(intervalOf(repeatDays)) : '1', repeat_until: dueDate,
-          skills: [], priority, kras: kra, kpis: kpa,
-          observation_point: observation, created_at: new Date().toISOString(),
-        }),
-      })
-    } catch { /* webhook must never block task creation */ }
   }
 
   function selectAttachment(file: File | null) {
