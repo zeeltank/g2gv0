@@ -57,9 +57,11 @@ export function getG2gAiCore(): G2gAiCore {
   const chatEngine = createG2gChatEngine({
     readSession,
     async postChat(body) {
+      // The route checks who is asking with Laravel from this header (S1, 30 Dec 2026); it ignores any user, company or role inside the body.
+      const token = readLaravelSession()?.token;
       const response = await fetch('/api/ai/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(body),
       });
 
