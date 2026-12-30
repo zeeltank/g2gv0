@@ -47,14 +47,14 @@ export function daysFromToday(value: string | null | undefined): number | null {
 export type DueTone = 'overdue' | 'soon' | 'later' | 'done'
 
 /**
- * How to label a due date. A finished task is never "overdue", and the label
+ * How to label a due date. A finished task is never "overdue", a paused one (ON HOLD) is not late while it is paused (the one overdue rule, lib/task/overdue.ts), and the label
  * always carries words as well as a colour - colour alone is not a signal.
  */
-export function dueBadge(due: string | null | undefined, finished: boolean): { label: string; tone: DueTone } | null {
+export function dueBadge(due: string | null | undefined, finished: boolean, paused = false): { label: string; tone: DueTone } | null {
   if (finished) return { label: 'Done', tone: 'done' }
   const days = daysFromToday(due)
   if (days === null) return null
-  if (days < 0) return { label: `Overdue ${Math.abs(days)}d`, tone: 'overdue' }
+  if (days < 0) return paused ? { label: 'On hold', tone: 'later' } : { label: `Overdue ${Math.abs(days)}d`, tone: 'overdue' }
   if (days === 0) return { label: 'Due today', tone: 'soon' }
   if (days <= 3) return { label: `Due in ${days}d`, tone: 'soon' }
   return { label: `Due in ${days}d`, tone: 'later' }

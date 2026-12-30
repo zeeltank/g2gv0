@@ -30,6 +30,7 @@ import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { OngoingBadge } from './ongoing-badge'
 import { PriorityBadge } from './priority-badge'
 import { PriorityLabelsProvider } from './priority-labels'
+import { isPausedStatus } from '@/lib/task/overdue'
 import { dueBadge } from './task-detail/date-utils'
 import { DueChip } from './task-detail/properties-list'
 import { TaskReminderToast } from './task-reminder-toast'
@@ -577,7 +578,7 @@ function TaskTable({ tasks, onSelect, onArchive, selectedIds, onToggle, onToggle
     <tbody>{tasks.map((task) => {
       // A responsibility has no due date to be late on: no overdue tint, and "Ongoing" where the date goes.
       const due = dueDisplay(task, formatDueDate, '—')
-      const tone = due.kind === 'date' ? dueBadge(task.due_date, task.status === 'COMPLETED')?.tone : undefined
+      const tone = due.kind === 'date' ? dueBadge(task.due_date, task.status === 'COMPLETED', isPausedStatus(task.status))?.tone : undefined
       return <tr key={task.id} className={`border-b last:border-0 hover:bg-muted/30 ${selectedIds.has(task.id) ? 'bg-primary/5' : tone === 'overdue' ? 'bg-destructive/[0.03]' : ''}`}>
         <td className="px-4 py-4"><input type="checkbox" checked={selectedIds.has(task.id)} onChange={() => onToggle(task.id)} aria-label={`Select ${task.title}`} /></td>
         <td className="px-3 py-4 sm:px-6">
@@ -599,7 +600,7 @@ function TaskTable({ tasks, onSelect, onArchive, selectedIds, onToggle, onToggle
         <td className="px-3 py-4 sm:px-5"><StatusBadge status={task.status} label={statusText(task)} /></td>
         <td className={`${wide} whitespace-nowrap px-5 py-4`}><div className="space-y-1">
           {due.kind === 'ongoing' ? <OngoingBadge /> : <div className="tabular-nums">{due.text}</div>}
-          {['overdue', 'soon'].includes(tone ?? '') && <DueChip due={task.due_date} finished={task.status === 'COMPLETED'} />}
+          {['overdue', 'soon'].includes(tone ?? '') && <DueChip due={task.due_date} finished={task.status === 'COMPLETED'} paused={isPausedStatus(task.status)} />}
         </div></td>
         <td className={`${wide} px-6 py-4`}><div className="flex justify-end gap-1"><Button variant="ghost" size="icon" title="View task" aria-label={`View ${task.title}`} onClick={() => onSelect(task)}><Eye className="size-4" /></Button><Button variant="ghost" size="icon" title="Archive task" aria-label={`Archive ${task.title}`} onClick={() => void onArchive(task)}><Archive className="size-4 text-destructive" /></Button></div></td>
       </tr>
