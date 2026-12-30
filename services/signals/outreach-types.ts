@@ -271,6 +271,39 @@ export interface WriteMessagesResponse {
   data: { results: WriteMessageResult[]; drafted: number; refused: number }
 }
 
+/**
+ * Sending now, E-mail only, through the server's gated send (30 Dec 2026): each person gets a message of their own, and every safeguard of the outreach engine still applies.
+ * `message_ids` (person id -> saved draft) sends that saved draft instead of making a new one. Cc and Bcc go to every message.
+ */
+export interface SendEmailBody {
+  person_ids?: number[]
+  message_ids?: Record<string, number>
+  subject: string
+  body: string
+  messages?: Record<string, { subject?: string; body: string }>
+  cc?: string[]
+  bcc?: string[]
+}
+
+export interface SendEmailResult {
+  id: string
+  person_id: number
+  message_id: number | null
+  name: string
+  target: string | null
+  /** `sent`: the mail server took it. `failed`: it was tried and not taken. `skipped`: a rule refused it before anything went out. */
+  status: 'sent' | 'failed' | 'skipped'
+  code: string
+  reason?: string
+  error?: string
+}
+
+export interface SendEmailResponse {
+  status: number
+  message: string
+  data: { sent: number; failed: number; skipped: number; results: SendEmailResult[] }
+}
+
 export interface ConvertToLeadResponse {
   status: number
   data: { lead_id: number; created: boolean }

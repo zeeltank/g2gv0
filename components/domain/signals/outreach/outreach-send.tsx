@@ -4,16 +4,82 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, Mail, MessageCircle, MessageSquare, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { BulkSendMessageDialog, type MessageChannel, type RecipientInfo, type SavedDraft, type SavedDraftHooks } from '@/components/domain/crm/bulk-send-message-dialog'
+import { BulkSendMessageDialog, type EmailSendAnswer, type EmailSendInput, type MessageChannel, type RecipientInfo, type SavedDraft, type SavedDraftHooks } from '@/components/domain/crm/bulk-send-message-dialog'
 import { draftSummary, personLabel } from '@/lib/signals/outreach-model'
 import { outreachService as gtmOutreach } from '@/services/gtm/gtm'
 import { outreachService, type OutreachApi } from '@/services/signals/outreach'
-import type { OutreachPerson } from '@/services/signals/outreach-types'
+import type { OutreachPerson, SendEmailBody, SendEmailResponse, SendEmailResult } from '@/services/signals/outreach-types'
+import type { CrmRecipientMessages } from '@/types/crm'
 
 /**
- * Sending from Outreach reuses the Leads send dialog and its `/api/crm/bulk-message` route as they are (same SMTP mailbox, SMS gateway and WhatsApp Cloud API settings).
- * An Outreach person is not a CRM record, so the route's `communication` mode is used: it takes each recipient's own email and phone from the request instead of reading a CRM table.
+ * Sending from Outreach reuses the Leads send dialog. E-mail goes through the server's GATED send (`outreachService.sendEmail`: the organisation's e-mail switch, the mailbox, the
+ * suppression list, the daily limits and the outreach gate all still apply, and Cc and Bcc are honoured). SMS and WhatsApp still go through the dialog's `/api/crm/bulk-message` route
+ * (same SMS gateway and WhatsApp Cloud API settings). An Outreach person is not a CRM record, so the route's `communication` mode is used there: it takes each recipient's own phone from
+ * the request instead of reading a CRM table.
  */
+
+/** How many people one call to the server carries. */
+export const EMAIL_CHUNK = 20
+
+const reasonOf = (result: SendEmailResult): string => result.error ?? result.reason ?? ''
+
+/** One answer for the dialog from the server's answers to one or more calls. `stopped` is a later call that did not answer at all: its people were not sent to. */
+export function mergeEmailAnswers(answers: SendEmailResponse[], stopped?: { unsent: number; reason: string }): EmailSendAnswer {
+  const sent = answers.reduce((n, a) => n + a.data.sent, 0)
+  const failed = answers.reduce((n, a) => n + a.data.failed, 0) + (stopped?.unsent ?? 0)
+  const skipped = answers.reduce((n, a) => n + a.data.skipped, 0)
+  const results = answers.flatMap((a) => a.data.results)
+  if (answers.length === 1 && !stopped) return { message: answers[0].message, data: { sent, failed, skipped, results } }
+  const total = sent + failed + skipped
+  const why = results.filter((r) => r.status !== 'sent').map(reasonOf).filter((text) => text !== '')
+  const head = sent === total ? `${sent} ${sent === 1 ? 'email' : 'emails'} sent.` : sent > 0 ? `${sent} of ${total} emails sent.` : 'Nothing was sent.'
+  const more = why.length > 3 ? ` And ${why.length - 3} more were not sent.` : ''
+  const tail = stopped ? ` The rest were not sent: ${stopped.reason}` : ''
+
+  return { message: `${head} ${why.slice(0, 3).join(' ')}${more}${tail}`.replace(/\s+/g, ' ').trim(), data: { sent, failed, skipped, results } }
+}
+
+function pickMessages(messages: CrmRecipientMessages | undefined, people: number[]): CrmRecipientMessages {
+  const out: CrmRecipientMessages = {}
+  for (const id of people) {
+    const text = messages?.[String(id)]
+    if (text) out[String(id)] = text
+  }
+
+  return out
+}
+
+/**
+ * E-mail through the gated send, `EMAIL_CHUNK` people at a time, one call after the other. A saved draft that is open goes as one call of its own. If a later call does not answer, what
+ * was already sent is still reported (and the people after it are counted as not sent); if the first one does not answer, the error reaches the dialog.
+ */
+export async function sendEmailInChunks(service: { sendEmail: (body: SendEmailBody) => Promise<SendEmailResponse> }, input: EmailSendInput): Promise<EmailSendAnswer> {
+  const shared: SendEmailBody = { subject: input.subject, body: input.body, ...(input.cc.length > 0 ? { cc: input.cc } : {}), ...(input.bcc.length > 0 ? { bcc: input.bcc } : {}) }
+  const calls: Array<{ body: SendEmailBody; people: number }> = []
+  if (input.draftId !== undefined && input.recipientId) {
+    calls.push({ body: { ...shared, message_ids: { [input.recipientId]: input.draftId } }, people: 1 })
+  } else {
+    const ids = input.ids.map(Number)
+    for (let start = 0; start < ids.length; start += EMAIL_CHUNK) {
+      const people = ids.slice(start, start + EMAIL_CHUNK)
+      const own = pickMessages(input.messages, people)
+      calls.push({ body: { ...shared, person_ids: people, ...(Object.keys(own).length > 0 ? { messages: own } : {}) }, people: people.length })
+    }
+  }
+  const answers: SendEmailResponse[] = []
+  for (let index = 0; index < calls.length; index += 1) {
+    try {
+      answers.push(await service.sendEmail(calls[index].body))
+    } catch (err) {
+      if (answers.length === 0) throw err
+      const unsent = calls.slice(index).reduce((n, call) => n + call.people, 0)
+
+      return mergeEmailAnswers(answers, { unsent, reason: err instanceof Error ? err.message : 'The next group could not be sent.' })
+    }
+  }
+
+  return mergeEmailAnswers(answers)
+}
 
 /** Why a person is left out of a send on this channel, or null when they can be written to. People who opted out, were suppressed, or asked for no email / no calls are never sent to. */
 export function sendBlockReason(person: OutreachPerson, channel: MessageChannel): string | null {
@@ -150,6 +216,12 @@ export function OutreachSendDialog({ request, onClose, onDone, service = outreac
     finish: async ({ draftId, channel, ok, detail }) => { await gtm.directFinish(draftId, { channel, ok, detail }) },
   }), [gtm])
 
+  // E-mail goes through the server's gated send when the service has it; without it (a test double, an older server) the dialog keeps its previous route.
+  const sendEmail = useMemo(() => {
+    const send = service.sendEmail?.bind(service)
+    return send ? (input: EmailSendInput) => sendEmailInChunks({ sendEmail: send }, input) : undefined
+  }, [service])
+
   return (
     <BulkSendMessageDialog
       isOpen={request !== null && recipients.length > 0}
@@ -182,6 +254,7 @@ export function OutreachSendDialog({ request, onClose, onDone, service = outreac
       ids={ids}
       recipients={recipients}
       initialChannel={request?.channel ?? 'email'}
+      sendEmail={sendEmail}
     />
   )
 }

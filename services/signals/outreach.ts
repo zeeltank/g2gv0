@@ -2,7 +2,7 @@ import { apiClient } from '@/services/core'
 import type { ImportScope } from '@/lib/signals/outreach-import-model'
 import type {
   AssignBody, ConsentBody, ConvertToLeadResponse, FindContactsResponse, ImportRowsResponse, NewCompanyBody, NewPersonBody, OutreachCompany, OutreachCompanyDetail, OutreachListQuery,
-  OutreachListResponse, OutreachOneResponse, OutreachPerson, PersonMessage, UpdateCompanyBody, UpdatePersonBody, WriteMessagesBody, WriteMessagesResponse,
+  OutreachListResponse, OutreachOneResponse, OutreachPerson, PersonMessage, SendEmailBody, SendEmailResponse, UpdateCompanyBody, UpdatePersonBody, WriteMessagesBody, WriteMessagesResponse,
 } from './outreach-types'
 
 /** What the Outreach tab needs from the server. Components take this shape, so a test can hand them a fake. */
@@ -29,6 +29,8 @@ export interface OutreachApi {
   convertToLead(companyId: number, body?: { person_id?: number }): Promise<ConvertToLeadResponse>
   /** One DRAFT per person. Nothing is submitted, approved or sent. */
   writeMessages(body: WriteMessagesBody): Promise<WriteMessagesResponse>
+  /** E-mail now, through the gated send, with Cc and Bcc. Optional so a test double or an older server without it keeps working: the send box then uses its previous route. */
+  sendEmail?(body: SendEmailBody): Promise<SendEmailResponse>
   personMessages(personId: number): Promise<{ status: number; data: PersonMessage[] }>
   /** A customer list read from a file. `dryRun` shows what would be added and stores nothing. */
   importRows(rows: Array<Record<string, string>>, dryRun: boolean, scope?: ImportScope): Promise<ImportRowsResponse>
@@ -70,6 +72,7 @@ export const outreachService: OutreachApi = {
   findContacts: (companyId) => apiClient.post(`${BASE}/companies/${id(companyId)}/find-contacts`, {}),
   convertToLead: (companyId, body) => apiClient.post(`${BASE}/companies/${id(companyId)}/convert-to-lead`, body ?? {}),
   writeMessages: (body) => apiClient.post(`${BASE}/message-drafts`, body),
+  sendEmail: (body) => apiClient.post(`${BASE}/send-email`, body),
   personMessages: (personId) => apiClient.get(`${BASE}/people/${id(personId)}/messages`),
   importRows: (rows, dryRun, scope) => apiClient.post(`${BASE}/import`, { rows, dry_run: dryRun, ...(scope && Object.keys(scope).length > 0 ? { scope } : {}) }),
 }
