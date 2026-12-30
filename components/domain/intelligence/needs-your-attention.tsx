@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { menuRightsFrom, useRawMenu } from '@/components/domain/crm/people/people-rights'
 import { TASK_MY_TASKS_ACCESS_LINK } from '@/lib/gtg-navigation'
-import { FINDING_TASK_ACCESS_LINK, NO_TASK_RIGHT_SENTENCE, mayCreateFromFinding } from '@/lib/intelligence-center/task-right'
+import { TASK_CREATE_ACCESS_LINK, NO_TASK_RIGHT_SENTENCE, mayCreateTask } from '@/lib/task/create-right'
 import { myTasksTaskHref } from '@/lib/task/task-link'
 import { CHIP_TONE } from '@/lib/org-accounts/tones'
 import { attentionFailureSentence, attentionView, fingerprint, headlineSources, isCompleted, isLookupFingerprint, showingLine, taskDraft, type FindingTaskDraft } from '@/lib/intelligence-center/attention'
@@ -144,7 +144,7 @@ function FormHost({ Composer: Given, load, form }: { Composer?: Composer; load: 
  * for a plain employee at all: showsAttentionCard in lib/intelligence-center/attention.ts. This stays as the card's own rule for any other place that mounts it.) The Assign Task form's code is
  * fetched when it is first needed, and a failed fetch is a line beside the button, never an error that replaces the page (FormHost).
  *
- * WHO IS OFFERED "CREATE TASK" is Role and Permissions' call (lib/intelligence-center/task-right.ts): Add on the Task Management Dashboard row, an administrator always. The lookup's `can_create` is
+ * WHO IS OFFERED "CREATE TASK" is Role and Permissions' call (lib/task/create-right.ts): Add on the Task Management Dashboard row, an administrator always. The lookup's `can_create` is
  * the server's word; a person without the right still reads the findings and sees the tasks they already made, and is told in one line what to ask for.
  *
  * "CREATE TASK" opens the Assign Task form (the one place the product makes tasks) with the finding's title, the server's suggested action, one line saying where the task came from, a due
@@ -175,10 +175,10 @@ export function NeedsYourAttention({ service = intelligenceService, tasks = find
   const answered = lookup !== null && lookup.asked === asked ? lookup : null
   const waiting = asked !== '' && answered === null
 
-  // Who is offered "Create task": Role and Permissions' answer (the lookup's `can_create`); until it comes, or when it cannot, the menu the person already holds (lib/intelligence-center/task-right.ts).
+  // Who is offered "Create task": Role and Permissions' answer (the lookup's `can_create`); until it comes, or when it cannot, the menu the person already holds (lib/task/create-right.ts).
   const { nodes: menuNodes } = useRawMenu()
-  const sidebarAdd = useMemo(() => menuRightsFrom(menuNodes, [FINDING_TASK_ACCESS_LINK]).add, [menuNodes])
-  const mayCreate = mayCreateFromFinding({ serverSays: answered?.canCreate ?? null, role: user?.role, sidebarAdd })
+  const sidebarAdd = useMemo(() => menuRightsFrom(menuNodes, [TASK_CREATE_ACCESS_LINK]).add, [menuNodes])
+  const mayCreate = mayCreateTask({ serverSays: answered?.canCreate ?? null, role: user?.role, sidebarAdd })
 
   // Tasks made from this card since the page opened: the row says "Task created" at once, without asking again.
   const [made, setMade] = useState<Record<string, FindingTask>>({})

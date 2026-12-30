@@ -46,6 +46,7 @@ import { WorkstreamDialog } from './workstream-form'
 import { ProjectCommandBar } from './project-command-bar'
 import { BacklogBoard } from './backlog-board'
 import { CreateTaskModal } from './create-task-modal'
+import { useMayCreateTask } from './use-may-create-task'
 import { MemberPicker } from './member-picker'
 import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { PriorityLabelsGate } from './priority-labels'
@@ -110,6 +111,8 @@ export function ProjectDetailView({
   const [taskAssignee, setTaskAssignee] = useState('')
   const [backlogOpen, setBacklogOpen] = useState(0)
   const [assignSeed, setAssignSeed] = useState<BacklogItem | null>(null)
+  // "Assign" on a backlog item creates a task: Role and Permissions decides who is offered it (lib/task/create-right.ts).
+  const mayCreate = useMayCreateTask()
   // The add-member control's candidate pool - fetched lazily the first time
   // the Team tab is opened, since most visits never add anyone.
   const [memberOptions, setMemberOptions] = useState<Array<{ id: string; name: string }>>([])
@@ -709,7 +712,7 @@ export function ProjectDetailView({
               projectId={projectId}
               workstreams={workstreams}
               onCountChange={setBacklogOpen}
-              onAssign={(item) => setAssignSeed(item)}
+              onAssign={mayCreate ? (item) => setAssignSeed(item) : undefined}
             />
           </CardContent></Card>
         </div>
