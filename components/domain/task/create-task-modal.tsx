@@ -87,7 +87,6 @@ interface Props {
    * caller otherwise has no handle on it.
    */
   onCreatedTaskId?: (taskId: string) => void
-}
   /**
    * ── SEEDING FROM A FINDING ("Needs your attention" on the dashboard) ──────
    *
@@ -98,6 +97,7 @@ interface Props {
   initialAssigneeId?: string
   initialDueDate?: string
   idempotencyKey?: string
+}
 interface Employee { id: string; name: string; departmentId?: string; jobRoleId?: string }
 interface JobRole { id: string; name: string; departmentId?: string; employees: Employee[] }
 interface EmployeeTaskOption { value: string; label: string }
@@ -260,8 +260,8 @@ const DEPENDENCY_TYPES: Array<{ value: DependencyType; label: string }> = [
 export function CreateTaskModal({
   isOpen, onClose, onCreated, editTaskId, onUpdated,
   initialTitle, initialDescription, initialProjectId, initialWorkstreamId, onCreatedTaskId,
-}: Props) {
   initialAssigneeId, initialDueDate, idempotencyKey,
+}: Props) {
   const isEdit = Boolean(editTaskId)
   // What the task looked like when the form opened. Kept so save can tell an
   // actual change from an untouched field: the project move and the dependency
@@ -329,10 +329,10 @@ export function CreateTaskModal({
     setTitleSource('custom')
     if (initialProjectId) setProjectId(initialProjectId)
     if (initialWorkstreamId) setWorkstreamId(initialWorkstreamId)
+    if (initialAssigneeId) setAssignees([initialAssigneeId])
   }
   /*
    * Seeded for the life of this instance once set — `seed` never changes
-    if (initialAssigneeId) setAssignees([initialAssigneeId])
    * under a fixed `initialTitle`/key, so this stays true through every later
    * department/role/employee pick. Used below to stop the "narrow the
    * people" handlers from wiping the note somebody already wrote, the same
