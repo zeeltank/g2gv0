@@ -10,7 +10,8 @@ import { Check, Loader2, ShieldCheck, X } from 'lucide-react'
 
 import { describeAiError } from '@/lib/intelligence/client'
 import { dailyAgents } from '@/lib/intelligence/ai-engine'
-import { answerTask, continueTask, decideTask, resumeTask, type TaskState } from '@/lib/intelligence/ai-task'
+import { RecordTables } from '@/components/ai-stack/record-tables'
+import { answerTask, continueTask, decideTask, rateTask, resumeTask, type TaskState } from '@/lib/intelligence/ai-task'
 
 export function TaskPanel({ initial, onDaily }: { initial: TaskState; onDaily?: () => void }) {
   // Asked once when the work is finished; running it every day needs this click.
@@ -20,6 +21,7 @@ export function TaskPanel({ initial, onDaily }: { initial: TaskState; onDaily?: 
   const [error, setError] = useState('')
   const [draft, setDraft] = useState<Record<string, string>>({})
   const running = useRef(false)
+  const [wrong, setWrong] = useState<string | null>(null)
 
   async function act(work: () => Promise<TaskState>) {
     if (running.current) return
@@ -48,9 +50,14 @@ export function TaskPanel({ initial, onDaily }: { initial: TaskState; onDaily?: 
   return (
     <div className="space-y-4" data-testid="engine-task">
       <div className="rounded-lg border border-border bg-card p-4">
+        {task.for && (
+          <p className="text-xs text-muted-foreground">
+            You asked: <span className="font-medium text-foreground">{task.for}</span>
+          </p>
+        )}
         {task.agent && (
           <p className="text-xs text-muted-foreground">
-            Agent: <span className="font-medium text-foreground">{task.agent.name}</span> · {task.agent.origin === 'existing' ? 'already had it' : 'new'}
+            {task.for ? 'Work done with' : 'Agent'}: <span className="font-medium text-foreground">{task.agent.name}</span> · {task.agent.origin === 'existing' ? 'already had it' : 'new'}
           </p>
         )}
         {task.plan.length > 0 && (
@@ -120,7 +127,44 @@ export function TaskPanel({ initial, onDaily }: { initial: TaskState; onDaily?: 
         </div>
       )}
 
-      {task.status === 'done' && task.changed === 0 && daily !== 'no' && (
+      {(task.status === 'done' || task.status === 'cannot') && (
+        <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-sm" data-testid="task-verdict">
+          {task.check && (
+            <p className={task.check.ok ? 'text-emerald-700' : 'text-amber-700'}>
+              {task.check.ok ? 'Checked by a second agent against your request.' : `The check still has doubts: ${task.check.problems.join(' ')}`}
+            </p>
+          )}
+          {task.usage && (
+            <p className="text-xs text-muted-foreground">
+              {task.usage.seconds}s of AI time · {task.usage.ai_calls} AI calls · about {task.usage.about_tokens.toLocaleString()} tokens
+            </p>
+          )}
+          {task.feedback?.right ? (
+            <p className="text-muted-foreground">Thank you, marked as right.</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-foreground">Is this right?</span>
+              <button type="button" disabled={busy} className="rounded-md border border-border px-3 py-1" onClick={() => act(() => rateTask(task.id, true))}>Yes</button>
+              <button type="button" disabled={busy} className="rounded-md border border-border px-3 py-1" onClick={() => setWrong('')}>No</button>
+            </div>
+          )}
+          {wrong !== null && (
+            <div className="flex flex-wrap gap-2">
+              <input className="min-w-64 flex-1 rounded-md border border-border bg-background px-3 py-2" placeholder="What was wrong?" value={wrong} onChange={(e) => setWrong(e.target.value)} />
+              <button type="button" disabled={busy || !wrong.trim()} className={button} onClick={() => { const note = wrong; setWrong(null); void act(() => rateTask(task.id, false, note)) }}>Fix it</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(task.tables?.length ?? 0) > 0 && task.status !== 'working' && (
+        <div className="space-y-3 rounded-lg border border-border bg-card p-4" data-testid="task-tables">
+          <p className="text-sm font-semibold text-foreground">The records, as your application returned them</p>
+          <RecordTables tables={task.tables!} />
+        </div>
+      )}
+
+      {task.status === 'done' && task.changed === 0 && task.repeats && daily !== 'no' && (
         <div className="rounded-lg border border-border bg-card p-4 text-sm">
           {daily === 'saved' ? (
             <p className="text-emerald-700">Saved. It now runs every day; see it in the “My agents and history” tab.</p>
@@ -137,7 +181,7 @@ export function TaskPanel({ initial, onDaily }: { initial: TaskState; onDaily?: 
                     setDaily('saving')
                     setError('')
                     try {
-                      await dailyAgents('add', { requirement: task.requirement.slice(0, 1400) })
+                      await dailyAgents('add', { requirement: task.daily_requirement ?? task.requirement.slice(0, 1400) })
                       setDaily('saved')
                       onDaily?.()
                     } catch (e) {
