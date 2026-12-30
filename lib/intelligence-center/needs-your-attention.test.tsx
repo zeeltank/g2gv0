@@ -10,6 +10,7 @@ import type { FindingTask, FindingTaskItems, FindingTasksApi } from '../../servi
 import type { ComposerProps } from '../../components/domain/intelligence/needs-your-attention'
 import { fakeIntelligenceService } from './fake-service'
 import { insight, insightsData, META } from './fixtures'
+import { FINDING_TASK_ACCESS_LINK, NO_TASK_RIGHT_SENTENCE } from './task-right'
 
 /**
  * "Needs your attention" (30 Dec 2026): the card on the dashboard, in a fake browser with the Intelligence API and the task lookup replaced by fakes, and the Assign Task form replaced by one
@@ -62,10 +63,18 @@ const SEVEN = [
   finding('hr.recruitment_funnel', 'attention', 'stale_review'),
 ]
 
-const MENU = [{
-  id: 210, label: 'Task Management', icon: null, access_link: '/module/task-management', page_type: null, sort_order: 2, parent_id: null,
-  children: [{ id: 211, label: 'My Tasks', icon: null, access_link: '/module/task-management/my-tasks', page_type: 'page', sort_order: 1, parent_id: 210, children: [] }],
-}]
+/** The sidebar the viewer holds: Task Management with My Tasks and / or the Task Management Dashboard row (with or without Add on it, the way the server sends `can_add`). */
+function menuOf(options: { myTasks?: boolean; dashboardAdd?: boolean }) {
+  const children: unknown[] = []
+  if (options.myTasks) children.push({ id: 211, label: 'My Tasks', icon: null, access_link: '/module/task-management/my-tasks', page_type: 'page', sort_order: 1, parent_id: 210, children: [] })
+  if (options.dashboardAdd !== undefined) {
+    children.push({
+      id: 212, label: 'Task Management Dashboard', icon: null, access_link: FINDING_TASK_ACCESS_LINK, page_type: 'page', sort_order: 2, parent_id: 210,
+      can_view: 1, can_add: options.dashboardAdd ? 1 : 0, can_edit: 0, can_delete: 0, children: [],
+    })
+  }
+  return [{ id: 210, label: 'Task Management', icon: null, access_link: '/module/task-management', page_type: null, sort_order: 2, parent_id: null, children }]
+}
 
 interface Options {
   insights?: Insight[]
@@ -76,6 +85,10 @@ interface Options {
   role?: string
   /** The viewer's menu holds My Tasks. */
   myTasks?: boolean
+  /** The viewer's menu holds the Task Management Dashboard row, with (true) or without (false) Add on it. Left out: the row is not in their menu at all. */
+  dashboardAdd?: boolean
+  /** What the server says about the viewer's right to create a task from a finding (`can_create`). Left out: yes. Null: the server did not say (an older one). */
+  canCreate?: boolean | null
   /** How the form is fetched, given the recording form to hand back. When set, the card is not given a form of its own and has to fetch it, as on the real dashboard. */
   loadComposer?: (recording: ComponentType<ComposerProps>) => Promise<ComponentType<ComposerProps>>
   /** Puts an error boundary above the card, as the route has above the dashboard: what it catches is what would have replaced the whole page. */
@@ -96,7 +109,7 @@ async function errorBoundary(): Promise<unknown> {
 async function mount(options: Options = {}) {
   const screen = await screenKit({ pathname: '/dashboard' })
   open.push(screen)
-  if (options.myTasks) screen.k.w.sessionStorage.setItem('gtg-sidebar-cache-v3:1:16', JSON.stringify({ status_code: 200, message: 'ok', data: MENU }))
+  if (options.myTasks || options.dashboardAdd !== undefined) screen.k.w.sessionStorage.setItem('gtg-sidebar-cache-v3:1:16', JSON.stringify({ status_code: 200, message: 'ok', data: menuOf(options) }))
 
   const { service, calls } = fakeIntelligenceService({
     insights: async () => ({ status: 1, data: insightsData(options.insights ?? SEVEN, { ...META, ...options.meta }) }),
@@ -106,7 +119,7 @@ async function mount(options: Options = {}) {
   const tasks: FindingTasksApi = {
     lookup: async (prints) => {
       lookups.push([...prints])
-      return options.lookup ? options.lookup(prints) : {}
+      return { items: options.lookup ? await options.lookup(prints) : {}, canCreate: options.canCreate === undefined ? true : options.canCreate }
     },
   }
   const forms: ComposerProps[] = []
@@ -383,7 +396,7 @@ describe('the card: "Task created"', () => {
 
   it('does not offer "Create task" until the lookup has answered, so a task that exists is never made twice', async () => {
     const pending = deferred<FindingTaskItems>()
-    const card = await mount({ lookup: () => pending.promise })
+    const card = await mount({ role: 'administrator', lookup: () => pending.promise })
 
     assert.equal(card.createButtons().length, 5)
     for (const button of card.createButtons()) assert.equal((button as HTMLButtonElement).disabled, true)
@@ -394,8 +407,8 @@ describe('the card: "Task created"', () => {
     for (const button of card.createButtons()) assert.equal((button as HTMLButtonElement).disabled, false)
   })
 
-  it('still offers "Create task" when the lookup fails, with no key, and says it could not check', async () => {
-    const card = await mount({ lookup: async () => { throw new Error('The server is busy.') } })
+  it('still offers "Create task" to an administrator when the lookup fails, with no key, and says it could not check', async () => {
+    const card = await mount({ role: 'administrator', lookup: async () => { throw new Error('The server is busy.') } })
 
     assert.equal(card.createButtons().length, 5)
     for (const button of card.createButtons()) assert.equal((button as HTMLButtonElement).disabled, false)
@@ -412,6 +425,147 @@ describe('the card: "Task created"', () => {
 
     assert.equal(card.createButtons().length, 5)
     assert.doesNotMatch(card.text(), /Task created/)
+  })
+})
+
+describe('the card: who is offered "Create task" (Role and Permissions)', () => {
+  const notes = (card: Awaited<ReturnType<typeof mount>>) => card.k.all('[data-no-task-right]')
+
+  it('offers it, and says nothing about rights, to a person the server says may', async () => {
+    const card = await mount({ role: 'hr_manager', canCreate: true })
+
+    assert.equal(card.createButtons().length, 5)
+    assert.equal(notes(card).length, 0)
+  })
+
+  it('offers no button to a person the server says may not, keeps every finding and the rest of the card, and says once what to ask for', async () => {
+    const card = await mount({ role: 'hr_manager', canCreate: false })
+
+    assert.equal(card.rows().length, 5, 'they still read every finding')
+    assert.equal(card.createButtons().length, 0)
+    assert.equal(notes(card).length, 1, 'one line for the card, not one under each finding')
+    assert.equal(textOf(notes(card)[0]), NO_TASK_RIGHT_SENTENCE)
+    assert.ok(card.k.withText('Open Intelligence', 'a'), 'the rest of the card is as it was')
+    assert.match(card.text(), /Last checked/)
+  })
+
+  it('still shows, with its link, a task the person already made, when they no longer hold the right', async () => {
+    const card = await mount({ role: 'hr_manager', canCreate: false, myTasks: true, lookup: async (prints) => ({ [prints[0]]: answer({ id: '501' }) }) })
+
+    assert.match(textOf(card.rows()[0]), /Task created/)
+    assert.equal(card.rows()[0].querySelector('a')?.getAttribute('href'), '/module/task-management/my-tasks?task=501')
+    assert.equal(card.createButtons().length, 0)
+    assert.equal(notes(card).length, 1)
+  })
+
+  it('follows the server over the sidebar when it says yes: a Department Head has no Task Management module in the menu and is offered it when Add is ticked for them', async () => {
+    const card = await mount({ role: 'department_head', canCreate: true })
+
+    assert.equal(card.createButtons().length, 5)
+    assert.equal(notes(card).length, 0)
+  })
+
+  it('follows the server over the sidebar when it says no: Add in a menu that is out of date is not enough', async () => {
+    const card = await mount({ role: 'hr_manager', canCreate: false, dashboardAdd: true })
+
+    assert.equal(card.createButtons().length, 0)
+    assert.equal(notes(card).length, 1)
+  })
+
+  it('follows the server when it says no to an administrator too (its administrator bypass is switched off)', async () => {
+    const card = await mount({ role: 'administrator', canCreate: false })
+
+    assert.equal(card.createButtons().length, 0)
+    assert.equal(notes(card).length, 1)
+  })
+
+  it('says nothing of rights until the server has answered: a person the menu does not clear sees no button and no line while the lookup is out, and the buttons come when it says yes', async () => {
+    const pending = deferred<FindingTaskItems>()
+    const card = await mount({ role: 'hr_manager', lookup: () => pending.promise })
+
+    assert.equal(card.rows().length, 5, 'the findings are on screen')
+    assert.equal(card.createButtons().length, 0)
+    assert.equal(notes(card).length, 0, 'not told "you cannot" before anybody has asked')
+
+    await card.k.act(async () => { pending.resolve({}) })
+    await card.k.tick(20)
+
+    assert.equal(card.createButtons().length, 5)
+    assert.equal(notes(card).length, 0)
+  })
+
+  it('while the lookup is out, an administrator, and a role whose menu holds Add on the dashboard row, already have the buttons (waiting, so not yet pressable)', async () => {
+    const pending = deferred<FindingTaskItems>()
+    const admin = await mount({ role: 'administrator', lookup: () => pending.promise })
+    assert.equal(admin.createButtons().length, 5)
+    for (const button of admin.createButtons()) assert.equal((button as HTMLButtonElement).disabled, true)
+    await admin.k.act(async () => { pending.resolve({}) })
+    await disposeAll()
+
+    const later = deferred<FindingTaskItems>()
+    const holder = await mount({ role: 'hr_manager', dashboardAdd: true, lookup: () => later.promise })
+    assert.equal(holder.createButtons().length, 5)
+    for (const button of holder.createButtons()) assert.equal((button as HTMLButtonElement).disabled, true)
+    await holder.k.act(async () => { later.resolve({}) })
+  })
+
+  it('removes the buttons, and tells the person, when the server says no to someone the menu had guessed would be offered it', async () => {
+    const pending = deferred<FindingTaskItems>()
+    const card = await mount({ role: 'hr_manager', dashboardAdd: true, canCreate: false, lookup: () => pending.promise })
+    assert.equal(card.createButtons().length, 5, 'the guess, while waiting')
+
+    await card.k.act(async () => { pending.resolve({}) })
+    await card.k.tick(20)
+
+    assert.equal(card.createButtons().length, 0)
+    assert.equal(notes(card).length, 1)
+  })
+
+  it('when the server did not say (an older server), offers it to an administrator and to a role whose menu holds Add on the row, and to nobody else, who is told', async () => {
+    const admin = await mount({ role: 'administrator', canCreate: null })
+    assert.equal(admin.createButtons().length, 5)
+    assert.equal(notes(admin).length, 0)
+    await disposeAll()
+
+    const holder = await mount({ role: 'hr_manager', canCreate: null, dashboardAdd: true })
+    assert.equal(holder.createButtons().length, 5)
+    await disposeAll()
+
+    const noAdd = await mount({ role: 'hr_manager', canCreate: null, dashboardAdd: false })
+    assert.equal(noAdd.createButtons().length, 0, 'the row is in their menu, without Add')
+    assert.equal(notes(noAdd).length, 1)
+    await disposeAll()
+
+    const noRow = await mount({ role: 'hr_manager', canCreate: null })
+    assert.equal(noRow.createButtons().length, 0, 'the row is not in their menu at all')
+    assert.equal(notes(noRow).length, 1)
+  })
+
+  it('when the question fails, decides the same way from the menu, and still says it could not check', async () => {
+    const admin = await mount({ role: 'administrator', lookup: async () => { throw new Error('The server is busy.') } })
+    assert.equal(admin.createButtons().length, 5)
+    assert.match(admin.text(), /We could not check which of these already have a task/)
+    assert.equal(notes(admin).length, 0)
+    await disposeAll()
+
+    const other = await mount({ role: 'hr_manager', lookup: async () => { throw new Error('The server is busy.') } })
+    assert.equal(other.createButtons().length, 0)
+    assert.match(other.text(), /We could not check which of these already have a task/)
+    assert.equal(notes(other).length, 1)
+    assert.doesNotMatch(other.text(), /busy/, 'never the server\'s words')
+  })
+
+  it('costs no request of its own: the right comes with the one lookup the card already makes', async () => {
+    const card = await mount({ role: 'hr_manager', canCreate: false })
+
+    assert.equal(card.lookups.length, 1)
+    assert.equal(card.calls.insights.length, 1)
+  })
+
+  it('never shows the right\'s sentence for a finding it cannot offer a button on because a task exists, nor when nothing is on the card', async () => {
+    const empty = await mount({ role: 'hr_manager', canCreate: false, insights: [], meta: { states: { ok: 14 } } })
+    assert.equal(notes(empty).length, 0, 'no findings: the empty card says its own thing')
+    assert.match(empty.text(), /Nothing needs your attention right now/)
   })
 })
 

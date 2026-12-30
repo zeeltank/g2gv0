@@ -30,7 +30,7 @@ async function fakeGet(answer: (n: number, call: Call) => unknown) {
 
 const print = (n: number) => `hr.task_workflow:overdue${n}:t1:organization0:`
 const key = (n: number) => `finding:${String(n).padStart(24, '0')}:u2:2026-W53`
-const body = (items: Record<string, unknown>) => ({ status: 1, data: { items } })
+const body = (items: Record<string, unknown>, canCreate?: unknown) => ({ status: 1, data: { items, ...(canCreate === undefined ? {} : { can_create: canCreate }) } })
 const none = (n: number) => ({ key: key(n), task: null })
 
 describe('the question', () => {
@@ -49,7 +49,7 @@ describe('the question', () => {
     const { findingTasksService } = await import('../../services/task/finding-tasks')
     const calls = await fakeGet(() => body({}))
 
-    assert.deepEqual(await findingTasksService.lookup([]), {})
+    assert.deepEqual(await findingTasksService.lookup([]), { items: {}, canCreate: null })
     assert.equal(calls.length, 0)
   })
 
@@ -63,7 +63,7 @@ describe('the question', () => {
     assert.equal(MAX_FINGERPRINTS_PER_CALL, 10, 'the server\'s own limit')
     assert.deepEqual(calls.map((call) => (call.params?.fingerprints ?? '').split(',').length), [10, 10, 5])
     assert.deepEqual(calls.flatMap((call) => (call.params?.fingerprints ?? '').split(',')), asked, 'every finding asked about once, in the order given')
-    assert.deepEqual(Object.keys(found).sort(), [...asked].sort(), 'and an answer for each of the 25')
+    assert.deepEqual(Object.keys(found.items).sort(), [...asked].sort(), 'and an answer for each of the 25')
   })
 
   it('asks exactly ten in one request, and the card\'s five in one request', async () => {
@@ -88,7 +88,7 @@ describe('the answer (data.items)', () => {
 
     const found = await findingTasksService.lookup([print(1), print(2)])
 
-    assert.deepEqual(found, {
+    assert.deepEqual(found.items, {
       [print(1)]: { key: key(1), task: { id: '501', title: 'Chase the owners', status: 'IN-PROGRESS', due_date: '2027-01-06' } },
       [print(2)]: { key: key(2), task: null },
     })
@@ -107,19 +107,59 @@ describe('the answer (data.items)', () => {
 
     const found = await findingTasksService.lookup([print(1), print(2), print(3), print(4), print(5)])
 
-    assert.deepEqual(Object.keys(found).sort(), [print(1), print(3), print(4)].sort(), 'no key means no entry; an answer about a finding nobody asked about is left out')
-    assert.deepEqual(found[print(1)].task, { id: '7', title: 'Fine', status: 'PENDING', due_date: null })
-    assert.equal(found[print(3)].task, null, 'a task with no id is no task')
-    assert.equal(found[print(4)].task, null)
+    assert.deepEqual(Object.keys(found.items).sort(), [print(1), print(3), print(4)].sort(), 'no key means no entry; an answer about a finding nobody asked about is left out')
+    assert.deepEqual(found.items[print(1)].task, { id: '7', title: 'Fine', status: 'PENDING', due_date: null })
+    assert.equal(found.items[print(3)].task, null, 'a task with no id is no task')
+    assert.equal(found.items[print(4)].task, null)
   })
 
   it('reads an answer with no items as no answer, not as an error', async () => {
     const { findingTasksService, readFindingTasks } = await import('../../services/task/finding-tasks')
     await fakeGet(() => ({ status: 1 }))
 
-    assert.deepEqual(await findingTasksService.lookup([print(1)]), {})
+    assert.deepEqual(await findingTasksService.lookup([print(1)]), { items: {}, canCreate: null })
     assert.deepEqual(readFindingTasks(null, [print(1)]), {})
     assert.deepEqual(readFindingTasks({ data: { items: 'x' } }, [print(1)]), {})
+  })
+})
+
+describe('the server\'s word on who may create (data.can_create)', () => {
+  it('reads a real true and a real false, beside the items', async () => {
+    const { findingTasksService } = await import('../../services/task/finding-tasks')
+
+    await fakeGet(() => body({ [print(1)]: none(1) }, true))
+    assert.deepEqual(await findingTasksService.lookup([print(1)]), { items: { [print(1)]: none(1) }, canCreate: true })
+
+    mock.restoreAll()
+    await fakeGet(() => body({ [print(1)]: none(1) }, false))
+    assert.deepEqual(await findingTasksService.lookup([print(1)]), { items: { [print(1)]: none(1) }, canCreate: false })
+  })
+
+  it('takes anything that is not a boolean, and a missing field (an older server), as "the server did not say"', async () => {
+    const { readCanCreate } = await import('../../services/task/finding-tasks')
+
+    for (const word of [1, 0, '1', 'true', 'false', null, [], {}]) assert.equal(readCanCreate(body({}, word)), null, `${JSON.stringify(word)}`)
+    assert.equal(readCanCreate(body({})), null, 'no field at all')
+    assert.equal(readCanCreate(null), null)
+    assert.equal(readCanCreate({ data: 'x' }), null)
+    assert.equal(readCanCreate(body({}, true)), true)
+    assert.equal(readCanCreate(body({}, false)), false)
+  })
+
+  it('across the parts of a long list a "no" from any part is a no, a "yes" needs every part, and anything else is "did not say"', async () => {
+    const { findingTasksService } = await import('../../services/task/finding-tasks')
+    const asked = Array.from({ length: 25 }, (_, i) => print(i + 1))
+
+    await fakeGet(() => body({}, true))
+    assert.equal((await findingTasksService.lookup(asked)).canCreate, true)
+
+    mock.restoreAll()
+    await fakeGet((n) => body({}, n === 2 ? false : true))
+    assert.equal((await findingTasksService.lookup(asked)).canCreate, false)
+
+    mock.restoreAll()
+    await fakeGet((n) => (n === 3 ? body({}) : body({}, true)))
+    assert.equal((await findingTasksService.lookup(asked)).canCreate, null, 'one part that did not say is not a yes')
   })
 })
 

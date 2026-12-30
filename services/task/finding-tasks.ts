@@ -2,11 +2,13 @@
  * "Task created" on the "Needs your attention" card (30 Dec 2026).
  *
  *   GET /task-management/finding-tasks?fingerprints=a:b:c,d:e:f   (up to 10)
- *     -> { status: 1, data: { items: { "<fingerprint>": { key, task: null | { id, title, status, due_date } } } } }
+ *     -> { status: 1, data: { items: { "<fingerprint>": { key, task: null | { id, title, status, due_date } } }, can_create: boolean } }
  *
  * The page sends FINDINGS (a finding's key without its date) and never a key, and it names neither the person nor the organisation: both come from the bearer token the shared client sends.
  * The answer carries, for each finding, the key its "Create task" must use (the server makes it, so one manager cannot ask after another's) and the task that key already made, if any.
- * A question that fails is not an error the person has to act on: the card then offers "Create task" with no memory, and says so.
+ * It also carries `can_create`: whether Role and Permissions lets this person create a task from a finding (Add on the Task Management Dashboard row; an administrator always). The card
+ * offers "Create task" by that word. A server that does not say (an older one) gives `canCreate: null`, and a question that fails is not an error the person has to act on: the card then
+ * decides from the menu the person already holds, offers "Create task" with no memory, and says so.
  */
 
 import { apiClient } from '@/services/core'
@@ -27,14 +29,21 @@ export interface FindingTaskItem {
 
 export type FindingTaskItems = Record<string, FindingTaskItem>
 
+/** What the lookup gives back: the findings' keys and tasks, and the server's word on whether this person may create a task from a finding. */
+export interface FindingTasksAnswer {
+  items: FindingTaskItems
+  /** Role and Permissions' answer for this person (data.can_create). Null when the server did not say. */
+  canCreate: boolean | null
+}
+
 /** The service as an interface, so a screen takes it as a prop and a test replaces it with a fake. */
 export interface FindingTasksApi {
-  lookup(fingerprints: readonly string[]): Promise<FindingTaskItems>
+  lookup(fingerprints: readonly string[]): Promise<FindingTasksAnswer>
 }
 
 interface Envelope {
   status?: number
-  data?: { items?: unknown }
+  data?: { items?: unknown; can_create?: unknown }
 }
 
 function readTask(raw: unknown): FindingTask | null {
@@ -69,19 +78,29 @@ export function readFindingTasks(body: unknown, asked: readonly string[]): Findi
   return out
 }
 
+/** The server's word on whether this person may create a task from a finding: only a real boolean counts (not 1, not "1", not a missing field, which is an older server). */
+export function readCanCreate(body: unknown): boolean | null {
+  const flag = (body as Envelope | null)?.data?.can_create
+  return typeof flag === 'boolean' ? flag : null
+}
+
 /** The most findings one request may ask about. The server refuses more with a 422 (FindingTasksController::MAX_FINGERPRINTS), so a longer list is asked in parts, never as one long request. */
 export const MAX_FINGERPRINTS_PER_CALL = 10
 
 export const findingTasksService: FindingTasksApi = {
   async lookup(fingerprints) {
-    if (fingerprints.length === 0) return {}
+    if (fingerprints.length === 0) return { items: {}, canCreate: null }
 
     const parts: string[][] = []
     for (let from = 0; from < fingerprints.length; from += MAX_FINGERPRINTS_PER_CALL) parts.push(fingerprints.slice(from, from + MAX_FINGERPRINTS_PER_CALL))
 
     // A part that fails fails the whole lookup: a card that knew about some findings and not others would offer "Create task" on a finding that already has a task.
-    const answers = await Promise.all(parts.map(async (part) => readFindingTasks(await apiClient.get<Envelope>('/task-management/finding-tasks', { fingerprints: part.join(',') }), part)))
+    const bodies = await Promise.all(parts.map((part) => apiClient.get<Envelope>('/task-management/finding-tasks', { fingerprints: part.join(',') })))
 
-    return Object.assign({}, ...answers) as FindingTaskItems
+    // Every part is the same person asking, so every part says the same; a "no" from any of them is a no, and a "yes" needs all of them.
+    const says = bodies.map(readCanCreate)
+    const canCreate = says.includes(false) ? false : says.every((word) => word === true) ? true : null
+
+    return { items: Object.assign({}, ...bodies.map((body, index) => readFindingTasks(body, parts[index]))) as FindingTaskItems, canCreate }
   },
 }
