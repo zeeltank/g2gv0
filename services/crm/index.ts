@@ -1201,6 +1201,9 @@ export const crmService = {
       templateId?: string
       recipients?: Array<{ id: string; email?: string | null; name?: string; phone?: string | null }>
       messages?: CrmRecipientMessages
+      /** Copied to every message (30 Dec 2026). */
+      cc?: string[]
+      bcc?: string[]
     },
   ): Promise<CrmBulkSendSmsResponse> => {
     const res = await fetch('/api/crm/bulk-message', {
@@ -1218,6 +1221,8 @@ export const crmService = {
         templateId: payload.templateId,
         recipients: payload.recipients,
         messages: payload.messages,
+        cc: payload.cc,
+        bcc: payload.bcc,
       }),
     })
 

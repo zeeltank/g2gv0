@@ -1215,8 +1215,11 @@ export function GtgAppShell({
   const homeHref = firstScreenPath(sidebarModules) ?? '/dashboard'
   const noScreensYet = shouldShowNoScreens({ hasChildren: children != null, hasActive: active !== null, sidebarSucceeded: loaded, moduleCount: modules.length })
 
+  // `relative` on the root below is load-bearing. The root is `overflow-hidden`, but an `absolute` element with no positioned ancestor (a `sr-only` heading at the foot of a long page is the usual one)
+  // belongs to the INITIAL containing block, so the root's overflow does not clip it: the whole WINDOW scrolled as well as `main` (two scrollers, and a white void under the page). A positioned root
+  // is the containing block of such elements and clips them.
   return (
-    <div role="application" aria-label="GapstoGrowth HRMS" className="flex h-screen w-full bg-background overflow-hidden">
+    <div role="application" aria-label="GapstoGrowth HRMS" className="relative flex h-screen w-full bg-background overflow-hidden">
       <GtgSidebar
         active={resolvedActive}
         onSelect={handleNavSelect}

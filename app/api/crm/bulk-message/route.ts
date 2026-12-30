@@ -3,6 +3,7 @@ import nodemailer, { type Transporter } from 'nodemailer'
 import { dbQuery } from '@/lib/mcp/server/datasource/mariadb'
 import { resolveAuthenticatedTenant } from '@/lib/crm/request-auth'
 import { toWhatsappTemplateText } from '@/lib/crm/message-channels'
+import { copyProblem, parseAddresses } from '@/lib/crm/email-copies'
 import { refuseWhenSwitchedOff } from '@/lib/crm/send-switch'
 
 export const runtime = 'nodejs'
@@ -23,6 +24,13 @@ interface BulkMessagePayload {
   templateId?: string | number
   /** Reviewed, recipient-specific text keyed by record id. Used instead of the shared text when present. */
   messages?: Record<string, { subject?: string; body?: string }>
+  /** E-mail only: copied to every message. A list, or one text with commas (30 Dec 2026). */
+  cc?: string[] | string
+  bcc?: string[] | string
+}
+
+function addressesOf(value: unknown): string[] {
+  return parseAddresses(Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').join(',') : typeof value === 'string' ? value : '')
 }
 
 // Country calling code for the Indian mobile numbers this module normalises (see cleanIndianMobile).
@@ -121,8 +129,14 @@ export async function POST(request: NextRequest) {
       if (Number.isInteger(id) && id > 0 && body) overrides.set(id, { subject: (value?.subject || '').trim(), body })
     })
     const everyoneHasOwn = cleanIds.every((id) => overrides.has(id))
+    const copyCc = addressesOf(payload.cc)
+    const copyBcc = addressesOf(payload.bcc)
 
     if (channel === 'email') {
+      const copyIssue = copyProblem(copyCc, copyBcc)
+      if (copyIssue) {
+        return NextResponse.json({ success: false, message: copyIssue }, { status: 400 })
+      }
       if (!sharedSubject && !(everyoneHasOwn && cleanIds.every((id) => overrides.get(id)?.subject))) {
         return NextResponse.json(
           { success: false, message: 'Email subject is required.' },
@@ -360,9 +374,15 @@ export async function POST(request: NextRequest) {
         }
 
         try {
+          // Cc and Bcc: the person's own address is never copied, and an address named in both stays in Cc only.
+          const own = email.toLowerCase()
+          const ccList = copyCc.filter((address) => address.toLowerCase() !== own)
+          const bccList = copyBcc.filter((address) => address.toLowerCase() !== own && !ccList.some((c) => c.toLowerCase() === address.toLowerCase()))
           const info = await transporter.sendMail({
             from: `"${fromName}" <${fromEmail}>`,
             to: email,
+            ...(ccList.length > 0 ? { cc: ccList } : {}),
+            ...(bccList.length > 0 ? { bcc: bccList } : {}),
             subject: emailSubject,
             text: emailBody,
             html: `<div style="font-family: sans-serif; line-height: 1.6; color: #1e293b;">${emailBody.replace(/\n/g, '<br/>')}</div>`,

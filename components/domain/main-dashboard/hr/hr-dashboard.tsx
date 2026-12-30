@@ -47,7 +47,7 @@ import { useSidebarNavigation } from '@/hooks/use-sidebar-navigation'
 import { cn } from '@/lib/utils'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
-import { HrWorkflowsPanel } from './hr-workflows-panel'
+import { NeedsYourAttention } from '@/components/domain/intelligence/needs-your-attention'
 
 const token = (name: string) => `var(${name})`
 
@@ -253,7 +253,6 @@ export function HrDashboard() {
     filters, summary, summaryLoading, summaryError,
     summaryEmptyIsExpected, summaryEmptyReason, meta, refresh,
     workforce, workforceLoading, workforceNote,
-    events, eventsLoading, eventsEmptyReason,
   } = useHrDashboard(departmentId || undefined, locationId || undefined)
 
   // segments + unassigned = the Total Employees tile. The static design had no
@@ -397,7 +396,7 @@ export function HrDashboard() {
             ))}
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1.6fr)]">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1.6fr)]">
         <Widget title="Action Center">
           <div className="space-y-2">
             {summaryLoading
@@ -454,9 +453,9 @@ export function HrDashboard() {
         </Widget>
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)]">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)]">
         <Widget title="Talent Acquisition Funnel" action={<Badge variant="muted">This Quarter</Badge>}>
-          <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_auto]">
             <div className="h-52 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <FunnelChart>
@@ -484,7 +483,7 @@ export function HrDashboard() {
         </Widget>
 
         <Widget title="Learning Progress Overview">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {workforceLoading ? (
               <Skeleton className="h-28 w-full sm:col-span-3" />
             ) : (
@@ -506,41 +505,12 @@ export function HrDashboard() {
           </div>
         </Widget>
 
-        <Widget title="Upcoming Events">
-          <div className="space-y-2">
-            {eventsLoading ? (
-              Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)
-            ) : !(events ?? []).length ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">
-                {eventsEmptyReason ?? 'Nothing is scheduled.'}
-              </p>
-            ) : (
-              (events ?? []).map((ev) => (
-                <div key={ev.id} className="grid grid-cols-[minmax(3.25rem,auto)_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border p-2">
-                  <Badge variant="outline" className="justify-center">
-                    {new Date(ev.date).toLocaleDateString(undefined, { day: '2-digit', month: 'short' })}
-                  </Badge>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-foreground">{ev.title}</p>
-                    <p className="truncate text-xs text-muted-foreground">{ev.subtitle}</p>
-                  </div>
-                  {/* time_label and location are separate fields now; the
-                      original tuple put a room where a time belonged. */}
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {ev.time_label ?? ev.location ?? ''}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-          <div className="mt-3 text-center">
-            <SectionLink to={link('sessions_calendar')}>View Calendar</SectionLink>
-          </div>
-        </Widget>
+        {/* Upcoming Events used to stand here. What needs a manager comes first now: the findings of G2G Intelligence, each with "Create task" (the card keeps its own place in the grid). */}
+        <NeedsYourAttention />
       </section>
 
       <Widget title="Module Summary">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {(workforce?.modules ?? []).map((module) => (
               <div key={module.key} className="rounded-lg border border-border p-3">
                 <div className="mb-3 flex items-center gap-2">
@@ -567,7 +537,7 @@ export function HrDashboard() {
         </div>
       </Widget>
 
-      <section className="grid gap-4 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1.1fr)_minmax(0,1fr)]">
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1.1fr)_minmax(0,1fr)]">
         <Widget title="Recent Activity">
           <div className="space-y-2">
             {summaryLoading ? (
@@ -631,7 +601,7 @@ export function HrDashboard() {
         </Widget>
 
         <Widget title="Top Departments by Headcount">
-          <div className="grid gap-3 sm:grid-cols-[9rem_1fr]">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[9rem_1fr]">
             <div className="h-36 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -667,8 +637,6 @@ export function HrDashboard() {
           </div>
         </Widget>
       </section>
-
-      <HrWorkflowsPanel />
     </div>
   )
 }

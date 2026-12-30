@@ -17,12 +17,37 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { copyProblem, parseAddresses } from '@/lib/crm/email-copies'
 import { CHANNEL_LIMITS, type MessageChannel, type MessageDraft } from '@/lib/crm/message-channels'
 import { crmService } from '@/services/crm'
 import type { CrmEmailTemplate, CrmRecipientMessages } from '@/types/crm'
 import { MessageDraftPanel } from './message-draft-panel'
 
 export type { MessageChannel }
+
+/** The gated e-mail send (the Outreach send box) needs a message of at least this many characters: the server's own rule for a message it writes. */
+const MIN_GATED_BODY = 20
+const SHORT_EMAIL = 'An email needs at least 20 characters.'
+
+/** What the dialog hands to a gated e-mail send: everything it knows about this send. */
+export interface EmailSendInput {
+  ids: string[]
+  recipients?: RecipientInfo[]
+  subject: string
+  body: string
+  messages?: CrmRecipientMessages
+  /** The saved draft that is open, and the person it belongs to, when one is. */
+  draftId?: number
+  recipientId?: string
+  cc: string[]
+  bcc: string[]
+}
+
+/** The answer, in the shape the dialog already reads from the send route. */
+export interface EmailSendAnswer {
+  message: string
+  data: { sent: number; failed: number; skipped: number; results?: unknown[] }
+}
 
 const CHANNEL_OPTIONS: { label: string; value: string }[] = [
   { label: 'Email (SMTP / Outlook)', value: 'email' },
@@ -72,6 +97,11 @@ interface Props {
   ids: string[]
   recipients?: RecipientInfo[]
   initialChannel?: MessageChannel
+  /**
+   * When given, E-mail is sent by this function instead of the `/api/crm/bulk-message` route (the Outreach send box passes the server's gated send). The saved-draft hooks are then not
+   * used for e-mail: the server claims and records the message itself. SMS and WhatsApp are unchanged.
+   */
+  sendEmail?: (input: EmailSendInput) => Promise<EmailSendAnswer>
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -92,6 +122,7 @@ export function BulkSendMessageDialog({
   ids: allIds,
   recipients: allRecipients,
   initialChannel = 'email',
+  sendEmail,
 }: Props) {
   const context = useMemo(() => getLaravelContext(), [])
   const [channel, setChannel] = useState<MessageChannel>(initialChannel)
@@ -117,6 +148,11 @@ export function BulkSendMessageDialog({
 
   const [directWaLink, setDirectWaLink] = useState<string | null>(null)
 
+  // Cc and Bcc (e-mail only): the text typed; the lists are worked out from it below.
+  const [copiesOpen, setCopiesOpen] = useState(false)
+  const [ccText, setCcText] = useState('')
+  const [bccText, setBccText] = useState('')
+
   // The saved draft open in the editor, if any. Its text is what is shown (and may be edited); sending it also claims and then finishes the stored draft.
   const [draftId, setDraftId] = useState<number | null>(null)
   const openDraft = draftId === null ? null : (savedDrafts ?? []).find((d) => d.id === draftId) ?? null
@@ -132,6 +168,9 @@ export function BulkSendMessageDialog({
     setError('')
     setDirectWaLink(null)
     setDrafts(null)
+    setCopiesOpen(false)
+    setCcText('')
+    setBccText('')
   } else if (!isOpen && prevOpen) {
     setPrevOpen(false)
   }
@@ -230,6 +269,13 @@ export function BulkSendMessageDialog({
     [drafts, channel],
   )
 
+  const cc = useMemo(() => parseAddresses(ccText), [ccText])
+  const bcc = useMemo(() => parseAddresses(bccText), [bccText])
+  const copyError = channel === 'email' ? copyProblem(cc, bcc) : null
+  const hasCopies = cc.length > 0 || bcc.length > 0
+  // E-mail sent through `sendEmail` is made into an outreach message by the server, which asks for at least 20 characters.
+  const gatedEmail = channel === 'email' && sendEmail !== undefined
+
   const validate = (): string | null => {
     if (!isLaravelContextReady(context)) {
       return 'Your ERP session is unavailable. Please sign in again.'
@@ -241,17 +287,22 @@ export function BulkSendMessageDialog({
       const channelDesc = channel === 'email' ? 'registered email address' : 'registered mobile number'
       return `Selected recipient(s) do not have a ${channelDesc} on file. Please select a record with contact information or edit the record to add it.`
     }
+    if (copyError) {
+      return copyError
+    }
     if (drafts) {
       if (sendableDrafts.length === 0) {
         return channel === 'email'
           ? 'Each message needs a subject and a body. Edit the drafts or generate them again.'
           : 'No message is ready to send. Edit the drafts or generate them again.'
       }
+      if (gatedEmail && sendableDrafts.some((d) => d.body.trim().length < MIN_GATED_BODY)) return SHORT_EMAIL
       return null
     }
     if (channel === 'email') {
       if (!subject.trim()) return 'An email subject is required.'
       if (!emailBody.trim()) return 'Email message content is required.'
+      if (gatedEmail && emailBody.trim().length < MIN_GATED_BODY) return SHORT_EMAIL
     } else if (channel === 'sms') {
       if (!smsMessage.trim()) return 'An SMS message is required.'
     } else if (channel === 'whatsapp') {
@@ -293,7 +344,8 @@ export function BulkSendMessageDialog({
     setDirectWaLink(null)
 
     // A saved draft is claimed first: that stores the text on screen and refuses a draft that is already being sent or was sent, so nothing goes out twice. Nothing is dispatched if it refuses.
-    const claimed = openDraft && savedDraftHooks ? openDraft : null
+    // Through `sendEmail` the server claims and records the message itself, so a saved draft is not claimed here.
+    const claimed = !(channel === 'email' && sendEmail) && openDraft && savedDraftHooks ? openDraft : null
     const sentText = singleText.trim()
     if (claimed && savedDraftHooks) {
       try {
@@ -324,7 +376,21 @@ export function BulkSendMessageDialog({
 
     try {
       let res: any = null
-      if (channel === 'email') {
+      if (channel === 'email' && sendEmail) {
+        // With reviewed drafts the shared fields are hidden, so the first reviewed message stands in for them (the server needs a subject and a body; each person still gets their own).
+        const first = drafts ? sendableDrafts[0] : undefined
+        res = await sendEmail({
+          ids: targetIds,
+          recipients: targetRecipients,
+          subject: (first?.subject || subject).trim(),
+          body: (first?.body ?? emailBody).trim(),
+          messages,
+          draftId: openDraft?.id,
+          recipientId: openDraft?.recipientId,
+          cc,
+          bcc,
+        })
+      } else if (channel === 'email') {
         res = await crmService.bulkSendEmail(context, {
           relatedType,
           ids: targetIds,
@@ -333,6 +399,8 @@ export function BulkSendMessageDialog({
           body: emailBody.trim(),
           templateId: selectedTemplateId || undefined,
           messages,
+          ...(cc.length > 0 ? { cc } : {}),
+          ...(bcc.length > 0 ? { bcc } : {}),
         })
       } else if (channel === 'sms') {
         res = await crmService.bulkSendSms(context, relatedType, targetIds, smsMessage.trim(), targetRecipients, messages)
@@ -494,6 +562,49 @@ export function BulkSendMessageDialog({
               disabled={submitting}
               onDrafts={handleDrafts}
             />
+          )}
+
+          {/* Cc and Bcc (e-mail only): the same message to more addresses */}
+          {channel === 'email' && (
+            <div className="space-y-2">
+              {!copiesOpen && !hasCopies ? (
+                <Button type="button" variant="ghost" size="sm" className="-ml-2 px-2 text-xs max-sm:h-11" aria-expanded={false} aria-controls="email-copies-panel" onClick={() => setCopiesOpen(true)}>
+                  Add Cc / Bcc
+                </Button>
+              ) : (
+                <div id="email-copies-panel" className="space-y-3 rounded-lg border border-border/60 p-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="email-cc">Cc</Label>
+                    <Input
+                      id="email-cc"
+                      autoFocus
+                      value={ccText}
+                      onChange={(e) => setCcText(e.target.value)}
+                      placeholder="name@example.com, other@example.com"
+                      aria-invalid={copyError ? true : undefined}
+                      aria-describedby="email-copies-note"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="email-bcc">Bcc</Label>
+                    <Input
+                      id="email-bcc"
+                      value={bccText}
+                      onChange={(e) => setBccText(e.target.value)}
+                      placeholder="name@example.com, other@example.com"
+                      aria-invalid={copyError ? true : undefined}
+                      aria-describedby="email-copies-note"
+                    />
+                  </div>
+                  <div id="email-copies-note" aria-live="polite" className="space-y-1 text-xs">
+                    {copyError && <p className="font-medium text-destructive">{copyError}</p>}
+                    <p className="text-muted-foreground">Separate several addresses with commas. Everyone can see who is in Cc; Bcc stays hidden.</p>
+                    {hasCopies && ids.length > 1 && <p className="text-muted-foreground">Every message is copied to these addresses.</p>}
+                    {hasCopies && onSaveDraft && <p className="text-muted-foreground">Cc and Bcc are used when you send. A saved draft keeps only the text.</p>}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {/* ── PER-RECIPIENT DRAFTS (several recipients) ── */}

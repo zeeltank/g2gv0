@@ -49,23 +49,12 @@ export function useHrDashboard(departmentId?: string, locationId?: string) {
     enabled: ready,
   })
 
-  const signals = useQuery({
-    queryKey: ['dashboard', 'hr', 'signals', context.subInstituteId],
-    queryFn: () => hrDashboardService.signals(context),
-    enabled: ready,
-    staleTime: 5 * 60 * 1000,
-  })
-
   return {
     ready,
 
     workforce: workforce.data?.data ?? null,
     workforceLoading: workforce.isLoading,
     workforceNote: workforce.data?.empty_reason ?? null,
-
-    events: signals.data?.data?.events ?? null,
-    eventsLoading: signals.isLoading,
-    eventsEmptyReason: signals.data?.empty_reason ?? null,
 
     filters: filters.data?.data ?? null,
     filtersLoading: filters.isLoading,
