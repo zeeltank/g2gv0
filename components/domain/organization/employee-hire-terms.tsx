@@ -9,7 +9,7 @@ import { employeeDirectoryService } from '@/services/organization/employee-direc
 import { isHrAdmin } from '@/types/role'
 
 const TITLE = 'Hired on an offer'
-const PURPOSE = 'Recorded when the offer was accepted. Only HR can see this.'
+const PURPOSE = 'Employment type and CTC were recorded when the offer was accepted; designation and grade are what the person holds now. Only HR can see this.'
 
 /**
  * What a person was hired on, for HR: the employment type, the designation and the grade the offer carried, the CTC of the offer, and one sentence when payroll has no pay heads for

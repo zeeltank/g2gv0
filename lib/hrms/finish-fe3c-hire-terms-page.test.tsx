@@ -107,7 +107,7 @@ describe('Salary Structure: the panel above the grid', () => {
     const text = pageText(t)
     assert.equal(readsOf(t).length, 1)
     assert.ok(readsOf(t)[0].path.endsWith('/employees-management/7/hire-terms'), 'for the person chosen')
-    assert.match(text, /Hired on an offer Asha Rao\. Recorded when the offer was accepted\. Only HR can see this\./, 'a card that names the person')
+    assert.match(text, /Hired on an offer Asha Rao\. Employment type and CTC were recorded when the offer was accepted; designation and grade are what the person holds now\. Only HR can see this\./, 'a card that names the person')
     assert.match(text, /Employment type Full-Time/)
     assert.match(text, /Designation Senior Teacher/)
     assert.match(text, /Grade L3/)
