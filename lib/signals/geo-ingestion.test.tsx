@@ -33,6 +33,10 @@ async function open(mode: 'real' | 'unavailable' | 'absent' = 'real') {
       }
       const detail = new RegExp('/signals/ingestion/sources/(\\d+)$').exec(call.path)
       if (detail && call.method === 'GET') return { status: 1, data: { ...SOURCES.find((x) => x.id === Number(detail[1]))!, analyses: [], findings: [], linked_opportunities: [], identified_entities: [], discovered_news: [], extracted_summary: null } }
+      // Since 5 Dec the Ingestion Engine opens on Connectors, whose "Signals received" list reads `counts` of every status: a valid empty page keeps this test about the place filter on the items read.
+      if (call.path.includes('/signals/ingestion/received/') && call.method === 'GET') {
+        return { status: 1, data: { items: [], page: 1, per_page: 20, total: 0, counts: { imported: 0, duplicate: 0, rejected: 0, needs_review: 0 }, truncated: false, note: null } }
+      }
       return undefined
     },
   })
