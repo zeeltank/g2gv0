@@ -379,13 +379,19 @@ describe('Workflows tab: loading, empty, error and no match', () => {
     assert.ok(!m.text().includes('The workflows could not be loaded'))
   })
 
-  it('says a refusal as a calm note with nothing to retry, and offers no ready-made workflow to someone who may not see any', async () => {
+  it('says a refusal as a calm note with nothing to retry', async () => {
     const m = await open({ automations: [ACTIVE], answers: { 'GET /automations': failure(403, 'You may not look at workflows.') } })
     assert.ok(m.text().includes('You cannot see these workflows'), 'expected: m.text().includes(You cannot see these workflows)')
     assert.ok(m.text().includes('You may not look at workflows. Ask an administrator if you need access.'), 'the server\'s sentence, then who to ask')
     assert.ok(!m.text().includes('could not be loaded'), 'a refusal is not a failure')
     assert.equal(m.button('Try again'), null, 'trying again cannot help')
-    assert.ok(!m.text().includes('Start from a ready-made workflow'), 'no invitation for someone who is refused')
+  })
+
+  it('does not call a proxy\'s 403 page a refusal: the server never answered, so it is an ordinary failure with a way to try again and no "ask an administrator"', async () => {
+    const m = await open({ automations: [ACTIVE], answers: { 'GET /automations': failure(403, 'The server sent a non-JSON response.') } })
+    assert.ok(m.text().includes('The workflows could not be loaded'), 'expected: m.text().includes(The workflows could not be loaded)')
+    assert.ok(m.button('Try again'), 'it can be tried again')
+    assert.ok(!m.text().includes('Ask an administrator'), 'and says nothing of rights')
   })
 
   it('says "Sign in again", not "Try again", when the session has ended', async () => {

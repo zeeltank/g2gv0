@@ -193,9 +193,9 @@ export function SystemJobsView({ moduleKey }: { moduleKey: string | null }) {
         </div>
       )}
 
-      {!loaded && error?.forbidden && <NoAccess title="System jobs are for administrators" reason={error.message} />}
+      {!loaded && error?.forbidden && !error.noAnswer && <NoAccess title="System jobs are for administrators" reason={error.message} />}
 
-      {!loaded && error && !error.forbidden && (
+      {!loaded && error && !(error.forbidden && !error.noAnswer) && (
         <ErrorState
           className="py-10"
           title="The system jobs could not be loaded"

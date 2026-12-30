@@ -129,6 +129,31 @@ describe('the clock strip: what it says', () => {
     assert.ok(!m.text().includes('Server Error Scheduled'), 'the two sentences are not run together')
   })
 
+  it('does not call a proxy\'s 403 page a refusal: it could not check, and says so with a way to try again', async () => {
+    const m = await open({ answers: { 'GET /automations/health': failure(403, 'The server sent a non-JSON response.') } })
+    assert.ok(m.text().includes('Scheduled workflows may not be starting.'), 'expected: the could-not-check sentence')
+    assert.ok(m.button('Try again'), 'expected: a Try again button')
+  })
+
+  it('draws no picture, and no "did not run", for a clock that is running when the server has no ledger to read its starts from', async () => {
+    const m = await open({ health: clockHealth({ rhythm: 'unknown', cadence_seconds: null, problem: null, ticks: [], ledger_last_start_at: null, message: 'The clock is running.' }) })
+    assert.ok(m.text().includes('The clock is running.'))
+    assert.equal(m.k.one('[role="img"]'), null, 'an empty hour would contradict the sentence above it')
+    assert.ok(!m.text().includes('Did not run in the last hour'), 'expected: no "Did not run in the last hour"')
+  })
+
+  it('draws an empty hour, and says so, for a clock that has stopped when the ledger knows its last start is older than the hour', async () => {
+    const m = await open({ health: clockHealth({ status: 'stopped', rhythm: 'every_minute', cadence_seconds: 60, problem: null, ticks: [], ledger_last_start_at: '2026-12-18T07:00:00Z', message: STOPPED, seconds_since: 4000 }) })
+    assert.ok(m.k.one('[role="img"]'), 'a picture')
+    assert.ok(m.text().includes('Did not run in the last hour.'), 'expected: "Did not run in the last hour."')
+  })
+
+  it('does not break when the server sends null for the list of starts', async () => {
+    const m = await open({ health: clockHealth({ ticks: null as unknown as never, message: 'The clock is running.' }) })
+    assert.ok(m.text().includes('The clock is running.'))
+    assert.equal(m.k.one('[role="img"]'), null)
+  })
+
   it('says "Sign in again" when the session has ended', async () => {
     const m = await open({ answers: { 'GET /automations/health': failure(401, 'Unauthenticated.') } })
     assert.ok(m.text().includes('Your session has ended. Sign in again to carry on.'), 'expected: m.text().includes(Your session has ended. Sign in again to carry on.)')

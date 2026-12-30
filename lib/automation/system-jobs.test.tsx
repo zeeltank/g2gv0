@@ -506,6 +506,13 @@ describe('System jobs: loading, error and details', () => {
     assert.equal(m.k.all('[class*="destructive"]').length, 0, 'nothing is drawn as an error')
   })
 
+  it('does not call a proxy\'s 403 page a refusal: an ordinary failure with a way to try again, and nothing about rights', async () => {
+    const m = await open({ answers: { 'GET /scheduler/tasks': failure(403, 'The server sent a non-JSON response.') } })
+    assert.ok(m.text().includes('The system jobs could not be loaded'), 'expected: m.text().includes(The system jobs could not be loaded)')
+    assert.ok(m.button('Try again'), 'expected: a Try again button')
+    assert.ok(!m.text().includes('Ask an administrator'), 'and no word about rights')
+  })
+
   it('says "Sign in again" when the session has ended', async () => {
     const m = await open({ answers: { 'GET /scheduler/tasks': failure(401, 'Unauthenticated.') } })
     assert.equal(m.button('Sign in again')?.getAttribute('href'), '/login')

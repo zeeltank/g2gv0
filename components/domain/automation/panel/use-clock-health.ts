@@ -52,7 +52,7 @@ export function useClockHealth(): ClockState & { retry: () => void } {
       } catch (cause) {
         const info = errorInfo(cause, 'We could not check whether the clock is running.')
         if (!alive) return
-        setState({ phase: 'error', health: null, error: info.message, signedOut: info.signedOut, forbidden: info.forbidden, checkedAt: null })
+        setState({ phase: 'error', health: null, error: info.message, signedOut: info.signedOut, forbidden: info.forbidden && !info.noAnswer, checkedAt: null })
         // Nothing can succeed until the person signs in again, so asking every minute only fills the server's log with refusals.
         if (info.signedOut) poller.current?.stop()
       }

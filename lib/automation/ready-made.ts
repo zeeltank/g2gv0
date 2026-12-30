@@ -11,15 +11,29 @@
  * Pure. Tested in lib/automation/ready-made.test.ts.
  */
 
-import type { AutomationInput, AutomationRegistry, RegistryTemplate } from '@/lib/platform/automations'
+import type { AutomationInput, AutomationRegistry, AutomationScopeType, RegistryTemplate } from '@/lib/platform/automations'
 import { draftFromTemplate, draftToCreate, type DraftContext } from './builder/draft'
 import { joinWithAnd, roleLabel } from './builder/labels'
 import { usableTemplates } from './builder/offers'
 import { parseTarget } from './builder/targets'
 
-/** The ready-made workflows this person may switch on for the whole organisation. */
-export function readyMadeTemplates(registry: AutomationRegistry): RegistryTemplate[] {
-  return usableTemplates(registry, undefined, 'tenant')
+/** Where the list is drawn: the module a screen is pinned to (`?module=lms`) and the scopes the host lets a person choose (My workflows lets only a personal one). */
+export interface ReadyMadeHost {
+  module?: string | null
+  allowedScopes?: readonly AutomationScopeType[]
+}
+
+/**
+ * The ready-made workflows this person may switch on for the whole organisation FROM THIS SCREEN. A host that does not let anybody choose "the whole organisation" (My workflows
+ * is personal only) offers none: the server would refuse them and, for an administrator, they would make a company workflow from a page about one's own. A screen pinned to one
+ * module offers that module's own: the server files a workflow under its trigger's module whatever screen made it, so a card of another module would make a workflow that never
+ * appears in the list the person is looking at.
+ */
+export function readyMadeTemplates(registry: AutomationRegistry, host: ReadyMadeHost = {}): RegistryTemplate[] {
+  const { module = null, allowedScopes } = host
+
+  // `usableTemplates` keeps only the scopes the host lets a person choose, so a personal-only host gets none.
+  return usableTemplates(registry, allowedScopes, 'tenant').filter((template) => module === null || template.module === module)
 }
 
 /** The request that makes the workflow, exactly as the builder would make it from this template. */

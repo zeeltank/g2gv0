@@ -17,6 +17,17 @@ describe('readyMadeTemplates', () => {
     assert.ok(!offered.some((t) => t.key === 'personal.reminder' || t.key === 'department.weekly_review'))
   })
 
+  it('offers only the module\'s own when the screen is pinned to one module, and nothing where the host lets nobody choose the whole organisation', () => {
+    const registry = registryFixture()
+    assert.deepEqual(readyMadeTemplates(registry, { module: 'lms' }).map((t) => t.key), ['lms.manager_course_due'])
+    assert.deepEqual(readyMadeTemplates(registry, { module: 'hrms' }).map((t) => t.key), ['hr.new_hire_welcome'])
+    assert.deepEqual(readyMadeTemplates(registry, { module: 'nowhere' }), [])
+    assert.ok(readyMadeTemplates(registry, { module: null }).length >= 3, 'no module: every company-wide one')
+    assert.deepEqual(readyMadeTemplates(registry, { allowedScopes: ['personal'] }), [], 'My workflows is personal only')
+    assert.deepEqual(readyMadeTemplates(registry, { allowedScopes: ['department', 'role'] }), [])
+    assert.ok(readyMadeTemplates(registry, { allowedScopes: ['personal', 'tenant'] }).length >= 3, 'a host that lets the whole organisation be chosen keeps them')
+  })
+
   it('offers nothing to a person whose registry does not list the whole-organisation scope', () => {
     const base = registryFixture()
     const without = registryFixture({ scopes: base.scopes.filter((s) => s.key !== 'tenant') })

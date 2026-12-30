@@ -22,16 +22,21 @@ const OPEN_GRACE_MS = 2 * 60_000
 
 const MINUTE = 60_000
 
+/** The server sends the starts of the last 3,600 seconds; the picture keeps what it sent, so a start 59 minutes and 50 seconds ago is not dropped for falling a few seconds before the first mark. */
+const HOUR = 60 * MINUTE
+
 /** When two starts land in one minute the worse one is drawn. */
 const WORSE: Record<Slot, number> = { empty: 0, ok: 1, skipped: 2, failed: 3 }
 
 export interface Ribbon {
   /** Sixty slots, oldest first. The last one is the minute that ends at `now`. */
   slots: Slot[]
-  /** How many starts fall inside the hour. */
+  /** How many starts fall inside the hour, of every kind. */
   starts: number
   failed: number
-  /** "Ran 60 times in the last hour, 2 failed." / "Did not run in the last hour." */
+  /** Starts the clock made and then skipped on purpose (the last one was still going): the clock started, and did nothing. They are not "runs". */
+  skipped: number
+  /** "Ran 60 times in the last hour, 2 failed." / "Ran 3 times in the last hour, 1 failed, 2 skipped." / "Did not run in the last hour." */
   caption: string
 }
 
@@ -45,9 +50,21 @@ function slotOf(tick: ClockTick, now: number): Slot {
   return Number.isFinite(at) && now - at <= OPEN_GRACE_MS ? 'ok' : 'failed'
 }
 
-/** The picture, or null when the server sent no starts at all (an older server): nothing is drawn rather than an empty hour that would read as "stopped". */
-export function ribbonOf(ticks: readonly ClockTick[] | undefined, now: Date): Ribbon | null {
-  if (ticks === undefined) return null
+/**
+ * The picture for a health answer, or null when there is nothing honest to draw: an older server sent no list of starts, or the server has no run ledger to read them from (an
+ * empty list and no newest start), where an empty hour would say "did not run" about a clock that may well be running. An empty list WITH a newest start older than the hour is a
+ * clock that did not run in it, and is drawn as one.
+ */
+export function ribbonOfHealth(health: { ticks?: readonly ClockTick[] | null; ledger_last_start_at?: string | null }, now: Date): Ribbon | null {
+  if (!Array.isArray(health.ticks)) return null
+  if (health.ticks.length === 0 && !health.ledger_last_start_at) return null
+
+  return ribbonOf(health.ticks, now)
+}
+
+/** The picture, or null when the server sent no list of starts (an older server, or `null`): nothing is drawn rather than an empty hour that would read as "stopped". */
+export function ribbonOf(ticks: readonly ClockTick[] | null | undefined, now: Date): Ribbon | null {
+  if (!Array.isArray(ticks)) return null
   const end = now.getTime()
   // The marks are WALL-CLOCK minutes (the minute that is going on is the last one), not windows of 60 seconds counted back from now: a clock that starts every minute a few
   // seconds past it would otherwise leave a mark empty and put two in the next whenever its start moved by a second across a window's edge. The newest mark is empty in the
@@ -56,23 +73,27 @@ export function ribbonOf(ticks: readonly ClockTick[] | undefined, now: Date): Ri
   const slots: Slot[] = Array.from({ length: RIBBON_MINUTES }, () => 'empty')
   let starts = 0
   let failed = 0
+  let skipped = 0
 
   for (const tick of ticks) {
     const at = Date.parse(tick.at)
     if (!Number.isFinite(at)) continue
     const back = nowMinute - Math.floor(at / MINUTE)
-    if (back >= RIBBON_MINUTES) continue
+    // Older than the hour the server sends: not part of the picture. A start in the part of the hour that falls before the first whole minute (59 minutes and some seconds ago)
+    // is the first mark's.
+    if (back >= RIBBON_MINUTES && end - at > HOUR) continue
     // A start a little ahead of the server's own clock (the two clocks are never exactly equal) belongs to the newest minute.
-    const index = RIBBON_MINUTES - 1 - Math.max(0, back)
+    const index = Math.max(0, RIBBON_MINUTES - 1 - Math.max(0, back))
     const slot = slotOf(tick, end)
     starts += 1
     if (slot === 'failed') failed += 1
+    if (slot === 'skipped') skipped += 1
     if (WORSE[slot] > WORSE[slots[index]]) slots[index] = slot
   }
 
-  const caption = starts === 0
-    ? 'Did not run in the last hour.'
-    : `Ran ${countOf(starts, 'time')} in the last hour${failed > 0 ? `, ${failed} failed` : ''}.`
+  // A skipped start is a start the clock made and did nothing with: it is named in words and is not counted as a run, so "Ran 60 times" is never said of a clock that did nothing.
+  const ran = starts - skipped
+  const caption = `${ran === 0 ? 'Did not run in the last hour' : `Ran ${countOf(ran, 'time')} in the last hour`}${failed > 0 ? `, ${failed} failed` : ''}${skipped > 0 ? `${ran === 0 ? '; ' : ', '}${skipped} skipped` : ''}.`
 
-  return { slots, starts, failed, caption }
+  return { slots, starts, failed, skipped, caption }
 }

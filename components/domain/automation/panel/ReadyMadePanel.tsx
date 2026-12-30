@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { RegistryTemplate } from '@/lib/platform/automations'
+import type { AutomationScopeType, RegistryTemplate } from '@/lib/platform/automations'
 import { reachSentence } from '@/lib/automation/ready-made'
 import { BUTTON_TOUCH } from './look'
 import { Notice, SignInAgain } from './Notice'
@@ -20,18 +20,21 @@ import { useReadyMade, useSwitchOn } from './use-ready-made'
  * What a click did is said on the card it was about, on the page, until the person does something else: "Switched on" is said by the screen that owns the list (the workflow is
  * a row there now); a problem is said here, with a way to open the draft that was saved.
  */
-export function ReadyMadePanel({ onSwitchedOn, onUnknown, onCustomise, onOpenDraft, fallback }: {
+export function ReadyMadePanel({ module, allowedScopes, onSwitchedOn, onUnknown, onCustomise, onOpenDraft, fallback }: {
+  /** The module the screen is pinned to, and the scopes it lets a person choose: only the ready-made workflows that fit THIS screen are offered (see readyMadeTemplates). */
+  module?: string | null
+  allowedScopes?: readonly AutomationScopeType[]
   onSwitchedOn: (made: { id: number; template: RegistryTemplate }) => void
-  /** The server did not answer: the screen reads the list again so the person can look before trying twice. */
-  onUnknown: () => void
+  /** The server did not answer: the screen shows this sentence above the list and reads the list again, so the person can look before trying twice. */
+  onUnknown: (sentence: string) => void
   /** "Change it first": open the builder with this template filled in. */
   onCustomise: (template: RegistryTemplate) => void
   /** "Open it": a draft that was saved but could not be switched on. */
   onOpenDraft: (id: number) => void
   fallback: ReactNode
 }) {
-  const ready = useReadyMade(true)
-  const { busy, problem, switchOn } = useSwitchOn({ onSwitchedOn, onUnknown })
+  const ready = useReadyMade(true, { module, allowedScopes })
+  const { busy, problem, locked, switchOn } = useSwitchOn({ onSwitchedOn, onUnknown })
 
   if (ready.phase === 'loading') {
     return <div role="status" aria-label="Loading ready-made workflows" className="space-y-3"><Skeleton className="h-40 rounded-xl motion-reduce:animate-none" /></div>
@@ -47,6 +50,9 @@ export function ReadyMadePanel({ onSwitchedOn, onUnknown, onCustomise, onOpenDra
         {ready.templates.map((template) => {
           const reach = reachSentence(template)
           const mine = problem !== null && problem.key === template.key ? problem : null
+          const pressed = busy === template.key
+          // A draft that was made but could not be switched on is finished with "Open it": pressing Switch on again would only make a second draft.
+          const keptDraft = mine !== null && mine.draftId !== null
 
           return (
             <li key={template.key} data-template={template.key} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-4">
@@ -56,7 +62,7 @@ export function ReadyMadePanel({ onSwitchedOn, onUnknown, onCustomise, onOpenDra
               <p className="break-words text-xs text-muted-foreground">For {template.for}</p>
 
               {mine && (
-                <Notice tone="error">
+                <Notice tone={mine.forbidden ? 'caution' : 'error'}>
                   <span className="min-w-0 break-words">{mine.message}</span>
                   {mine.signedOut && <SignInAgain />}
                   {mine.draftId !== null && (
@@ -69,19 +75,22 @@ export function ReadyMadePanel({ onSwitchedOn, onUnknown, onCustomise, onOpenDra
                 <Button
                   type="button"
                   className={BUTTON_TOUCH}
-                  disabled={busy !== null}
-                  aria-busy={busy === template.key || undefined}
+                  // The button that was pressed stays focusable while it works (a button that is disabled at that moment drops the keyboard focus; the hook ignores a second press).
+                  // The others wait, and every card waits for good once a workflow is switched on or the server refused.
+                  disabled={(busy !== null && !pressed) || locked || keptDraft}
+                  aria-disabled={pressed || undefined}
+                  aria-busy={pressed || undefined}
                   // The name starts with the words the button shows and says which workflow, so a person using voice control and a screen reader both hit the right one.
-                  aria-label={`${busy === template.key ? 'Switching on…' : 'Switch on'}: ${template.title}`}
+                  aria-label={`${pressed ? 'Switching on…' : 'Switch on'}: ${template.title}`}
                   onClick={() => void switchOn(template, ready.registry)}
                 >
-                  {busy === template.key ? 'Switching on…' : 'Switch on'}
+                  {pressed ? 'Switching on…' : 'Switch on'}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   className={BUTTON_TOUCH}
-                  disabled={busy !== null}
+                  disabled={busy !== null || locked}
                   aria-label={`Change it first: ${template.title}`}
                   onClick={() => onCustomise(template)}
                 >

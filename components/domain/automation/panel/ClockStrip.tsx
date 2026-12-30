@@ -1,11 +1,11 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { ChevronDown, CircleCheck, TriangleAlert } from 'lucide-react'
+import { ChevronDown, CircleCheck, Lock, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { ribbonOf } from '@/lib/automation/clock-ribbon'
+import { ribbonOfHealth } from '@/lib/automation/clock-ribbon'
 import { clockDetails, hostLine } from '@/lib/automation/clock-words'
 import { ClockRibbon } from './ClockRibbon'
 import { BUTTON_TOUCH, NOTE_TONE } from './look'
@@ -42,9 +42,12 @@ export function ClockStrip({ className }: { className?: string }) {
     // The server's own words may end without a full stop ("Server Error"); our sentence follows, so it gets one.
     const said = (clock.error ?? 'We could not check whether the clock is running.').trim()
 
+    // A refusal is not a fault: a calm tone and a lock, not the warning of a clock that may not be running.
+    const RefusalIcon = clock.forbidden ? Lock : TriangleAlert
+
     return (
-      <div role="status" className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-sm', NOTE_TONE.caution, className)}>
-        <TriangleAlert className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+      <div role="status" className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-sm', clock.forbidden ? NOTE_TONE.info : NOTE_TONE.caution, className)}>
+        <RefusalIcon className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
         <p className="min-w-0 flex-1 break-words">{/[.!?]$/.test(said) ? said : `${said}.`}{about ? '' : ' Scheduled workflows may not be starting.'}</p>
         {clock.signedOut
           ? <a href="/login" className={cn('inline-flex items-center rounded-lg border border-input bg-background px-3 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50', BUTTON_TOUCH)}>Sign in again</a>
@@ -67,7 +70,7 @@ export function ClockStrip({ className }: { className?: string }) {
   // The organisation's own zone comes with the answer; an older server sends none, and then no day is named (clock-words.ts).
   const zone = health.zone ?? null
   // The last hour as a picture, from the same starts the sentence was written from; null from an older server.
-  const ribbon = ribbonOf(health.ticks, now)
+  const ribbon = ribbonOfHealth(health, now)
 
   return (
     <div className={className}>

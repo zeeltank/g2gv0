@@ -3,6 +3,7 @@ import Module from 'node:module'
 import { afterEach, describe, it } from 'node:test'
 import { disposeAll } from '../scaffolds/dom-test-kit'
 import type { AutomationBuilderProps } from '../../components/domain/automation/builder/AutomationBuilder'
+import { registryFixture } from './builder/test-fixtures'
 import { automationRow } from './fixtures'
 import { realServer } from './real-server'
 import { mountWorld, type World } from './screen-kit'
@@ -135,6 +136,17 @@ describe('the hand-off to the builder', () => {
     assert.ok(m.text().includes('Saved.'))
     assert.notEqual((m.k.w.document.activeElement as HTMLElement | null)?.getAttribute('role'), 'status', 'the sentence does not take the focus: it goes back to where the person was')
     assert.equal(lists(m).length, before + 1)
+  })
+
+  it('puts the focus on the sentence when a workflow made with "Change it first" is saved: the card that opened the builder goes with the empty list', async () => {
+    const m = await open({ automations: [], registry: registryFixture() }, 'tab')
+    await m.press(m.button('Change it first: Welcome a new joiner'))
+    assert.ok(latest()!.template, 'the builder was given the ready-made workflow')
+    await m.k.act(async () => { latest()!.onSaved({ id: 9, activated: false }) })
+    await m.k.tick(30)
+    const said = m.k.w.document.activeElement as HTMLElement | null
+    assert.equal(said?.getAttribute('role'), 'status')
+    assert.ok((said?.textContent ?? '').includes('Saved.'), said?.textContent ?? '')
   })
 
   it('says it was switched on when the builder says it was', async () => {

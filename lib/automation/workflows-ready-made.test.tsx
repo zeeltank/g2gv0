@@ -17,10 +17,10 @@ const ACTIVE = automationRow({ id: 1, name: 'Weekly team review' })
 const PAUSED = automationRow({ id: 2, name: 'Birthday notice', status: 'paused', needs_attention: true, paused_reason: 'Paused by hand.', next_run_at: null, trigger_kind: 'event', can: { edit: true, run: false, pause: true, archive: true } })
 const DRAFT = automationRow({ id: 5, name: 'New hire welcome', status: 'draft', last_run: null, next_run_at: null, runs_7d: { done: 0, failed: 0, other: 0 }, can: { edit: true, run: false, pause: false, archive: true } })
 
-async function open(world: World, search = '') {
+async function open(world: World, search = '', moduleKey: 'lms' | null = null) {
   const m = await mountWorld(realServer(world, { clock: () => SERVER_NOW }), search)
   const { WorkflowsTab } = await import('../../app/platform-services/workflow/engine/WorkflowsTab')
-  await m.k.render(m.router.wrap(m.k.h(WorkflowsTab, { moduleKey: null })))
+  await m.k.render(m.router.wrap(m.k.h(WorkflowsTab, { moduleKey })))
   for (let i = 0; i < 4; i += 1) await m.k.tick(30)
 
   return m
@@ -198,7 +198,8 @@ describe('Workflows tab: ready-made workflows when nothing is switched on yet', 
     assert.equal(posts(m, '/automations').length, 1, 'one call')
     const busy = m.button(`Switching on…: ${WELCOME}`) as HTMLButtonElement
     assert.ok(busy, 'named by what it shows')
-    assert.equal(busy.disabled, true)
+    assert.equal(busy.disabled, false, 'the button that was pressed stays focusable: a button disabled at that moment drops the keyboard focus')
+    assert.equal(busy.getAttribute('aria-disabled'), 'true')
     assert.equal(busy.getAttribute('aria-busy'), 'true')
     assert.equal((m.button(`Switch on: Tell managers when a course is due`) as HTMLButtonElement).disabled, true, 'no other card can start while one is working')
 
@@ -235,10 +236,87 @@ describe('Workflows tab: ready-made workflows when nothing is switched on yet', 
     w.answers = { ...w.answers, 'POST /automations': () => { throw new TypeError('Failed to fetch') } }
     const m = await open(w)
     await m.press(m.button(`Switch on: ${WELCOME}`))
-    assert.ok(m.text().includes('We could not tell whether it was switched on. Look in the list before you try again.'))
+    assert.ok(m.text().includes('We could not tell whether it was switched on. The list was read again: look in it before you try again.'))
     assert.equal(posts(m, '/automations').length, 1, 'no second attempt behind the person\'s back')
     assert.equal(listCalls(m).length, 2, 'the list was read again so the person can look')
     assert.equal(m.button('Open it'), null, 'there is nothing known to open')
+  })
+
+  it('keeps saying it could not tell even when the list then shows a row: the cards are gone, the sentence is not', async () => {
+    const w = world()
+    // The workflow WAS made (as a draft); only the answer was lost.
+    w.answers = { ...w.answers, 'POST /automations': () => { w.automations = [{ ...ACTIVE, id: 9, status: 'draft', name: WELCOME }]; throw new TypeError('Failed to fetch') } }
+    const m = await open(w)
+    await m.press(m.button(`Switch on: ${WELCOME}`))
+    for (let i = 0; i < 4; i += 1) await m.k.tick(30)
+    assert.equal(m.rows().length, 1, 'the list shows the draft that was made')
+    assert.equal(m.k.all('li[data-template]').length, 0, 'and the cards are gone')
+    assert.ok(m.text().includes('We could not tell whether it was switched on. The list was read again: look in it before you try again.'), 'but the person is still told')
+  })
+
+  it('cannot make a second workflow in the moment between the first being switched on and the list showing it', async () => {
+    const w = world()
+    let reads = 0
+    let release: () => void = () => undefined
+    const rows = (list: unknown[]) => ({ rows: list, total: list.length, page: 1, per_page: 25, has_more: false })
+    w.answers = {
+      ...w.answers,
+      // The first read is the empty list; the read after the switch-on is held, so the cards are still on the screen.
+      'GET /automations': (call) => (call.query.get('limit') === '1' ? rows([]) : (reads += 1) === 1 ? rows([]) : new Promise((resolve) => { release = () => resolve(rows([{ ...ACTIVE, id: 9, name: WELCOME }])) })),
+    }
+    const m = await open(w)
+    await m.press(m.button(`Switch on: ${WELCOME}`))
+    assert.equal(posts(m, '/automations').length, 1)
+    assert.ok(m.text().includes(`Switched on: ${WELCOME}`))
+    assert.ok(m.k.all('li[data-template]').length > 0, 'the cards are still drawn while the list is read again')
+    for (const button of m.buttons().filter((b) => /^Switch on: /.test(b.getAttribute('aria-label') ?? ''))) assert.equal((button as HTMLButtonElement).disabled, true, button.getAttribute('aria-label') ?? '')
+    await m.press(m.button(`Switch on: ${WELCOME}`))
+    assert.equal(posts(m, '/automations').length, 1, 'a second press makes nothing')
+    release()
+    for (let i = 0; i < 4; i += 1) await m.k.tick(30)
+    assert.equal(m.rows().length, 1)
+  })
+
+  it('does not offer "Switch on" again for a workflow that was made as a draft: it is opened and finished, not made a second time', async () => {
+    const w = world()
+    w.answers = { ...w.answers, 'POST /automations': { id: 9, problems: { 'steps.0.params.to': 'Choose who to tell.' }, version: null } }
+    const m = await open(w)
+    await m.press(m.button(`Switch on: ${WELCOME}`))
+    assert.equal((m.button(`Switch on: ${WELCOME}`) as HTMLButtonElement).disabled, true, 'that card')
+    await m.press(m.button(`Switch on: ${WELCOME}`))
+    assert.equal(posts(m, '/automations').length, 1, 'no second draft')
+    assert.ok(m.button('Open it'), 'the way forward is still there')
+    assert.equal((m.button('Switch on: Tell managers when a course is due') as HTMLButtonElement).disabled, false, 'another card is not affected')
+  })
+
+  it('says a refusal for lack of a right calmly (a warning, not an alarm), and offers no card that cannot work for this person', async () => {
+    const w = world()
+    w.answers = { ...w.answers, 'POST /automations': failure(403, 'Only an administrator may own an organisation-wide workflow.') }
+    const m = await open(w)
+    await m.press(m.button(`Switch on: ${WELCOME}`))
+    assert.ok(m.text().includes('Only an administrator may own an organisation-wide workflow.'), 'the server\'s own sentence, which names who may')
+    assert.equal(m.k.one('[role="alert"]'), null, 'nothing here is an alarm')
+    for (const button of m.buttons().filter((b) => /^Switch on: /.test(b.getAttribute('aria-label') ?? ''))) assert.equal((button as HTMLButtonElement).disabled, true, button.getAttribute('aria-label') ?? '')
+    await m.press(m.button(`Switch on: Tell managers when a course is due`))
+    assert.equal(posts(m, '/automations').length, 1, 'pressing again makes no second call')
+  })
+
+  it('offers only the ready-made workflows of the module a screen is pinned to, because the server files a workflow under its trigger\'s module', async () => {
+    const lms = await open(world(), '', 'lms')
+    const titles = lms.k.all('li[data-template] h3').map((h) => h.textContent)
+    assert.deepEqual(titles, ['Tell managers when a course is due'], titles.join(' | '))
+    await disposeAll()
+    const central = await open(world())
+    assert.ok(central.k.all('li[data-template]').length >= 3, 'the central screen offers every company-wide one')
+  })
+
+  it('offers none where nobody may choose the whole organisation (My workflows is personal only): the plain invitation stays', async () => {
+    const m = await mountWorld(realServer(world(), { clock: () => SERVER_NOW }))
+    const { AutomationsPanel } = await import('../../components/domain/automation/panel/AutomationsPanel')
+    await m.k.render(m.k.h(AutomationsPanel, { module: 'platform', allowedScopes: ['personal'] }))
+    for (let i = 0; i < 4; i += 1) await m.k.tick(30)
+    assert.equal(m.k.all('li[data-template]').length, 0, 'no company-wide card on a page about one\'s own workflows')
+    assert.ok(m.text().includes('No workflows yet'))
   })
 
   it('opens the builder with the same workflow filled in when "Change it first" is pressed, and makes nothing', async () => {
