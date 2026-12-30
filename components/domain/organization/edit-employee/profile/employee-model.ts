@@ -32,6 +32,10 @@ export type DrawerEmployee = Employee & {
   country_code?: string | null
   allocated_standards?: string | null
   reporting_method?: string | null
+  /** The step of the grade ladder the person holds, or null. Sent to HR and administrators only; absent on a server that has no grades. */
+  grade_code?: string | null
+  /** What the person's grade row says when it names no step of the ladder, or null. */
+  grade_text?: string | null
   /** What this person is on, from the roster writer. Absent on a server that has not got it. */
   schedule_summary?: ScheduleSummaryData
   /** The first of the 21 roster columns: its presence says the record carries the week at all. */

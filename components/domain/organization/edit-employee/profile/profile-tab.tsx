@@ -117,7 +117,7 @@ export function ProfileTab({ employee, draft, lists, loading, loadProblem, onRet
           {/* Under the work facts: what the person was hired on, then what they are on the hiring team. Both read only and HR only; each draws nothing for anybody else, and when there is nothing to say. */}
           {active === 'work' && (
             <div className="space-y-8">
-              <WorkSection draft={draft} lists={lists} />
+              <WorkSection draft={draft} lists={lists} gradeText={employee.grade_text ?? null} />
               <EmployeeHireTerms employeeId={employeeId} />
               <EmployeeHiringTeam employeeId={employeeId} firstName={employee.first_name} fullName={employee.full_name} />
             </div>

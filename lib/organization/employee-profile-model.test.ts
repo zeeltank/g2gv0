@@ -95,7 +95,7 @@ describe('what a save sends', () => {
   })
 
   it('has a field for each of the 24 things the Profile saves, and a part of the rail for each', () => {
-    assert.equal(FIELD_KEYS.length, 24)
+    assert.equal(FIELD_KEYS.length, 25)
     for (const key of FIELD_KEYS) assert.ok(SECTION_OF_FIELD[key], `${key} has a part`)
   })
 })
@@ -216,7 +216,7 @@ describe('the employee the drawer works with', () => {
 
 describe('the lists the pickers are drawn from', () => {
   it('is empty when nothing was read', () => {
-    assert.deepEqual(listsOf(null, null), { locations: [], departments: [], roles: [], userProfiles: [], managers: [] })
+    assert.deepEqual(listsOf(null, null), { locations: [], departments: [], roles: [], userProfiles: [], managers: [], grades: [] })
   })
 
   it('prefers the directory’s own reference data, which carries each role’s department', () => {
