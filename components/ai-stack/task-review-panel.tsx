@@ -122,19 +122,14 @@ export function TaskReviewPanel({ initial, origin }: { initial: TaskReview; orig
           </>
         ) : (
           <>
-            <p className="font-medium text-foreground">Should I approve by myself?</p>
+            <p className="font-medium text-foreground">Should I do this by myself from now on?</p>
             <label className="flex items-start gap-2">
               <input type="checkbox" className="mt-1" checked={sendBack} onChange={(e) => setSendBack(e.target.checked)} />
               <span>Also send newly completed unclear tasks back to the employee with the reason <span className="block text-xs text-muted-foreground">Tasks already waiting are never sent back. Unticked, everything unclear stays pending.</span></span>
             </label>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={button} disabled={busy !== ''} onClick={() => act('old', () => taskReview('auto', { on: true, include_old: true, send_back: sendBack }))}>
-                {spin('old')} Yes: the {data.waiting} waiting now and new ones
-              </button>
-              <button type="button" className={plain} disabled={busy !== ''} onClick={() => act('auto', () => taskReview('auto', { on: true, send_back: sendBack }))}>
-                {spin('auto')} Yes: only new ones
-              </button>
-            </div>
+            <button type="button" className={button} disabled={busy !== ''} onClick={() => act('auto', () => taskReview('auto', { on: true, include_old: true, send_back: sendBack }))}>
+              {spin('auto')} Start: the {data.waiting} waiting now, then every new one
+            </button>
             <p className="text-xs text-muted-foreground">
               Only tasks whose submitted work clearly shows they were done are approved, in your name. The agent cannot take an approval back. It runs while the system is in use, about every 5 minutes.
             </p>

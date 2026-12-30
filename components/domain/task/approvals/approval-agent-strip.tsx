@@ -46,7 +46,12 @@ export function ApprovalAgentStrip({ onChanged }: { onChanged: () => void }) {
   return (
     <details className="rounded-xl border bg-card p-3 text-sm" data-testid="approval-agent">
       <summary className="cursor-pointer font-medium text-foreground">
-        {data.agent_name}: {data.auto ? 'approving by itself' : data.active ? 'active, automation off' : 'not active'}
+        {data.agent_name}:{' '}
+        {!data.auto
+          ? data.active ? 'active, automation off' : 'not active'
+          : data.last_auto
+            ? `on · last run ${data.last_auto.at}: ${data.last_auto.approved} approved, ${data.last_auto.left} left for you${data.last_auto.error ? ' · stopped with an error, open to read it' : ''}`
+            : 'on, but it has not run yet'}
       </summary>
       <div className="mt-3">
         <TaskReviewPanel initial={data} />
