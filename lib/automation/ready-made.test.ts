@@ -26,8 +26,8 @@ describe('readyMadeTemplates', () => {
 
 describe('reachSentence', () => {
   it('says who is told and who gets a task, read from the steps', () => {
-    assert.equal(reachSentence(template('hr.new_hire_welcome')), 'Tells their manager. Gives a task to people with the HR manager role.')
-    assert.equal(reachSentence(template('lms.manager_course_due')), 'Tells their manager.')
+    assert.equal(reachSentence(template('hr.new_hire_welcome')), 'Tells their manager (when one is recorded). Gives a task to people with the HR manager role.')
+    assert.equal(reachSentence(template('lms.manager_course_due')), 'Tells their manager (when one is recorded).')
   })
 
   it('names the owner as "you" and joins several people with "and"', () => {
@@ -43,7 +43,7 @@ describe('reachSentence', () => {
         ],
       },
     }
-    assert.equal(reachSentence(made), 'Tells you and their manager. Gives a task to their department head.')
+    assert.equal(reachSentence(made), 'Tells you and their manager (when one is recorded). Gives a task to their department head (when one is recorded).')
   })
 
   it('leaves out a step whose reach it cannot put into words, instead of guessing, and is empty when nothing names anybody', () => {
@@ -72,6 +72,14 @@ describe('switchOnRequest', () => {
     assert.equal('scope_ref' in request, false, 'a whole-organisation workflow names no department or role')
     assert.equal(request.definition.trigger?.kind, 'event')
     assert.equal(request.definition.steps?.length, 2)
+  })
+
+  it('keeps the settings a template carries, so a template that never pauses itself (pause_after_failures 0) still never does when it is switched on with one click', () => {
+    const base = template('hr.new_hire_welcome')
+    // The server's template carries only the one setting it means to change; the rest of the document's settings are left to the usual.
+    const never: RegistryTemplate = { ...base, definition: { ...base.definition, settings: { pause_after_failures: 0 } as NonNullable<RegistryTemplate['definition']['settings']> } }
+    assert.equal(switchOnRequest(never, CTX).definition.settings?.pause_after_failures, 0, 'the same 0 the command writes, not the builder\'s usual 5')
+    assert.equal(switchOnRequest(base, CTX).definition.settings?.pause_after_failures, 5, 'and a template that says nothing gets the usual 5')
   })
 
   it('makes a complete request for every company-wide ready-made workflow: a name, a trigger and at least one step', () => {

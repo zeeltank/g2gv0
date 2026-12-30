@@ -34,8 +34,9 @@ function whoPhrase(to: unknown): string | null {
   switch (word) {
     case 'owner': return 'you'
     case 'subject': return 'the person it is about'
-    case 'subject_manager': return 'their manager'
-    case 'subject_department_head': return 'their department head'
+    // Most organisations have recorded no reporting manager for most people (live, 30 Dec 2026: 18 of 26 organisations for nobody at all), so the sentence says "when one is recorded" rather than promise a notice that cannot be sent.
+    case 'subject_manager': return 'their manager (when one is recorded)'
+    case 'subject_department_head': return 'their department head (when one is recorded)'
     case 'team': return 'your team'
     case 'department': return 'everyone in the department'
     case 'role': return param === '' ? null : `people with the ${roleLabel(param)} role`
@@ -45,7 +46,7 @@ function whoPhrase(to: unknown): string | null {
 
 const unique = (items: string[]): string[] => [...new Set(items)]
 
-/** "Tells their manager. Gives a task to people with the HR manager role." Empty when no step names who it reaches. */
+/** "Tells their manager (when one is recorded). Gives a task to people with the HR manager role." Empty when no step names who it reaches. */
 export function reachSentence(template: RegistryTemplate): string {
   const steps = Array.isArray(template.definition?.steps) ? template.definition.steps : []
   const told: string[] = []

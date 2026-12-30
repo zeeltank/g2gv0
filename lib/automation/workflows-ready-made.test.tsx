@@ -123,7 +123,7 @@ describe('Workflows tab: ready-made workflows when nothing is switched on yet', 
     assert.ok(titles.includes(WELCOME), titles.join(' | '))
     assert.ok(titles.includes('Tell managers when a course is due'))
     assert.ok(!titles.includes('A reminder for me'), 'a personal workflow is not for the company')
-    assert.ok(m.text().includes('Tells their manager. Gives a task to people with the HR manager role.'))
+    assert.ok(m.text().includes('Tells their manager (when one is recorded). Gives a task to people with the HR manager role.'))
     assert.ok(m.button(`Switch on: ${WELCOME}`), 'a button that says what it does and which workflow')
     assert.ok(m.button(`Change it first: ${WELCOME}`))
     assert.equal(m.calls.filter((c) => c.method !== 'GET').length, 0, 'looking makes nothing')
