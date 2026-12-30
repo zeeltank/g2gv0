@@ -22,9 +22,10 @@ export function ClockRibbon({ ribbon, className }: { ribbon: Ribbon; className?:
         {ribbon.slots.map((slot, index) => <span key={index} aria-hidden="true" className={cn('min-w-px flex-1 rounded-sm', MARK[slot])} />)}
       </div>
       {/* The picture's own name already says all of this, so a screen reader would hear it twice; and the strip is a live region, so a count that changes every minute here would be read out every minute. */}
-      <figcaption aria-hidden="true" className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
+      <figcaption aria-hidden="true" className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
         <span>An hour ago</span>
-        <span>{ribbon.caption}</span>
+        {/* On a phone the sentence has a line of its own under "An hour ago ... Now", so "Now" never wraps away from its end of the picture. */}
+        <span className="order-last basis-full text-center sm:order-none sm:basis-auto">{ribbon.caption}</span>
         <span>Now</span>
       </figcaption>
     </figure>

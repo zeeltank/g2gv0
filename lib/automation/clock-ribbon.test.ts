@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { ClockTick } from '@/lib/platform/automations'
-import { ribbonOf, RIBBON_MINUTES } from './clock-ribbon'
+import { ribbonOf, ribbonOfHealth, RIBBON_MINUTES } from './clock-ribbon'
 
 /**
  * The one-hour picture, from series shaped like the three REAL ones the clock-health contract was written from (the live clock on 16 Dec, a start at :00 and :30; on 29 Dec, a
@@ -19,6 +19,12 @@ const count = (slots: string[], wanted: string) => slots.filter((s) => s === wan
 describe('ribbonOf: the one-hour picture', () => {
   it('draws nothing when the server sent no list of starts (an older server), instead of an empty hour that would read as "stopped"', () => {
     assert.equal(ribbonOf(undefined, NOW), null)
+  })
+
+  it('draws nothing for `null` either: the contract says the list is "null or empty when unknown", and null must not throw', () => {
+    assert.equal(ribbonOf(null, NOW), null)
+    assert.equal(ribbonOfHealth({ ticks: null }, NOW), null)
+    assert.equal(ribbonOfHealth({}, NOW), null)
   })
 
   it('is a full row of good marks for a clock that starts every minute', () => {
@@ -73,7 +79,26 @@ describe('ribbonOf: the one-hour picture', () => {
     assert.equal(twice.slots[56], 'failed')
     assert.equal(twice.slots[49], 'skipped')
     assert.equal(twice.failed, 1)
-    assert.equal(twice.caption, 'Ran 3 times in the last hour, 1 failed.')
+    assert.equal(twice.skipped, 1)
+    assert.equal(twice.caption, 'Ran 2 times in the last hour, 1 failed, 1 skipped.', 'a skipped start is named in words and is not a run')
+  })
+
+  it('never says "Ran" of a clock that only skipped: it did nothing, and the caption says how many starts it skipped', () => {
+    const ribbon = ribbonOf(everyMinute('skipped'), NOW)!
+    assert.equal(ribbon.starts, 60)
+    assert.equal(ribbon.skipped, 60)
+    assert.equal(ribbon.caption, 'Did not run in the last hour; 60 skipped.')
+    assert.equal(count(ribbon.slots, 'skipped'), 60)
+  })
+
+  it('keeps every start the server sent for its hour: one 59 minutes and 50 seconds ago goes into the first mark, and one 3,601 seconds ago is not part of the picture', () => {
+    // NOW is 05:36:10, so 04:36:20 is 59:50 ago (a whole minute before the first mark) and 04:36:09 is 3,601 s ago.
+    const inside = ribbonOf([{ at: '2026-12-30T04:36:20Z', outcome: 'ok' }], NOW)!
+    assert.equal(inside.starts, 1)
+    assert.equal(inside.slots[0], 'ok')
+    assert.equal(inside.caption, 'Ran 1 time in the last hour.')
+    assert.equal(ribbonOf([{ at: '2026-12-30T04:36:09Z', outcome: 'ok' }], NOW)!.starts, 0)
+    assert.equal(ribbonOf([{ at: '2026-12-30T04:36:10Z', outcome: 'ok' }], NOW)!.starts, 1, 'exactly 3,600 s ago is still inside the hour')
   })
 
   it('draws a start that never reported as a failure once it is more than two minutes old, and as going well while it is fresh', () => {
@@ -108,5 +133,23 @@ describe('ribbonOf: the one-hour picture', () => {
     for (const ribbon of [one, ribbonOf(everyMinute('failed'), NOW)!, ribbonOf([], NOW)!]) {
       for (const word of ['tick', 'heartbeat', 'cron', 'ledger', 'tenant', 'payload']) assert.ok(!new RegExp(`\\b${word}\\b`, 'i').test(ribbon.caption), `${word} in "${ribbon.caption}"`)
     }
+  })
+})
+
+describe('ribbonOfHealth: when there is something honest to draw', () => {
+  it('draws nothing for a running clock whose ledger is empty: an empty hour would say "did not run" about a clock that may be running', () => {
+    assert.equal(ribbonOfHealth({ ticks: [], ledger_last_start_at: null }, NOW), null)
+    assert.equal(ribbonOfHealth({ ticks: [] }, NOW), null)
+  })
+
+  it('draws an empty hour, and says so, when the ledger knows a start that is older than the hour: the clock really did not run in it', () => {
+    const ribbon = ribbonOfHealth({ ticks: [], ledger_last_start_at: '2026-12-30T03:10:00Z' }, NOW)!
+    assert.equal(count(ribbon.slots, 'empty'), 60)
+    assert.equal(ribbon.caption, 'Did not run in the last hour.')
+  })
+
+  it('draws the starts it was given', () => {
+    const ribbon = ribbonOfHealth({ ticks: everyMinute('ok'), ledger_last_start_at: run(0).at }, NOW)!
+    assert.equal(ribbon.caption, 'Ran 60 times in the last hour.')
   })
 })

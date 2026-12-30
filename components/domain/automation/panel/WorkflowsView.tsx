@@ -59,6 +59,8 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
   const { filters, clear } = control
   const list = useWorkflowList(module, filters)
   const refused = list.phase === 'error' && list.error?.forbidden === true
+  // A 403 that came from a proxy's error page (the server's own code never answered) is a failure to read, not a refusal: it is retried, and it does not say "ask an administrator".
+  const refusedForReal = refused && list.error?.noAnswer !== true
   useEffect(() => {
     if (refused) onRefused?.()
   }, [refused, onRefused])
@@ -68,7 +70,7 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
   const [drawer, setDrawer] = useState<AutomationRow | null>(null)
   const [builder, setBuilder] = useState<{ id: number | null; key: number; template: RegistryTemplate | null } | null>(null)
   /** What the person did last that ended in a sentence. `focus`: the sentence stands where a button was (the ready-made card that was pressed), so it takes the focus. */
-  const [saved, setSaved] = useState<{ text: string; focus: boolean } | null>(null)
+  const [saved, setSaved] = useState<{ text: string; focus: boolean; tone?: 'success' | 'caution' } | null>(null)
   const returnFocus = useReturnFocus()
   // The summary row: what is on, paused and a draft, read again whenever the list is. Shown once there is a workflow to count, so an empty list is not four zeros.
   const counts = useWorkflowCounts(module, list.phase === 'ready' ? list.reloads + 1 : 0)
@@ -132,7 +134,7 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
 
       <WorkflowsToolbar control={control} moduleFixed={module !== null} filtered={filtered} bare={nothingYet} refreshing={list.refreshing} onNew={() => openBuilder(null)} onRefresh={list.reload} />
 
-      {saved && <Notice tone="success" focusOnShow={saved.focus}>{saved.text}</Notice>}
+      {saved && <Notice tone={saved.tone ?? 'success'} focusOnShow={saved.focus}>{saved.text}</Notice>}
       {actions.pageNotice && (
         <Notice tone={actions.pageNotice.tone}>
           <span className="min-w-0 break-words">{actions.pageNotice.text}</span>
@@ -152,9 +154,9 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
         </div>
       )}
 
-      {list.phase === 'error' && list.error?.forbidden && <NoAccess title="You cannot see these workflows" reason={list.error.message} />}
+      {list.phase === 'error' && refusedForReal && <NoAccess title="You cannot see these workflows" reason={list.error!.message} />}
 
-      {list.phase === 'error' && list.error && !list.error.forbidden && (
+      {list.phase === 'error' && list.error && !refusedForReal && (
         <ErrorState
           className="py-10"
           title="The workflows could not be loaded"
@@ -172,11 +174,17 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
 
       {nothingYet && (
         <ReadyMadePanel
+          module={module}
+          allowedScopes={allowedScopes}
           onSwitchedOn={({ template }) => {
             setSaved({ text: `Switched on: ${template.title}. It is in your list now, and you can pause it at any time.`, focus: true })
             list.reload()
           }}
-          onUnknown={list.reload}
+          onUnknown={(sentence) => {
+            // Said above the list, not in a card: when the list is read again and shows a row, the cards are gone and a card's sentence with them.
+            setSaved({ text: sentence, focus: false, tone: 'caution' })
+            list.reload()
+          }}
           onCustomise={(template) => openBuilder(null, template)}
           onOpenDraft={(id) => openBuilder(id)}
           fallback={(
@@ -268,7 +276,8 @@ export function WorkflowsView({ module, control, allowedScopes, history, onRefus
           onSaved={({ activated }) => {
             setBuilder(null)
             returnFocus.restore()
-            setSaved({ text: activated ? 'Saved, and switched on.' : 'Saved.', focus: false })
+            // A workflow made from a ready-made card ("Change it first"): the card that was pressed goes with the empty list, so the sentence takes the focus.
+            setSaved({ text: activated ? 'Saved, and switched on.' : 'Saved.', focus: builder.template !== null })
             list.reload()
           }}
         />

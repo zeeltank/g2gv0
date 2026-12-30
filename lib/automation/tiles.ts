@@ -65,19 +65,27 @@ export function workflowTiles(counts: WorkflowCounts): Tile[] {
   ]
 }
 
-/** The four tiles of the System jobs screen, from the rows the page already holds. */
-export function jobTiles(payload: Pick<SchedulerPayload, 'tasks' | 'summary'>): Tile[] {
+/**
+ * The four tiles of the System jobs screen, from the rows the page already holds. A figure the server could not know is a dash with a sentence, never a zero: no run is recorded
+ * when the server keeps no record of runs (`ledger_installed` false), so "Failed last run: 0" would say something nobody knows; and an older server that does not report holds
+ * cannot say how many jobs are held.
+ */
+export function jobTiles(payload: Pick<SchedulerPayload, 'tasks' | 'summary'> & Partial<Pick<SchedulerPayload, 'ledger_installed'>>): Tile[] {
   const total = payload.tasks.length
   const held = heldCount(payload)
   const off = payload.tasks.filter((task) => task.disabled_here).length
   // A job that is both held and switched off here is counted once, so the two parts are only named separately when they do not overlap.
   const notRunning = payload.tasks.filter((task) => task.disabled_here || task.held === true).length
   const failing = payload.summary.failing
-  const heldHint = notRunning === 0
-    ? 'None'
-    : held > 0 && off > 0
-      ? (notRunning === held + off ? `${formatCount(held)} held, ${formatCount(off)} off for you` : 'Held, or switched off for your organisation')
-      : held > 0 ? 'Held until the server person releases them' : 'Switched off for your organisation'
+  const heldKnown = payload.summary.held !== undefined || payload.tasks.some((task) => task.held !== undefined)
+  const runsKnown = payload.ledger_installed !== false
+  const heldHint = !heldKnown
+    ? (off === 0 ? 'Held jobs are not reported by this server' : 'Switched off for your organisation; held jobs are not reported by this server')
+    : notRunning === 0
+      ? 'None'
+      : held > 0 && off > 0
+        ? (notRunning === held + off ? `${formatCount(held)} held, ${formatCount(off)} off for you` : 'Held, or switched off for your organisation')
+        : held > 0 ? 'Held until the server person releases them' : 'Switched off for your organisation'
 
   return [
     { id: 'jobs', label: 'Jobs', value: figure(total), hint: 'The system runs these by itself', tone: 'neutral' },
@@ -85,16 +93,16 @@ export function jobTiles(payload: Pick<SchedulerPayload, 'tasks' | 'summary'>): 
     {
       id: 'held',
       label: 'Held or off',
-      value: figure(notRunning),
+      value: figure(heldKnown || notRunning > 0 ? notRunning : null),
       hint: heldHint,
       tone: notRunning > 0 ? 'warning' : 'neutral',
     },
     {
       id: 'failed',
       label: 'Failed last run',
-      value: figure(failing),
-      hint: failing === 0 ? 'None' : 'Look at these first',
-      tone: failing > 0 ? 'bad' : 'neutral',
+      value: figure(runsKnown ? failing : null),
+      hint: !runsKnown ? 'Last runs are not recorded yet' : failing === 0 ? 'None' : 'Look at these first',
+      tone: runsKnown && failing > 0 ? 'bad' : 'neutral',
     },
   ]
 }

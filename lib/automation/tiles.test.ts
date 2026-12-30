@@ -61,6 +61,25 @@ describe('jobTiles', () => {
     assert.equal(byId(tiles, 'failed').hint, 'Look at these first')
   })
 
+  it('draws a dash, never a zero, for what the server cannot know: no failed-run count when it keeps no record of runs, no held count from a server that does not report holds', () => {
+    const noRecord = jobTiles(schedulerPayload([LEAVE, ESTATE], { ledger_installed: false }))
+    assert.equal(byId(noRecord, 'failed').value, '–')
+    assert.equal(byId(noRecord, 'failed').hint, 'Last runs are not recorded yet')
+    assert.equal(byId(noRecord, 'failed').tone, 'neutral', 'a count nobody has read must not look like a problem')
+    assert.equal(byId(noRecord, 'jobs').value, '2', 'the rest of the row is unaffected')
+
+    // A server that reports no holds at all: no `held` in the summary and none on any row.
+    const plain = (task: ReturnType<typeof scheduledTask>) => { const { held: _held, ...rest } = task; return rest as typeof task }
+    const base = schedulerPayload([plain(LEAVE), plain(ESTATE)])
+    const { held: _drop, ...summaryWithoutHeld } = base.summary
+    const old = jobTiles({ ...base, summary: summaryWithoutHeld })
+    assert.equal(byId(old, 'held').value, '–')
+    assert.equal(byId(old, 'held').hint, 'Held jobs are not reported by this server')
+    const oldAndOff = jobTiles({ ...base, summary: summaryWithoutHeld, tasks: [plain(LEAVE), { ...plain(scheduledTask({ key: 'a:b' })), disabled_here: true }] })
+    assert.equal(byId(oldAndOff, 'held').value, '1', 'what IS known (one switched off) is still said')
+    assert.ok(byId(oldAndOff, 'held').hint!.includes('held jobs are not reported'))
+  })
+
   it('is calm when everything is switched on and nothing failed', () => {
     const tiles = jobTiles(schedulerPayload([LEAVE, ESTATE]))
     assert.deepEqual(tiles.map((t) => t.value), ['2', '2', '0', '0'])
