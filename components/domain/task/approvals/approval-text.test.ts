@@ -26,6 +26,9 @@ describe('signedLine', () => {
     assert.equal(signedLine({ approved_by_name: null }, null, '8 Dec'), 'Approved 8 Dec')
     assert.equal(signedLine({}, null, ''), 'Approved')
   })
+  it('tells an approval by the agent from one by the person', () => {
+    assert.equal(signedLine({ approved_by_name: 'Ritu Shah', approve_remarks: 'AI agent: the note shows the work' }, null, '8 Dec'), 'Approved by AI agent for Ritu Shah, 8 Dec')
+  })
   it('says "you, just now" for a row signed on this screen', () => {
     assert.equal(signedLine({ approved_by_name: 'Ritu Shah' }, 'approved', '9 Dec'), 'Approved by you, just now')
   })

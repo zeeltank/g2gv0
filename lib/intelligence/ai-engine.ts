@@ -169,6 +169,8 @@ export interface DailyAgent {
   on: boolean
   last_at: string | null
   last_status: string | null
+  /** Records as the last run read them. */
+  tables?: import('./ai-task').RecordTable[]
   answer: string
 }
 
