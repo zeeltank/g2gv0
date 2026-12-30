@@ -13,9 +13,25 @@ import type { AgentChoice } from '@/lib/intelligence/ai-engine'
 export function AgentChoicePanel({ choice, busy, onUse, onNew }: { choice: AgentChoice; busy: boolean; onUse: (key: string) => void; onNew: () => void }) {
   return (
     <section className="space-y-3 rounded-xl border bg-card p-5 text-sm" data-testid="agent-choice">
+      {choice.understanding && (
+        <div className="rounded-lg border bg-muted/40 p-3" data-testid="understanding">
+          <p className="text-base font-semibold">This is what I understood</p>
+          <p className="mt-1">{choice.understanding.goal}</p>
+          {choice.understanding.output.length > 0 && (
+            <>
+              <p className="mt-2 text-xs font-medium">You will get</p>
+              <ol className="list-decimal pl-5 text-xs text-muted-foreground">
+                {choice.understanding.output.map((o) => <li key={o}>{o}</li>)}
+              </ol>
+            </>
+          )}
+          {choice.understanding.reads.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Reads: {choice.understanding.reads.join(', ')}</p>}
+          <p className="text-xs text-muted-foreground">Changes: {choice.understanding.changes}. Not what you meant? Press New request and say it again.</p>
+        </div>
+      )}
       <div>
-        <p className="text-base font-semibold">Agents that can already do this</p>
-        <p className="text-xs text-muted-foreground">Pick one and the work is given to it. Nothing is changed without asking you first. If none fits, make a new agent.</p>
+        <p className="text-base font-semibold">{choice.agents.length > 0 ? 'Agents that can already do this' : 'No existing agent fits this yet'}</p>
+        <p className="text-xs text-muted-foreground">Nothing is changed without asking you first.</p>
       </div>
       <ul className="space-y-2">
         {choice.agents.map((a) => (
@@ -42,7 +58,7 @@ export function AgentChoicePanel({ choice, busy, onUse, onNew }: { choice: Agent
         ))}
       </ul>
       <button type="button" disabled={busy} onClick={onNew} className="inline-flex items-center gap-1.5 rounded-md border border-dashed px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50">
-        <Plus className="size-3.5" /> None of these fit — make a new agent for this
+        <Plus className="size-3.5" /> {choice.agents.length > 0 ? 'None of these fit — do it with a new agent' : 'Yes, do this with a new agent'}
       </button>
     </section>
   )

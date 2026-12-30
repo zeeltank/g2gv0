@@ -217,6 +217,8 @@ export interface AgentOption {
 
 export interface AgentChoice {
   requirement: string
+  /** What the engine understood, shown before anything is done. */
+  understanding?: { goal: string; output: string[]; reads: string[]; changes: string }
   agents: AgentOption[]
 }
 
