@@ -10,7 +10,7 @@ import type { FindingTask, FindingTaskItems, FindingTasksApi } from '../../servi
 import type { ComposerProps } from '../../components/domain/intelligence/needs-your-attention'
 import { fakeIntelligenceService } from './fake-service'
 import { insight, insightsData, META } from './fixtures'
-import { FINDING_TASK_ACCESS_LINK, NO_TASK_RIGHT_SENTENCE } from './task-right'
+import { TASK_CREATE_ACCESS_LINK, NO_TASK_RIGHT_SENTENCE } from '../task/create-right'
 
 /**
  * "Needs your attention" (30 Dec 2026): the card on the dashboard, in a fake browser with the Intelligence API and the task lookup replaced by fakes, and the Assign Task form replaced by one
@@ -69,7 +69,7 @@ function menuOf(options: { myTasks?: boolean; dashboardAdd?: boolean }) {
   if (options.myTasks) children.push({ id: 211, label: 'My Tasks', icon: null, access_link: '/module/task-management/my-tasks', page_type: 'page', sort_order: 1, parent_id: 210, children: [] })
   if (options.dashboardAdd !== undefined) {
     children.push({
-      id: 212, label: 'Task Management Dashboard', icon: null, access_link: FINDING_TASK_ACCESS_LINK, page_type: 'page', sort_order: 2, parent_id: 210,
+      id: 212, label: 'Task Management Dashboard', icon: null, access_link: TASK_CREATE_ACCESS_LINK, page_type: 'page', sort_order: 2, parent_id: 210,
       can_view: 1, can_add: options.dashboardAdd ? 1 : 0, can_edit: 0, can_delete: 0, children: [],
     })
   }

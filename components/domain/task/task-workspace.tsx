@@ -31,6 +31,7 @@ import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { OngoingBadge } from './ongoing-badge'
 import { PriorityBadge } from './priority-badge'
 import { PriorityLabelsProvider } from './priority-labels'
+import { useMayCreateTask } from './use-may-create-task'
 import { isPausedStatus } from '@/lib/task/overdue'
 import { dueBadge } from './task-detail/date-utils'
 import { DueChip } from './task-detail/properties-list'
@@ -127,6 +128,8 @@ export function TaskWorkspace() {
   const [message, setMessage] = useState('')
   const [selected, setSelected] = useState<Selection | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  // "Assign Task" and "Assign" on a backlog item create a task: Role and Permissions decides who is offered them (lib/task/create-right.ts).
+  const mayCreate = useMayCreateTask()
   const [reload, setReload] = useState(0)
   const [rejecting, setRejecting] = useState<WorkspaceTask | null>(null)
   const [rejectBusy, setRejectBusy] = useState(false)
@@ -389,7 +392,7 @@ export function TaskWorkspace() {
         <Button variant="outline" onClick={() => { setTab('backlog'); setBacklogOpenAdd(true); setBacklogAdd((n) => n + 1) }}>
           <ListChecks className="mr-2 size-4" />Add to Backlog
         </Button>
-        <Button onClick={() => setCreateOpen(true)}><Plus className="mr-2 size-4" />Assign Task</Button>
+        {mayCreate && <Button onClick={() => setCreateOpen(true)}><Plus className="mr-2 size-4" />Assign Task</Button>}
       </div>
     </div>
     {message && <div role="status" className="rounded-xl border border-success/30 bg-success/5 p-3 text-sm text-success">{message}</div>}
@@ -495,7 +498,7 @@ export function TaskWorkspace() {
       <div className="pt-4">
         {/* Its own data: the task filters above do not apply to it, so they are not shown here. */}
         <div className="rounded-2xl border bg-card p-4">
-          <BacklogBoard key={backlogAdd} projectId={null} autoOpenAdd={backlogOpenAdd} onAssign={(item) => setPromoting(item)} onCountChange={setBacklogCount} />
+          <BacklogBoard key={backlogAdd} projectId={null} autoOpenAdd={backlogOpenAdd} onAssign={mayCreate ? (item) => setPromoting(item) : undefined} onCountChange={setBacklogCount} />
         </div>
       </div>
     </TabPanel>

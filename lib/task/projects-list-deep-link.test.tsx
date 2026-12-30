@@ -51,14 +51,20 @@ async function screen(search: string) {
   const { ProjectsListView } = await import('../../components/domain/task/projects-list-view')
   // The Timeline view (`?view=timeline`) is the Gantt, which reads and writes its own settings through the app router.
   const router = await routerHarness(search, '/module/task-management/projects-and-workstreams')
-  await k.render(router.wrap(k.h(ProjectsListView)))
+  // The project page asks who may create a task (use-may-create-task.ts), which needs the signed-in person and a query client, as the app root gives every screen. `require`, as the screen kit does: the page
+  // must read the very context object this file provides.
+  const load = createRequire(import.meta.url)
+  const { AuthContext } = load('../../components/auth/gtg-auth') as typeof import('../../components/auth/gtg-auth')
+  const { QueryClient, QueryClientProvider } = load('@tanstack/react-query') as typeof import('@tanstack/react-query')
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  await k.render(router.wrap(k.h(QueryClientProvider, { client }, k.h(AuthContext.Provider, { value: { user: null } as never }, k.h(ProjectsListView)))))
   await k.tick(120)
 
   /** The project pages that were opened: every project whose workstreams the page asked for. */
   const opened = () => [...new Set(calls.filter((c) => /\/task-management\/projects\/\d+\/workstreams$/.test(c.path)).map((c) => /projects\/(\d+)\//.exec(c.path)![1]))]
   const records = (id: string) => calls.filter((c) => c.method === 'GET' && c.path.endsWith(`/task-management/projects/${id}`)).length
   const cards = () => k.all('h3').map((heading) => heading.textContent)
-  return { k, calls, opened, records, cards, address: () => `${k.w.location.pathname}${k.w.location.search}`, restore: () => { globalThis.fetch = original } }
+  return { k, calls, opened, records, cards, address: () => `${k.w.location.pathname}${k.w.location.search}`, restore: () => { globalThis.fetch = original; client.clear() } }
 }
 
 describe('?project= on the Projects screen', () => {

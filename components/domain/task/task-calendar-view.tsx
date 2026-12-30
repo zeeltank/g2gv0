@@ -17,6 +17,7 @@ import { useAuth } from '@/components/auth/gtg-auth'
 import { taskService } from '@/services/task'
 import type { CalendarEntry, CalendarEntryKind, TaskStatusOption, WorkspaceScope, WorkspaceTask } from '@/types/task-management'
 import { CreateTaskModal } from './create-task-modal'
+import { useMayCreateTask } from './use-may-create-task'
 import { SelfTaskEntryModal } from './self-task-entry-modal'
 import { CreateEventModal } from './create-event-modal'
 import { EventDetailsDrawer } from './event-details-drawer'
@@ -141,6 +142,8 @@ export function TaskCalendarView() {
   const viewerId = getLaravelContext().userId
   const { user } = useAuth()
   const isAdmin = user?.role === 'administrator'
+  // "Assign Task" creates a task for somebody else: Role and Permissions decides who is offered it (lib/task/create-right.ts). "Add Task" (always for oneself) is not it.
+  const mayCreate = useMayCreateTask()
 
   const range = useMemo(() => {
     if (view === 'day') return { from: startOfDay(month), to: startOfDay(month) }
@@ -625,9 +628,11 @@ export function TaskCalendarView() {
             always self-assigned; this opens the same unchanged
             assign-to-someone-else form Task Management itself uses
             (locked-in #5). Visible here, not tucked into the overflow menu. */}
-        <Button variant="outline" onClick={() => setAssignTaskOpen(true)}>
-          <UserPlus className="mr-2 size-4" />Assign Task
-        </Button>
+        {mayCreate && (
+          <Button variant="outline" onClick={() => setAssignTaskOpen(true)}>
+            <UserPlus className="mr-2 size-4" />Assign Task
+          </Button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon" aria-label="More actions" className="relative">

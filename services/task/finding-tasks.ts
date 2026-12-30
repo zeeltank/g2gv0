@@ -12,6 +12,10 @@
  */
 
 import { apiClient } from '@/services/core'
+import { readCanCreate } from './create-right'
+
+// The server's word on who may create a task is read in one place (services/task/create-right.ts); this lookup carries the same word.
+export { readCanCreate }
 
 /** The task a finding already has, as the server describes it. `status` is the server's own word (PENDING, IN-PROGRESS, ON HOLD, COMPLETED). */
 export interface FindingTask {
@@ -76,12 +80,6 @@ export function readFindingTasks(body: unknown, asked: readonly string[]): Findi
   }
 
   return out
-}
-
-/** The server's word on whether this person may create a task from a finding: only a real boolean counts (not 1, not "1", not a missing field, which is an older server). */
-export function readCanCreate(body: unknown): boolean | null {
-  const flag = (body as Envelope | null)?.data?.can_create
-  return typeof flag === 'boolean' ? flag : null
 }
 
 /** The most findings one request may ask about. The server refuses more with a 422 (FindingTasksController::MAX_FINGERPRINTS), so a longer list is asked in parts, never as one long request. */
