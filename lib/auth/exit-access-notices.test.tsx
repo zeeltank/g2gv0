@@ -173,6 +173,9 @@ describe('the My HR page', () => {
     })
     mock.method(myHrService, 'getPayslips', async () => ({ status: 1, data: [] }))
     mock.method(myHrService, 'getPayBreakdown', async () => ({ status: 1, data: { months: [], years: [] } }))
+    // A person who has left also gets "Documents filed for you" on this page: its one read is answered here, so that this page never reaches for a network (lib/hrms/filed-documents-page.test.tsx pins the card).
+    const { accountService } = await import('../../services/account')
+    mock.method(accountService, 'documents', async () => ({ status: 200, data: [], document_types: { personnel: {}, organization: {} } }))
 
     const MyHrPage = (await import('../../components/domain/hrms/hrit/my-hr/page')).default
     await k.render(router.wrap(await authWrap(k, k.h(MyHrPage)) as never))

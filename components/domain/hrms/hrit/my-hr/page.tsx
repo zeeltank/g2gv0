@@ -4,7 +4,6 @@ import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CalendarDays, Clock, Wallet } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/error-state'
@@ -15,6 +14,8 @@ import { myHrService, type MyHrSummary, type MyPayslip } from '@/services/hrms/m
 import { MyPayBreakdown } from './components/MyPayBreakdown'
 import { MyDocuments } from './components/MyDocuments'
 import { FormerEmployeeNotice } from './components/FormerEmployeeNotice'
+import { ButtonUnlessLeft, useHasLeft } from './components/AfterLeaving'
+import { FiledDocuments } from './components/FiledDocuments'
 
 /**
  * My HR — the employee's own view of themselves. F-130.
@@ -53,6 +54,7 @@ export default function MyHrPage() {
 function MyHrPageBody() {
   const { user, isLoading: authLoading } = useAuth()
   const router = useRouter()
+  const left = useHasLeft()
 
   const [summary, setSummary] = React.useState<MyHrSummary | null>(null)
   const [payslips, setPayslips] = React.useState<MyPayslip[]>([])
@@ -153,7 +155,7 @@ function MyHrPageBody() {
           already a good screen with punch in/out and the employee's own history;
           a second, thinner copy of it here would be the worse kind of "rich".
         */}
-        <Button
+        <ButtonUnlessLeft
           size="sm"
           variant="outline"
           onClick={() =>
@@ -162,7 +164,7 @@ function MyHrPageBody() {
         >
           <Clock className="mr-2 size-4" />
           My attendance
-        </Button>
+        </ButtonUnlessLeft>
       </header>
 
       {/* The three numbers somebody opens this page to see. */}
@@ -277,7 +279,7 @@ function MyHrPageBody() {
       <Card className="rounded-2xl">
         <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 pb-3">
           <CardTitle className="text-lg font-bold">My leave balance</CardTitle>
-          <Button
+          <ButtonUnlessLeft
             size="sm"
             variant="outline"
             onClick={() =>
@@ -285,7 +287,7 @@ function MyHrPageBody() {
             }
           >
             Apply for leave
-          </Button>
+          </ButtonUnlessLeft>
         </CardHeader>
         <CardContent>
           {(summary?.leave_balances ?? []).length === 0 ? (
@@ -336,6 +338,9 @@ function MyHrPageBody() {
         payslipError={payslipError}
         onRetry={load}
       />
+
+      {/* What is filed on the record of a person who has left: they cannot reach Settings > Profile, where everybody else finds it. */}
+      {left && <FiledDocuments context={getLaravelContext(user)} />}
 
       {/*
         The two documents an employee previously had to ask HR for - and that
