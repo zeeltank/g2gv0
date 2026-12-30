@@ -15,6 +15,7 @@ import { competencyApprovalService, competencyRequestsToDecide, type CompetencyF
 import { CommandCenterView, type DashboardDecisionsProps } from './cm-command-center-view'
 import { RecordReadersOnly } from './record-readers-only'
 import { CapabilityWorkflowsPanel } from './capability-workflows-panel'
+import { ConnectedCourselessTop } from './cm-courseless-top'
 
 const ALL = 'all'
 
@@ -130,6 +131,7 @@ function CommandCenterScreen() {
       }}
       decisions={decisions}
       levelWords={levelWords}
+      courseless={<ConnectedCourselessTop onAdded={retry} />}
     />
   )
 }

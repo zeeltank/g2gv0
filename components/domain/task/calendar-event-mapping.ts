@@ -1,5 +1,6 @@
-import { addDays, addMinutes, format, isBefore, isSameDay, startOfDay } from 'date-fns'
+import { addDays, addMinutes, format, isSameDay } from 'date-fns'
 import type { EventInput } from '@fullcalendar/core'
+import { isTaskOverdue } from '@/lib/task/overdue'
 import { isOngoing } from '@/lib/task/task-kind'
 import type { CalendarEntry, CalendarEntryKind, WorkspaceTask } from '@/types/task-management'
 
@@ -99,10 +100,9 @@ export function mapTaskToEvent(
   const span = taskSpan(task)
   if (!span) return null
 
-  // ON HOLD stays immune to "overdue" - a task paused on purpose shouldn't
-  // read as late just because its due date has since passed under it.
+  // The one overdue rule (lib/task/overdue.ts): finished and paused (ON HOLD) tasks are never late, and neither is a task with no due date - a planned start alone is not a deadline.
   const completed = task.status === 'COMPLETED'
-  const overdue = !completed && task.status !== 'ON HOLD' && isBefore(startOfDay(span.end), startOfDay(new Date()))
+  const overdue = isTaskOverdue(task.status, task.due_date)
   const cardStatus: CalendarGridExtendedProps['cardStatus'] = completed ? 'completed' : overdue ? 'overdue' : 'pending'
   const project = task.project || null
   // WHO, never which project (locked-in) - a task is colored by its

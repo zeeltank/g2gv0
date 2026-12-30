@@ -21,6 +21,7 @@
  * is the way (the "Equivalent" exception of SC 2.5.8), and `handles` are null so no zone is offered that cannot be hit.
  */
 
+import { isFinishedStatus, isPausedStatus } from '../task/overdue'
 import { civilFromDays, diffDays, formatShort, formatSpan, parseDay, type Day } from './dates'
 import {
   eventMoveability,
@@ -299,9 +300,9 @@ function anchorsOf(geometry: Geometry, top: number, rowHeight: number): Anchors 
   }
 }
 
-/** Whether a task shown with these dates is overdue, by the rule the Task Calendar draws with: not finished, not on hold, and its last day before today. */
+/** Whether a task shown with these dates is overdue, by the one overdue rule (lib/task/overdue.ts): not finished, not paused, and its last day before today. A window with no due day is never late. */
 export function isOverdueOn(status: string, window: DateWindow, today: Day): boolean {
-  if (isCompleted(status) || status.trim().toUpperCase() === 'ON HOLD') return false
+  if (isFinishedStatus(status) || isPausedStatus(status)) return false
   const span = windowSpan(window)
   return span !== null && span.end < today
 }

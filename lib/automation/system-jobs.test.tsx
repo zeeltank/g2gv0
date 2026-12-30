@@ -361,6 +361,44 @@ describe('System jobs: switching off, switching on and running now', () => {
     assert.ok(m.text().includes('Switched off for this organisation.'), 'expected: m.text().includes(Switched off for this organisation.)')
   })
 
+  it('keeps two jobs that share one command apart: both are drawn, one React key each, and what is said about one is not said about the other', async () => {
+    // The knowledge-graph load for leave and for payroll is `kg:ingest-hr-activity` twice (routes/console.php); only the catalogue key tells them apart. Before, both rows had one
+    // key: React warned ("two children with the same key") and a notice, or an open editor, appeared on both.
+    const leave = task({ key: 'kg:ingest-hr-activity', command: 'kg:ingest-hr-activity', task_key: 'kg.ingest_hr_activity_leave', label: 'Load leave activity' })
+    const payroll = task({ key: 'kg:ingest-hr-activity', command: 'kg:ingest-hr-activity', task_key: 'kg.ingest_hr_activity_payroll', label: 'Load payroll activity' })
+    const warned: string[] = []
+    const original = console.error
+    console.error = (...args: unknown[]) => { warned.push(args.map(String).join(' ')); }
+    try {
+      const m = await open({ jobs: payload([leave, payroll]) })
+      const rows = m.k.all('li[data-job="kg:ingest-hr-activity"]')
+      assert.equal(rows.length, 2, 'both jobs are drawn')
+      await m.press(m.button('Switch off', rows[0]))
+      await m.press(m.button('Switch off', m.alertDialog()!))
+      assert.deepEqual(saves(m).map((c) => c.body), [{ task_key: 'kg.ingest_hr_activity_leave', disabled: true }])
+      const after = m.k.all('li[data-job="kg:ingest-hr-activity"]')
+      assert.ok((after[0].textContent ?? '').includes('Switched off for this organisation.'), 'said on the job it was about')
+      assert.ok(!(after[1].textContent ?? '').includes('Switched off for this organisation.'), 'and not on the other')
+    } finally {
+      console.error = original
+    }
+    assert.deepEqual(warned.filter((line) => /same key|unique "key"|Keys should be unique/i.test(line)), [], 'React did not warn about a repeated key')
+  })
+
+  it('keeps two jobs that share one command apart even when the catalogue describes neither (22 of the 41 real jobs have no catalogue key): the schedule tells them apart', async () => {
+    const at = (expression: string) => task({ key: 'kg:ingest-hr-activity', command: 'kg:ingest-hr-activity', task_key: null, label: null, module: null, expression, shipped_expression: expression, tenant_scoped: false })
+    const warned: string[] = []
+    const original = console.error
+    console.error = (...args: unknown[]) => { warned.push(args.map(String).join(' ')) }
+    try {
+      const m = await open({ jobs: payload([at('25 3 * * *'), at('35 3 * * *')]) })
+      assert.equal(m.k.all('li[data-job="kg:ingest-hr-activity"]').length, 2, 'both jobs are drawn')
+    } finally {
+      console.error = original
+    }
+    assert.deepEqual(warned.filter((line) => /same key|Keys should be unique/i.test(line)), [], 'React did not warn about a repeated key')
+  })
+
   it('switches a job back on without asking, by going back to the shipped schedule, and says so when it had its own', async () => {
     const off = task({ disabled_here: true, overridden: true, expression: '30 6 * * *', next_run_at: null })
     const m = await open({ jobs: payload([off]) })
@@ -382,7 +420,7 @@ describe('System jobs: switching off, switching on and running now', () => {
     assert.deepEqual(runs(m).map((c) => c.body), [{ task_key: 'readiness.recompute' }])
     const text = job(m, 'readiness:recompute').textContent!
     assert.ok(text.includes('It ran and finished without a problem.'), 'expected: text.includes(It ran and finished without a problem.)')
-    assert.ok(text.includes('What it printed'), 'expected: text.includes(What it printed)')
+    assert.ok(text.includes('What it said'), 'expected: text.includes(What it said)')
     assert.ok(text.includes('Recalculated 120 people.'), 'expected: text.includes(Recalculated 120 people.)')
   })
 
@@ -457,6 +495,15 @@ describe('System jobs: loading, error and details', () => {
     assert.ok(m.text().includes('Something went wrong on our side.'), 'expected: m.text().includes(Something went wrong on our side.)')
     await m.press(m.button('Try again'))
     assert.ok(job(m, 'readiness:recompute'), 'expected: job(m, readiness:recompute)')
+  })
+
+  it('says a refusal as a calm note: who it is for, who to ask, nothing to retry and nothing red', async () => {
+    const m = await open({ answers: { 'GET /scheduler/tasks': failure(403, 'Your role does not have access to this screen.') } })
+    assert.ok(m.text().includes('System jobs are for administrators'), 'expected: m.text().includes(System jobs are for administrators)')
+    assert.ok(m.text().includes('Your role does not have access to this screen. Ask an administrator if you need access.'), 'the server\'s sentence, then who to ask')
+    assert.ok(!m.text().includes('could not be loaded'), 'a refusal is not a failure')
+    assert.equal(m.button('Try again'), null, 'trying again cannot help')
+    assert.equal(m.k.all('[class*="destructive"]').length, 0, 'nothing is drawn as an error')
   })
 
   it('says "Sign in again" when the session has ended', async () => {

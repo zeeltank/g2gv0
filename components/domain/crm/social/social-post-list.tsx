@@ -16,7 +16,7 @@ import type { SocialPost, SocialStatusCounts, SocialViewer } from '@/services/so
 import { STATUS_META, STATUS_ORDER } from './social-platform'
 import { SocialListRow } from './social-list-row'
 
-/** One tab per status. "Publishing" lasts seconds, so its tab appears only while a post is in it (or while it is the chosen one). */
+/** One tab per status, "Removed" last. "Publishing" lasts seconds, so its tab appears only while a post is in it (or while it is the chosen one). */
 function tabsFor(counts: SocialStatusCounts | null, chosen: StatusTab): { value: StatusTab; label: string }[] {
   return [
     { value: '' as StatusTab, label: 'All' },
@@ -104,7 +104,8 @@ export function SocialPostList(props: Props) {
       <div className="-mx-1 overflow-x-auto border-b border-border px-1" role="group" aria-label="Filter by status">
         <div className="flex min-w-max gap-1">
           {tabsFor(counts, filters.tab).map((tab) => {
-            const count = counts ? (tab.value === '' ? counts.all : counts[tab.value]) : null
+            // An older server sends no count for Removed: it reads as none.
+            const count = counts ? (tab.value === '' ? counts.all : (counts[tab.value] ?? 0)) : null
             const active = filters.tab === tab.value
             return (
               <button

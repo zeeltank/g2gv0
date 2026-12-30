@@ -12,7 +12,8 @@ import { fetchScheduledTasks, runTaskNow, saveScheduleOverride, type CronFields,
 import { fetchPlatformRegistry, type PlatformRegistryPayload } from '@/lib/platform/workflow'
 import { isDecentralizedModule, MODULE_LABEL } from '@/lib/platform/access-links'
 import { errorInfo, type ErrorInfo } from '@/lib/automation/errors'
-import { heldCount, jobsSummaryLine, jobTitle } from '@/lib/automation/jobs'
+import { heldCount, jobRowId, jobsSummaryLine, jobTitle } from '@/lib/automation/jobs'
+import { jobTiles } from '@/lib/automation/tiles'
 import { withModuleHref } from '@/lib/automation/links'
 import { clockOffset, serverNow } from '@/lib/automation/server-clock'
 import { runJobQuestion, switchOffJobQuestion } from '@/lib/automation/questions'
@@ -20,6 +21,8 @@ import { formatCount } from '@/lib/automation/words'
 import { BUTTON_TOUCH } from './look'
 import { JobRow, type JobNotice } from './JobRow'
 import { Notice, SignInAgain } from './Notice'
+import { NoAccess } from './NoAccess'
+import { SummaryTiles } from './SummaryTiles'
 
 /**
  * What `SchedulerController` refuses with is a sentence in the MESSAGE ("This task is on hold, so it was not run. ...") and only a short label on the field ("On hold."), so a
@@ -110,15 +113,15 @@ export function SystemJobsView({ moduleKey }: { moduleKey: string | null }) {
     const key = task.task_key
     if (!task.disabled_here && !(await confirm({ ...switchOffJobQuestion(jobTitle(task)), tone: 'default' }))) return
     setSaving(key)
-    say(task.key, null)
+    say(jobRowId(task), null)
     try {
       // Switching on RESETS instead of writing "not disabled": no row means "follow the schedule the system ships", which is what somebody switching a job back on wants.
       // Writing a row with today's expression would freeze it, so a later improvement to the shipped schedule would never reach this organisation.
       await saveScheduleOverride(task.disabled_here ? { task_key: key, reset: true } : { task_key: key, disabled: true })
-      say(task.key, { tone: 'success', text: task.disabled_here ? 'Switched on for this organisation.' : 'Switched off for this organisation.' })
+      say(jobRowId(task), { tone: 'success', text: task.disabled_here ? 'Switched on for this organisation.' : 'Switched off for this organisation.' })
       reload()
     } catch (cause) {
-      say(task.key, { tone: 'error', text: errorInfo(cause, 'The change could not be saved. Check your connection and try again.', WRITE).message })
+      say(jobRowId(task), { tone: 'error', text: errorInfo(cause, 'The change could not be saved. Check your connection and try again.', WRITE).message })
     } finally {
       setSaving(null)
     }
@@ -129,14 +132,14 @@ export function SystemJobsView({ moduleKey }: { moduleKey: string | null }) {
     const key = task.task_key
     if (!(await confirm({ ...runJobQuestion(jobTitle(task)), tone: 'default' }))) return
     setRunning(key)
-    say(task.key, null)
-    setResults((current) => { const next = { ...current }; delete next[task.key]; return next })
+    say(jobRowId(task), null)
+    setResults((current) => { const next = { ...current }; delete next[jobRowId(task)]; return next })
     try {
       const result = await runTaskNow(key)
-      setResults((current) => ({ ...current, [task.key]: result }))
+      setResults((current) => ({ ...current, [jobRowId(task)]: result }))
       reload()
     } catch (cause) {
-      say(task.key, { tone: 'error', text: errorInfo(cause, 'It could not be run. Check your connection and try again.', WRITE).message })
+      say(jobRowId(task), { tone: 'error', text: errorInfo(cause, 'It could not be run. Check your connection and try again.', WRITE).message })
     } finally {
       setRunning(null)
     }
@@ -149,7 +152,7 @@ export function SystemJobsView({ moduleKey }: { moduleKey: string | null }) {
     try {
       await saveScheduleOverride({ task_key: task.task_key, schedule: boxes })
       setEditing(null)
-      say(task.key, { tone: 'success', text: 'Schedule saved for this organisation.' })
+      say(jobRowId(task), { tone: 'success', text: 'Schedule saved for this organisation.' })
       reload()
     } catch (cause) {
       setScheduleError(errorInfo(cause, 'The schedule could not be saved. Check your connection and try again.', WRITE).message)
@@ -165,7 +168,7 @@ export function SystemJobsView({ moduleKey }: { moduleKey: string | null }) {
     try {
       await saveScheduleOverride({ task_key: task.task_key, reset: true })
       setEditing(null)
-      say(task.key, { tone: 'success', text: 'Back on the schedule the system ships with.' })
+      say(jobRowId(task), { tone: 'success', text: 'Back on the schedule the system ships with.' })
       reload()
     } catch (cause) {
       setScheduleError(errorInfo(cause, 'It could not go back to the shipped schedule. Check your connection and try again.', WRITE).message)
@@ -190,7 +193,9 @@ export function SystemJobsView({ moduleKey }: { moduleKey: string | null }) {
         </div>
       )}
 
-      {!loaded && error && (
+      {!loaded && error?.forbidden && <NoAccess title="System jobs are for administrators" reason={error.message} />}
+
+      {!loaded && error && !error.forbidden && (
         <ErrorState
           className="py-10"
           title="The system jobs could not be loaded"
@@ -208,8 +213,11 @@ export function SystemJobsView({ moduleKey }: { moduleKey: string | null }) {
 
       {data && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-foreground">{jobsSummaryLine({ total: data.summary.total, failing: data.summary.failing, held: heldCount(data) })}</p>
+          <SummaryTiles label="System job figures" tiles={jobTiles(data)} />
+
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {/* The tiles say it in figures; the same facts as one sentence stay for a screen reader, which hears the figures as a list and the sentence as the summary. */}
+            <p className="sr-only">{jobsSummaryLine({ total: data.summary.total, failing: data.summary.failing, held: heldCount(data) })}</p>
             <Button type="button" variant="ghost" size="sm" className={BUTTON_TOUCH} disabled={refreshing} onClick={reload} aria-label="Refresh the system jobs">
               <RefreshCw className={`size-4${refreshing ? ' animate-spin motion-reduce:animate-none' : ''}`} strokeWidth={1.5} aria-hidden="true" />
               Refresh
@@ -237,37 +245,39 @@ export function SystemJobsView({ moduleKey }: { moduleKey: string | null }) {
               {moduleKey ? 'Nothing is scheduled for this module yet.' : 'The server has no jobs scheduled.'}
             </p>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-4">
               {groupsOf(data.tasks, loaded.modules).map((group) => (
                 // The heading exists only in the list of all jobs; in the narrowed list there is nothing for the section to be labelled by (the list inside it says "System jobs").
-                <section key={group.key} aria-labelledby={moduleKey === null ? `jobs-${group.key}` : undefined} className="space-y-2">
+                // Each module's jobs are one card with a strip on top that names the module and counts its jobs: the way the K12 Scheduler groups its tasks.
+                <section key={group.key} aria-labelledby={moduleKey === null ? `jobs-${group.key}` : undefined} className="overflow-hidden rounded-xl border border-border bg-card">
                   {moduleKey === null && (
-                    <h3 id={`jobs-${group.key}`} className="text-sm font-medium text-foreground">
+                    <h3 id={`jobs-${group.key}`} className="flex flex-wrap items-baseline gap-x-2 border-b border-border bg-muted/50 px-4 py-2 text-sm font-medium text-foreground">
                       {group.key === '_none'
                         ? 'Not described by the system'
                         : isDecentralizedModule(group.key)
-                          // Only a module with a screen of its own can be narrowed to; a link to any other would lead back to this same list.
-                          ? <Link href={withModuleHref(pathname, new URLSearchParams(searchParams.toString()), group.key)} className="underline underline-offset-4 hover:text-muted-foreground">{moduleLabel(group.key, loaded.modules)}</Link>
+                          // Only a module with a screen of its own can be narrowed to; a link to any other would lead back to this same list. At least 40 px tall on a phone.
+                          ? <Link href={withModuleHref(pathname, new URLSearchParams(searchParams.toString()), group.key)} className="-my-2 inline-flex min-h-10 items-center underline underline-offset-4 hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:min-h-8">{moduleLabel(group.key, loaded.modules)}</Link>
                           : moduleLabel(group.key, loaded.modules)}
-                      <span className="font-normal text-muted-foreground"> ({formatCount(group.tasks.length)})</span>
+                      {/* The space is in the text, not only in the gap: the heading's name for a screen reader is "HRMS (1)", not "HRMS(1)". */}
+                      <span className="font-normal text-muted-foreground">{' '}({formatCount(group.tasks.length)})</span>
                     </h3>
                   )}
-                  <ul aria-label={moduleKey === null ? undefined : 'System jobs'} className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+                  <ul aria-label={moduleKey === null ? undefined : 'System jobs'} className="divide-y divide-border">
                     {group.tasks.map((task) => (
                       <JobRow
-                        key={task.key}
+                        key={jobRowId(task)}
                         task={task}
                         now={now}
                         headingLevel={moduleKey === null ? 4 : 3}
-                        editing={editing === task.key}
+                        editing={editing === jobRowId(task)}
                         saving={saving !== null && saving === task.task_key}
                         running={running !== null && running === task.task_key}
-                        result={results[task.key]}
-                        notice={notices[task.key]}
-                        scheduleError={editing === task.key ? scheduleError : null}
+                        result={results[jobRowId(task)]}
+                        notice={notices[jobRowId(task)]}
+                        scheduleError={editing === jobRowId(task) ? scheduleError : null}
                         onToggle={(clicked) => void toggle(clicked)}
                         onRun={(clicked) => void runNow(clicked)}
-                        onEdit={(clicked) => { setScheduleError(null); setEditing(clicked.key) }}
+                        onEdit={(clicked) => { setScheduleError(null); setEditing(jobRowId(clicked)) }}
                         onCancelEdit={() => { setEditing(null); setScheduleError(null) }}
                         onSave={(clicked, boxes) => void save(clicked, boxes)}
                         onReset={(clicked) => void reset(clicked)}
@@ -279,7 +289,7 @@ export function SystemJobsView({ moduleKey }: { moduleKey: string | null }) {
             </div>
           )}
 
-          <section aria-labelledby="jobs-queue" className="space-y-2 rounded-lg border border-border bg-card p-4">
+          <section aria-labelledby="jobs-queue" className="space-y-2 rounded-xl border border-border bg-card p-4">
             <h3 id="jobs-queue" className="text-sm font-medium text-foreground">Background work waiting</h3>
             <p className="text-xs text-muted-foreground">These counts are for the whole installation, not only this organisation: the records they come from carry no organisation.</p>
             <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">

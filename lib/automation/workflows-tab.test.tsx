@@ -41,7 +41,9 @@ async function open(world: World, search = '', moduleKey: 'lms' | null = null, s
   return m
 }
 
-const listCalls = (m: Awaited<ReturnType<typeof open>>) => m.calls.filter((c) => c.method === 'GET' && c.path === '/automations')
+/** The reads of the LIST. The three one-row reads that fill the summary row (`limit=1`, one per status) are counted by `figureCalls`, not here. */
+const listCalls = (m: Awaited<ReturnType<typeof open>>) => m.calls.filter((c) => c.method === 'GET' && c.path === '/automations' && c.query.get('limit') !== '1')
+const figureCalls = (m: Awaited<ReturnType<typeof open>>) => m.calls.filter((c) => c.method === 'GET' && c.path === '/automations' && c.query.get('limit') === '1')
 const settle = async (m: Awaited<ReturnType<typeof open>>) => { await m.k.tick(30); await m.k.tick(30) }
 
 describe('Workflows tab: the list', () => {
@@ -375,6 +377,15 @@ describe('Workflows tab: loading, empty, error and no match', () => {
     await m.press(m.button('Try again'))
     assert.equal(m.rows().length, 1)
     assert.ok(!m.text().includes('The workflows could not be loaded'))
+  })
+
+  it('says a refusal as a calm note with nothing to retry, and offers no ready-made workflow to someone who may not see any', async () => {
+    const m = await open({ automations: [ACTIVE], answers: { 'GET /automations': failure(403, 'You may not look at workflows.') } })
+    assert.ok(m.text().includes('You cannot see these workflows'), 'expected: m.text().includes(You cannot see these workflows)')
+    assert.ok(m.text().includes('You may not look at workflows. Ask an administrator if you need access.'), 'the server\'s sentence, then who to ask')
+    assert.ok(!m.text().includes('could not be loaded'), 'a refusal is not a failure')
+    assert.equal(m.button('Try again'), null, 'trying again cannot help')
+    assert.ok(!m.text().includes('Start from a ready-made workflow'), 'no invitation for someone who is refused')
   })
 
   it('says "Sign in again", not "Try again", when the session has ended', async () => {

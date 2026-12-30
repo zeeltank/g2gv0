@@ -83,6 +83,10 @@ export type DirectoryEmployeeDetail = DirectoryEmployee & {
   bank_name: string | null
   branch_name: string | null
   qualification: string | null
+  /** The step of the organisation's grade ladder this person holds (a `ReferenceData.grades` code), or null. Sent to HR and administrators only; absent on an older server. */
+  grade_code?: string | null
+  /** What the person's grade row says when it names no step of the ladder ("Senior"), or null. */
+  grade_text?: string | null
   /** What the person is on (a shift, own hours, or not set), from the roster writer. Added by the shift/schedule merge; absent on an older server. */
   schedule_summary?: ScheduleSummaryData
 } & Record<WorkingDay, number>
@@ -103,6 +107,9 @@ export type ScheduleEntry = {
   in_time: string | null
   out_time: string | null
 }
+
+/** One step of the organisation's grade ladder (Master Setup > Designations and grades): `code` is what is sent, `grade` is what people read, `designation` goes with it. */
+export type GradeStep = { code: string; grade: string; designation: string | null }
 
 export type ReferenceData = {
   /**
@@ -129,6 +136,8 @@ export type ReferenceData = {
   job_roles: { id: number; name: string; department_id: number | null; category: string | null }[]
   user_profiles: { id: number; name: string }[]
   levels_of_responsibility: { id: number; level: number; guiding_phrase: string | null }[]
+  /** The organisation's grade ladder, for the Grade select: HR and administrators only, empty when it has none, absent on an older server. */
+  grades?: GradeStep[]
   managers: { id: number; first_name: string | null; last_name: string | null; employee_no: string | null }[]
   next_employee_no: string
   default_schedule: ScheduleEntry[]
@@ -174,6 +183,8 @@ export type CreateEmployeeResult = {
   invite_error: string | null
   /** Legacy key, kept for older callers. True only for a real send now. */
   invite_sent: boolean
+  /** False only when a grade was sent and could not be saved (the person exists either way). Absent on an older server. */
+  grade_saved?: boolean
 }
 
 export type EmployeeFilters = {

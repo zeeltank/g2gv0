@@ -23,6 +23,7 @@ import { ActivityTab } from './activity-tab'
 import { formatDay } from './date-utils'
 import { ExtensionTab } from './extension-tab'
 import { FilesTab } from './files-tab'
+import { isPausedStatus } from '@/lib/task/overdue'
 import { DueChip, PropertiesList } from './properties-list'
 import { PriorityLabelsGate } from '../priority-labels'
 import { StatusControl, type StatusMenuView } from './status-control'
@@ -247,7 +248,7 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
                 }}
               />
             )}
-            {task && <DueChip due={task.due_date} finished={finished} ongoing={controls?.ongoing} />}
+            {task && <DueChip due={task.due_date} finished={finished} paused={isPausedStatus(task.status)} ongoing={controls?.ongoing} />}
             {/* The way to ask for a new due date, where a late task is noticed - not only under the tabs. */}
             {task && canRequestExtension && (
               <Button variant="outline" size="xs" onClick={askForMoreTime}>

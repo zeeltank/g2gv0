@@ -7,7 +7,7 @@ import { formatWhen } from '@/components/domain/crm/social/social-platform'
 import type { PrimaryKind } from './composer-actions'
 
 export type ResultTone = 'success' | 'warning' | 'error' | 'info'
-export type TrackState = 'waiting' | 'sending' | 'live' | 'failed' | 'check'
+export type TrackState = 'waiting' | 'sending' | 'live' | 'failed' | 'check' | 'removed'
 /** What the person can do about a failed account. */
 export type TrackFix = 'connectors' | 'media' | 'text' | 'later' | 'look' | null
 
@@ -51,7 +51,7 @@ export function failureAdvice(code: SocialErrorCode | null): { text: string; fix
   }
 }
 
-const STATE: Record<SocialTarget['status'], TrackState> = { pending: 'waiting', publishing: 'sending', published: 'live', failed: 'failed', needs_check: 'check' }
+const STATE: Record<SocialTarget['status'], TrackState> = { pending: 'waiting', publishing: 'sending', published: 'live', failed: 'failed', needs_check: 'check', removed: 'removed' }
 
 export function trackOf(target: SocialTarget): ResultTrack {
   const state = STATE[target.status]
@@ -59,6 +59,8 @@ export function trackOf(target: SocialTarget): ResultTrack {
   switch (state) {
     case 'live':
       return { ...base, text: 'Live' }
+    case 'removed':
+      return { ...base, text: 'Deleted from the account' }
     case 'sending':
       return { ...base, text: 'Being sent now' }
     case 'waiting':

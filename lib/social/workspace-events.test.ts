@@ -64,7 +64,7 @@ describe('the history of a post in plain sentences', () => {
 
   it('has words for every action the server can record', () => {
     const actions = ['created', 'edited', 'submitted', 'approved', 'rejected', 'planned', 'scheduled', 'unscheduled', 'publish_now', 'publish_started', 'published', 'failed', 'retry', 'retry_later',
-      'needs_check', 'approval_invalidated', 'confirmed_published', 'confirmed_not_published', 'duplicated']
+      'needs_check', 'approval_invalidated', 'confirmed_published', 'confirmed_not_published', 'duplicated', 'removed', 'remove_failed', 'edited_remote', 'remote_text_changed', 'edit_remote_failed']
     for (const action of actions) {
       const [line] = lines([event(action, { target_id: 4 })])
       assert.ok(line.sentence.length > 8, action)

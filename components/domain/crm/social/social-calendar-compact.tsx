@@ -23,6 +23,7 @@ const DOT: Record<ChipAppearance, string> = {
   published: 'bg-success',
   failed: 'bg-destructive',
   needs_check: 'bg-warning',
+  removed: 'bg-muted-foreground/50',
 }
 
 interface Props {

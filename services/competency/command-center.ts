@@ -5,6 +5,7 @@
  *   GET  /competency/command-center          - full dashboard payload
  *   GET  /competency/command-center/calendar - dated things for the calendar (from, to, same filters and team view)
  *   GET  /competency/command-center/analytics - the figures behind the charts (ratings by month, rating levels, what falls due by month; same filters and team view)
+ *   GET  /competency/command-center/courseless-top - the competencies people are below target on that have no working course, ranked (the whole organisation; no filter)
  *   GET  /competency/command-center/filters  - the filter dropdowns (departments, job roles, Centers)
  *
  * Every call carries the standard Laravel context (token, sub_institute_id,
@@ -286,6 +287,35 @@ export interface CommandCenterAnalytics {
 }
 
 /* ------------------------------------------------------------------ *
+ * Competencies without a course (the Dashboard's "Add a course" list)
+ * ------------------------------------------------------------------ */
+
+/** One competency that people are below target on and that no working course covers. A competency nobody is below target on is never in the list. */
+export interface CourselessCompetency {
+  competency_id: number
+  name: string
+  /** The highest level any job role needs; null when no role states one. */
+  required: number | null
+  /** At least one job role needs it as a mandatory requirement. */
+  mandatory: boolean
+  /** Measured people below the level their role needs. */
+  people_below: number
+  people_unmeasured: number
+  worst_gap: number
+  /** Live job roles of the organisation that list it as a requirement. */
+  roles_needing: number
+}
+
+export interface CourselessTop {
+  /** The top of the list, most people below first (a mandatory requirement before an optional one with the same number). */
+  rows: CourselessCompetency[]
+  /** Every competency of the organisation that has no working course, with or without a gap. */
+  total_without_course: number
+  /** Of those, how many somebody is below target on: the length of the list before it was cut. */
+  without_course_with_gap: number
+}
+
+/* ------------------------------------------------------------------ *
  * Filters
  * ------------------------------------------------------------------ */
 
@@ -396,6 +426,16 @@ export const competencyCommandCenterService = {
     apiClient.get<CompetencyApiResponse<CommandCenterAnalytics>>(
       '/competency/command-center/analytics',
       withLaravelParams(context, { ...filterParams(filters), ...viewParams(view) }),
+    ),
+
+  /**
+   * The competencies people are below target on that have no working course, ranked. It covers the whole organisation (a course for a competency helps everybody, so no filter applies).
+   * A server without this route answers 404, and the Dashboard then says the list is not available yet instead of failing.
+   */
+  getCourselessTop: (context: LaravelContext) =>
+    apiClient.get<CompetencyApiResponse<CourselessTop>>(
+      '/competency/command-center/courseless-top',
+      withLaravelParams(context),
     ),
 
   getFilters: (context: LaravelContext) =>

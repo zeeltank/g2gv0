@@ -5,19 +5,22 @@
  * words, where each account stands (the delivery tracks), what is possible next, and the history. It is opened by clicking a post anywhere, and the post is always read fresh from the
  * server first: an approval covers exactly the words that were read, so the screen must not act on a copy that may be old.
  */
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Lock } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/error-state'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import type { LaravelContext } from '@/lib/laravel-context'
 import { timeSentence } from '@/lib/social/calendar-model'
+import { removeConfirm, removedMessage } from '@/lib/social/remote-actions'
 import { drawerOffer, sentMessage } from '@/lib/social/workspace-actions'
 import { socialService, type SocialAccount, type SocialCalendarItem, type SocialPost, type SocialTarget, type SocialViewer } from '@/services/social'
 import { SocialDrawerFooter, SocialDrawerNextStep, type ConfirmSpec } from './social-drawer-actions'
 import { SocialDrawerContent } from './social-drawer-content'
 import { SocialDrawerHistory } from './social-drawer-history'
+import { SocialDrawerLiveEdit } from './social-drawer-live'
 import { useDrawerPost } from './social-drawer-state'
 import { SocialDrawerTrack } from './social-drawer-track'
 import { StatusChip, formatWhen, postTime } from './social-platform'
@@ -51,6 +54,8 @@ function asPost(preview: Props['preview']): SocialPost | null {
 export function SocialPostDrawer({ postId, preview, context, viewer, accounts, now, onClose, onChanged, onEdit, onDuplicate, onNotify, restoreFocus }: Props) {
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null)
   const body = useRef<HTMLDivElement>(null)
+  const problem = useRef<HTMLParagraphElement>(null)
+  const returnFocus = useReturnFocus()
   const notify = useCallback((message: string) => onNotify(message, 'success'), [onNotify])
   const gone = useCallback(() => {
     onNotify('That post no longer exists.', 'error')
@@ -61,6 +66,16 @@ export function SocialPostDrawer({ postId, preview, context, viewer, accounts, n
   const post = fresh ? state.post : asPost(preview)
   const { busy, run } = state
 
+  // A refusal is shown at the top of the body: bring it into view, whichever account's button the person pressed further down.
+  useEffect(() => {
+    if (state.actionError) problem.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [state.actionError])
+
+  // Every question remembers the button that asked it (the one with focus when no button is given), so Cancel and Escape put focus back there.
+  const ask = (spec: ConfirmSpec, opener?: Element | null) => {
+    returnFocus.remember(opener)
+    setConfirm(spec)
+  }
   const retry = (target: SocialTarget) => {
     if (post) void run(() => socialService.retry(context, post.id, target.id), (sent) => sentMessage(sent, 'Trying again.'), 'The account could not be tried again.')
   }
@@ -70,16 +85,25 @@ export function SocialPostDrawer({ postId, preview, context, viewer, accounts, n
       void run(() => socialService.resolve(context, post.id, target.id, result), 'Marked as live.', 'That could not be saved.')
       return
     }
-    setConfirm({
+    ask({
       title: 'It is not on the account?',
       description: 'If it is in fact there, trying again will post it a second time. Only say no after you have looked.',
       label: 'I checked, it is not there',
       run: () => void run(() => socialService.resolve(context, post.id, target.id, { result: 'not_published', confirm: true }), 'Marked as not posted. You can try again.', 'That could not be saved.'),
     })
   }
+  const askRemove = (target: SocialTarget, opener: Element | null) => {
+    if (!post) return
+    // The account's button goes away once the post is deleted from it, so on success focus moves to the drawer's body instead of being lost.
+    ask({
+      ...removeConfirm(target),
+      tone: 'destructive',
+      run: () => void run(() => socialService.removeTarget(context, post.id, target.id), removedMessage(target), 'The post could not be deleted from the account.').then((done) => { if (done) body.current?.focus() }),
+    }, opener)
+  }
   const askDelete = () => {
     if (!post) return
-    setConfirm({
+    ask({
       title: 'Delete this post?',
       description: 'It and its history are removed for good.',
       label: 'Delete',
@@ -137,14 +161,16 @@ export function SocialPostDrawer({ postId, preview, context, viewer, accounts, n
               <SocialDrawerContent post={post} />
 
               {state.actionError && (
-                <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-foreground">{state.actionError}</p>
+                <p ref={problem} role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-foreground">{state.actionError}</p>
               )}
 
               {fresh ? (
-                <SocialDrawerNextStep key={`${post.id}-${post.status}-${post.scheduled_for}-${post.planned_for}`} post={post} viewer={viewer} context={context} now={now} busy={busy} run={run} ask={setConfirm} />
+                <SocialDrawerNextStep key={`${post.id}-${post.status}-${post.scheduled_for}-${post.planned_for}`} post={post} viewer={viewer} context={context} now={now} busy={busy} run={run} ask={ask} />
               ) : (
                 <div className="space-y-2" aria-hidden="true"><Skeleton className="h-4 w-40" /><Skeleton className="h-9 w-56" /></div>
               )}
+
+              {fresh && offer?.editLive && <SocialDrawerLiveEdit key={post.id} post={post} accounts={accounts} context={context} busy={busy} run={run} />}
 
               <section aria-label="Where it goes" className="space-y-3">
                 <h3 className="text-sm font-semibold text-foreground">Where it goes</h3>
@@ -163,6 +189,7 @@ export function SocialPostDrawer({ postId, preview, context, viewer, accounts, n
                         now={now}
                         onEdit={offer?.edit ? () => onEdit(post) : null}
                         onRetry={retry}
+                        onRemove={askRemove}
                         onResolve={resolve}
                       />
                     ))}
@@ -191,6 +218,7 @@ export function SocialPostDrawer({ postId, preview, context, viewer, accounts, n
             confirmLabel={confirm.label}
             tone={confirm.tone}
             busy={busy}
+            onCloseAutoFocus={returnFocus.onCloseAutoFocus}
             onConfirm={() => { const spec = confirm; setConfirm(null); spec.run() }}
           />
         )}

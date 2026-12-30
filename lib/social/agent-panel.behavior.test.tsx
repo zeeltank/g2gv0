@@ -827,7 +827,7 @@ describe('the agent screen: the fixes of the review', () => {
 
 // ── the workspace's question ──────────────────────────────────────────────────
 
-const COUNTS = { all: 0, draft: 0, pending_approval: 0, approved: 0, scheduled: 0, publishing: 0, published: 0, failed: 0, needs_check: 0 }
+const COUNTS = { all: 0, draft: 0, pending_approval: 0, approved: 0, scheduled: 0, publishing: 0, published: 0, failed: 0, needs_check: 0, removed: 0 }
 
 async function openWorkspace(agent: 'on' | 'off' | 'fails', screenKind: 'laptop' | 'phone' = 'laptop') {
   window.localStorage.clear()

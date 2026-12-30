@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Toast } from '@/components/ui/toast'
 import { PageTabs, TabPanel, type PageTab } from '@/components/shared/scaffolds/page-tabs'
+import { DutyLinksView } from './duty-links/duty-links-view'
 import { getLaravelContext } from '@/lib/laravel-context'
 import { columnCountText, dueDisplay, pickOngoing, pickQuick, workloadBar } from '@/lib/task/ongoing-display'
 import { adjustCounts, patchRow, stripApprovalKeys } from '@/lib/task/approvals'
@@ -30,6 +31,7 @@ import { MyTaskDetailsDrawer } from './my-task-details-drawer'
 import { OngoingBadge } from './ongoing-badge'
 import { PriorityBadge } from './priority-badge'
 import { PriorityLabelsProvider } from './priority-labels'
+import { isPausedStatus } from '@/lib/task/overdue'
 import { dueBadge } from './task-detail/date-utils'
 import { DueChip } from './task-detail/properties-list'
 import { TaskReminderToast } from './task-reminder-toast'
@@ -69,8 +71,8 @@ const EMPTY_SUMMARY: WorkspaceSummary = {
  * tabs are only what is shown, each named and counted, and each its own
  * address (`?tab=`), so a link opens the same view.
  */
-type DashTab = 'tasks' | 'approvals' | 'extensions' | 'backlog' | 'analytics'
-const TAB_IDS: readonly DashTab[] = ['tasks', 'approvals', 'extensions', 'backlog', 'analytics']
+type DashTab = 'tasks' | 'approvals' | 'extensions' | 'duty_links' | 'backlog' | 'analytics'
+const TAB_IDS: readonly DashTab[] = ['tasks', 'approvals', 'extensions', 'duty_links', 'backlog', 'analytics']
 
 /** Read once on mount, so a shared link or a reload lands on the same view. Next's own hooks are not used: there is no Suspense boundary above this screen. */
 function readUrl(): { tab: DashTab; layout: DashboardLayout } {
@@ -211,6 +213,7 @@ export function TaskWorkspace() {
     { id: 'tasks', label: 'Tasks', count: summary.active },
     { id: 'approvals', label: 'Approvals', count: summary.pending_review },
     { id: 'extensions', label: 'Extensions', count: summary.extension_pending },
+    { id: 'duty_links', label: 'Duty links' },
     { id: 'backlog', label: 'Backlog', count: backlogCount },
     { id: 'analytics', label: 'Analytics' },
   ]
@@ -480,6 +483,13 @@ export function TaskWorkspace() {
       </div>
     </TabPanel>
 
+    {/* DUTY LINKS (S1, 30 Dec 2026): tasks made without a job-role duty, each with the duty it looks like; a manager approves or skips. Nothing is linked on its own. */}
+    <TabPanel id="duty_links" active={tab} idPrefix="tm-dash">
+      <div className="pt-4">
+        <DutyLinksView onOpenTask={(id) => setSelected({ id, row: null })} />
+      </div>
+    </TabPanel>
+
     {/* BACKLOG -------------------------------------------------------------- */}
     <TabPanel id="backlog" active={tab} idPrefix="tm-dash">
       <div className="pt-4">
@@ -577,7 +587,7 @@ function TaskTable({ tasks, onSelect, onArchive, selectedIds, onToggle, onToggle
     <tbody>{tasks.map((task) => {
       // A responsibility has no due date to be late on: no overdue tint, and "Ongoing" where the date goes.
       const due = dueDisplay(task, formatDueDate, '—')
-      const tone = due.kind === 'date' ? dueBadge(task.due_date, task.status === 'COMPLETED')?.tone : undefined
+      const tone = due.kind === 'date' ? dueBadge(task.due_date, task.status === 'COMPLETED', isPausedStatus(task.status))?.tone : undefined
       return <tr key={task.id} className={`border-b last:border-0 hover:bg-muted/30 ${selectedIds.has(task.id) ? 'bg-primary/5' : tone === 'overdue' ? 'bg-destructive/[0.03]' : ''}`}>
         <td className="px-4 py-4"><input type="checkbox" checked={selectedIds.has(task.id)} onChange={() => onToggle(task.id)} aria-label={`Select ${task.title}`} /></td>
         <td className="px-3 py-4 sm:px-6">
@@ -599,7 +609,7 @@ function TaskTable({ tasks, onSelect, onArchive, selectedIds, onToggle, onToggle
         <td className="px-3 py-4 sm:px-5"><StatusBadge status={task.status} label={statusText(task)} /></td>
         <td className={`${wide} whitespace-nowrap px-5 py-4`}><div className="space-y-1">
           {due.kind === 'ongoing' ? <OngoingBadge /> : <div className="tabular-nums">{due.text}</div>}
-          {['overdue', 'soon'].includes(tone ?? '') && <DueChip due={task.due_date} finished={task.status === 'COMPLETED'} />}
+          {['overdue', 'soon'].includes(tone ?? '') && <DueChip due={task.due_date} finished={task.status === 'COMPLETED'} paused={isPausedStatus(task.status)} />}
         </div></td>
         <td className={`${wide} px-6 py-4`}><div className="flex justify-end gap-1"><Button variant="ghost" size="icon" title="View task" aria-label={`View ${task.title}`} onClick={() => onSelect(task)}><Eye className="size-4" /></Button><Button variant="ghost" size="icon" title="Archive task" aria-label={`Archive ${task.title}`} onClick={() => void onArchive(task)}><Archive className="size-4 text-destructive" /></Button></div></td>
       </tr>

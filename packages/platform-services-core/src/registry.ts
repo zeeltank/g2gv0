@@ -85,7 +85,7 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     name: 'Workflows',
     section: 'services',
     icon: 'Workflow',
-    purpose: 'Decide who signs a request off and, in Sales & Marketing, what happens on its own when something changes.',
+    purpose: 'Set up work that happens by itself, decide who signs a request off, and see what ran.',
     whyCentral:
       'Four modules have each grown their own approval model, so "who signs this off" is answered in four shapes and can be asked in none.',
     todayInG2g:
@@ -107,7 +107,7 @@ export const PLATFORM_SERVICES: readonly PlatformService[] = [
     name: 'Schedules',
     section: 'services',
     icon: 'CalendarClock',
-    purpose: 'See what the platform runs on a timer, when it last ran, and what failed.',
+    purpose: 'The jobs the system runs by itself: when each last ran, what failed, and whether the clock that starts them is healthy.',
     whyCentral:
       'Six commands drain the event store, recompute gates and escalate approvals. Nothing in the product shows that they exist, so a stalled one is invisible until somebody notices the symptom.',
     todayInG2g:

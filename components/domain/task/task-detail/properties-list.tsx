@@ -13,6 +13,7 @@ import type { MyTask, RecurrenceRule, WorkspaceTask } from '@/types/task-managem
 import { OngoingBadge } from '../ongoing-badge'
 import { PriorityBadge } from '../priority-badge'
 import { RecurrenceRulePicker } from '../recurrence-rule-picker'
+import { isPausedStatus } from '@/lib/task/overdue'
 import { dueBadge, formatDay, formatDayShort, relativeTime, type DueTone } from './date-utils'
 
 const TONE_CLASS: Record<DueTone, string> = {
@@ -23,9 +24,9 @@ const TONE_CLASS: Record<DueTone, string> = {
 }
 
 /** "Overdue 3d" / "Due in 2d" / "Done" / "Ongoing". The words carry the meaning; the colour only backs them up. A responsibility is never overdue and never done by the person. */
-export function DueChip({ due, finished, ongoing = false, className }: { due: string | null; finished: boolean; ongoing?: boolean; className?: string }) {
+export function DueChip({ due, finished, paused = false, ongoing = false, className }: { due: string | null; finished: boolean; paused?: boolean; ongoing?: boolean; className?: string }) {
   if (ongoing) return <OngoingBadge className={className} />
-  const badge = dueBadge(due, finished)
+  const badge = dueBadge(due, finished, paused)
   if (!badge) return null
   return (
     <span className={cn('inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium leading-none', TONE_CLASS[badge.tone], className)}>
@@ -122,7 +123,7 @@ export function PropertiesList({
                 ? <>{formatDayShort(start)} <span aria-hidden="true">→</span><span className="sr-only">to</span> {formatDay(task.due_date, 'No due date')}</>
                 : formatDay(task.due_date, 'No due date')}
             </p>
-            <DueChip due={task.due_date} finished={finished} />
+            <DueChip due={task.due_date} finished={finished} paused={isPausedStatus(task.status)} />
           </div>
         )}
       </Row>

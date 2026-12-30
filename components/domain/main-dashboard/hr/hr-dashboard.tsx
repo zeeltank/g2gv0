@@ -37,7 +37,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { KPICard } from '@/components/shared/business'
-import { ContextualInsights } from '@/components/domain/intelligence'
 import { chartStatusColors } from '@/lib/chart-colors'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -398,7 +397,7 @@ export function HrDashboard() {
             ))}
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1.6fr)_minmax(0,1.2fr)]">
+      <section className="grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1.6fr)]">
         <Widget title="Action Center">
           <div className="space-y-2">
             {summaryLoading
@@ -452,12 +451,6 @@ export function HrDashboard() {
           <div className="text-center">
             <SectionLink to={link('attendance')}>View Attendance Dashboard</SectionLink>
           </div>
-        </Widget>
-
-        <Widget title="Intelligence" action={<Badge variant="navy">New</Badge>}>
-          {/* Fed by the Intelligence API (rule-based detectors, evidence and coverage on every item). It fetches on its own, so a slow or refused
-              answer cannot blank the dashboard, and it says plainly when there is nothing to show or not enough data to assess. */}
-          <ContextualInsights surface="hr_dashboard" variant="widget" whenDenied="note" />
         </Widget>
       </section>
 

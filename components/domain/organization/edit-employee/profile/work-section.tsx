@@ -14,7 +14,7 @@ import { DATE_BUTTON, FieldGrid, PlainState, Questions, SaveRow, SectionHead } f
 import type { ProfileDraft } from './use-profile-draft'
 
 /** Where the person works and what they do there: center, department, job role, profile, number, joining date, experience and whether they are active. */
-export function WorkSection({ draft, lists }: { draft: ProfileDraft; lists: Lists }) {
+export function WorkSection({ draft, lists, gradeText = null }: { draft: ProfileDraft; lists: Lists; gradeText?: string | null }) {
   const { form, errors, set } = draft
 
   const listsMissing = lists.departments.length === 0 && lists.roles.length === 0 && lists.userProfiles.length === 0
@@ -30,6 +30,16 @@ export function WorkSection({ draft, lists }: { draft: ProfileDraft; lists: List
   const roleElsewhere = heldRole !== undefined && !roleOptions.some((option) => option.value === heldRole.id)
 
   const profileOptions = useMemo(() => lists.userProfiles.map((profile) => ({ label: profile.name, value: profile.id })), [lists.userProfiles])
+
+  // The grade ladder: one step per grade, "No grade" first. A person whose record holds words that are on no step ("Senior") is shown them, and they are replaced only when a grade is chosen.
+  const offGrade = draft.baseline.grade === '' && gradeText !== null && gradeText !== ''
+  const gradeOptions = useMemo(
+    () => [
+      { label: offGrade ? `Not on your list: ${gradeText}` : 'No grade', value: '' },
+      ...lists.grades.map((step) => ({ label: step.designation ? `${step.grade} · ${step.designation}` : step.grade, value: step.code })),
+    ],
+    [lists.grades, offGrade, gradeText],
+  )
 
   const experienceProblem = draft.changed.includes('total_experience') ? experienceError(form.total_experience) : null
 
@@ -82,6 +92,21 @@ export function WorkSection({ draft, lists }: { draft: ProfileDraft; lists: List
               />
             )}
           </Field>
+
+          {lists.grades.length > 0 && (
+            <Field label="Grade" error={errors.grade} hint={offGrade ? 'Choosing a grade replaces this text.' : undefined}>
+              {(control) => (
+                <Select
+                  id={control.id}
+                  aria-label="Grade"
+                  value={form.grade}
+                  onChange={(value) => set('grade', value)}
+                  placeholder="Choose a grade"
+                  options={gradeOptions}
+                />
+              )}
+            </Field>
+          )}
 
           <Field label="Employee number" hint={EMPLOYEE_NO_HELP_EDIT} error={errors.employee_no}>
             {(control) => <Input {...control} value={form.employee_no} maxLength={50} autoComplete="off" spellCheck={false} onChange={(event) => set('employee_no', event.target.value)} />}

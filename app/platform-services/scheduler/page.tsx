@@ -19,7 +19,7 @@ import { SystemJobsTab } from '../workflow/engine/SystemJobsTab'
 export default function SchedulerPage() {
   return (
     <Suspense fallback={null}>
-      <ServiceShell slug="scheduler">
+      <ServiceShell slug="scheduler" quietHeader>
         <div className="mt-6">
           <SystemJobsTab />
         </div>

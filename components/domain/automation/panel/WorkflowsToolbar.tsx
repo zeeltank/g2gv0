@@ -28,11 +28,16 @@ const AREA_OPTIONS: Array<{ value: string; label: string }> = [
  * mine) are narrower tools: on a phone they sit behind "More filters" (open by itself when one of them is already on, so a narrowed list is never hidden), and from the small
  * breakpoint up they are always shown. Every control has a visible label, and a pressed chip is told apart by its border and a tick as well as by colour.
  */
-export function WorkflowsToolbar({ control, moduleFixed, filtered, refreshing, onNew, onRefresh }: {
+export function WorkflowsToolbar({ control, moduleFixed, filtered, bare = false, refreshing, onNew, onRefresh }: {
   control: FilterControl<WorkflowFilters>
   /** The screen belongs to one module, so there is no area to choose. */
   moduleFixed: boolean
   filtered: boolean
+  /**
+   * Nothing to search or filter yet (no workflow, no filter on): only Refresh and New workflow are drawn, and New workflow steps back to an outline button so the ready-made
+   * "Switch on" below it is the one primary action. Nine controls that cannot do anything would stand between a first-time administrator and that choice.
+   */
+  bare?: boolean
   refreshing: boolean
   onNew: () => void
   onRefresh: () => void
@@ -43,6 +48,21 @@ export function WorkflowsToolbar({ control, moduleFixed, filtered, refreshing, o
   const [openOnPhone, setOpenOnPhone] = useState(advancedOn)
   const advancedId = `${id}-more`
 
+  const refresh = (
+    <Button type="button" variant="ghost" size="sm" className={cn(BUTTON_TOUCH, 'text-muted-foreground')} onClick={onRefresh} disabled={refreshing} aria-label="Refresh the list">
+      <RefreshCw className={cn('size-4', refreshing && 'animate-spin motion-reduce:animate-none')} strokeWidth={1.5} aria-hidden="true" />
+      Refresh
+    </Button>
+  )
+  const create = (
+    <Button type="button" variant={bare ? 'outline' : undefined} className={cn(BUTTON_TOUCH, 'w-full sm:w-auto')} onClick={onNew}>
+      <Plus className="size-4" strokeWidth={1.5} aria-hidden="true" />
+      New workflow
+    </Button>
+  )
+
+  if (bare) return <div className="flex flex-wrap items-center justify-end gap-3">{refresh}{create}</div>
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -50,14 +70,8 @@ export function WorkflowsToolbar({ control, moduleFixed, filtered, refreshing, o
           <ListSearch value={filters.q} onSearch={(q) => change({ q })} placeholder="Search by name…" label="Search workflows" />
         </div>
         <span className="hidden grow sm:block" />
-        <Button type="button" variant="ghost" size="sm" className={cn(BUTTON_TOUCH, 'text-muted-foreground')} onClick={onRefresh} disabled={refreshing} aria-label="Refresh the list">
-          <RefreshCw className={cn('size-4', refreshing && 'animate-spin motion-reduce:animate-none')} strokeWidth={1.5} aria-hidden="true" />
-          Refresh
-        </Button>
-        <Button type="button" className={cn(BUTTON_TOUCH, 'w-full sm:w-auto')} onClick={onNew}>
-          <Plus className="size-4" strokeWidth={1.5} aria-hidden="true" />
-          New workflow
-        </Button>
+        {refresh}
+        {create}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { clockHealth } from './fixtures'
-import { clockDetails, hostLine, PLAIN_PROBLEM } from './clock-words'
+import { clockDetails, hostLine, PLAIN_PROBLEM, rhythmWords } from './clock-words'
 
 const NOW = new Date('2026-12-18T10:30:00Z')
 
@@ -93,5 +93,25 @@ describe('a server that runs the clock', () => {
 
   it('names a server that has no name, instead of starting the sentence with a colon', () => {
     assert.ok(hostLine({ ...host, host: '' }, NOW, null).startsWith('A server: last ran'), 'expected: hostLine({ ...host, host:  }, NOW, null).startsWith(A server: last ran)')
+  })
+})
+
+describe('how often the clock runs, in words', () => {
+  it('says nothing for a server that does not say, so an older server draws what it always drew', () => {
+    assert.equal(rhythmWords({}), null)
+  })
+
+  it('says "Every minute." for a clock that starts every minute', () => {
+    assert.equal(rhythmWords({ rhythm: 'every_minute', cadence_seconds: 60 }), 'Every minute.')
+  })
+
+  it('says how late a slow clock can make a workflow, from its real gap, and never "every 1 minutes"', () => {
+    assert.equal(rhythmWords({ rhythm: 'slow', cadence_seconds: 1800 }), 'Only every 30 minutes, so a workflow can start up to 30 minutes after its time.')
+    assert.equal(rhythmWords({ rhythm: 'slow', cadence_seconds: 120 }), 'Only every 2 minutes, so a workflow can start up to 2 minutes after its time.')
+    assert.equal(rhythmWords({ rhythm: 'slow', cadence_seconds: 91 }), 'Only every 2 minutes, so a workflow can start up to 2 minutes after its time.', 'a gap just over the every-minute line is never "1 minute"')
+  })
+
+  it('says it cannot tell yet when the clock has not run often enough', () => {
+    assert.equal(rhythmWords({ rhythm: 'unknown', cadence_seconds: null }), 'Not known yet: it has not run often enough to tell.')
   })
 })

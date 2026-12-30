@@ -12,6 +12,7 @@ import { TimePicker } from '@/components/ui/time-picker'
 import { addOneHourToClock } from './time-follow'
 import { useSlaDefault } from '@/hooks/use-sla-default'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
+import { DutySuggestions, attachedDutyFor, type DutyAttachment } from './duty-suggestions'
 import { readLaravelSession } from '@/lib/laravel-session'
 import {
   departmentForPrefill,
@@ -87,6 +88,16 @@ interface Props {
    * caller otherwise has no handle on it.
    */
   onCreatedTaskId?: (taskId: string) => void
+  /**
+   * ── SEEDING FROM A FINDING ("Needs your attention" on the dashboard) ──────
+   *
+   * The card opens THIS form for a finding, so there is still one answer to "what does a task consist of". They are seeded together with `initialTitle` / `initialDescription` (mount with a
+   * `key`, as for a backlog item). `initialAssigneeId` is the person it is for, `initialDueDate` a `YYYY-MM-DD` day, and `idempotencyKey` is the key the SERVER made for this finding, this
+   * person and this week: it is sent with the create instead of a random one, so pressing Assign task again gives back the first task. `onCreatedTaskId` (above) says which task was made.
+   */
+  initialAssigneeId?: string
+  initialDueDate?: string
+  idempotencyKey?: string
 }
 interface Employee { id: string; name: string; departmentId?: string; jobRoleId?: string }
 interface JobRole { id: string; name: string; departmentId?: string; employees: Employee[] }
@@ -250,6 +261,7 @@ const DEPENDENCY_TYPES: Array<{ value: DependencyType; label: string }> = [
 export function CreateTaskModal({
   isOpen, onClose, onCreated, editTaskId, onUpdated,
   initialTitle, initialDescription, initialProjectId, initialWorkstreamId, onCreatedTaskId,
+  initialAssigneeId, initialDueDate, idempotencyKey,
 }: Props) {
   const isEdit = Boolean(editTaskId)
   // What the task looked like when the form opened. Kept so save can tell an
@@ -270,6 +282,8 @@ export function CreateTaskModal({
   const [assignees, setAssignees] = useState<string[]>([])
   const [title, setTitle] = useState(''); const [description, setDescription] = useState('')
   const [selectedTaskId, setSelectedTaskId] = useState('')
+  // A duty the person chose for a typed title (S1, 30 Dec 2026): it is sent only while the title and the one assignee are still the ones it was chosen for.
+  const [dutyAttachment, setDutyAttachment] = useState<DutyAttachment | null>(null)
   const [taskSearch, setTaskSearch] = useState('')
   // Title source, and whether a typed title should join the role's library.
   const [titleSource, setTitleSource] = useState<TitleSource>('catalogue')
@@ -318,6 +332,7 @@ export function CreateTaskModal({
     setTitleSource('custom')
     if (initialProjectId) setProjectId(initialProjectId)
     if (initialWorkstreamId) setWorkstreamId(initialWorkstreamId)
+    if (initialAssigneeId) setAssignees([initialAssigneeId])
   }
   /*
    * Seeded for the life of this instance once set — `seed` never changes
@@ -347,7 +362,7 @@ export function CreateTaskModal({
     ? [...offered, { name: priorityPick, label: priorityPick, color: null, hours: null, system: false }]
     : offered
   const priority = priorityChoiceList.some((choice) => choice.name === priorityPick) ? priorityPick : DEFAULT_PRIORITY
-  const [repeatDays, setRepeatDays] = useState('1'); const [dueDate, setDueDate] = useState('')
+  const [repeatDays, setRepeatDays] = useState('1'); const [dueDate, setDueDate] = useState(initialDueDate ?? '')
   // WHETHER THE TASK REPEATS is the person's own choice and nothing else's: `repeatDays` is only the interval, and the autofill below writes it too, so a task must never start
   // repeating because the interval was filled in. The form's repeat choice reads `repeatMode`; `repeatDays` says every how many days once it is on.
   const [repeatMode, setRepeatMode] = useState(false)
@@ -1193,7 +1208,7 @@ export function CreateTaskModal({
     // The tasks are already saved and only their repeat was refused for some: Save tries those again and does not create the tasks a second time.
     if (pendingRepeat.current) { await retryRepeat(); return }
     setSaving(true); setError('')
-    if (!submissionKey.current) submissionKey.current = crypto.randomUUID()
+    if (!submissionKey.current) submissionKey.current = idempotencyKey || crypto.randomUUID()
     try {
       // What the create is sent for the repeat and the date: a task that repeats is made on its START date, and "Repeat until" goes to the rule below (lib/task/create-repeat.ts).
       const send = createFields({ repeatOn, repeatDays, startDate, dueDate })
@@ -1219,7 +1234,7 @@ export function CreateTaskModal({
          * a custom title (line 903) and typing in the search (line 916). So a
          * non-empty value here always means a row the user actually clicked.
          */
-        jobRoleTaskId: titleSource === 'catalogue' ? selectedTaskId : '',
+        jobRoleTaskId: titleSource === 'catalogue' ? selectedTaskId : attachedDutyFor(dutyAttachment, title, assignees),
         idempotencyKey: submissionKey.current,
       })
       if (response.status_code !== undefined && Number(response.status_code) !== 1) throw new Error(response.message || 'Task creation failed.')
@@ -1750,6 +1765,7 @@ export function CreateTaskModal({
        {titleSource === 'custom'
          ? <div className="space-y-2">
              <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Describe the task to be done" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" />
+             {!isEdit && <DutySuggestions title={title} assigneeId={assignees.length === 1 ? assignees[0] : null} attached={dutyAttachment} onAttach={setDutyAttachment} />}
              {/* Promotes a one-off title into the role's library so the next
                  person assigning this role can pick it from the list. */}
              {!isEdit && <label className="flex items-center gap-2 text-xs text-muted-foreground">

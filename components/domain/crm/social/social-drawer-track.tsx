@@ -3,14 +3,16 @@
 /**
  * THE DELIVERY TRACK: the one thing this module does that nothing else in the app does. Every account a post goes to is a small horizontal track, Waiting > Publishing > Live, with the
  * logo and the name of the account, the time, and a link to the live post. When an account did not take the post, the track ends in Failed (or Needs checking), says in plain words
- * what happened, and puts the fix right there: Retry, Renew publishing, Edit, or "open the account and look".
+ * what happened, and puts the fix right there: Retry, Renew publishing, Edit, or "open the account and look". An account where the post is live also holds the one thing that can be done
+ * there: Delete from that network (an administrator, where the network allows it), or the plain reason it cannot be done here.
  */
 import Link from 'next/link'
 import { Fragment, useState } from 'react'
-import { Check, ExternalLink, Loader2, Search, TriangleAlert, X } from 'lucide-react'
+import { Check, ExternalLink, Loader2, Search, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { canRemoveFrom, whyNotSentence } from '@/lib/social/remote-actions'
 import { deliveryCaption, failureAdvice, trackSteps, type StepState, type TrackStep } from '@/lib/social/workspace-actions'
 import type { SocialAccount, SocialPost, SocialTarget } from '@/services/social'
 import { viewLinkLabel } from '@/lib/social/workspace-youtube'
@@ -32,6 +34,8 @@ function StepDot({ step }: { step: TrackStep }) {
       return <span className={cn(base, 'bg-destructive text-destructive-foreground')}><X className="size-3.5" strokeWidth={3} aria-hidden="true" /></span>
     case 'check':
       return <span className={cn(base, 'bg-warning text-warning-foreground')}><Search className="size-3" strokeWidth={3} aria-hidden="true" /></span>
+    case 'removed':
+      return <span className={cn(base, 'bg-muted text-muted-foreground')}><Trash2 className="size-3" aria-hidden="true" /></span>
     default:
       return <span className={cn(base, 'border border-border bg-background')} />
   }
@@ -43,6 +47,7 @@ const LABEL: Record<StepState, string> = {
   upcoming: 'text-muted-foreground',
   failed: cn('font-medium', RED_TEXT),
   check: cn('font-medium', AMBER_TEXT),
+  removed: 'font-medium text-muted-foreground',
 }
 
 /** Waiting > Publishing > Live as a row of three: a dot and a word for each step, joined by a line that fills once the step before it is done. */
@@ -75,10 +80,12 @@ interface Props {
   /** Edit the post (opens the composer); null when the post cannot be edited any more. */
   onEdit: (() => void) | null
   onRetry: (target: SocialTarget) => void
+  /** Ask to delete the post from this account; `opener` is the button, so focus can come back to it. */
+  onRemove: (target: SocialTarget, opener: Element | null) => void
   onResolve: (target: SocialTarget, result: { result: 'published'; permalink: string } | { result: 'not_published' }) => void
 }
 
-export function SocialDrawerTrack({ post, target, accounts, canDecide, busy, now, onEdit, onRetry, onResolve }: Props) {
+export function SocialDrawerTrack({ post, target, accounts, canDecide, busy, now, onEdit, onRetry, onRemove, onResolve }: Props) {
   const [link, setLink] = useState('')
   const steps = trackSteps(target.status)
   const meta = PLATFORM_META[target.platform]
@@ -87,6 +94,8 @@ export function SocialDrawerTrack({ post, target, accounts, canDecide, busy, now
   const trouble = target.status === 'failed' || target.status === 'needs_check'
   const advice = trouble ? failureAdvice(target) : null
   const caption = deliveryCaption(post, target, now)
+  const whyNot = whyNotSentence(target)
+  const removable = canRemoveFrom(target, { canDecide })
 
   return (
     <li className={cn('space-y-3 rounded-lg border bg-card p-3', target.status === 'failed' ? 'border-destructive/40' : target.status === 'needs_check' ? 'border-warning/50' : 'border-border')}>
@@ -104,7 +113,7 @@ export function SocialDrawerTrack({ post, target, accounts, canDecide, busy, now
       {target.status === 'published' ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span>{target.published_at ? `Live since ${formatWhen(target.published_at, { zone: true })}` : 'Live'}</span>
-          {target.permalink && (
+          {target.permalink && !whyNot && (
             <a href={target.permalink} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
               {viewLinkLabel(target.platform)} <ExternalLink className="size-3" aria-hidden="true" />
               <span className="sr-only">(opens in a new tab)</span>
@@ -122,6 +131,27 @@ export function SocialDrawerTrack({ post, target, accounts, canDecide, busy, now
       )}
 
       {!stillConnected && <p className="text-xs text-muted-foreground">This account is no longer connected.</p>}
+
+      {whyNot && (
+        <div className="space-y-2 text-sm">
+          <p className="text-foreground">{whyNot}</p>
+          {target.permalink && (
+            <Button asChild size="lg" variant="outline" className="max-sm:h-11">
+              <a href={target.permalink} target="_blank" rel="noreferrer noopener">
+                Open it <ExternalLink className="size-3.5" aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            </Button>
+          )}
+        </div>
+      )}
+
+      {removable && (
+        <Button type="button" size="lg" variant="outline" className={cn('max-sm:h-11', RED_TEXT, 'hover:text-destructive')} disabled={busy} onClick={(event) => onRemove(target, event.currentTarget)}>
+          <Trash2 className="size-4" aria-hidden="true" />
+          Delete from {platformLabel(target.platform)}
+        </Button>
+      )}
 
       {trouble && advice && (
         <div className="space-y-2.5 text-sm">
