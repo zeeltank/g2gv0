@@ -43,6 +43,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { KPICard } from '@/components/shared/business'
 import { ContextualInsights } from '@/components/domain/intelligence'
+import { showsAttentionCard } from '@/lib/intelligence-center/attention'
 import { chartStatusColors } from '@/lib/chart-colors'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/components/auth/gtg-auth'
@@ -493,8 +494,9 @@ export function MeDashboard() {
         </div>
       </header>
 
-      {/* Intelligence for this person only (self scope is decided by the server from the token). Fetches on its own; shows nothing if not available. */}
-      <ContextualInsights surface="me_dashboard" className="mb-0" />
+      {/* Intelligence for this person only (self scope is decided by the server from the token). Fetches on its own; shows nothing if not available. Drawn for the plain employee only: every other
+          role has the "Needs your attention" card above the dashboard (main-dashboard.tsx), and one Intelligence call for each dashboard is enough. */}
+      {!showsAttentionCard(user?.role) && <ContextualInsights surface="me_dashboard" className="mb-0" />}
 
       {/* ── TILES ──────────────────────────────────────────────────────── */}
       <section className={cn('grid grid-cols-2 gap-4', ongoing !== null ? 'md:grid-cols-4' : 'md:grid-cols-3 xl:grid-cols-6')}>

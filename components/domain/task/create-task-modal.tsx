@@ -88,6 +88,16 @@ interface Props {
    */
   onCreatedTaskId?: (taskId: string) => void
 }
+  /**
+   * ── SEEDING FROM A FINDING ("Needs your attention" on the dashboard) ──────
+   *
+   * The card opens THIS form for a finding, so there is still one answer to "what does a task consist of". They are seeded together with `initialTitle` / `initialDescription` (mount with a
+   * `key`, as for a backlog item). `initialAssigneeId` is the person it is for, `initialDueDate` a `YYYY-MM-DD` day, and `idempotencyKey` is the key the SERVER made for this finding, this
+   * person and this week: it is sent with the create instead of a random one, so pressing Assign task again gives back the first task. `onCreatedTaskId` (above) says which task was made.
+   */
+  initialAssigneeId?: string
+  initialDueDate?: string
+  idempotencyKey?: string
 interface Employee { id: string; name: string; departmentId?: string; jobRoleId?: string }
 interface JobRole { id: string; name: string; departmentId?: string; employees: Employee[] }
 interface EmployeeTaskOption { value: string; label: string }
@@ -251,6 +261,7 @@ export function CreateTaskModal({
   isOpen, onClose, onCreated, editTaskId, onUpdated,
   initialTitle, initialDescription, initialProjectId, initialWorkstreamId, onCreatedTaskId,
 }: Props) {
+  initialAssigneeId, initialDueDate, idempotencyKey,
   const isEdit = Boolean(editTaskId)
   // What the task looked like when the form opened. Kept so save can tell an
   // actual change from an untouched field: the project move and the dependency
@@ -321,6 +332,7 @@ export function CreateTaskModal({
   }
   /*
    * Seeded for the life of this instance once set — `seed` never changes
+    if (initialAssigneeId) setAssignees([initialAssigneeId])
    * under a fixed `initialTitle`/key, so this stays true through every later
    * department/role/employee pick. Used below to stop the "narrow the
    * people" handlers from wiping the note somebody already wrote, the same
@@ -347,7 +359,7 @@ export function CreateTaskModal({
     ? [...offered, { name: priorityPick, label: priorityPick, color: null, hours: null, system: false }]
     : offered
   const priority = priorityChoiceList.some((choice) => choice.name === priorityPick) ? priorityPick : DEFAULT_PRIORITY
-  const [repeatDays, setRepeatDays] = useState('1'); const [dueDate, setDueDate] = useState('')
+  const [repeatDays, setRepeatDays] = useState('1'); const [dueDate, setDueDate] = useState(initialDueDate ?? '')
   // WHETHER THE TASK REPEATS is the person's own choice and nothing else's: `repeatDays` is only the interval, and the autofill below writes it too, so a task must never start
   // repeating because the interval was filled in. The form's repeat choice reads `repeatMode`; `repeatDays` says every how many days once it is on.
   const [repeatMode, setRepeatMode] = useState(false)
@@ -1193,7 +1205,7 @@ export function CreateTaskModal({
     // The tasks are already saved and only their repeat was refused for some: Save tries those again and does not create the tasks a second time.
     if (pendingRepeat.current) { await retryRepeat(); return }
     setSaving(true); setError('')
-    if (!submissionKey.current) submissionKey.current = crypto.randomUUID()
+    if (!submissionKey.current) submissionKey.current = idempotencyKey || crypto.randomUUID()
     try {
       // What the create is sent for the repeat and the date: a task that repeats is made on its START date, and "Repeat until" goes to the rule below (lib/task/create-repeat.ts).
       const send = createFields({ repeatOn, repeatDays, startDate, dueDate })
