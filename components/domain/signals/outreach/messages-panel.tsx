@@ -62,7 +62,6 @@ export function MessagesPanel() {
 
   return (
     <div className="space-y-4">
-      <p className="max-w-3xl text-sm text-muted-foreground">Emails to your contacts. Nothing is sent without a person approving that exact text, and every email carries a one-click unsubscribe link.</p>
       <PageTabs tabs={SECTIONS} active={section} onChange={setSection} label="Message sections" idPrefix={SECTION_PREFIX} />
       <TabPanel id="queue" active={section} idPrefix={SECTION_PREFIX}><MessageQueue /></TabPanel>
       <TabPanel id="suppressions" active={section} idPrefix={SECTION_PREFIX}><SuppressionsTab /></TabPanel>
