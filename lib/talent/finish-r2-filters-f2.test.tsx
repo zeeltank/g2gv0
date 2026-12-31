@@ -88,7 +88,7 @@ describe('Mobility: the filter row of the jobs list', () => {
     charts: { movement_summary: { transfers: 0, promotions: 0, lateral_moves: 0 }, succession_coverage: { ready_now: 0, ready_1_2_years: 0, ready_2_plus_years: 0, no_successor: 0 }, top_departments: [] },
   }
   const job = (id: number, title: string) => ({
-    id, job_id: `INT-2027-00${id}`, title, department_id: 11, department: 'Development', location: 'Surat Campus', grade: 'G2', job_type: 'Permanent',
+    id, job_id: `INT-2027-00${id}`, title, department_id: 11, department: 'Development', location: 'Surat Campus', job_type: 'Permanent',
     posted_on: '2026-12-10', deadline: '2027-01-31', hiring_manager_id: 3, hiring_manager_name: 'Meera Test', current_incumbent: null, vacancies: 1,
     relocation_required: 'No', description: 'Builds things.', status: 'Open', applications_count: 0,
   })
@@ -97,9 +97,7 @@ describe('Mobility: the filter row of the jobs list', () => {
     employees: [],
     jobroles: [],
     locations: [{ value: 'Surat Campus', label: 'Surat Campus' }],
-    grades: [{ value: 'G1', label: 'G1' }, { value: 'G2', label: 'G2' }],
     job_types: [{ value: 'Permanent', label: 'Permanent' }],
-    grade_ladder: [{ grade: 'G1', designation: 'Trainee' }, { grade: 'G2', designation: 'Executive' }],
   }
 
   const answer: Answerer = (call) => {
@@ -137,7 +135,7 @@ describe('Mobility: the filter row of the jobs list', () => {
 
     assert.ok(row.querySelector('input[type="search"][aria-label="Search jobs"]'), 'the search box comes first')
     for (const label of ['Department', 'Center', 'Status']) assert.ok(row.querySelector(`button[role="combobox"][aria-label="${label}"]`), `${label} is a labelled dropdown`)
-    assert.equal(row.querySelector('button[role="combobox"][aria-label="Grade"]'), null, 'Grade and Job type are under "More filters"')
+    assert.equal(row.querySelector('button[role="combobox"][aria-label="Job type"]'), null, 'Job type is under "More filters"')
     assert.equal(row.querySelector('button[aria-label="More filters"]')?.textContent?.trim(), 'More filters')
     assert.equal(buttonNamed(t, 'Clear filters'), null, 'a quiet row has nothing to clear')
 
@@ -167,7 +165,7 @@ describe('Mobility: the filter row of the jobs list', () => {
     const asked = last(t)
     assert.deepEqual(
       Object.fromEntries(asked.entries()),
-      { ...Object.fromEntries(asked.entries()), page: '1', search: 'pla', department: '11', location: 'Surat Campus', grade: 'All', job_type: 'All', status: 'Open' },
+      { ...Object.fromEntries(asked.entries()), page: '1', search: 'pla', department: '11', location: 'Surat Campus', job_type: 'All', status: 'Open' },
       'the parameters the screen has always sent: the department id, the center NAME, "All" for what is not chosen',
     )
     assert.ok(buttonNamed(t, 'Clear filters'), 'and now there is something to clear')
@@ -180,21 +178,19 @@ describe('Mobility: the filter row of the jobs list', () => {
     await choose(t, 'Department', 'Development')
 
     const popover = await openMore(t)
-    const grade = fieldOf(popover, 'Grade') as unknown as HTMLSelectElement
-    assert.deepEqual(Array.from(grade.options).map((option) => option.textContent), ['All', 'G1 - Trainee', 'G2 - Executive'])
-    await setField(t, grade, 'G2')
-    await waitFor(t.k, () => last(t).get('grade') === 'G2', 'the list to be read for grade G2 at once', 60)
-    assert.equal(moreButton(t)?.getAttribute('aria-label'), 'More filters, 1 applied')
+    assert.deepEqual(Array.from(popover.querySelectorAll('label')).map((label) => (label.textContent ?? '').trim()), ['Job type'], 'Job type is the one field of "More filters"')
+    assert.equal(moreButton(t)?.getAttribute('aria-label'), 'More filters', 'nothing is applied yet')
     await setField(t, fieldOf(popover, 'Job type'), 'Permanent')
     await waitFor(t.k, () => last(t).get('job_type') === 'Permanent', 'the list to be read for the job type', 60)
-    assert.equal(moreButton(t)?.getAttribute('aria-label'), 'More filters, 2 applied')
+    assert.equal(moreButton(t)?.getAttribute('aria-label'), 'More filters, 1 applied')
     assert.equal(last(t).get('page'), '1')
 
     await t.k.click(buttonNamed(t, 'Clear filters')!)
-    await waitFor(t.k, () => last(t).get('grade') === 'All' && last(t).get('department') === 'All', 'the list to be read without a filter', 80)
+    await waitFor(t.k, () => last(t).get('job_type') === 'All' && last(t).get('department') === 'All', 'the list to be read without a filter', 80)
 
     const cleared = last(t)
-    for (const key of ['department', 'location', 'grade', 'job_type', 'status']) assert.equal(cleared.get(key), 'All', key)
+    for (const key of ['department', 'location', 'job_type', 'status']) assert.equal(cleared.get(key), 'All', key)
+    assert.equal(cleared.has('grade'), false, 'and no grade is asked for')
     assert.ok(!cleared.get('search'), 'the search is empty')
     assert.equal((t.k.one('input[type="search"][aria-label="Search jobs"]') as HTMLInputElement).value, '', 'and the box shows it')
     assert.equal(comboOf(t, 'Department')?.textContent?.trim(), 'All')

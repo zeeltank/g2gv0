@@ -9,7 +9,6 @@ export interface MobilityJob {
   department_id: number | null
   department: string | null
   location: string
-  grade: string
   job_type: string
   posted_on: string
   deadline: string | null
@@ -126,8 +125,6 @@ export interface MobilityTransferDetail extends Omit<MobilityTransfer, 'updated_
 export interface MobilityPromotion {
   id: number
   user_id: number
-  current_grade: string | null
-  proposed_grade: string
   current_designation: string | null
   proposed_designation: string
   effective_date: string
@@ -269,19 +266,12 @@ function contextParams(extra?: Record<string, string>) {
 
 export type MobilityOption = { value: string; label: string }
 
-/** One step of the organisation's own ladder of grades (Master Setup > Designations and grades): the grade as it is stored ("G2") and the designation that goes with it, or null. */
-export type MobilityGradeStep = { grade: string; designation: string | null }
-
 export type MobilityFilterOptions = {
   departments: MobilityOption[]
   employees: MobilityOption[]
   jobroles: MobilityOption[]
   locations: MobilityOption[]
-  /** With a ladder saved: the ladder's grades, in its order. Without one: the grades already typed on this organisation's jobs. */
-  grades: MobilityOption[]
   job_types: MobilityOption[]
-  /** Only when the organisation has saved a ladder of grades: each grade with its designation, in order. Absent otherwise (an older server never sends it). */
-  grade_ladder?: MobilityGradeStep[]
   /**
    * D5, for the people who may read the succession slate only (an older server, or anybody else, never sends the two keys): the job roles to offer in "Add successor". ONLY the roles
    * marked critical once at least one is marked, otherwise every role (the same list as `jobroles`).
@@ -307,8 +297,8 @@ export const mobilityService = {
   /**
    * Filter options, all DERIVED FROM THIS TENANT'S DATA.
    *
-   * locations / grades / job_types were not served at all and the client kept
-   * its own fixed lists (five Indian cities, a grade ladder), none of which
+   * locations / job_types were not served at all and the client kept
+   * its own fixed lists (five Indian cities, three job types), none of which
    * matched what the tenant actually stores - so every option returned nothing.
    * An option now exists exactly when a row matches it, which also means the
    * lists are legitimately EMPTY when there are no internal openings yet.

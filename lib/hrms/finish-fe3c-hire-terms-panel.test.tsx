@@ -1,7 +1,7 @@
 /**
  * THE "HIRED ON AN OFFER" PANEL (24 Dec 2026, finish run track FE-3c, decision D6).
  *
- * What HR reads about a person who was hired on an offer: the employment type, the designation, the grade and the CTC of the offer, and one sentence when payroll has no pay heads for
+ * What HR reads about a person who was hired on an offer: the employment type, the designation and the CTC of the offer, and one sentence when payroll has no pay heads for
  * the person yet. The real panel, the real service and the real API client run in the fake browser; only the network is replaced (the screen-access harness's `fetch`), so every request
  * is on record: its path, its query and its headers.
  *
@@ -33,12 +33,11 @@ const FULL = {
   employee_id: 7,
   employment_type: 'Full-Time',
   designation: 'Senior Teacher',
-  grade: 'L3',
   ctc: { amount: 600000, text: '600000', currency: 'INR', period: 'year', effective_from: '2027-01-05', offer_id: 31 },
   salary_structure: { exists: true, latest_year: 2026 },
 }
 
-const NOTHING = { employee_id: 7, employment_type: null, designation: null, grade: null, ctc: null, salary_structure: { exists: false, latest_year: null } }
+const NOTHING = { employee_id: 7, employment_type: null, designation: null, ctc: null, salary_structure: { exists: false, latest_year: null } }
 
 const HR_ROLES = ['administrator', 'hr_manager', 'hr_executive']
 const OTHER_ROLES = ['employee', 'reporting_manager', 'department_head', 'executive', 'auditor', 'recruiter']
@@ -64,10 +63,10 @@ describe('what HR reads', () => {
 
       assert.equal(reads(t).length, 1, `${role}: one read`)
       assert.match(text, /^Hired on an offer /, `${role}: the heading comes first`)
-      assert.match(text, /Employment type and CTC were recorded when the offer was accepted; designation and grade are what the person holds now\. Only HR can see this\./)
+      assert.match(text, /Employment type and CTC were recorded when the offer was accepted; the designation is what the person holds now\. Only HR can see this\./)
       assert.match(text, /Employment type Full-Time/)
       assert.match(text, /Designation Senior Teacher/)
-      assert.match(text, /Grade L3/)
+      assert.doesNotMatch(text, /Grade/)
       assert.match(text, /CTC on the offer ₹6,00,000 per year, from 5 Jan 2027/)
       assert.doesNotMatch(text, /Pay heads/, `${role}: payroll has a structure, so there is nothing to say about pay heads`)
       assert.ok(t.k.one('section h3'), `${role}: a part of the drawer, with its heading`)
@@ -76,11 +75,11 @@ describe('what HR reads', () => {
   })
 
   it('prints only the lines that have a value', async () => {
-    const t = await open('hr_manager', answering({ ...FULL, designation: null, grade: '', ctc: null }))
+    const t = await open('hr_manager', answering({ ...FULL, designation: null, ctc: null }))
     const text = pageText(t)
 
     assert.match(text, /Employment type Full-Time/)
-    assert.doesNotMatch(text, /Designation|Grade|CTC on the offer/)
+    assert.doesNotMatch(text, /Designation|CTC on the offer/)
   })
 
   it('prints the offer\'s own words when there is no figure, marked as written, and no number of its own', async () => {
@@ -100,7 +99,7 @@ describe('what HR reads', () => {
     const t = await open('hr_manager', answering(FULL), { framed: true, name: 'Asha Rao' })
     const text = pageText(t)
 
-    assert.match(text, /^Hired on an offer Asha Rao\. Employment type and CTC were recorded when the offer was accepted; designation and grade are what the person holds now\. Only HR can see this\./)
+    assert.match(text, /^Hired on an offer Asha Rao\. Employment type and CTC were recorded when the offer was accepted; the designation is what the person holds now\. Only HR can see this\./)
     assert.ok(t.k.one('h2'), 'the heading is a card title, like its neighbours on a page')
     assert.ok(t.k.one('section') === null, 'and it is not the plain part of a drawer')
   })

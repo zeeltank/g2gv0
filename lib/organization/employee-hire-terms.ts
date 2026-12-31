@@ -2,7 +2,7 @@
  * What the "Hired on an offer" panel says, as plain words (talent finish run, 24 Dec 2026, decision D6). Pure, so the rules can be proved without a screen.
  *
  * Nothing is calculated and nothing is guessed. The answer of `GET /employees-management/{id}/hire-terms` is read line by line and a line with no value is left out:
- *   - the employment type, the designation and the grade are shown as the server holds them;
+ *   - the employment type and the designation are shown as the server holds them;
  *   - the CTC is a figure ONLY when the offer said one plain number (`amount`), written the way the product writes money (the rupee with Indian grouping) with the period and the
  *     day it counts from; when the offer said something else ("12 LPA", "negotiable") the offer's own words are shown, and never turned into a number;
  *   - one sentence says that payroll has no pay heads for the person yet, and only when the answer says so plainly.
@@ -12,7 +12,7 @@ import { FALLBACK_CURRENCY } from '../money/currencies'
 import { formatMoney } from '../money/format'
 import { formatDay } from '../talent/my-format'
 
-export type HireTermKey = 'employment_type' | 'designation' | 'grade' | 'ctc'
+export type HireTermKey = 'employment_type' | 'designation' | 'ctc'
 
 export interface HireTermLine {
   key: HireTermKey
@@ -90,7 +90,6 @@ export function hireTermsView(answer: unknown): HireTermsView | null {
 
   add('employment_type', 'Employment type', wordsOf(terms.employment_type))
   add('designation', 'Designation', wordsOf(terms.designation))
-  add('grade', 'Grade', wordsOf(terms.grade))
   const ctc = ctcLine(terms.ctc)
   add('ctc', 'CTC on the offer', ctc?.value ?? null, ctc?.asWritten ?? false)
 

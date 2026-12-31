@@ -41,7 +41,7 @@ function server(options: { withKeys?: boolean; marked?: string[]; onCritical?: A
   const marked = new Set(options.marked ?? [])
 
   const filters = () => ({
-    departments: [], employees: PEOPLE, jobroles: JOBROLES, locations: [], grades: [], job_types: [],
+    departments: [], employees: PEOPLE, jobroles: JOBROLES, locations: [], job_types: [],
     ...(withKeys
       ? {
           critical_jobroles: marked.size > 0 ? JOBROLES.filter((role) => marked.has(role.value)) : JOBROLES,

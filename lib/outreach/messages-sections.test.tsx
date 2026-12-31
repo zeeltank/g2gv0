@@ -67,7 +67,7 @@ describe('the sections of the Messages view', () => {
     assert.deepEqual(s.tabNames(), ['Message queue', 'Do not contact list', 'SMS log'])
     assert.deepEqual(s.selected(), ['Message queue'])
     says(s.k.bodyText(), 'Asha Menon')
-    says(s.k.bodyText(), 'Sending is enabled')
+    assert.equal(s.k.bodyText().includes('Sending is enabled'), false, 'the always-on readiness strip is gone: nothing is shown while sending is possible')
     says(s.k.bodyText(), 'Nothing is sent without a person approving that exact text')
     s.restore()
   })

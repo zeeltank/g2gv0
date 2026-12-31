@@ -41,7 +41,6 @@ const job = (over: Record<string, unknown>) => ({
   department_id: 3,
   department: 'Finance',
   location: 'Surat',
-  grade: 'G5',
   job_type: 'Permanent',
   posted_on: '2026-12-01',
   deadline: '2099-12-31',
@@ -57,8 +56,8 @@ const job = (over: Record<string, unknown>) => ({
 })
 
 const ACCOUNTANT = job({ id: 11, job_id: 'INT-2026-011', title: 'Senior Accountant', description: 'Own the month-end close.\nReport to the finance head.' })
-const TEACHER = job({ id: 12, job_id: 'INT-2026-012', title: 'Maths Teacher', department: 'Academics', location: 'Ahmedabad', grade: 'T2', hiring_manager_name: 'Meera Shah' })
-const LAPSED = job({ id: 13, job_id: 'INT-2026-013', title: 'Library Assistant', department: 'Academics', location: 'Surat', grade: 'T1', deadline: '2020-01-31' })
+const TEACHER = job({ id: 12, job_id: 'INT-2026-012', title: 'Maths Teacher', department: 'Academics', location: 'Ahmedabad', hiring_manager_name: 'Meera Shah' })
+const LAPSED = job({ id: 13, job_id: 'INT-2026-013', title: 'Library Assistant', department: 'Academics', location: 'Surat', deadline: '2020-01-31' })
 const IN_REVIEW = job({ id: 14, job_id: 'INT-2026-014', title: 'Hidden In Review Job', status: 'In Review' })
 
 const application = (over: Record<string, unknown>) => ({
@@ -93,8 +92,6 @@ const transfer = (over: Record<string, unknown>) => ({
 const promotion = (over: Record<string, unknown>) => ({
   id: 41,
   user_id: ME,
-  current_grade: 'G5',
-  proposed_grade: 'G6',
   current_designation: 'Accountant',
   proposed_designation: 'Senior Accountant',
   effective_date: '2026-04-01',
@@ -174,7 +171,7 @@ describe('who gets which screen', () => {
       role: 'hr_manager',
       answer: (call) => {
         const key = `${call.method} ${call.path.replace(/^.*\/api/, '')}`
-        if (key === 'GET /mobility/filters') return ok({ status: 1, message: 'Success', data: { departments: [], employees: [], jobroles: [], locations: [], grades: [], job_types: [] } })
+        if (key === 'GET /mobility/filters') return ok({ status: 1, message: 'Success', data: { departments: [], employees: [], jobroles: [], locations: [], job_types: [] } })
         if (key === 'GET /mobility/overview') return ok({ status: 1, message: 'Success', data: { kpis: { open_jobs: 0, applications: 0, in_review: 0, transfers_in_progress: 0, promotions_in_progress: 0, critical_roles: 0 }, charts: { movement_summary: { transfers: 0, promotions: 0, lateral_moves: 0 }, succession_coverage: { ready_now: 0, ready_1_2_years: 0, ready_2_plus_years: 0, no_successor: 0 }, top_departments: [] } } })
         if (call.method === 'GET' && call.path.includes('/mobility/')) return mobilityList([])
         return null
@@ -189,12 +186,12 @@ describe('who gets which screen', () => {
 })
 
 describe('the open jobs', () => {
-  it('lists the open jobs the server sent, with where and what grade, the closing day and who has applied; the people a job names stay out', async () => {
+  it('lists the open jobs the server sent, with where, the closing day and who has applied; the people a job names stay out', async () => {
     const t = await mountEmployee({ applications: [application({})] })
     const text = pageText(t)
     assert.ok(text.includes('Senior Accountant') && text.includes('Maths Teacher') && text.includes('Library Assistant'))
     assert.ok(!text.includes('Hidden In Review Job'), 'a job that is not open is not offered, whatever the server sent')
-    assert.ok(text.includes('Finance · Surat · G5'), 'department, place and grade')
+    assert.ok(text.includes('Finance · Surat') && !text.includes('Finance · Surat ·'), 'department and place, and nothing after them')
     assert.ok(text.includes('Closes 31 Dec 2099'), 'the closing day, as a person writes it')
     assert.ok(text.includes('3 open jobs'), 'the count is the number of jobs on the page')
     const teacherRow = t.k.all('li button').find((button) => button.textContent?.includes('Maths Teacher'))
@@ -448,7 +445,7 @@ describe('my career moves', () => {
     const text = pageText(t)
     assert.ok(text.includes('Transfer to Academics') && text.includes('Promotion to Senior Accountant'))
     assert.ok(text.includes('Bursar') && text.includes('Accountant'), 'the roles')
-    assert.ok(text.includes('G5') && text.includes('G6'), 'the grades')
+    assert.ok(!/grade/i.test(text), 'no grade is shown')
     assert.ok(text.includes('Takes effect') && text.includes('1 Feb 2027') && text.includes('1 Apr 2026'))
     assert.ok(text.indexOf('1 Feb 2027') < text.indexOf('1 Apr 2026'), 'the later one first')
     assert.ok(text.includes('Waiting for approval'), 'a pending move says so')

@@ -185,6 +185,13 @@ describe('what went wrong, as a sentence kind', () => {
     const bare = failureOf(new PlatformApiError('That change cannot start in the past.', 409))
     assert.deepEqual(bare.sentences, ['That change cannot start in the past.'])
   })
+
+  it('reads the sentence the server really sends for a box: one plain text, not a list', () => {
+    // The Master Setup back end answers `errors: { path: 'Sentence.' }`. The client types it as a list, so it has to take both; read as a list, a plain sentence came out as its first letter.
+    const plain = failureOf(new PlatformApiError('Some of these settings need attention.', 422, { payroll_ready_day: 'Enter a day of the month, a whole number from 1 to 28.', access_grace_days: '' } as unknown as Record<string, string[]>))
+    assert.deepEqual(plain.fields, { payroll_ready_day: 'Enter a day of the month, a whole number from 1 to 28.' })
+    assert.deepEqual(allSentences(plain), ['Enter a day of the month, a whole number from 1 to 28.'])
+  })
 })
 
 describe('the address of the page', () => {

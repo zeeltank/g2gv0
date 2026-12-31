@@ -122,8 +122,6 @@ const appraisal = (over: Record<string, unknown>) => ({
   recommendation_label: 'Promote',
   current_designation: 'Accountant',
   proposed_designation: 'Senior Accountant',
-  current_grade: 'G5',
-  proposed_grade: 'G6',
   is_promotion: true,
   effective_date: '2026-04-01',
   effective_label: '01 Apr 2026',
@@ -456,7 +454,7 @@ describe('my appraisals', () => {
     const text = textOf(row)
     assert.ok(text.includes('Approved'))
     assert.ok(text.includes('Final rating Exceeds expectations (4.2)') && text.includes('Recommendation Promote'))
-    assert.ok(text.includes('New designation Senior Accountant') && text.includes('New grade G6') && text.includes('Takes effect 1 Apr 2026'))
+    assert.ok(text.includes('New designation Senior Accountant') && text.includes('Takes effect 1 Apr 2026'))
     const page = pageText(t)
     assert.ok(!page.includes('Asha Verma'), 'not the approver')
     assert.ok(!page.includes('HR internal remark'), 'not HR\'s remarks')

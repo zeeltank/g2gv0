@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { AlertTriangle, Loader2, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -81,7 +81,6 @@ function MessageQueue() {
   const [readiness, setReadiness] = useState<OutreachReadiness | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
-  const [probing, setProbing] = useState(false)
   const [creating, setCreating] = useState(false)
   const { filters, active: filtersOn, set: setFilters, clear: clearFilters } = useOutreachFilters()
   const [facets, setFacets] = useState<OutreachFacets | null>(null)
@@ -106,42 +105,19 @@ function MessageQueue() {
 
   useEffect(() => { if (ready) queueMicrotask(() => void load()) }, [ready, load])
 
-  const probe = async () => {
-    setProbing(true)
-    try {
-      setReadiness((await outreachService.readiness(true)).data)
-    } catch (e) {
-      setError(errMsg(e))
-    } finally {
-      setProbing(false)
-    }
-  }
-
   const open = items?.find((m) => m.id === openId) ?? null
 
   return (
     <div>
-      {readiness && (
-        <div className={`mb-4 rounded-lg border p-3 text-sm ${readiness.can_send ? 'border-border' : 'border-amber-300 bg-amber-50/50'}`}>
-          <div className="flex flex-wrap items-center gap-2">
-            {readiness.can_send ? <CheckCircle2 className="size-4 text-green-600" /> : <AlertTriangle className="size-4 text-amber-600" />}
-            <span className="font-medium">{readiness.can_send ? 'Sending is enabled' : 'Sending is not enabled'}</span>
-            <span className="text-muted-foreground">from {readiness.from_name ? `${readiness.from_name} <${readiness.from}>` : readiness.from} via {readiness.mailer}{readiness.host ? ` (${readiness.host})` : ''} · {readiness.sent_today} of {readiness.daily_cap} sent today</span>
-            <Button size="sm" variant="outline" className="ml-auto" disabled={probing} onClick={probe}>
-              {probing ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : <ShieldCheck className="mr-1 size-3.5" />}Test mail connection
-            </Button>
+      {/* The always-on "Sending is enabled" strip is gone (31 Dec 2026, the owner's word). When everything is fine nothing is shown; when sending is not possible this one note says why, because the
+          Send button of a message is greyed out in that case and needs a reason. */}
+      {readiness && !readiness.can_send && (
+        <div role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50/50 p-3 text-sm">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
+          <div>
+            <p className="font-medium">Sending is not enabled right now</p>
+            {readiness.blockers.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">{readiness.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
           </div>
-          <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-            <ReadyChip ok={readiness.platform_gate_allows} text="Platform mail gate" />
-            <ReadyChip ok={readiness.gtm_sending_enabled} text="GTM sending switch" />
-            <ReadyChip ok={readiness.unsubscribe_link_ok} text="Unsubscribe link reachable" />
-            <ReadyChip ok={readiness.scheduler_enabled === true} text={readiness.scheduler_enabled ? 'Scheduler on: scheduled messages send themselves' : 'Scheduler off: scheduled messages wait for a person'} />
-            {readiness.require_second_approver && <Badge variant="outline">A second administrator must approve what you write</Badge>}
-          </div>
-          {readiness.smtp && <p className={`mt-1 text-xs ${readiness.smtp.ok ? 'text-green-700' : 'text-destructive'}`}>{readiness.smtp.ok ? 'The mail server accepted the connection and login. Nothing was sent.' : `Mail connection failed: ${readiness.smtp.error}`}</p>}
-          {readiness.blockers.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">{readiness.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
-          {readiness.unsubscribe_problem && !readiness.blockers.includes(readiness.unsubscribe_problem) && <p className="mt-1 text-xs text-muted-foreground">Unsubscribe link: {readiness.unsubscribe_problem}</p>}
-          <p className="mt-2 text-xs text-muted-foreground">Replies and bounces are recorded by an inbound mail webhook signed by your mail provider, or by hand from a sent message below. The server does not report whether the webhook is configured.</p>
         </div>
       )}
 
@@ -188,10 +164,6 @@ function MessageQueue() {
       <NewMessageDialog open={creating} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setStatus(''); void load(); setOpenId(id) }} />
     </div>
   )
-}
-
-function ReadyChip({ ok, text }: { ok: boolean; text: string }) {
-  return <span className={`rounded-full border px-2 py-0.5 ${ok ? 'border-border text-muted-foreground' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>{ok ? '✓' : '!'} {text}</span>
 }
 
 function SuppressionsTab() {
@@ -429,17 +401,17 @@ function MessageDialog({ message: m, sendReady, onClose, onChanged }: { message:
               )}
               {m.status === 'approved' && m.scheduled_for && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => outreachService.unschedule(m.id))}>Unschedule</Button>}
               {(m.status === 'approved' || m.status === 'failed') && (
-                <Button size="sm" disabled={busy || !sendReady} title={sendReady ? undefined : 'Sending is not enabled - see the panel above'}
+                <Button size="sm" disabled={busy || !sendReady} title={sendReady ? undefined : 'Sending is not enabled - see the note above the list'}
                   onClick={() => { if (window.confirm(`Send this email to ${m.contact_name} <${m.contact_email}> now? This cannot be undone.`)) void run(() => outreachService.send(m.id)) }}>
                   {busy ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null}{m.status === 'failed' ? 'Retry send' : 'Send now'}
                 </Button>
               )}
               {!['sent', 'sending', 'cancelled'].includes(m.status) && <Button size="sm" variant="outline" className="ml-auto text-destructive" disabled={busy} onClick={() => run(() => outreachService.cancel(m.id), true)}>Cancel message</Button>}
             </div>
-            {m.status === 'approved' && !sendReady && <p className="text-xs text-muted-foreground">Approved, but sending is switched off, so it is waiting. See the panel at the top for what to change.</p>}
+            {m.status === 'approved' && !sendReady && <p className="text-xs text-muted-foreground">Approved, but sending is switched off, so it is waiting. See the note at the top for what to change.</p>}
             {m.sent_at && <p className="text-xs text-muted-foreground">Sent {fmtDate(m.sent_at, true)}.</p>}
 
-            {isCheckable(m.status) && <OutreachChecks messageId={m.id} signature={messageSignature(m)} dirty={dirty} productId={messageProductId(m)} refusal={refusal} />}
+            {isCheckable(m.status) && <OutreachChecks messageId={m.id} signature={messageSignature(m)} dirty={dirty} productId={messageProductId(m)} refusal={refusal} onlyProblems />}
 
             {m.sequence_key && <SequencePanel sequenceKey={m.sequence_key} busy={busy} run={run} />}
             {m.status === 'sent' && <OutcomePanel message={m} busy={busy} run={run} onDone={setInfo} />}

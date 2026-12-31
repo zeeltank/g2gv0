@@ -8,21 +8,6 @@ export interface TalentItemResponse<T> {
   success?: boolean
 }
 
-/**
- * One step of the organisation's ladder of grades and designations (Master setup > Designations and grades), as the posting list hands it over: `code` is the server's own name for
- * the step and never changes once saved; `grade` is the word of the grade; `designation` is the step's designation, or null when the step has none (that step can only be a grade).
- */
-export interface GradeLadderStep {
-  code: string
-  grade: string
-  designation: string | null
-}
-
-/** GET /job-postings: the rows, and beside them the caller's own ladder, which is EMPTY until the organisation saves one (and absent from a server that does not know it yet). */
-export interface JobPostingListResponse extends TalentListResponse<JobPostingApi> {
-  grade_ladder?: GradeLadderStep[]
-}
-
 export interface JobPostingApi {
   /** On-site, Hybrid or Remote. Null means not stated, never On-site. */
   work_mode?: string | null
@@ -55,14 +40,6 @@ export interface JobPostingApi {
   status: string
   /** A tbluser id, nullable: who the hire will report to. Sent as hiring_manager_id on write. */
   hiring_manager_id?: number | string | null
-  /**
-   * The grade and the designation the hire is for (finish run D4, 24 Dec 2026). The two ids are CODES of steps of the organisation's ladder, strings and never numbers, null when the
-   * posting states none; the two names are the words of those steps in the caller's own ladder, null when there is no code or the ladder no longer has that step.
-   */
-  designation_id?: string | null
-  grade_id?: string | null
-  designation_name?: string | null
-  grade_name?: string | null
   created_at?: string | null
   updated_at?: string | null
   created_by?: LaravelId | null

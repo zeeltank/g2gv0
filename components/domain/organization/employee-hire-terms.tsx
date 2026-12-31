@@ -9,10 +9,10 @@ import { employeeDirectoryService } from '@/services/organization/employee-direc
 import { isHrAdmin } from '@/types/role'
 
 const TITLE = 'Hired on an offer'
-const PURPOSE = 'Employment type and CTC were recorded when the offer was accepted; designation and grade are what the person holds now. Only HR can see this.'
+const PURPOSE = 'Employment type and CTC were recorded when the offer was accepted; the designation is what the person holds now. Only HR can see this.'
 
 /**
- * What a person was hired on, for HR: the employment type, the designation and the grade the offer carried, the CTC of the offer, and one sentence when payroll has no pay heads for
+ * What a person was hired on, for HR: the employment type and the designation the offer carried, the CTC of the offer, and one sentence when payroll has no pay heads for
  * the person yet (talent finish run, decision D6). Read only: it changes nothing, in the Directory or in payroll.
  *
  * It draws NOTHING (no heading, no empty box, no error) when the viewer is not HR (the server would refuse the read, so it is not even asked), when the read fails for any reason

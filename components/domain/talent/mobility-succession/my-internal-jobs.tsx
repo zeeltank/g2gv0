@@ -38,7 +38,7 @@ type TabId = 'jobs' | 'applications' | 'moves'
 const ALL_DEPARTMENTS = ''
 const PREFIX = 'my-internal-jobs'
 
-/** "Finance · Surat · Grade 4": the parts a row has, in order, with nothing drawn for the ones it has not. */
+/** "Finance · Surat": the parts a row has, in order, with nothing drawn for the ones it has not. */
 function joinParts(...parts: Array<string | null | undefined>): string {
   return parts.map((part) => String(part ?? '').trim()).filter((part) => part !== '').join(' · ')
 }
@@ -145,7 +145,7 @@ function OpenJobs({
   const visible = all.filter((job) => {
     if (department !== ALL_DEPARTMENTS && (job.department ?? '').trim() !== department) return false
     if (query === '') return true
-    return [job.title, job.department, job.location, job.grade, job.job_id].some((text) => String(text ?? '').toLowerCase().includes(query))
+    return [job.title, job.department, job.location, job.job_id].some((text) => String(text ?? '').toLowerCase().includes(query))
   })
   const filtered = query !== '' || department !== ALL_DEPARTMENTS
   const opened = openJobId === null ? null : all.find((job) => job.id === openJobId) ?? null
@@ -204,7 +204,7 @@ function OpenJobs({
                       >
                         <span className="flex min-w-0 flex-col gap-0.5">
                           <span className="text-sm font-semibold text-foreground">{job.title}</span>
-                          <span className="text-sm text-muted-foreground">{joinParts(job.department, job.location, job.grade) || 'Open to people who already work here'}</span>
+                          <span className="text-sm text-muted-foreground">{joinParts(job.department, job.location) || 'Open to people who already work here'}</span>
                         </span>
                         <span className="flex flex-col items-end gap-1 text-sm text-muted-foreground">
                           {applied ? <MyBadge words={{ label: 'You applied', tone: 'success' }} /> : null}
@@ -270,7 +270,6 @@ function JobPanel({
       <div className="flex flex-col gap-5">
         <MyFacts
           items={[
-            { label: 'Grade', value: job.grade },
             { label: 'Type', value: job.job_type },
             { label: 'Openings', value: job.vacancies },
             { label: 'Hiring manager', value: job.hiring_manager_name },
@@ -513,8 +512,6 @@ function PromotionRow({ move }: { move: Extract<MyCareerMove, { kind: 'promotion
         items={[
           { label: 'Current designation', value: row.current_designation },
           { label: 'New designation', value: row.proposed_designation },
-          { label: 'Current grade', value: row.current_grade },
-          { label: 'New grade', value: row.proposed_grade },
           { label: 'Takes effect', value: formatDay(row.effective_date) },
         ]}
       />

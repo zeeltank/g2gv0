@@ -71,15 +71,15 @@ describe('opening a draft shows its checks', () => {
     s.restore()
   })
 
-  it('lists the failed checks first, each as a sentence with Failed or Passed in words', async () => {
+  it('lists only the checks that failed, each as a sentence with Failed in words', async () => {
     const s = await open({ gate: FAILING_ANSWER() })
-    assert.deepEqual(s.keys().slice(0, 3), ['banned_phrase', 'unapproved_claim', 'suppression'])
-    assert.deepEqual(s.verdicts(), ['false', 'false', 'false', 'true', 'true', 'true', 'true', 'true', 'true', 'true'])
+    assert.deepEqual(s.keys(), ['banned_phrase', 'unapproved_claim', 'suppression'], 'only what failed is listed (the passed ones are not)')
+    assert.deepEqual(s.verdicts(), ['false', 'false', 'false'])
     const items = s.within('li[data-check-key]')
     says(items[0].textContent, 'Failed: The message uses a banned phrase.')
     says(items[1].textContent, 'Failed: The message states a claim nobody has approved.')
     says(items[2].textContent, 'Failed: The address, or its domain, is on the suppression list.')
-    says(items[3].textContent, 'Passed: ')
+    assert.equal(items.length, 3)
     for (const li of items) assert.match(li.textContent ?? '', /^(Failed|Passed):/, 'the word comes first')
     s.restore()
   })
@@ -95,7 +95,7 @@ describe('opening a draft shows its checks', () => {
   it('says all passed, with no failed item and no claims list, when everything passed', async () => {
     const s = await open({ gate: gateAnswer(wireChecks()) })
     assert.equal(s.summary(), 'All 10 checks passed.')
-    assert.deepEqual(new Set(s.verdicts()), new Set(['true']))
+    assert.deepEqual(s.verdicts(), [], 'the checks that passed are not listed')
     assert.doesNotMatch(s.section()!.textContent ?? '', /Failed/)
     absent(s.k.one('[data-outreach-claims]'), 'no failed claim check, no claims list')
     assert.equal(s.calls.filter((c) => c.path.endsWith('/outreach/claims')).length, 0, 'and the claims are not even asked for')
@@ -351,7 +351,7 @@ describe('a send the checks refused', () => {
 
   const refused = (message_ = REFUSAL_TEXT) => ({ __status: 422, status: 0, code: 'gate_blocked', message: message_, data: { message: message() }, checks: [{ key: 'banned_phrase', passed: false, detail: 'Contains “guaranteed results”.' }] })
 
-  it('shows the refusal inside the Checks section, with the full list, and not as the generic red line', async () => {
+  it('shows the refusal inside the Checks section, with the checks that failed, and not as the generic red line', async () => {
     const s = await open({ gate: FAILING_ANSWER(), send: refused() })
     await s.press(s.button('Send now'))
     const box = s.k.one('[data-checks-refusal]')
@@ -362,7 +362,7 @@ describe('a send the checks refused', () => {
     assert.equal((s.dialog()!.textContent ?? '').split(REFUSAL_TEXT).length - 1, 1, 'said once: not again as a generic error line')
     assert.equal(gateCalls(s.calls).length, 2, 'the list is read again, once, to show every check')
     assert.equal(s.summary(), '3 of 10 checks failed: you cannot send this yet.')
-    assert.equal(s.within('li[data-check-key]').length, 10)
+    assert.equal(s.within('li[data-check-key]').length, 3)
     s.restore()
   })
 
@@ -568,14 +568,14 @@ describe('the section for a person using the keyboard and a screen reader', () =
     const s = await open({ gate: FAILING_ANSWER() })
     assert.equal(s.section()!.querySelector('h3')?.textContent, 'Checks')
     for (const svg of s.within('svg')) assert.equal(svg.getAttribute('aria-hidden'), 'true')
-    assert.equal(s.within('svg').length, 10, 'one icon per check')
+    assert.equal(s.within('svg').length, 3, 'one icon per failed check')
     assert.equal(s.k.one('[data-checks-summary]')!.getAttribute('role'), 'status')
     s.restore()
   })
 
-  it('keeps the readiness panel of the screen as it was', async () => {
+  it('shows no readiness strip while sending is possible', async () => {
     const s = await open({ gate: FAILING_ANSWER() }, { openRow: false })
-    says(s.k.bodyText(), 'Sending is enabled')
+    assert.equal(s.k.bodyText().includes('Sending is enabled'), false)
     s.restore()
     assert.equal(readiness().can_send, true)
   })

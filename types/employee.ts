@@ -42,11 +42,12 @@ export interface Employee {
   /** The center this person works at; null until one is assigned. */
   location_id?: number | null;
   location_name?: string | null;
+  /** The days this person does not work each week, as three-letter names in week order (["Sat","Sun"]); null when the server cannot say. */
+  weekly_off?: string[] | null;
+  /** True when this person has no schedule, so Sunday is counted for them by default, the way payroll counts it. */
+  weekly_off_is_default?: boolean;
   /** True for a person who has left (the list shows them only when asked to). */
   is_former?: boolean;
   /** The day they left (their last working day), "YYYY-MM-DD". */
   last_working_day?: string | null;
-  /** The step of the grade ladder the person holds (a code) and its words ("G2"). Sent to HR and administrators only, and only when the organisation has a ladder. The words are NOT the `grade` a save sends (that is a code). */
-  grade_code?: string | null;
-  grade_words?: string | null;
 }

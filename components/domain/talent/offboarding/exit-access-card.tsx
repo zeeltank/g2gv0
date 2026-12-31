@@ -65,6 +65,7 @@ function Door({ line, icon, children }: { line: DoorLine; icon: React.ReactNode;
         <StatusBadge variant={TONE[line.tone]} size="sm">{line.word}</StatusBadge>
       </div>
       {line.sentence !== '' && <p className="break-words text-sm text-muted-foreground">{line.sentence}</p>}
+      {line.note && <p className="break-words text-xs text-muted-foreground">{line.note}</p>}
       {children}
     </div>
   )

@@ -37,7 +37,8 @@ export function failureOf(error: unknown): Failure {
   if (status >= 400 && status < 500) {
     const fields: Record<string, string> = {}
     for (const [path, messages] of Object.entries(error.fieldErrors ?? {})) {
-      const first = [...messages].find((message) => typeof message === 'string' && message.trim() !== '')
+      // The server writes ONE sentence per box as plain text (`{ payroll_ready_day: 'Enter a day...' }`); the client's type says a list. Both are read as a list, so a plain sentence is not taken apart letter by letter.
+      const first = ([] as unknown[]).concat(messages).find((message): message is string => typeof message === 'string' && message.trim() !== '')
       if (first) fields[path] = first
     }
 

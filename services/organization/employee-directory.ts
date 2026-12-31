@@ -68,13 +68,14 @@ export type DirectoryEmployee = {
   department_name: string | null
   jobrole: string | null
   jobrole_id: number | null
+  /** The days this person does not work each week, as three-letter names in week order (["Sat","Sun"]), from the one working-days service payroll uses; null when it cannot say. Absent on an older server. */
+  weekly_off?: string[] | null
+  /** True when this person has no schedule, so Sunday is counted for them by default, the way payroll counts it. Absent on an older server. */
+  weekly_off_is_default?: boolean
   /** True for a person who has left. Sent on every row by a server that has the former-employee rule; absent on an older one. */
   is_former?: boolean
   /** The day they left (their last working day), "YYYY-MM-DD", when the server sends one. */
   last_working_day?: string | null
-  /** The step of the grade ladder the person holds (a `ReferenceData.grades` code) and its words ("G2"), or null. On every row, for HR and administrators, when the organisation has a ladder; absent otherwise. */
-  grade_code?: string | null
-  grade?: string | null
 }
 
 /** The single-employee shape adds the fields the drawer edits. */
@@ -90,10 +91,6 @@ export type DirectoryEmployeeDetail = DirectoryEmployee & {
   bank_name: string | null
   branch_name: string | null
   qualification: string | null
-  /** The step of the organisation's grade ladder this person holds (a `ReferenceData.grades` code), or null. Sent to HR and administrators only; absent on an older server. */
-  grade_code?: string | null
-  /** What the person's grade row says when it names no step of the ladder ("Senior"), or null. */
-  grade_text?: string | null
   /** What the person is on (a shift, own hours, or not set), from the roster writer. Added by the shift/schedule merge; absent on an older server. */
   schedule_summary?: ScheduleSummaryData
 } & Record<WorkingDay, number>
@@ -114,9 +111,6 @@ export type ScheduleEntry = {
   in_time: string | null
   out_time: string | null
 }
-
-/** One step of the organisation's grade ladder (Master Setup > Designations and grades): `code` is what is sent, `grade` is what people read, `designation` goes with it. */
-export type GradeStep = { code: string; grade: string; designation: string | null }
 
 export type ReferenceData = {
   /**
@@ -143,8 +137,6 @@ export type ReferenceData = {
   job_roles: { id: number; name: string; department_id: number | null; category: string | null }[]
   user_profiles: { id: number; name: string }[]
   levels_of_responsibility: { id: number; level: number; guiding_phrase: string | null }[]
-  /** The organisation's grade ladder, for the Grade select: HR and administrators only, empty when it has none, absent on an older server. */
-  grades?: GradeStep[]
   managers: { id: number; first_name: string | null; last_name: string | null; employee_no: string | null }[]
   next_employee_no: string
   default_schedule: ScheduleEntry[]
@@ -161,8 +153,6 @@ export type ListMeta = {
   total: number
   empty_is_expected: boolean
   empty_reason: string | null
-  /** True when this answer can be filtered by `grade` and its rows carry `grade_code` and `grade` (HR or an administrator, and the organisation has a ladder). Absent on an older server. */
-  grade_filter?: boolean
 }
 
 export type EmployeeListResponse = {
@@ -192,8 +182,6 @@ export type CreateEmployeeResult = {
   invite_error: string | null
   /** Legacy key, kept for older callers. True only for a real send now. */
   invite_sent: boolean
-  /** False only when a grade was sent and could not be saved (the person exists either way). Absent on an older server. */
-  grade_saved?: boolean
 }
 
 export type EmployeeFilters = {
@@ -205,8 +193,6 @@ export type EmployeeFilters = {
   status?: string
   /** `show` lists people who have left with everybody else, `only` lists only them. Left out, the list is current employees only, as it always was. */
   former?: 'show' | 'only'
-  /** A step of the grade ladder (its code) to narrow the list to, or `_none` for the people who hold none. HR and administrators only: the server refuses it for anybody else. */
-  grade?: string
   /** Custom fields to narrow the list by: field id to what is asked for. Only the ones the person was offered as filters are accepted by the server. */
   custom?: Record<string, string>
   /** One list-visible custom field to order by. */
@@ -281,7 +267,6 @@ export type EmployeeHireTerms = {
   employee_id: number
   employment_type: string | null
   designation: string | null
-  grade: string | null
   ctc: HireTermsCtc | null
   salary_structure: { exists: boolean; latest_year: number | null }
 }
@@ -361,7 +346,6 @@ function listParams(context: LaravelContext, filters: EmployeeFilters = {}) {
     ...(filters.locationId ? { location_id: filters.locationId } : {}),
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.former ? { former: filters.former } : {}),
-    ...(filters.grade ? { grade: filters.grade } : {}),
     ...customFilterParams(filters.custom),
     ...customSortParams(filters.customSort),
   }
@@ -465,7 +449,7 @@ export const employeeDirectoryService = {
     apiClient.get<{ status: number; message?: string; data: EmployeeHiringTeam }>(`/employees-management/${id}/hiring-team`),
 
   /**
-   * HR only, read only: what the person was hired on (employment type, designation, grade, the CTC of the offer).
+   * HR only, read only: what the person was hired on (employment type, designation, the CTC of the offer).
    *
    * No query string on purpose: the Authorization header that apiClient adds is the credential, and the server takes the organisation from the token, so neither the token nor
    * the organisation rides in a URL that is about somebody's pay. A 403 (not HR) or a 404 (not in this organisation) rejects with an ApiError; the panel that calls it treats

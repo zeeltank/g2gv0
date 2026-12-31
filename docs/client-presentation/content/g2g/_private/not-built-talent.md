@@ -58,7 +58,7 @@ Checked 2026-11-28 against g2gv0 (front end) and hp_erp (backend), read-only, pl
 - **Save View** is disabled ("saved views have no storage outside Performance", `mobility-center.tsx:1216`). **Export** opens the browser print dialog, not a file export (`mobility-center.tsx:932`).
 - **Talent pool database and AI recommendations:** menu rows 71 "Internal & External Talent Database" and 72 "AI-Based Recommendations" exist with status 1 but under a parent (id 51) that does not exist, and no front-end route maps them (queried `tblmenumaster_g2g`; searched `g2gv0/hooks` for the access links: none). They are not on the live menu. Do not claim an external talent database or AI talent recommendations.
 - **Approval of transfers** applies only where a chain is configured (`hp_erp/app/Services/Talent/MobilityTransferApprovalWorkflow.php:30`); none on dev tenant 6.
-- **Side effect to confirm before saying more:** completing a transfer or promotion writes the job role, grade, designation or department on the employee record (`MobilityTransferController.php:107`; `MobilityPromotionController.php:209`).
+- **Side effect to confirm before saying more:** completing a transfer or promotion writes the job role, designation or department on the employee record (`MobilityTransferController.php:107`; `MobilityPromotionController.php:209`).
 
 ## G. Offboarding
 

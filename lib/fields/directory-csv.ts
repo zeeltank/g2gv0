@@ -13,9 +13,8 @@ export const DIRECTORY_CSV_HEADERS = ['Employee No', 'Name', 'Email', 'Mobile', 
  * Names and the answers to custom fields are written by other people, so every cell is made safe first (`toQuotedCsv`): text that starts like a formula would otherwise be
  * run by Excel when somebody opens the file.
  */
-export function employeeDirectoryCsv(rows: readonly Employee[], customColumns: readonly ResolvedField[], answerOf: AnswerReader | null, options: { grade?: boolean } = {}): string {
-  // The Grade column is in the file only when it is on the screen (the viewer is HR or an administrator and the organisation has a ladder): right after Job Role, as on the screen.
-  const headers = [...(options.grade ? [...DIRECTORY_CSV_HEADERS.slice(0, 7), 'Grade', ...DIRECTORY_CSV_HEADERS.slice(7)] : DIRECTORY_CSV_HEADERS), ...customColumns.map((field) => field.label)]
+export function employeeDirectoryCsv(rows: readonly Employee[], customColumns: readonly ResolvedField[], answerOf: AnswerReader | null): string {
+  const headers = [...DIRECTORY_CSV_HEADERS, ...customColumns.map((field) => field.label)]
 
   return toQuotedCsv(
     headers,
@@ -27,7 +26,6 @@ export function employeeDirectoryCsv(rows: readonly Employee[], customColumns: r
       e.location_name || 'No center',
       e.department_name,
       e.jobRole,
-      ...(options.grade ? [e.grade_words ?? ''] : []),
       e.status,
       e.join_Date,
       ...customColumns.map((field) => answerOf?.(e.id, field, 'file') ?? ''),

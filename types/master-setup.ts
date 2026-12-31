@@ -8,10 +8,9 @@
 export type AreaStatus = 'not_set_up' | 'scheduled' | 'customised'
 
 /**
- * Who a rule is written for. Names are the server's. `grade` is offered by Probation and notice only (the owner's answer of 24 Dec 2026: only probation and notice differ by grade):
- * a rule for the people of one step of the organisation's own list of grades. For one person the order is employee, department, grade, category, organisation.
+ * Who a rule is written for. Names are the server's. For one person the order is employee, department, category, organisation.
  */
-export type ScopeType = 'organisation' | 'department' | 'grade' | 'category' | 'employee'
+export type ScopeType = 'organisation' | 'department' | 'category' | 'employee'
 
 export interface ScopeRef {
   scope_type: ScopeType
@@ -101,10 +100,6 @@ export interface AreaPickers {
   category_field: boolean
   /** Won and lost stages only: the active stages of the shared stage list, in the board's order (`value` is what a deal stores, `label` what people read). The other areas send none. */
   stages?: Array<{ value: string; label: string }>
-  /** Probation and notice only: the organisation's grades in the order its list writes them (`code` is what a rule stores and is never shown, `label` is the grade as people read it, "G2"). The other areas send none. */
-  grades?: Array<{ code: string; label: string }>
-  /** Probation and notice only: whether the organisation has written a list of grades at all. False means there is nothing to pick yet, and the screen says to write the list first. The other areas send none. */
-  grade_list?: boolean
 }
 
 export interface LeaveTypeRules {
@@ -427,22 +422,6 @@ export interface PreviewOutcomeChanges {
   to_open: number
 }
 
-/** One step of the grade ladder as the server sends it: the grade ("G2"), the designation that goes with it (null when there is none) and the code the server made. The code is the server's and is never shown. */
-export interface GradeStepApi {
-  code: string
-  grade: string
-  designation: string | null
-}
-
-/**
- * "Designations and grades" (`org.grades`): the organisation's own ladder, in order (`grades`: up to 30 rows, each a grade of one to 20 characters, no `<` or `>`, no two the same, and a
- * designation of up to 60 characters or none). A row that came from the server carries its `code` and sends it back; a row that was just added has none and the server makes it. An empty
- * list is no list: Mobility offers the grades already typed. Nothing is enforced and nobody's grade changes. Every key is always sent and nothing else is stored.
- */
-export interface DesignationGradesPayload {
-  grades: Array<{ code?: string; grade: string; designation: string | null }>
-}
-
 /**
  * "Keeping time of documents" (`documents.retention`): how many days after a document was added to the library it is marked for a person to look at (`keep_days`, a whole number from 30 to 36500, or
  * null for no keeping time, when no document is marked). Every key is always sent and nothing else is stored. Nothing is deleted and nobody is told.
@@ -526,7 +505,7 @@ export interface ImpactResult {
   applies_to: string
 }
 
-export type ResolveSource = 'employee' | 'department' | 'grade' | 'category' | 'organisation' | 'none'
+export type ResolveSource = 'employee' | 'department' | 'category' | 'organisation' | 'none'
 
 export interface ResolveResult {
   source: ResolveSource
@@ -620,8 +599,6 @@ export interface PreviewResult {
     lost?: PreviewOutcomeStage
     changes?: PreviewOutcomeChanges
     notes?: string[]
-    /** Designations and grades only: the grades Mobility will offer under the rule on screen, in order (`{code, grade, designation}`: the code is the server's and is never shown). */
-    steps?: GradeStepApi[]
     /** Keeping time of documents only: the number of days the rule on screen comes to (null for no keeping time). Its `examples` are `PreviewRetentionExample[]`, read as plain data. */
     keep_days?: number | null
   }

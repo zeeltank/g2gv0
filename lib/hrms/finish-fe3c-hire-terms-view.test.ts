@@ -14,12 +14,11 @@ const FULL = {
   employee_id: 7,
   employment_type: 'Full-Time',
   designation: 'Senior Teacher',
-  grade: 'L3',
   ctc: { amount: 600000, text: '600000', currency: 'INR', period: 'year', effective_from: '2027-01-05', offer_id: 31 },
   salary_structure: { exists: true, latest_year: 2026 },
 }
 
-const ctcOf = (ctc: unknown, rest: Record<string, unknown> = {}) => hireTermsView({ ...FULL, employment_type: null, designation: null, grade: null, ctc, ...rest })
+const ctcOf = (ctc: unknown, rest: Record<string, unknown> = {}) => hireTermsView({ ...FULL, employment_type: null, designation: null, ctc, ...rest })
 
 describe('the lines of the panel', () => {
   it('prints every line of a full answer, in the order a person reads them, with the product\'s own words and figures', () => {
@@ -28,7 +27,6 @@ describe('the lines of the panel', () => {
     assert.deepEqual(view.lines.map((line) => [line.label, line.value]), [
       ['Employment type', 'Full-Time'],
       ['Designation', 'Senior Teacher'],
-      ['Grade', 'L3'],
       ['CTC on the offer', '₹6,00,000 per year, from 5 Jan 2027'],
     ])
     assert.equal(view.payHeadsMissing, false, 'payroll has a structure, so nothing is said about pay heads')
@@ -36,8 +34,8 @@ describe('the lines of the panel', () => {
   })
 
   it('leaves out each line that has no value, and only that line', () => {
-    assert.deepEqual(hireTermsView({ ...FULL, designation: null, grade: '  ' })?.lines.map((line) => line.key), ['employment_type', 'ctc'])
-    assert.deepEqual(hireTermsView({ ...FULL, employment_type: '', ctc: null })?.lines.map((line) => line.key), ['designation', 'grade'])
+    assert.deepEqual(hireTermsView({ ...FULL, designation: '  ' })?.lines.map((line) => line.key), ['employment_type', 'ctc'])
+    assert.deepEqual(hireTermsView({ ...FULL, employment_type: '', ctc: null })?.lines.map((line) => line.key), ['designation'])
     assert.deepEqual(hireTermsView({ employment_type: 'Contract' })?.lines.map((line) => line.key), ['employment_type'])
   })
 
@@ -107,8 +105,8 @@ describe('the pay-heads sentence', () => {
 
 describe('an answer with nothing to say', () => {
   it('gives nothing when every fact is empty, even when payroll has no structure either', () => {
-    assert.equal(hireTermsView({ employee_id: 7, employment_type: null, designation: null, grade: null, ctc: null, salary_structure: { exists: false, latest_year: null } }), null)
-    assert.equal(hireTermsView({ employment_type: '', designation: ' ', grade: null, ctc: { amount: null, text: null }, salary_structure: { exists: false } }), null)
+    assert.equal(hireTermsView({ employee_id: 7, employment_type: null, designation: null, ctc: null, salary_structure: { exists: false, latest_year: null } }), null)
+    assert.equal(hireTermsView({ employment_type: '', designation: ' ', ctc: { amount: null, text: null }, salary_structure: { exists: false } }), null)
   })
 
   it('gives nothing for an answer that is not an answer', () => {
