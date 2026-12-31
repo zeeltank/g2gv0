@@ -19,6 +19,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 
 import { DesignTemplateGallery } from '@/components/document-template/gallery/DesignTemplateGallery'
+import { EmailTemplatesPanel } from '@/components/document-template/email/EmailTemplatesPanel'
 
 export default function AiTemplatesPage() {
   return (
@@ -38,6 +39,8 @@ export default function AiTemplatesPage() {
           ready-made design, edit it by hand or with AI, and save it.
         </p>
       </header>
+
+      <EmailTemplatesPanel />
 
       <DesignTemplateGallery categoryKeys={['certificate', 'id_card', 'circular', 'general']} />
     </div>

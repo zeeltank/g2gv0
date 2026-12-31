@@ -687,6 +687,12 @@ export function BulkSendMessageDialog({
                   onChange={(e) => setEmailBody(e.target.value)}
                   placeholder="Type your email message..."
                 />
+                {sendEmail && (
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    Your email is sent in your organisation&apos;s design, with your logo, name and an Unsubscribe button. To format it: start a line with <code className="rounded bg-muted px-1">- </code> for a list,{' '}
+                    <code className="rounded bg-muted px-1">1. </code> for steps, <code className="rounded bg-muted px-1">&gt; </code> for a quote, or write <code className="rounded bg-muted px-1">Button text | https://link</code> on its own line for a button.
+                  </p>
+                )}
               </div>
             </div>
           )}
