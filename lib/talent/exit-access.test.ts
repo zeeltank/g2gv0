@@ -57,10 +57,10 @@ describe('the first door, "Work access"', () => {
     assert.deepEqual(line, { key: 'work', title: 'Work access', word: 'Open', tone: 'neutral', sentence: 'Closes after 28 Dec 2026' })
   })
 
-  it('says a door that is due closes now, because the last working day has passed', () => {
+  it('says a door that is due is ready to close, because the last working day has passed', () => {
     const line = workDoorLine({ state: 'due', enforced: true, closes_after: '2026-12-28', closed_at: null, closed_by: null })
-    assert.equal(line.sentence, 'Closes now: the last working day has passed')
-    assert.equal(line.word, 'Closing now')
+    assert.equal(line.sentence, 'The last working day has passed. Close it when you are ready.')
+    assert.equal(line.word, 'Ready to close')
     assert.equal(line.tone, 'warning')
   })
 
@@ -97,9 +97,9 @@ describe('the second door, "Login"', () => {
     assert.equal(loginDoorLine(CARD.login!).word, 'On')
   })
 
-  it('says a login that is due switches off now', () => {
+  it('says a login that is due is ready to switch off', () => {
     const line = loginDoorLine({ state: 'due', enforced: true, switches_off_after: '2026-09-29', closed_at: null, closed_by: null })
-    assert.equal(line.sentence, 'Switches off now: the days after the last working day are over')
+    assert.equal(line.sentence, 'The days after the last working day are over. Switch the login off when you are ready.')
     assert.equal(line.tone, 'warning')
   })
 

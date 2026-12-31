@@ -72,10 +72,20 @@ export type DirectoryEmployee = {
   weekly_off?: string[] | null
   /** True when this person has no schedule, so Sunday is counted for them by default, the way payroll counts it. Absent on an older server. */
   weekly_off_is_default?: boolean
-  /** True for a person who has left. Sent on every row by a server that has the former-employee rule; absent on an older one. */
+  /** True for an ex-employee of either kind: deactivated, or their last working day has passed. Sent on every row by a server that has the former-employee rule; absent on an older one. */
   is_former?: boolean
-  /** The day they left (their last working day), "YYYY-MM-DD", when the server sends one. */
+  /** The day they left (their last working day), "YYYY-MM-DD"; null for a person who was deactivated and has no leaving date. */
   last_working_day?: string | null
+  /** `left`: the last working day has passed. `inactive`: deactivated, no leaving date passed. Only on ex-employees; absent on an older server. */
+  former_reason?: 'left' | 'inactive' | null
+  /** `login_off`: cannot sign in. `payslips_only`: can still open their own payslips and documents (the grace window). Only on ex-employees; absent on an older server. */
+  access?: 'login_off' | 'payslips_only' | null
+  /** With `payslips_only`: the last day they can sign in, "YYYY-MM-DD". */
+  access_until?: string | null
+  /** What the exit case says, as stored (`resignation`, `voluntary`, `involuntary`, `termination`, `retirement`, ...). */
+  exit_type?: string | null
+  /** The person's open or closed exit case (not a withdrawn one). */
+  exit_case_id?: number | null
 }
 
 /** The single-employee shape adds the fields the drawer edits. */
@@ -153,6 +163,8 @@ export type ListMeta = {
   total: number
   empty_is_expected: boolean
   empty_reason: string | null
+  /** The numbers of the two tabs for the whole organisation (not narrowed by a search or a filter): current people and ex-employees. Absent on an older server. */
+  counts?: { current: number; former: number }
 }
 
 export type EmployeeListResponse = {
@@ -191,7 +203,7 @@ export type EmployeeFilters = {
   locationId?: string
   /** '0' | '1' | '' - kept as a string so '0' survives the truthiness check. */
   status?: string
-  /** `show` lists people who have left with everybody else, `only` lists only them. Left out, the list is current employees only, as it always was. */
+  /** `only` lists the ex-employees (the Ex-employees tab), `show` lists everybody. Left out, the list is current people only. */
   former?: 'show' | 'only'
   /** Custom fields to narrow the list by: field id to what is asked for. Only the ones the person was offered as filters are accepted by the server. */
   custom?: Record<string, string>

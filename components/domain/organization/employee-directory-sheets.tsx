@@ -15,6 +15,7 @@ import type { Employee } from '@/types/employee'
 import { employeeDirectoryService, type ReferenceData } from '@/services/organization/employee-directory'
 import { fetchEmployeeProfile, type EmployeeProfileFullResponse } from '@/services/organization/employee-profile-service'
 import { AddEmployeeSheet } from './employee-directory-parts/add-employee-sheet'
+import { ExEmployeeBanner } from './employee-directory-parts/former-employee'
 import { EmployeeTransferDialog } from './employee-transfer-dialog'
 import { buildEmployee, type DirectoryRecord } from './edit-employee/profile/employee-model'
 import { listsOf, roleLinks } from './edit-employee/profile/lists-model'
@@ -57,6 +58,8 @@ type EmployeeDirectorySheetsProps = {
   referenceData: ReferenceData | null
   /** Called after any write, so the list behind the drawer reflects it. */
   onEmployeeChanged: (message?: string) => void | Promise<void>
+  /** Asks to restore this ex-employee's access (the screen asks first, then writes). Without it the banner of an ex-employee has no button. */
+  onRestoreAccess?: (employee: Employee) => void
 }
 
 const TAB_LOADING = <Loading>Loading…</Loading>
@@ -74,12 +77,14 @@ function EmployeeOverviewSheet({
   onOpenChange,
   referenceData,
   onEmployeeChanged,
+  onRestoreAccess,
 }: {
   employee: Employee
   open: boolean
   onOpenChange: (open: boolean) => void
   referenceData: ReferenceData | null
   onEmployeeChanged: (message?: string) => void | Promise<void>
+  onRestoreAccess?: (employee: Employee) => void
 }) {
   const context = useMemo(() => getLaravelContext(), [])
   const { resolveAccessLink } = useSidebarNavigation()
@@ -185,6 +190,9 @@ function EmployeeOverviewSheet({
           </Button>
         )}
       </div>
+
+      {/* An ex-employee's record says so at the top (the list row carries the facts), and HR can still read and correct everything below. */}
+      <ExEmployeeBanner row={row} onRestore={onRestoreAccess ? () => onRestoreAccess(row) : undefined} className="mb-4" />
 
       <PageTabs
         tabs={DRAWER_TABS}
@@ -310,6 +318,7 @@ export function EmployeeDirectorySheets({
   onCloseEmployeeSheet,
   referenceData,
   onEmployeeChanged,
+  onRestoreAccess,
 }: EmployeeDirectorySheetsProps) {
   const context = useMemo(() => getLaravelContext(), [])
 
@@ -331,6 +340,7 @@ export function EmployeeDirectorySheets({
           onOpenChange={(open) => !open && onCloseEmployeeSheet()}
           referenceData={referenceData}
           onEmployeeChanged={onEmployeeChanged}
+          onRestoreAccess={onRestoreAccess}
         />
       )}
     </>

@@ -46,8 +46,18 @@ export interface Employee {
   weekly_off?: string[] | null;
   /** True when this person has no schedule, so Sunday is counted for them by default, the way payroll counts it. */
   weekly_off_is_default?: boolean;
-  /** True for a person who has left (the list shows them only when asked to). */
+  /** True for an ex-employee of either kind: deactivated, or their last working day has passed (the list shows them on the Ex-employees tab). */
   is_former?: boolean;
-  /** The day they left (their last working day), "YYYY-MM-DD". */
+  /** The day they left (their last working day), "YYYY-MM-DD"; null for a person who was deactivated and has no leaving date. */
   last_working_day?: string | null;
+  /** `left`: the last working day has passed. `inactive`: deactivated, no leaving date passed. Only on ex-employees; absent on an older server. */
+  former_reason?: string | null;
+  /** `login_off`: cannot sign in. `payslips_only`: can still open their own payslips and documents. Only on ex-employees; absent on an older server. */
+  access?: string | null;
+  /** With `payslips_only`: the last day they can sign in, "YYYY-MM-DD". */
+  access_until?: string | null;
+  /** What the exit case says, as stored (resignation, voluntary, involuntary, termination, retirement...). */
+  exit_type?: string | null;
+  /** The person's open or closed exit case (not a withdrawn one). */
+  exit_case_id?: number | null;
 }

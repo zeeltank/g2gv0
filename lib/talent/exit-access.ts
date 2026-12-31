@@ -84,7 +84,7 @@ export function workDoorLine(door: WorkAccessDoor): DoorLine {
       return { key: 'work', title, word: 'Open', tone: 'neutral', sentence: day === null ? 'Open until a last working day is set' : `Closes after ${day}` }
     }
     case 'due':
-      return { key: 'work', title, word: 'Closing now', tone: 'warning', sentence: 'Closes now: the last working day has passed' }
+      return { key: 'work', title, word: 'Ready to close', tone: 'warning', sentence: 'The last working day has passed. Close it when you are ready.' }
     case 'closed':
       return { key: 'work', title, word: 'Closed', tone: 'quiet', sentence: `Closed${on(door.closed_at)}${by(door.closed_by)}` }
     default:
@@ -102,7 +102,7 @@ export function loginDoorLine(door: LoginDoor): DoorLine {
       return { key: 'login', title, word: 'On', tone: 'neutral', sentence: day === null ? 'Stays on' : `Switches off after ${day}` }
     }
     case 'due':
-      return { key: 'login', title, word: 'Switching off now', tone: 'warning', sentence: 'Switches off now: the days after the last working day are over' }
+      return { key: 'login', title, word: 'Ready to switch off', tone: 'warning', sentence: 'The days after the last working day are over. Switch the login off when you are ready.' }
     case 'off':
       return { key: 'login', title, word: 'Off', tone: 'quiet', sentence: `Switched off${on(door.closed_at)}${by(door.closed_by)}` }
     default:

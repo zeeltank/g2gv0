@@ -116,7 +116,7 @@ describe('the case file', () => {
     await openTab(screen, 'clearance')
     await waitFor(screen.k, () => Boolean(cardNow(screen)) && textOf(cardNow(screen)).includes('Work access') && textOf(listNow(screen)).includes('Open tasks'), 'the card and the list', 80)
 
-    assert.match(textOf(cardNow(screen)), /Work access\s*Closing now\s*Closes now: the last working day has passed/)
+    assert.match(textOf(cardNow(screen)), /Work access\s*Ready to close\s*The last working day has passed. Close it when you are ready./)
     assert.match(textOf(cardNow(screen)), /Login\s*On\s*Switches off after 29 Sep 2026/)
     assert.match(textOf(cardNow(screen)), /for 30 days/)
     assert.match(textOf(listNow(screen)), /Open tasks\s*12/)
