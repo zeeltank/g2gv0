@@ -48,7 +48,6 @@ import type { CustomListSort } from '@/lib/fields/list-params'
 import { FormerEmployeeNote, FormerEmployeesFilter } from './employee-directory-parts/former-employee'
 import { WEEKLY_OFF_COLUMNS, WeeklyOffLine, weeklyOffColumn } from './employee-directory-parts/weekly-off'
 import { FORMER_DEFAULT, formerIsFiltering, formerParam, type FormerChoice } from '@/lib/organization/former-employees'
-import { gradeCellText, gradeFilterOptions, showsGrade } from '@/lib/organization/grade-filter'
 
 // The window's width, as the table needs it: it decides how many custom fields fit as columns (the first ones in the order set in Field settings; a download carries all of them, read when it is asked for).
 const subscribeToWidth = (notify: () => void) => {
@@ -120,8 +119,6 @@ function toEmployee(row: DirectoryEmployee): Employee {
     weekly_off_is_default: row.weekly_off_is_default === true,
     is_former: row.is_former === true,
     last_working_day: row.last_working_day ?? null,
-    grade_code: row.grade_code ?? null,
-    grade_words: row.grade ?? null,
   }
 }
 
@@ -133,7 +130,6 @@ export function EmployeeDirectory() {
   const [departmentFilter, setDepartmentFilter] = React.useState('')
   const [jobRoleFilter, setJobRoleFilter] = React.useState('')
   const [statusFilter, setStatusFilter] = React.useState('')
-  const [gradeFilter, setGradeFilter] = React.useState('')
   const [formerFilter, setFormerFilter] = React.useState<FormerChoice>(FORMER_DEFAULT)
   const [selectedIds, setSelectedIds] = React.useState<string[]>([])
   const [isAddSheetOpen, setIsAddSheetOpen] = React.useState(false)
@@ -170,17 +166,12 @@ export function EmployeeDirectory() {
   const [error, setError] = React.useState('')
   const [notice, setNotice] = React.useState('')
 
-  // The grade ladder is handed to HR and administrators only, and only when the organisation has one: they get a Grade filter and a Grade column, nobody else does. The list's own answer must say it
-  // can do it too (`meta.grade_filter`), so a screen newer than the server never shows a filter that does nothing and a column of dashes.
-  const showGrade = showsGrade(reference?.grades) && meta?.grade_filter === true
-
   // The organisation's own questions, as columns, filters and download columns. They are an addition: when they cannot be loaded the list is exactly what it was.
   const customFields = useListFields({
     entity: 'tbluser',
     recordIds: employees.map((employee) => Number(employee.id)),
     version: listVersion,
-    // the Grade column and the Weekly off column each take the room of one custom column (the table was already full at each width)
-    shown: Math.max(0, customColumnsThatFit(windowWidth) - (showGrade ? 1 : 0) - WEEKLY_OFF_COLUMNS),
+    shown: Math.max(0, customColumnsThatFit(windowWidth) - WEEKLY_OFF_COLUMNS),
   })
 
   function clearCustomFilters() {
@@ -213,7 +204,6 @@ export function EmployeeDirectory() {
           departmentId: departmentFilter || undefined,
           jobroleId: jobRoleFilter || undefined,
           status: statusFilter || undefined,
-          grade: gradeFilter || undefined,
           former: formerParam(formerFilter),
           custom: customFilter,
           customSort,
@@ -237,7 +227,7 @@ export function EmployeeDirectory() {
         setLoading(false)
       }
     },
-    [context, searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter, gradeFilter, formerFilter, customFilter, customSort],
+    [context, searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter, formerFilter, customFilter, customSort],
   )
 
   React.useEffect(() => {
@@ -320,18 +310,7 @@ export function EmployeeDirectory() {
         { id: 'inactive', label: 'Inactive', value: '0' },
       ],
     },
-    // The grade ladder is handed to HR and administrators only, and only when the organisation has one: nobody else, and no organisation without a ladder, gets this filter.
-    ...(showGrade
-      ? [{
-          id: 'grade',
-          label: 'Grade',
-          type: 'select' as const,
-          value: gradeFilter,
-          onChange: (value: string | string[]) => setGradeFilter(value as string),
-          options: gradeFilterOptions(reference?.grades),
-        }]
-      : []),
-  ], [searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter, gradeFilter, reference, showGrade])
+  ], [searchQuery, locationFilter, departmentFilter, jobRoleFilter, statusFilter, reference])
 
   /**
    * Headline counts.
@@ -419,7 +398,7 @@ export function EmployeeDirectory() {
       }
     }
 
-    const csv = employeeDirectoryCsv(rows, customFields.columns, answerOf, { grade: showGrade })
+    const csv = employeeDirectoryCsv(rows, customFields.columns, answerOf)
 
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
     const link = document.createElement('a')
@@ -510,16 +489,6 @@ export function EmployeeDirectory() {
         </span>
       ),
     },
-    // Only for HR and administrators, and only when the organisation has a grade ladder (the same rule as the Grade filter).
-    ...(showGrade
-      ? [{
-          id: 'grade_words' as const,
-          header: 'Grade',
-          render: (_: unknown, row: Employee) => (
-            <span className={cn('text-sm font-medium', !row.grade_words && 'text-muted-foreground')}>{gradeCellText(row)}</span>
-          ),
-        } satisfies Column<Employee>]
-      : []),
     weeklyOffColumn,
     ...customFields.shownColumns.map((field): Column<Employee> => ({
       // A custom field has no key on the row; its text comes from the hook, so the id only has to be unique.
@@ -561,9 +530,9 @@ export function EmployeeDirectory() {
     // The columns change when the custom columns or what they say change. The row menu reads the latest `load` through `loadRef` when it is used, and `context` is made once, so nothing
     // else here can go stale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [customFields.shownColumns, customFields.textOf, customSort, showGrade])
+  ], [customFields.shownColumns, customFields.textOf, customSort])
 
-  const hasFilters = Boolean(searchQuery || locationFilter || departmentFilter || jobRoleFilter || statusFilter || gradeFilter || formerIsFiltering(formerFilter) || Object.values(customFilter).some(Boolean))
+  const hasFilters = Boolean(searchQuery || locationFilter || departmentFilter || jobRoleFilter || statusFilter || formerIsFiltering(formerFilter) || Object.values(customFilter).some(Boolean))
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 space-y-6 duration-500 ease-out">
@@ -692,7 +661,6 @@ export function EmployeeDirectory() {
             setDepartmentFilter('')
             setJobRoleFilter('')
             setStatusFilter('')
-            setGradeFilter('')
             setFormerFilter(FORMER_DEFAULT)
             setCustomSort(null)
             clearCustomFilters()
@@ -768,9 +736,6 @@ export function EmployeeDirectory() {
                         >
                           {row.jobRole || 'No role'}
                         </p>
-                        {showGrade && row.grade_words && (
-                          <p className="truncate text-[11px] text-muted-foreground">Grade {row.grade_words}</p>
-                        )}
                         <WeeklyOffLine row={row} />
                       </div>
                       <StatusBadge

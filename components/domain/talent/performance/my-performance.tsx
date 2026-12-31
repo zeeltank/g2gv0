@@ -373,7 +373,6 @@ function AppraisalRow({ appraisal }: { appraisal: PerfAppraisal }) {
   const number = formatRating(appraisal.final_rating)
   const label = String(appraisal.final_rating_label ?? '').trim()
   const designation = String(appraisal.proposed_designation ?? '').trim()
-  const grade = String(appraisal.proposed_grade ?? '').trim()
 
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3">
@@ -387,7 +386,6 @@ function AppraisalRow({ appraisal }: { appraisal: PerfAppraisal }) {
             { label: 'Final rating', value: number === null ? null : label !== '' ? `${label} (${number})` : number },
             { label: 'Recommendation', value: appraisal.recommendation_label },
             { label: 'New designation', value: designation !== '' && designation !== String(appraisal.current_designation ?? '').trim() ? designation : null },
-            { label: 'New grade', value: grade !== '' && grade !== String(appraisal.current_grade ?? '').trim() ? grade : null },
             { label: 'Takes effect', value: formatDay(appraisal.effective_date) },
           ]}
         />

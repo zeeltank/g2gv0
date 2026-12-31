@@ -67,7 +67,7 @@ const REFUSAL = 'A person who already holds this role cannot be named as its suc
 function centreServer(filters: Record<string, unknown>, onNominate?: Answerer, plans: unknown[] = []): Answerer {
   return (call) => {
     const key = `${call.method} ${call.path.replace(/^.*\/api/, '')}`
-    if (key === 'GET /mobility/filters') return ok({ status: 1, message: 'Success', data: { departments: [], employees: [], jobroles: [], locations: [], grades: [], job_types: [], ...filters } })
+    if (key === 'GET /mobility/filters') return ok({ status: 1, message: 'Success', data: { departments: [], employees: [], jobroles: [], locations: [], job_types: [], ...filters } })
     if (key === 'GET /mobility/overview') return ok({ status: 1, message: 'Success', data: OVERVIEW })
     if (key === 'GET /mobility/successions') return mobilityList(plans)
     if (key === 'POST /mobility/successions') return onNominate ? onNominate(call) : created({ status: 1, message: 'Successor nominated', data: { id: 77 } })

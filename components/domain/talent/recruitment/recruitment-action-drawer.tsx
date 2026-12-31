@@ -71,9 +71,6 @@ function JobOpeningDetails({ job, departmentName, managerName, canEdit, onEdit }
       <div>
         <h3 className="text-lg font-bold">{job.title}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{departmentName} · {job.location}</p>
-        {/* The grade and the designation the hire is for (finish run D4), in the words of the organisation's own ladder: one plain line each, and nothing at all when the posting has none. */}
-        {job.grade_name && <p className="text-sm text-muted-foreground">Grade: {job.grade_name}</p>}
-        {job.designation_name && <p className="text-sm text-muted-foreground">Designation: {job.designation_name}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={status === 'Open' ? 'default' : 'secondary'}>{status}</Badge>

@@ -7,8 +7,8 @@ import { readStageList } from '@/lib/master-setup/hiring-stages'
 import type { HiringStagesResponse } from '@/types/master-setup'
 import type { Role } from '@/types/role'
 import type {
-  CandidateKanbanResponse, CandidateProfileApi, CandidateScreeningResponse, FeedbackApi, FeedbackPayload, FunnelResponse, GradeLadderStep, InterviewApi, InterviewCancelResultApi, InterviewerApi, InterviewPanelApi,
-  JobApplicationApi, JobPostingApi, JobPostingListResponse, LaravelId, RequisitionPage,
+  CandidateKanbanResponse, CandidateProfileApi, CandidateScreeningResponse, FeedbackApi, FeedbackPayload, FunnelResponse, InterviewApi, InterviewCancelResultApi, InterviewerApi, InterviewPanelApi,
+  JobApplicationApi, JobPostingApi, LaravelId, RequisitionPage,
   OfferAcceptResultApi, OfferTemplateApi, ScreeningResultApi, TalentItemResponse, TalentListResponse, TalentOfferApi,
   TeamOverviewApi,
   AssessmentBlueprintApi, AssessmentBlueprintPayload, AssessmentCopyPlanResultApi, AssessmentInviteApi, AssessmentJobRoleApi, AssessmentPaperResponseApi, AssessmentPaperResultApi, AssessmentPaperSavePayload,
@@ -104,33 +104,9 @@ export function canCancelInterviews(role: Role | null | undefined): boolean {
   return !!role && INTERVIEW_CANCEL_ROLES.includes(role)
 }
 
-/**
- * The ladder of grades and designations as the posting list hands it over (finish run D4), kept to the steps that can be used: a step needs a code and a grade word, and a
- * designation that is not a word is none. Anything else (a server that does not send the field, an answer of another shape) is an EMPTY ladder, which draws no boxes.
- */
-export function readGradeLadder(value: unknown): GradeLadderStep[] {
-  if (!Array.isArray(value)) return []
-  const steps: GradeLadderStep[] = []
-  for (const entry of value) {
-    if (!entry || typeof entry !== 'object') continue
-    const { code, grade, designation } = entry as Record<string, unknown>
-    if (typeof code !== 'string' || code.trim() === '' || typeof grade !== 'string' || grade.trim() === '') continue
-    steps.push({ code, grade, designation: typeof designation === 'string' && designation.trim() !== '' ? designation : null })
-  }
-  return steps
-}
-
 export const recruitmentService = {
   async getJobs() {
-    return (await apiClient.get<JobPostingListResponse>('/job-postings', contextParams())).data ?? []
-  },
-  /**
-   * The organisation's ladder of grades and designations, from the same list route that holds the postings (the only place the server answers it): `[{code, grade, designation}]`,
-   * EMPTY until the organisation has saved one, and from a server that does not know the field yet. The posting form builds its Grade and Designation boxes from it when it opens.
-   * `getJobs` is left as it was (it hands back the rows only), because the screens and their tests read the rows from it.
-   */
-  async getGradeLadder() {
-    return readGradeLadder((await apiClient.get<JobPostingListResponse>('/job-postings', contextParams()))?.grade_ladder)
+    return (await apiClient.get<TalentListResponse<JobPostingApi>>('/job-postings', contextParams())).data ?? []
   },
   async getOpenJobs() {
     return (await this.getJobs()).filter(isOpenJobPosting)

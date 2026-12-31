@@ -35,17 +35,7 @@ export const LISTS: Lists = {
   roles: [{ id: '5', name: 'Teacher', department_id: '1' }, { id: '6', name: 'Accountant', department_id: '2' }],
   userProfiles: [{ id: '3', name: 'HR Manager' }],
   managers: [{ id: '9', name: 'Ravi Shah', employee_no: 'E-9' }],
-  grades: [],
 }
-
-/** A grade ladder as Master Setup saves it (G1 Trainee, G2 Executive, G3 Manager), for the tests of the Grade box. */
-export const GRADES = [
-  { code: 'g1', grade: 'G1', designation: 'Trainee' },
-  { code: 'g2', grade: 'G2', designation: 'Executive' },
-  { code: 'g3', grade: 'G3', designation: 'Manager' },
-]
-
-export const LISTS_WITH_GRADES: Lists = { ...LISTS, grades: GRADES }
 
 export const ROLE_LINKS: RoleLink[] = LISTS.roles.map(({ id, department_id }) => ({ id, department_id }))
 

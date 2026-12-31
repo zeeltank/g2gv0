@@ -523,8 +523,6 @@ export interface PerfAppraisal {
   recommendation_label: string | null
   current_designation: string | null
   proposed_designation: string | null
-  current_grade: string | null
-  proposed_grade: string | null
   is_promotion: boolean
   effective_date: string | null
   effective_label: string | null
@@ -554,8 +552,6 @@ export interface AppraisalPayload {
   recommendation?: Recommendation | null
   current_designation?: string | null
   proposed_designation?: string | null
-  current_grade?: string | null
-  proposed_grade?: string | null
   effective_date?: string | null
   status?: DecisionStatus
   remarks?: string | null

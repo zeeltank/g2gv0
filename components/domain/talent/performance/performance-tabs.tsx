@@ -917,9 +917,6 @@ export function AppraisalsTab({
                     </TableCell>
                     <TableCell className="max-w-[180px] text-sm text-foreground/80">
                       <span className="block truncate">{appraisal.proposed_designation ?? '—'}</span>
-                      {appraisal.proposed_grade && (
-                        <span className="block text-xs text-muted-foreground">Grade {appraisal.proposed_grade}</span>
-                      )}
                     </TableCell>
                     <TableCell className="text-sm text-foreground/80">{appraisal.effective_label ?? '—'}</TableCell>
                     <TableCell>
@@ -1040,8 +1037,6 @@ function AppraisalDialog({
     recommendation: '',
     current_designation: '',
     proposed_designation: '',
-    current_grade: '',
-    proposed_grade: '',
     effective_date: '',
     status: 'draft',
     remarks: '',
@@ -1060,8 +1055,6 @@ function AppraisalDialog({
       recommendation: appraisal?.recommendation ?? '',
       current_designation: appraisal?.current_designation ?? '',
       proposed_designation: appraisal?.proposed_designation ?? '',
-      current_grade: appraisal?.current_grade ?? '',
-      proposed_grade: appraisal?.proposed_grade ?? '',
       effective_date: appraisal?.effective_date ?? '',
       status: appraisal?.status ?? 'draft',
       remarks: appraisal?.remarks ?? '',
@@ -1087,8 +1080,6 @@ function AppraisalDialog({
       recommendation: (form.recommendation || null) as AppraisalPayload['recommendation'],
       current_designation: form.current_designation || null,
       proposed_designation: form.proposed_designation || null,
-      current_grade: form.current_grade || null,
-      proposed_grade: form.proposed_grade || null,
       effective_date: form.effective_date || null,
       status: form.status as AppraisalPayload['status'],
       remarks: form.remarks || null,
@@ -1154,20 +1145,6 @@ function AppraisalDialog({
             <Input
               value={form.proposed_designation}
               onChange={(event) => setForm((state) => ({ ...state, proposed_designation: event.target.value }))}
-            />
-          </Field>
-
-          <Field label="Current grade">
-            <Input
-              value={form.current_grade}
-              onChange={(event) => setForm((state) => ({ ...state, current_grade: event.target.value }))}
-            />
-          </Field>
-
-          <Field label="Proposed grade">
-            <Input
-              value={form.proposed_grade}
-              onChange={(event) => setForm((state) => ({ ...state, proposed_grade: event.target.value }))}
             />
           </Field>
 

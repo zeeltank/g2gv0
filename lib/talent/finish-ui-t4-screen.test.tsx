@@ -128,7 +128,7 @@ const WORKSTREAMS = [
 ]
 
 const HIRE_TERMS = {
-  employee_id: 5, employment_type: 'Full-Time', designation: 'Senior Teacher', grade: 'L3',
+  employee_id: 5, employment_type: 'Full-Time', designation: 'Senior Teacher',
   ctc: { amount: 600000, text: '600000', currency: 'INR', period: 'year', effective_from: '2027-01-05', offer_id: 31 }, salary_structure: { exists: true, latest_year: 2026 },
 }
 

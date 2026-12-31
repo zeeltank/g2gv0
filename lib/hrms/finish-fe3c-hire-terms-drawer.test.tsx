@@ -37,12 +37,11 @@ const FULL = {
   employee_id: 7,
   employment_type: 'Full-Time',
   designation: 'Senior Teacher',
-  grade: 'L3',
   ctc: { amount: 600000, text: '600000', currency: 'INR', period: 'year', effective_from: '2027-01-05', offer_id: 31 },
   salary_structure: { exists: false, latest_year: null },
 }
 
-const NOTHING = { employee_id: 7, employment_type: null, designation: null, grade: null, ctc: null, salary_structure: { exists: false, latest_year: null } }
+const NOTHING = { employee_id: 7, employment_type: null, designation: null, ctc: null, salary_structure: { exists: false, latest_year: null } }
 
 const READ = (data: unknown) => () => ({ status: 1, message: 'Success', data })
 const REFUSED = (status: number, message: string) => () => ({ status: 0, message, __status: status })
@@ -107,7 +106,7 @@ describe('the employee drawer: what HR sees under the work facts', () => {
     assert.match(text, /Hired on an offer/)
     assert.match(text, /Employment type Full-Time/)
     assert.match(text, /Designation Senior Teacher/)
-    assert.match(text, /Grade L3/)
+    assert.doesNotMatch(text, /Grade/)
     assert.match(text, /CTC on the offer ₹6,00,000 per year, from 5 Jan 2027/)
     assert.match(text, /Pay heads are not set yet\. Set them on Payroll > Salary Structure\./)
     assert.ok(text.indexOf('Joined date') < text.indexOf('Hired on an offer'), 'under the work facts, not above them')

@@ -6,7 +6,7 @@
  * usable when only the reference data came back.
  */
 import type { EmployeeProfileFullResponse } from '@/services/organization/employee-profile-service'
-import type { GradeStep, ReferenceData } from '@/services/organization/employee-directory'
+import type { ReferenceData } from '@/services/organization/employee-directory'
 import type { RoleLink } from './profile-model'
 
 export type CenterChoice = { id: number; name: string; code?: string | null }
@@ -14,8 +14,6 @@ export type DepartmentChoice = { id: number; name: string; location_id?: number 
 export type RoleChoice = { id: string; name: string; department_id: string }
 export type NamedChoice = { id: string; name: string }
 export type ManagerChoice = { id: string; name: string; employee_no: string }
-/** A step of the grade ladder: what is sent (`code`), what people read (`grade`) and the designation that goes with it. */
-export type GradeChoice = GradeStep
 
 export type Lists = {
   locations: CenterChoice[]
@@ -23,8 +21,6 @@ export type Lists = {
   roles: RoleChoice[]
   userProfiles: NamedChoice[]
   managers: ManagerChoice[]
-  /** The organisation's grade ladder, in order. Empty when it has none (or this server does not send one): then the Grade box is not drawn. */
-  grades: GradeChoice[]
 }
 
 const words = (...parts: Array<string | null | undefined>) => parts.map((part) => (part ?? '').trim()).filter(Boolean).join(' ')
@@ -59,7 +55,7 @@ export function listsOf(reference: ReferenceData | null, legacy: EmployeeProfile
       employee_no: text(person.employee_no),
     })).filter((person) => person.id !== '')
 
-  return { locations: reference?.locations ?? [], departments, roles, userProfiles, managers, grades: reference?.grades ?? [] }
+  return { locations: reference?.locations ?? [], departments, roles, userProfiles, managers }
 }
 
 /** A job role as the form's pair check needs it. */

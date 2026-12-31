@@ -186,30 +186,25 @@ describe('Create exit case', () => {
   })
 })
 
-describe('grade and job-title choices', () => {
-  const GRADES = [{ value: '1', label: 'G4' }, { value: '2', label: 'G5' }]
+describe('job-title choices', () => {
+  const ROLES = [{ value: '1', label: 'Teacher' }, { value: '2', label: 'Principal' }]
 
-  it('lists the tenant grades, then the add entry', () => {
-    const options = choiceOptions(GRADES, '', { addLabel: 'Add a new grade…', emptyLabel: 'Not set' })
-    assert.deepEqual(options.map((option) => option.label), ['Not set', 'G4', 'G5', 'Add a new grade…'])
+  it('lists the tenant job roles after the "nothing chosen" entry, and offers no way past the list', () => {
+    const options = choiceOptions(ROLES, '', { emptyLabel: 'Select a job role' })
+    assert.deepEqual(options.map((option) => option.label), ['Select a job role', 'Teacher', 'Principal'])
   })
 
   it('keeps a value that is not on the list, so editing never blanks it', () => {
-    const options = choiceOptions(GRADES, 'G9', { addLabel: 'Add a new grade…', emptyLabel: 'Not set' })
-    assert.ok(options.some((option) => option.label === 'G9 (not on the list)' && option.value === 'G9'))
+    const options = choiceOptions(ROLES, 'Librarian', { emptyLabel: 'Not set' })
+    assert.ok(options.some((option) => option.label === 'Librarian (not on the list)' && option.value === 'Librarian'))
     // ...but a value that IS on the list (any case) is not duplicated.
-    assert.equal(choiceOptions(GRADES, 'g4', { emptyLabel: 'Not set' }).length, 3)
-  })
-
-  it('offers no add entry for a list that must not be bypassed (job titles)', () => {
-    const options = choiceOptions([{ value: '1', label: 'Teacher' }], '', { emptyLabel: 'Select a job role' })
-    assert.deepEqual(options.map((option) => option.label), ['Select a job role', 'Teacher'])
+    assert.equal(choiceOptions(ROLES, 'teacher', { emptyLabel: 'Not set' }).length, 3)
   })
 
   it('selects the matching option for the stored text', () => {
-    assert.equal(selectedValue(GRADES, 'g5'), 'G5')
-    assert.equal(selectedValue(GRADES, 'G9'), 'G9')
-    assert.notEqual(selectedValue(GRADES, ''), '')
+    assert.equal(selectedValue(ROLES, 'principal'), 'Principal')
+    assert.equal(selectedValue(ROLES, 'Librarian'), 'Librarian')
+    assert.notEqual(selectedValue(ROLES, ''), '')
   })
 })
 

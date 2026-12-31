@@ -3,7 +3,6 @@
  *
  *   - the Center filter (its choices are `locationFilterOptions`) offers the organisation's centers (value = the center's name), then each different location text typed on a job, marked
  *     "(not a configured center)";
- *   - the Grade filter writes each grade as the forms do ("G2 - Executive"), stores the grade alone, and the answer to "what is Grade?" is one plain sentence;
  *   - `?action=create-job` is understood, anything else is ignored, and the key comes out of the address;
  *   - a transfer is said in one sentence in the tense its status calls for; days are read as written; a role key is words;
  *   - the file of the screen has no Print button, no settings gear, no "Apply Filters", no auto-selected job and no "Select a job..." text, and the new drawer follows the design rules;
@@ -15,8 +14,6 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import {
   ACTION_PARAM,
-  GRADE_HELP,
-  gradeFilterOptions,
   locationFilterOptions,
   mobilityActionFrom,
   withoutActionParam,
@@ -60,30 +57,6 @@ describe('the Location filter', () => {
   it('lists the typed locations without the mark while the centers are not known yet (a guess about a list that has not arrived)', () => {
     assert.deepEqual(locationFilterOptions([], ['Surat Campus'], false).map((option) => option.label), ['Location: All', 'Location: Surat Campus'])
     assert.deepEqual(locationFilterOptions([{ id: '4', name: 'Adajan' }], ['Surat Campus'], false).map((option) => option.label), ['Location: All', 'Location: Adajan', 'Location: Surat Campus'])
-  })
-})
-
-describe('the Grade filter', () => {
-  const LADDER = [{ grade: 'G1', designation: 'Trainee' }, { grade: 'G2', designation: 'Executive' }, { grade: 'G3', designation: null }]
-  const GRADES = [{ value: 'G1', label: 'G1' }, { value: 'G2', label: 'G2' }, { value: 'G3', label: 'G3' }]
-
-  it('writes each grade as the forms do, with its designation from the ladder, and stores the grade alone', () => {
-    const options = gradeFilterOptions({ grades: GRADES, grade_ladder: LADDER })
-
-    assert.deepEqual(options.map((option) => option.label), ['Grade: All', 'Grade: G1 - Trainee', 'Grade: G2 - Executive', 'Grade: G3'])
-    assert.deepEqual(options.map((option) => option.value), ['All', 'G1', 'G2', 'G3'], 'the jobs list compares the grade as it is stored')
-  })
-
-  it('matches a grade to the ladder in any case, and offers the grades as typed when there is no ladder', () => {
-    assert.equal(gradeFilterOptions({ grades: [{ value: 'g2', label: 'g2' }], grade_ladder: LADDER })[1].label, 'Grade: g2 - Executive')
-    assert.deepEqual(gradeFilterOptions({ grades: [{ value: 'G5', label: 'G5' }] }).map((option) => option.label), ['Grade: All', 'Grade: G5'])
-    assert.deepEqual(gradeFilterOptions(null).map((option) => option.label), ['Grade: All'])
-  })
-
-  it('has one plain answer to "what is Grade?": the level of the job, not the employee\'s pay', () => {
-    assert.match(GRADE_HELP, /level of the job/)
-    assert.match(GRADE_HELP, /Designations and grades/)
-    assert.match(GRADE_HELP, /not the employee's pay/)
   })
 })
 
@@ -175,7 +148,7 @@ describe('what the source of the Mobility screen may no longer contain', () => {
 
   it('clears the status filter with the others, and counts every filter of the row, the search included', () => {
     assert.match(source, /setFilterStatus\('All'\); setSearch\(''\)/)
-    assert.match(source, /countActive\(\[search, filterDept, filterLoc, filterGrade, filterJobType, filterStatus\]\)/)
+    assert.match(source, /countActive\(\[search, filterDept, filterLoc, filterJobType, filterStatus\]\)/)
   })
 
   it('has ONE filter row: the kit\'s, with no disabled Business Unit, no "Save View" and no hand-made Clear or "No Filters" button', () => {

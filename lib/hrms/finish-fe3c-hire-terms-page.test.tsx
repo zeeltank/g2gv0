@@ -32,7 +32,6 @@ const FULL = {
   employee_id: 7,
   employment_type: 'Full-Time',
   designation: 'Senior Teacher',
-  grade: 'L3',
   ctc: { amount: 600000, text: '600000', currency: 'INR', period: 'year', effective_from: '2027-01-05', offer_id: 31 },
   salary_structure: { exists: false, latest_year: null },
 }
@@ -107,10 +106,10 @@ describe('Salary Structure: the panel above the grid', () => {
     const text = pageText(t)
     assert.equal(readsOf(t).length, 1)
     assert.ok(readsOf(t)[0].path.endsWith('/employees-management/7/hire-terms'), 'for the person chosen')
-    assert.match(text, /Hired on an offer Asha Rao\. Employment type and CTC were recorded when the offer was accepted; designation and grade are what the person holds now\. Only HR can see this\./, 'a card that names the person')
+    assert.match(text, /Hired on an offer Asha Rao\. Employment type and CTC were recorded when the offer was accepted; the designation is what the person holds now\. Only HR can see this\./, 'a card that names the person')
     assert.match(text, /Employment type Full-Time/)
     assert.match(text, /Designation Senior Teacher/)
-    assert.match(text, /Grade L3/)
+    assert.doesNotMatch(text, /Grade/)
     assert.match(text, /CTC on the offer ₹6,00,000 per year, from 5 Jan 2027/)
     assert.ok(text.indexOf('Hired on an offer') < text.indexOf('Salary Grid'), 'above the grid')
     assert.ok(text.indexOf('Filters') < text.indexOf('Hired on an offer'), 'under the filters that chose the person')
@@ -164,7 +163,7 @@ describe('Salary Structure: the panel above the grid', () => {
   })
 
   it('draws nothing for a person who was not hired on an offer', async () => {
-    const t = await openPage('administrator', server(() => ok({ status: 1, message: 'Success', data: { employee_id: 7, employment_type: null, designation: null, grade: null, ctc: null, salary_structure: { exists: false, latest_year: null } } })))
+    const t = await openPage('administrator', server(() => ok({ status: 1, message: 'Success', data: { employee_id: 7, employment_type: null, designation: null, ctc: null, salary_structure: { exists: false, latest_year: null } } })))
     await chooseEmployee(t, 'Asha Rao')
     await t.k.tick(60)
 

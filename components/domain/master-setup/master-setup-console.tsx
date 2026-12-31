@@ -15,7 +15,6 @@ import { AreaList } from './area-list'
 import { capabilityScaleKind } from './capability-scale-form'
 import { credentialRemindersKind } from './credential-reminders-form'
 import { dealOutcomesKind } from './deal-outcomes-form'
-import { designationGradesKind } from './designation-grades-form'
 import { documentNumbersKind } from './document-numbers-form'
 import { documentRetentionKind } from './document-retention-form'
 import { hiringStagesKind } from './hiring-stages-form'
@@ -55,7 +54,6 @@ const OPENERS: Readonly<Record<string, Opener>> = {
   'crm.sales_terms': opener(salesTermsKind),
   'crm.loss_reasons': opener(lossReasonsKind),
   'crm.deal_outcomes': opener(dealOutcomesKind),
-  'org.grades': opener(designationGradesKind),
   'documents.retention': opener(documentRetentionKind),
 }
 

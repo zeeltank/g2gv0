@@ -65,7 +65,6 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from '@/components/ui/sheet'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
 import { useReturnFocus } from '@/hooks/use-return-focus'
@@ -79,7 +78,7 @@ import { useOrgReference } from '../onboarding/org-reference'
 import { WorkLocationField } from '../onboarding/work-location-field'
 import { toIsoDate } from '../onboarding/date-value'
 import { heldBackSentence, successorChoices } from '@/lib/talent/succession-choices'
-import { ACTION_PARAM, ChoiceField, GRADE_HELP, gradeChoices, gradeFilterOptions, locationFilterOptions, mobilityActionFrom, withoutActionParam } from './mobility-fields'
+import { ACTION_PARAM, ChoiceField, locationFilterOptions, mobilityActionFrom, withoutActionParam } from './mobility-fields'
 import { MobilityTransferSheet } from './mobility-transfer-sheet'
 import type { CenterChoice, SelectOption } from '@/lib/talent/center-options'
 
@@ -112,30 +111,6 @@ import { MyInternalJobs } from './my-internal-jobs'
 export function MobilityCenter() {
   const { user } = useAuth()
   return isTalentEmployeeMode(user?.role) ? <MyInternalJobs /> : <MobilityManagementCenter />
-}
-
-/**
- * The small "i" next to the Grade filter and the Grade column: a button that opens one plain answer to "what is Grade?". Reachable by keyboard; Escape closes it.
- * (Here and not in mobility-fields.tsx: that file is read by tests before the browser exists, and must not pull in the popover.)
- */
-function GradeHelp() {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label="What is Grade?"
-          className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Info className="size-4" aria-hidden="true" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 text-sm">
-        <p className="font-medium text-foreground">What is Grade?</p>
-        <p className="mt-1 text-muted-foreground">{GRADE_HELP}</p>
-      </PopoverContent>
-    </Popover>
-  )
 }
 
 /** What the jobs view switch offers (the words are the ones the old buttons had). */
@@ -193,7 +168,7 @@ export function MobilityManagementCenter() {
   /*
    * The shape comes from the service, not a second copy here. The inline type
    * this replaces listed only departments/employees/jobroles, so adding
-   * locations/grades/job_types to the endpoint left the component unable to see
+   * locations/job_types to the endpoint left the component unable to see
    * them - the same drift, one layer up.
    */
   /**
@@ -240,7 +215,6 @@ export function MobilityManagementCenter() {
   const [search, setSearch] = useState('')
   const [filterDept, setFilterDept] = useState('All')
   const [filterLoc, setFilterLoc] = useState('All')
-  const [filterGrade, setFilterGrade] = useState('All')
   const [filterJobType, setFilterJobType] = useState('All')
   const [filterStatus, setFilterStatus] = useState('All')
   const [page, setPage] = useState(1)
@@ -357,7 +331,6 @@ export function MobilityManagementCenter() {
     title: '',
     department_id: '',
     location: '',
-    grade: '',
     job_type: 'Permanent',
     vacancies: 1,
     relocation_required: 'No',
@@ -396,8 +369,6 @@ export function MobilityManagementCenter() {
 
   const [promotionForm, setPromotionForm] = useState({
     user_id: '',
-    current_grade: '',
-    proposed_grade: '',
     current_designation: '',
     proposed_designation: '',
     effective_date: '',
@@ -443,8 +414,6 @@ export function MobilityManagementCenter() {
   // missing. A nomination that is being edited keeps its person as it is: the picker is locked and must still show them.
   const successorPeople = editingSuccessionId ? (filters?.employees ?? []) : successorChoices(filters?.employees ?? [], successorForm.critical_jobrole_id)
   const heldBackNote = heldBackSentence((filters?.employees?.length ?? 0) - successorPeople.length)
-  // The grade drop-downs: the organisation's own ladder when it has saved one (each grade with its designation, and no "Add a new grade"), else the grades already typed on the jobs.
-  const { options: gradeOptions, addLabel: addGradeLabel } = gradeChoices(filters)
 
   // Fetch Filters and Overview on mount
   const loadFiltersAndOverview = useCallback(async () => {
@@ -502,7 +471,6 @@ export function MobilityManagementCenter() {
           search,
           department: filterDept,
           location: filterLoc,
-          grade: filterGrade,
           job_type: filterJobType,
           status: filterStatus
         }
@@ -556,7 +524,7 @@ export function MobilityManagementCenter() {
     } finally {
       setLoading(false)
     }
-  }, [activeTab, page, search, filterDept, filterLoc, filterGrade, filterJobType, filterStatus])
+  }, [activeTab, page, search, filterDept, filterLoc, filterJobType, filterStatus])
 
   useEffect(() => {
     void (async () => {
@@ -573,7 +541,6 @@ export function MobilityManagementCenter() {
     setSearch('')
     setFilterDept('All')
     setFilterLoc('All')
-    setFilterGrade('All')
     setFilterJobType('All')
     setFilterStatus('All')
   }
@@ -602,7 +569,6 @@ export function MobilityManagementCenter() {
           title: '',
           department_id: '',
           location: '',
-          grade: '',
           job_type: 'Permanent',
           vacancies: 1,
           relocation_required: 'No',
@@ -628,7 +594,6 @@ export function MobilityManagementCenter() {
       title: job.title,
       department_id: String(job.department_id || ''),
       location: job.location,
-      grade: job.grade,
       job_type: job.job_type,
       vacancies: job.vacancies,
       relocation_required: job.relocation_required,
@@ -952,15 +917,12 @@ export function MobilityManagementCenter() {
   const handleRecordPromotionSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!promotionForm.user_id) return setFormError('Choose the employee being promoted.')
-    if (!promotionForm.proposed_grade.trim()) return setFormError('Choose or add the proposed grade.')
     if (!promotionForm.proposed_designation.trim()) return setFormError('Choose or enter the proposed designation.')
     if (!promotionForm.effective_date) return setFormError('Choose the effective date.')
     setFormError(null)
     try {
       const res = await mobilityService.createPromotion({
         user_id: Number(promotionForm.user_id),
-        current_grade: promotionForm.current_grade,
-        proposed_grade: promotionForm.proposed_grade,
         current_designation: promotionForm.current_designation,
         proposed_designation: promotionForm.proposed_designation,
         effective_date: promotionForm.effective_date,
@@ -974,8 +936,6 @@ export function MobilityManagementCenter() {
         loadFiltersAndOverview()
         setPromotionForm({
           user_id: '',
-          current_grade: '',
-          proposed_grade: '',
           current_designation: '',
           proposed_designation: '',
           effective_date: '',
@@ -1140,22 +1100,12 @@ export function MobilityManagementCenter() {
     }
   }
 
-  /**
-   * The choices of the "Grade" and "Job type" filters, from the tenant's own data.
-   *
-   * They used to be written into the JSX - five Indian cities, a grade ladder, three job types - none of which matched what this tenant stores, so every option returned an empty list and
-   * read as "nothing in that location" rather than "that location does not exist here". An empty list is shown as such: the field is switched off and says "None recorded yet".
-   *
-   * The row (the kit) adds "All" and names each field, so the "Grade: " the old options carried is dropped; the text after it ("G2 - Executive", the ladder's designation) is the helper's.
-   */
-  const gradeFilterChoices = gradeFilterOptions(filters).slice(1).map((option) => ({ value: option.value, label: option.label.replace(/^Grade: /, '') }))
-
   /** How many filters are actually narrowing the jobs list (the search too): "Clear filters" is drawn while it is more than none. */
-  const jobFilterCount = countActive([search, filterDept, filterLoc, filterGrade, filterJobType, filterStatus])
+  const jobFilterCount = countActive([search, filterDept, filterLoc, filterJobType, filterStatus])
 
   /** Every filter of the row back to "All", the search emptied, and the first page again. */
   const clearJobFilters = () => {
-    setFilterDept('All'); setFilterLoc('All'); setFilterGrade('All')
+    setFilterDept('All'); setFilterLoc('All')
     setFilterJobType('All'); setFilterStatus('All'); setSearch(''); setPage(1)
   }
 
@@ -1345,7 +1295,7 @@ export function MobilityManagementCenter() {
         )}
 
         {/*
-          * THE ONE FILTER ROW of the jobs list (Overview and Internal Jobs, round 2 of 25 Dec 2026): the search, then Department, Center and Status, then "More filters" for Grade and
+          * THE ONE FILTER ROW of the jobs list (Overview and Internal Jobs, round 2 of 25 Dec 2026): the search, then Department, Center and Status, then "More filters" for
           * Job type, and at the right end the view switch and the sort. "Clear filters" is drawn only while something is filtered. A change asks the server for the first page again.
           *
           * What is gone: "Business Unit" (NO BUSINESS UNIT MASTER EXISTS IN THIS SCHEMA, so it was a disabled placeholder), "Save View" (nothing stores a view outside Performance), the
@@ -1357,7 +1307,6 @@ export function MobilityManagementCenter() {
               {({ centers, reason }) => {
                 const centerChoices = centerFilterChoices(centers, reason, (filters?.locations ?? []).map((option) => option.label))
                 const noCenters = reason !== null && centerChoices.length === 0
-                const noGrades = (filters?.grades ?? []).length === 0
                 const noJobTypes = (filters?.job_types ?? []).length === 0
                 const onFilter = (set: (value: string) => void) => (value: string) => {
                   set(value)
@@ -1377,11 +1326,6 @@ export function MobilityManagementCenter() {
                       selectField({ key: 'status', label: 'Status', value: filterStatus, options: JOB_STATUS_CHOICES, onChange: onFilter(setFilterStatus), empty: 'All' }),
                     ]}
                     more={[
-                      moreSelect({
-                        key: 'grade', label: 'Grade', value: filterGrade, options: gradeFilterChoices, onChange: onFilter(setFilterGrade), empty: 'All',
-                        allLabel: noGrades ? 'None recorded yet' : undefined, disabled: noGrades,
-                        title: noGrades ? 'No grades are recorded yet. Type one on a job, or set up the ladder under Master Setup > Designations and grades.' : GRADE_HELP,
-                      }),
                       moreSelect({
                         key: 'job-type', label: 'Job type', value: filterJobType, options: filters?.job_types ?? [], onChange: onFilter(setFilterJobType), empty: 'All',
                         allLabel: noJobTypes ? 'None recorded yet' : undefined, disabled: noJobTypes,
@@ -1517,7 +1461,7 @@ export function MobilityManagementCenter() {
                                   <div className="flex min-w-0 flex-1 flex-col">
                                     <span className="text-xs font-semibold text-foreground">{job.title}</span>
                                     <span className="text-[10px] text-muted-foreground">
-                                      {job.department || 'No department'} · {job.location} · {job.grade}
+                                      {job.department || 'No department'} · {job.location}
                                     </span>
                                   </div>
                                   <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">{job.posted_on}</span>
@@ -1551,9 +1495,6 @@ export function MobilityManagementCenter() {
                           <TableHead className="font-semibold text-foreground h-10 text-xs">Job Title</TableHead>
                           <TableHead className="font-semibold text-foreground h-10 text-xs">Department</TableHead>
                           <TableHead className="font-semibold text-foreground h-10 text-xs">Location</TableHead>
-                          <TableHead className="font-semibold text-foreground h-10 text-xs">
-                            <span className="inline-flex items-center gap-1">Grade <GradeHelp /></span>
-                          </TableHead>
                           <TableHead className="font-semibold text-foreground h-10 text-xs">Posted On</TableHead>
                           <TableHead className="font-semibold text-foreground h-10 text-xs text-center">Applications</TableHead>
                           <TableHead className="font-semibold text-foreground h-10 text-xs">Status</TableHead>
@@ -1591,7 +1532,6 @@ export function MobilityManagementCenter() {
                             </TableCell>
                             <TableCell className="text-xs font-medium text-foreground/80 py-3">{job.department}</TableCell>
                             <TableCell className="text-xs font-medium text-foreground/80 py-3">{job.location}</TableCell>
-                            <TableCell className="text-xs font-medium text-foreground/80 py-3">{job.grade}</TableCell>
                             <TableCell className="text-xs font-medium text-foreground/80 py-3">{job.posted_on ? String(job.posted_on).slice(0, 10) : ''}</TableCell>
                             <TableCell className="text-xs font-medium text-foreground py-3 text-center font-bold">{job.applications_count ?? 0}</TableCell>
                             <TableCell className="py-3">
@@ -2337,8 +2277,8 @@ export function MobilityManagementCenter() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Employee</TableHead>
-                      <TableHead>Current Grade / Role</TableHead>
-                      <TableHead>Proposed Grade / Role</TableHead>
+                      <TableHead>Current role</TableHead>
+                      <TableHead>Proposed role</TableHead>
                       <TableHead>Effective Date</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Remarks</TableHead>
@@ -2360,10 +2300,10 @@ export function MobilityManagementCenter() {
                           </div>
                         </TableCell>
                         <TableCell className="text-xs">
-                          {item.current_grade || '--'} / {item.current_designation || '--'}
+                          {item.current_designation || '--'}
                         </TableCell>
                         <TableCell className="text-xs font-semibold">
-                          {item.proposed_grade} / {item.proposed_designation}
+                          {item.proposed_designation || '--'}
                         </TableCell>
                         <TableCell className="text-xs">{item.effective_date ? String(item.effective_date).slice(0, 10) : ''}</TableCell>
                         <TableCell>
@@ -2581,25 +2521,13 @@ export function MobilityManagementCenter() {
               noneConfiguredNote="No job roles are configured for this organisation, so the title is typed."
             />
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label>Department</Label>
-                <Select
-                  value={jobForm.department_id}
-                  onChange={(val: string) => setJobForm({ ...jobForm, department_id: val })}
-                  options={filters?.departments || []}
-                  placeholder="Select Department"
-                />
-              </div>
-              <ChoiceField
-                label="Grade / level"
-                value={jobForm.grade}
-                onChange={(grade) => setJobForm({ ...jobForm, grade })}
-                options={gradeOptions}
-                emptyLabel="Not set"
-                addLabel={addGradeLabel}
-                typePlaceholder="Type the grade, e.g. G4"
-                noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
+            <div className="flex flex-col gap-1.5">
+              <Label>Department</Label>
+              <Select
+                value={jobForm.department_id}
+                onChange={(val: string) => setJobForm({ ...jobForm, department_id: val })}
+                options={filters?.departments || []}
+                placeholder="Select Department"
               />
             </div>
 
@@ -2721,24 +2649,12 @@ export function MobilityManagementCenter() {
               noneConfiguredNote="No job roles are configured for this organisation, so the title is typed."
             />
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label>Department</Label>
-                <Select
-                  value={jobForm.department_id}
-                  onChange={(val: string) => setJobForm({ ...jobForm, department_id: val })}
-                  options={filters?.departments || []}
-                />
-              </div>
-              <ChoiceField
-                label="Grade"
-                value={jobForm.grade}
-                onChange={(grade) => setJobForm({ ...jobForm, grade })}
-                options={gradeOptions}
-                emptyLabel="Not set"
-                addLabel={addGradeLabel}
-                typePlaceholder="Type the grade, e.g. G4"
-                noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
+            <div className="flex flex-col gap-1.5">
+              <Label>Department</Label>
+              <Select
+                value={jobForm.department_id}
+                onChange={(val: string) => setJobForm({ ...jobForm, department_id: val })}
+                options={filters?.departments || []}
               />
             </div>
 
@@ -3163,30 +3079,6 @@ export function MobilityManagementCenter() {
                 onChange={(val: string) => setPromotionForm({ ...promotionForm, user_id: val })}
                 options={filters?.employees || []}
                 placeholder="Select Employee"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <ChoiceField
-                label="Current grade"
-                value={promotionForm.current_grade}
-                onChange={(current_grade) => setPromotionForm({ ...promotionForm, current_grade })}
-                options={gradeOptions}
-                emptyLabel="Not set"
-                addLabel={addGradeLabel}
-                typePlaceholder="Type the grade, e.g. G4"
-                noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
-              />
-              <ChoiceField
-                label="Proposed grade"
-                required
-                value={promotionForm.proposed_grade}
-                onChange={(proposed_grade) => setPromotionForm({ ...promotionForm, proposed_grade })}
-                options={gradeOptions}
-                emptyLabel="Select a grade"
-                addLabel={addGradeLabel}
-                typePlaceholder="Type the grade, e.g. G5"
-                noneConfiguredNote="No grades are recorded yet. Type the grade to set the first one."
               />
             </div>
 

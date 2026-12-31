@@ -17,7 +17,7 @@ import { todayDateOnly } from './shared'
 /** Every field the Profile saves with the person, in the order a person meets them. */
 export const FIELD_KEYS = [
   'name_suffix', 'first_name', 'middle_name', 'last_name', 'email', 'mobile', 'birthdate', 'gender',
-  'location_id', 'department_id', 'allocated_standards', 'user_profile_id', 'grade', 'employee_no', 'joined_date', 'total_experience', 'status',
+  'location_id', 'department_id', 'allocated_standards', 'user_profile_id', 'employee_no', 'joined_date', 'total_experience', 'status',
   'country_code', 'state', 'city', 'address', 'address_2', 'pincode',
   'reporting_manager_id', 'reporting_method',
 ] as const
@@ -40,7 +40,7 @@ export const SECTIONS: ReadonlyArray<{ id: SectionId; label: string }> = [
 /** The part of the rail each field lives in, so a refusal opens the part that holds it. */
 export const SECTION_OF_FIELD: Record<FieldKey, SectionId> = {
   name_suffix: 'personal', first_name: 'personal', middle_name: 'personal', last_name: 'personal', email: 'personal', mobile: 'personal', birthdate: 'personal', gender: 'personal',
-  location_id: 'work', department_id: 'work', allocated_standards: 'work', user_profile_id: 'work', grade: 'work', employee_no: 'work', joined_date: 'work', total_experience: 'work', status: 'work',
+  location_id: 'work', department_id: 'work', allocated_standards: 'work', user_profile_id: 'work', employee_no: 'work', joined_date: 'work', total_experience: 'work', status: 'work',
   country_code: 'address', state: 'address', city: 'address', address: 'address', address_2: 'address', pincode: 'address',
   reporting_manager_id: 'reporting', reporting_method: 'reporting',
 }
@@ -101,8 +101,6 @@ export function formOf(employee: DrawerEmployee): ProfileForm {
     department_id: String(employee.department_id || ''),
     allocated_standards: roleOf(employee),
     user_profile_id: String(employee.user_profile_id || ''),
-    // The code of the step of the grade ladder the person holds; '' for none, and for a text that names no step (it is shown beside the Grade box, and only replaced when a grade is chosen).
-    grade: employee.grade_code || '',
     employee_no: employee.employee_no || '',
     joined_date: toDateOnly(employee.joined_date),
     total_experience: employee.total_experience != null ? String(employee.total_experience) : '',

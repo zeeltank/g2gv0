@@ -13,7 +13,7 @@ import { screenKit, type Call } from '../leads/screen-kit'
 
 const APPRAISAL = {
   id: 5, user_id: 7, employee_name: 'Asha Rao', employee_initials: 'AR', employee_no: 'E-7', department_id: null, department: null, jobrole: null, cycle_id: 4, cycle: 'Half 2026', review_id: null,
-  final_rating: 4, final_rating_label: 'Exceeds', recommendation: 'retain', recommendation_label: 'Retain', current_designation: null, proposed_designation: null, current_grade: null, proposed_grade: null,
+  final_rating: 4, final_rating_label: 'Exceeds', recommendation: 'retain', recommendation_label: 'Retain', current_designation: null, proposed_designation: null,
   is_promotion: false, effective_date: null, effective_label: null, status: 'draft', status_label: 'Draft', approver_id: null, approver: null, approved_label: null, remarks: null, created_at: null,
 }
 

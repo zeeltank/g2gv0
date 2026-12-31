@@ -6,7 +6,7 @@
  *   - the pencil in a row edits THAT row's job with nothing selected, and with another job's panel open; "Edit Job" and "Apply Internally" in the panel act on the panel's own job;
  *   - the filter row (round 2, 25 Dec 2026): the Center filter lists the organisation's centers (the center's name is the value), then the typed locations that match none, marked; it is
  *     disabled with the reason when there is nothing at all, and the screen still works where no query client is mounted;
- *   - Grade is under "More filters" and writes "G2 - Executive", the "What is Grade?" answer is one click away; "Clear filters" clears the status too;
+ *   - "Clear filters" clears the status too;
  *   - a row of the Transfers tab opens a drawer with the person, the move, the dates, who recorded it, the approval chain (only when the server sent it), the remarks and what happened;
  *     its footer acts through the table's own handlers and reads again; a 404 and a refusal are said in the drawer; focus returns to the row;
  *   - `?action=create-job` opens the create form once and comes out of the address; an unknown key does nothing.
@@ -28,7 +28,7 @@ const OVERVIEW = {
 }
 
 const job = (id: number, title: string, over: Record<string, unknown> = {}) => ({
-  id, job_id: `INT-2027-00${id}`, title, department_id: 11, department: 'Development', location: 'Surat Campus', grade: 'G2', job_type: 'Permanent',
+  id, job_id: `INT-2027-00${id}`, title, department_id: 11, department: 'Development', location: 'Surat Campus', job_type: 'Permanent',
   posted_on: '2026-12-10', deadline: '2027-01-31', hiring_manager_id: 3, hiring_manager_name: 'Meera Test', current_incumbent: null, vacancies: 1,
   relocation_required: 'No', description: 'Builds things.', status: 'Open', applications_count: 0, ...over,
 })
@@ -41,9 +41,7 @@ const FILTERS = {
   employees: [{ value: '28', label: 'Priya Nair' }],
   jobroles: [],
   locations: [{ value: 'Surat Campus', label: 'Surat Campus' }, { value: 'Old Annex', label: 'Old Annex' }],
-  grades: [{ value: 'G1', label: 'G1' }, { value: 'G2', label: 'G2' }],
   job_types: [],
-  grade_ladder: [{ grade: 'G1', designation: 'Trainee' }, { grade: 'G2', designation: 'Executive' }],
 }
 
 const person = { id: 7, name: 'Asha Rao', employee_no: 'E-7', initials: 'AR', department: 'Finance', designation: 'Senior accountant', image: null, email: null }
@@ -327,15 +325,6 @@ describe('the filters', () => {
     assert.ok(option, `${text} is offered by ${label}`)
     await t.k.act(async () => { option.dispatchEvent(new t.k.w.Event('pointerdown', { bubbles: true, cancelable: true })) })
   }
-  /** Opens "More filters" and returns its dialog. */
-  const openMore = async (t: Centre) => {
-    await t.k.click(t.k.one('button[aria-label^="More filters"]')!)
-    await t.k.tick(20)
-    const dialog = t.k.one('[role="dialog"][aria-label="More filters"]')
-    assert.ok(dialog, 'the More filters popover is open')
-
-    return dialog
-  }
 
   it('Center lists the organisation\'s centers, then the typed locations that match none, marked', async () => {
     const t = await mountCentre(server({ centers: [{ id: 4, name: 'Surat Campus', status: 1 }, { id: 5, name: 'Bopal Campus', status: 1 }] }))
@@ -372,23 +361,6 @@ describe('the filters', () => {
 
     assert.deepEqual(await optionsOf(t, 'Center'), ['All', 'Surat Campus', 'Old Annex'])
     assert.equal(callsTo(t, 'GET', '/org-locations').length, 0)
-  })
-
-  it('Grade is under "More filters", writes each grade as the forms do, and the answer to "what is Grade?" is one click away', async () => {
-    const t = await mountCentre(server())
-    assert.equal(triggerOf(t, 'Grade'), null, 'Grade is not one of the dropdowns of the row')
-
-    const dialog = await openMore(t)
-    const select = dialog.querySelector('select') as HTMLSelectElement
-    assert.ok(select, 'a Grade choice')
-    assert.deepEqual(Array.from(select.options).map((option) => option.textContent), ['All', 'G1 - Trainee', 'G2 - Executive'])
-    assert.match(select.closest('[title]')?.getAttribute('title') ?? '', /level of the job/, 'the explanation is on the field')
-
-    const help = t.k.all('button[aria-label="What is Grade?"]')
-    assert.equal(help.length, 1, 'the answer stays one click away in the column header')
-    await t.k.click(help[0])
-    await waitFor(t.k, () => pageText(t).includes('It is not the employee\'s pay.'), 'the answer', 60)
-    assert.match(pageText(t), /level of the job/)
   })
 
   it('"Clear filters" is drawn only while something is filtered, and clears the status filter too', async () => {

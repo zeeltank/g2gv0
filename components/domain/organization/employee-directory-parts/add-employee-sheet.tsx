@@ -67,8 +67,6 @@ type FormState = {
   allocated_standards: string
   user_profile_id: string
   subject_ids: string
-  /** The code of a step of the organisation's grade ladder; '' sends nothing. */
-  grade: string
   employee_no: string
   joined_date: string
   total_experience: string
@@ -85,7 +83,7 @@ type FormState = {
 const EMPTY_FORM: FormState = {
   first_name: '', middle_name: '', last_name: '', name_suffix: '',
   email: '', mobile: '', gender: '', birthdate: '',
-  location_id: '', department_id: '', allocated_standards: '', user_profile_id: '', subject_ids: '', grade: '',
+  location_id: '', department_id: '', allocated_standards: '', user_profile_id: '', subject_ids: '',
   employee_no: '', joined_date: '', total_experience: '',
   address: '', address_2: '', city: '', state: '', pincode: '',
   reporting_manager_id: '', bank_name: '', branch_name: '',
@@ -104,7 +102,7 @@ const STEPS = [
 const FIELD_STEP: Record<string, number> = {
   first_name: 1, middle_name: 1, last_name: 1, name_suffix: 1,
   email: 1, mobile: 1, gender: 1, birthdate: 1,
-  location_id: 2, department_id: 2, allocated_standards: 2, user_profile_id: 2, subject_ids: 2, grade: 2,
+  location_id: 2, department_id: 2, allocated_standards: 2, user_profile_id: 2, subject_ids: 2,
   employee_no: 2, joined_date: 2, total_experience: 2,
   address: 3, address_2: 3, city: 3, state: 3, pincode: 3,
   reporting_manager_id: 4, bank_name: 4, branch_name: 4,
@@ -279,16 +277,14 @@ export function AddEmployeeSheet({
 
       // When the person was made but their answers to the organisation's own questions could not be stored, the server says so in the reply: it is added to what the person is told.
       const answers = answersNotice(response)
-      // The same for the grade: the person exists either way, and the grade can be given again from their profile.
-      const gradeNotice = result?.grade_saved === false ? ' Their grade could not be saved: choose it again from their profile.' : ''
 
       await onCreated(
         result?.invite === 'email'
-          ? `${name} created, and a link to set their password was emailed to ${result.email}.${answers}${gradeNotice}`
+          ? `${name} created, and a link to set their password was emailed to ${result.email}.${answers}`
           : result?.invite === 'link' && result?.invite_link
             ? `${name} created. Email is not set up for your organisation, so copy this link and send it to them — it works once and expires in ${result.invite_expires_hours ?? 24} hours:
-${result.invite_link}${answers}${gradeNotice}`
-            : `${name} created, but no set-password link could be made${result?.invite_error ? `: ${result.invite_error}` : ''}. They cannot sign in until you resend the invite from their profile.${answers}${gradeNotice}`,
+${result.invite_link}${answers}`
+            : `${name} created, but no set-password link could be made${result?.invite_error ? `: ${result.invite_error}` : ''}. They cannot sign in until you resend the invite from their profile.${answers}`,
       )
       onOpenChange(false)
     } catch (cause) {
@@ -471,22 +467,6 @@ ${result.invite_link}${answers}${gradeNotice}`
                 />
               </div>
 
-              {(reference?.grades ?? []).length > 0 && (
-                <div className="space-y-2">
-                  <Label>Grade</Label>
-                  <Select
-                    value={form.grade}
-                    onChange={(value) => set('grade', value)}
-                    placeholder="No grade"
-                    options={[
-                      { label: 'No grade', value: '' },
-                      ...(reference?.grades ?? []).map((step) => ({ label: step.designation ? `${step.grade} · ${step.designation}` : step.grade, value: step.code })),
-                    ]}
-                  />
-                  {errors.grade && <p className="text-xs text-destructive">{errors.grade}</p>}
-                </div>
-              )}
-
               {field('employee_no', 'Employee Number', { help: EMPLOYEE_NO_HELP_NEW })}
               {field('joined_date', 'Joined Date', { type: 'date', help: joinedDateHint(form.joined_date) })}
               {field('total_experience', 'Experience (years)', { placeholder: 'e.g. 5 or 2.5', inputMode: 'decimal', help: EXPERIENCE_HELP })}
@@ -634,9 +614,6 @@ ${result.invite_link}${answers}${gradeNotice}`
                     const level = reference?.levels_of_responsibility.find((l) => String(l.id) === form.subject_ids)
                     return level ? `Level ${level.level}` : '—'
                   })()],
-                  ...((reference?.grades ?? []).length > 0
-                    ? ([['Grade', (reference?.grades ?? []).find((step) => step.code === form.grade)?.grade ?? 'No grade']] as [string, string][])
-                    : []),
                   ['Employee number', form.employee_no],
                   ['Joined', form.joined_date],
                   ['Experience (years)', form.total_experience],
