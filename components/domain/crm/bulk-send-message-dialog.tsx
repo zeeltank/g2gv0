@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Mail, MessageCircle, MessageSquare, Send, Users } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { getLaravelContext, isLaravelContextReady } from '@/lib/laravel-context'
 import { copyProblem, parseAddresses } from '@/lib/crm/email-copies'
 import { CHANNEL_LIMITS, type MessageChannel, type MessageDraft } from '@/lib/crm/message-channels'
+import { BOOKING_ADDED, BOOKING_HELP, BOOKING_PRESENT, hasBookingButton, withBookingButton } from '@/lib/signals/outreach-calls-model'
 import { crmService } from '@/services/crm'
 import type { CrmEmailTemplate, CrmRecipientMessages } from '@/types/crm'
 import { MessageDraftPanel } from './message-draft-panel'
@@ -132,6 +133,9 @@ export function BulkSendMessageDialog({
   const [emailBody, setEmailBody] = useState('')
   const [templates, setTemplates] = useState<CrmEmailTemplate[]>([])
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
+  // The "Add booking button" helper (the Outreach send box only): what the last press did, and the box it adds to.
+  const [bookingAction, setBookingAction] = useState<'added' | 'present' | null>(null)
+  const emailBodyBox = useRef<HTMLTextAreaElement>(null)
 
   // SMS state
   const [smsMessage, setSmsMessage] = useState('')
@@ -171,6 +175,7 @@ export function BulkSendMessageDialog({
     setCopiesOpen(false)
     setCcText('')
     setBccText('')
+    setBookingAction(null)
   } else if (!isOpen && prevOpen) {
     setPrevOpen(false)
   }
@@ -222,6 +227,21 @@ export function BulkSendMessageDialog({
       setSubject(t.subject || '')
       setEmailBody(t.body || '')
     }
+  }
+
+  /** Puts the booking button on a line of its own at the end of the e-mail, once; when it is there already, says so and changes nothing. */
+  const addBookingButton = () => {
+    const next = withBookingButton(emailBody)
+    setBookingAction(next.added ? 'added' : 'present')
+    if (!next.added) return
+    setEmailBody(next.text)
+    queueMicrotask(() => {
+      const box = emailBodyBox.current
+      if (!box) return
+      box.focus()
+      box.setSelectionRange(next.text.length, next.text.length)
+      box.scrollTop = box.scrollHeight
+    })
   }
 
   const setSingleText = (value: string) => {
@@ -682,6 +702,7 @@ export function BulkSendMessageDialog({
                 <Label htmlFor="email-body">Email Body *</Label>
                 <Textarea
                   id="email-body"
+                  ref={emailBodyBox}
                   rows={5}
                   value={emailBody}
                   onChange={(e) => setEmailBody(e.target.value)}
@@ -692,6 +713,17 @@ export function BulkSendMessageDialog({
                     Your email is sent in your organisation&apos;s design, with your logo, name and an Unsubscribe button. To format it: start a line with <code className="rounded bg-muted px-1">- </code> for a list,{' '}
                     <code className="rounded bg-muted px-1">1. </code> for steps, <code className="rounded bg-muted px-1">&gt; </code> for a quote, or write <code className="rounded bg-muted px-1">Button text | https://link</code> on its own line for a button.
                   </p>
+                )}
+                {sendEmail && (
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                      <Button type="button" variant="ghost" size="sm" className="-ml-2 px-2 text-xs max-sm:h-11" onClick={addBookingButton}>Add booking button</Button>
+                      <span className="text-xs leading-5 text-muted-foreground">{BOOKING_HELP}</span>
+                    </div>
+                    <p role="status" aria-live="polite" data-booking-note className="text-xs font-medium text-foreground">
+                      {bookingAction && hasBookingButton(emailBody) ? (bookingAction === 'added' ? BOOKING_ADDED : BOOKING_PRESENT) : ''}
+                    </p>
+                  </div>
                 )}
               </div>
             </div>

@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from '@/lib/utils'
 import { CHIP_BASE, CHIP_TONE } from '@/lib/org-accounts/tones'
 import { messageSignature } from '@/lib/outreach/model'
+import { BOOKING_ADDED, BOOKING_HELP, BOOKING_PRESENT, hasBookingButton, withBookingButton } from '@/lib/signals/outreach-calls-model'
 import {
   draftSummary, fillTokens, messageFormErrors, MESSAGE_BODY_MIN, MESSAGE_SUBJECT_MAX, MESSAGE_TOKENS, outreachHref, personLabel, whyNotReachable,
 } from '@/lib/signals/outreach-model'
@@ -86,6 +87,8 @@ function WriteForm({ people, service, gate, submit, onSaved, onClose }: {
   // What happened to each saved draft when it was put in the approval queue: busy, done, or the sentence that says why not.
   const [queued, setQueued] = useState<Record<number, 'busy' | 'done' | string>>({})
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set())
+  // What the last press of "Add booking button" did: the line was added, or it was there already.
+  const [bookingAction, setBookingAction] = useState<'added' | 'present' | null>(null)
   const lastField = useRef<Token>('body')
   const subjectBox = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null)
   const bodyBox = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null)
@@ -107,6 +110,21 @@ function WriteForm({ people, service, gate, submit, onSaved, onClose }: {
     if (field === 'subject') setSubject(next)
     else setBody(next)
     queueMicrotask(() => { box?.focus(); box?.setSelectionRange(start + token.length, start + token.length) })
+  }
+
+  /** Puts the booking button on a line of its own at the end of the message, once; when it is there already, says so and changes nothing. */
+  const addBookingButton = () => {
+    const next = withBookingButton(body)
+    setBookingAction(next.added ? 'added' : 'present')
+    if (!next.added) return
+    setBody(next.text)
+    queueMicrotask(() => {
+      const box = bodyBox.current
+      if (!box) return
+      box.focus()
+      box.setSelectionRange(next.text.length, next.text.length)
+      box.scrollTop = box.scrollHeight
+    })
   }
 
   const save = async (event: FormEvent) => {
@@ -293,6 +311,13 @@ function WriteForm({ people, service, gate, submit, onSaved, onClose }: {
               <Button key={token.token} type="button" size="sm" variant="outline" title={`Adds ${token.token}`} onClick={() => addToken(token.token)}>{token.label}</Button>
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            <Button type="button" size="sm" variant="ghost" className="-ml-2 px-2 text-xs" onClick={addBookingButton}>Add booking button</Button>
+            <span className="text-xs text-muted-foreground">{BOOKING_HELP}</span>
+          </div>
+          <p role="status" aria-live="polite" data-booking-note className="text-xs font-medium text-foreground">
+            {bookingAction && hasBookingButton(body) ? (bookingAction === 'added' ? BOOKING_ADDED : BOOKING_PRESENT) : ''}
+          </p>
         </div>
 
         {first && (subject.trim() !== '' || body.trim() !== '') && (
