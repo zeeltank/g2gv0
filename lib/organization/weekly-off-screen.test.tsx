@@ -97,7 +97,6 @@ async function openDirectory(opts: Open = {}) {
 }
 
 describe('the "Weekly off" column', () => {
-  // With a grade ladder (HR and administrators) the Grade column keeps the place it has, right after Job Role, and this column follows it; here there is none.
   it('is drawn right after Job Role, and nothing else about the table has a new place', async () => {
     const s = await openDirectory()
     const headers = s.headers()

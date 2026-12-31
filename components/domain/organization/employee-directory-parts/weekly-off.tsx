@@ -6,7 +6,7 @@
  * What is shown is what the server sent from the one working-days service payroll uses ("Sat, Sun"); a person with no schedule, whose Sunday is counted by default, says so in a small muted word
  * beside the day, with the reason as a tooltip; a person the server could not say it for shows a dash. Nothing is worked out here.
  *
- * The column takes the room of ONE custom column (WEEKLY_OFF_COLUMNS), the way the Grade column does, so the table is not wider than it was at any window width.
+ * The column takes the room of ONE custom column (WEEKLY_OFF_COLUMNS), so the table is not wider than it was at any window width.
  */
 
 import type { Column } from '@/components/ui/data-table'
