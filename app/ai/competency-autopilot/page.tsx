@@ -133,6 +133,23 @@ function CourseAutopilot() {
     }
   }
 
+  /** One yes: save what was chosen as the requirement, switch on, and make the first course straight away. */
+  async function start(requirement: string, filters: Record<string, string>) {
+    setBusy('save')
+    setError('')
+    setRun(null)
+    try {
+      setS(await saveAutopilot({ job: { requirement, filters }, enabled: true }, source))
+      setRun(await runAutopilotNow(source))
+      setS(await getAutopilot(source))
+      setNote('Started. Draft courses are made one after another; nothing is published.')
+    } catch (e) {
+      setError(describeAiError(e))
+    } finally {
+      setBusy('')
+    }
+  }
+
   async function runNow() {
     setBusy('run')
     setError('')
@@ -193,8 +210,10 @@ function CourseAutopilot() {
             <Stat label="Courses made" value={s.counts.created} tone="good" />
             <Stat label="Failed" value={s.counts.failed} />
             <Stat label="Needs a person" value={s.counts.needs_person} />
-            <Stat label="Autopilot" value={s.enabled ? 'ON' : 'OFF'} tone={s.enabled ? 'good' : 'muted'} />
+            <Stat label="Autopilot" value={s.enabled ? (s.needs_requirement ? 'Waiting for you' : 'ON') : 'OFF'} tone={s.enabled && !s.needs_requirement ? 'good' : 'muted'} />
           </div>
+
+          {s.needs_requirement && <StartBox key={s.source} s={s} busy={busy !== ''} onStart={start} />}
 
           {s.enabled && s.scheduler_ok === false && (
             <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-sm text-amber-900">
@@ -226,7 +245,9 @@ function CourseAutopilot() {
             </div>
             {s.flow.needs_person > 0 && <p className="mt-2 text-xs text-amber-800">{s.flow.needs_person} {s.flow.needs_person === 1 ? s.noun : s.source_label.toLowerCase()} need{s.flow.needs_person === 1 ? 's' : ''} a person (see the list below).</p>}
             <p className="mt-3 text-xs text-muted-foreground">
-              {s.enabled ? (
+              {s.needs_requirement ? (
+                `Nothing is being made: first choose which ${s.source_label.toLowerCase()} you want courses for.`
+              ) : s.enabled ? (
                 <>
                   Autopilot is ON. Next check in about {Math.max(1, Math.ceil((s.next_check?.seconds ?? 0) / 60))} min. 
                   {s.last_check ? `Last check ${new Date(s.last_check).toLocaleTimeString()}. ` : 'No check has happened yet. '}
@@ -262,7 +283,7 @@ function CourseAutopilot() {
             </div>
             {s.jobs.length === 0 && s.needs_requirement && (
               <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
-                Nothing is made for your {s.source_label.toLowerCase()} until you say which ones. Press <strong>Describe what you need</strong> and write it in your own words
+                Nothing is made for your {s.source_label.toLowerCase()} until you say which ones. Choose them above, or press <strong>Describe what you need</strong> and write it in your own words
                 (for example &ldquo;a course for every {s.noun} of the Sales department&rdquo;). The engine shows how many courses that means and asks your permission first.
               </p>
             )}
@@ -407,6 +428,36 @@ function CourseAutopilot() {
           </Section>
         </>
       )}
+    </div>
+  )
+}
+
+/** Choose which records get a course, see how many that is, and say yes. */
+function StartBox({ s, busy, onStart }: { s: AutopilotStatus; busy: boolean; onStart: (requirement: string, filters: Record<string, string>) => void }) {
+  const [choice, setChoice] = useState('')
+  const what = s.source_label.toLowerCase()
+  const choices = [
+    { value: '', label: `All ${what}`, todo: s.uncovered_all ?? 0, filters: {} as Record<string, string> },
+    ...Object.entries(s.filter_options).flatMap(([key, f]) =>
+      f.options.filter((o) => (o.todo ?? 0) > 0).map((o) => ({ value: `${key}:${o.id}`, label: `${f.label}: ${o.label}`, todo: o.todo ?? 0, filters: { [key]: String(o.id) } as Record<string, string> })),
+    ),
+  ]
+  const chosen = choices.find((c) => c.value === choice) ?? choices[0]
+
+  return (
+    <div className="space-y-2 rounded-xl border-2 border-primary bg-card p-4 text-sm" data-testid="autopilot-start">
+      <p className="font-semibold">Which {what} should get a course?</p>
+      <select className="w-full rounded-md border bg-background px-3 py-2" value={choice} onChange={(e) => setChoice(e.target.value)} aria-label={`Which ${what}`}>
+        {choices.map((c) => (
+          <option key={c.value} value={c.value}>{c.label} ({c.todo})</option>
+        ))}
+      </select>
+      <p className="text-xs text-muted-foreground">
+        This means <strong>{chosen.todo}</strong> draft course(s), one after another, about one every 5 minutes while the system is in use. Each uses your AI allowance. Nothing is published.
+      </p>
+      <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50" disabled={busy || chosen.todo === 0} onClick={() => onStart(`Courses for ${chosen.label}`, chosen.filters)}>
+        Yes, make {chosen.todo} course(s)
+      </button>
     </div>
   )
 }

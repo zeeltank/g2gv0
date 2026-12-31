@@ -9,6 +9,9 @@ export interface PersonalAgent {
   title: string
   avatar: string
   helps: string[]
+  priorities?: string[]
+  areas?: string[]
+  style?: string
   active: boolean
 }
 

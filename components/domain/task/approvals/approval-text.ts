@@ -14,9 +14,12 @@ export function rowStatus(view: ApprovalView, settled: SettledKind | null): RowS
 }
 
 /** The signature of a row: "Approved by Ritu Shah, 8 Dec". `day` is empty when the back end sent no date; a row signed on this screen just now says so. */
-export function signedLine(task: Pick<WorkspaceTask, 'approved_by_name'>, settled: SettledKind | null, day: string): string {
+export function signedLine(task: Partial<Pick<WorkspaceTask, 'approved_by_name' | 'approve_remarks'>>, settled: SettledKind | null, day: string): string {
   if (settled === 'approved') return 'Approved by you, just now'
-  const by = task.approved_by_name?.trim()
+  const name = task.approved_by_name?.trim()
+  // The agent signs with the name of the person who switched it on; its remark says it was the agent.
+  const agent = task.approve_remarks?.startsWith('AI agent:') ?? false
+  const by = agent ? `AI agent${name ? ` for ${name}` : ''}` : name
   if (by && day) return `Approved by ${by}, ${day}`
   if (by) return `Approved by ${by}`
   if (day) return `Approved ${day}`

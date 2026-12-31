@@ -245,12 +245,12 @@ function Engine() {
               className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
             >
               {busy === 'run' && <Loader2 className="size-4 animate-spin" />}
-              Find the right agent
+              Send
             </button>
             {busy === 'run' && (
               <ul className="mt-3 space-y-1 text-xs text-muted-foreground" aria-live="polite">
                 <li className="flex items-center gap-2"><Loader2 className="size-3 animate-spin" /> Understanding what you asked</li>
-                <li>Looking through your agents and your data</li>
+                <li>Then checking the agents you already have. A new one is made only if you say so.</li>
                 <li>This can take up to a minute</li>
               </ul>
             )}

@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react'
 
 import { describeAiError } from '@/lib/intelligence/client'
 import { dailyAgents, type DailyAgent } from '@/lib/intelligence/ai-engine'
+import { RecordTables } from './record-tables'
 
 export function DailyAgentsPanel({ refresh }: { refresh: number }) {
   const [agents, setAgents] = useState<DailyAgent[]>([])
@@ -44,6 +45,7 @@ export function DailyAgentsPanel({ refresh }: { refresh: number }) {
             <p className="font-medium text-foreground">{a.name} <span className="text-xs font-normal text-muted-foreground">· {a.on ? 'on' : 'off'}</span></p>
             <p className="text-xs text-muted-foreground">{a.requirement}</p>
             <p className="mt-1 whitespace-pre-wrap text-foreground">{a.last_at ? `${a.last_at}: ${a.answer}` : 'It has not run yet.'}</p>
+            {(a.tables?.length ?? 0) > 0 && <div className="mt-2 space-y-3"><RecordTables tables={a.tables!} /></div>}
             <div className="mt-2 flex gap-3 text-xs">
               <button type="button" disabled={busy !== 0} onClick={() => act(a.id, 'run')} className="inline-flex items-center gap-1 text-primary disabled:opacity-50">{busy === a.id && <Loader2 className="size-3 animate-spin" />} Run now</button>
               <button type="button" disabled={busy !== 0} onClick={() => act(a.id, 'switch', !a.on)} className="text-muted-foreground disabled:opacity-50">{a.on ? 'Switch off' : 'Switch on'}</button>

@@ -58,7 +58,7 @@ function MyAgent() {
             <span className="mt-1 block truncate text-sm font-medium text-foreground">{x.name}</span>
           </button>
         ))}
-        <Link href="/ai/welcome" className="w-24 text-center">
+        <Link href="/ai/engine" className="w-24 text-center">
           <span className="mx-auto flex size-16 items-center justify-center rounded-2xl border border-dashed border-border"><Plus className="size-5 text-muted-foreground" /></span>
           <span className="mt-1 block text-sm text-muted-foreground">New agent</span>
         </Link>
@@ -71,8 +71,15 @@ function MyAgent() {
             {isNew && ' · Hello! Pick one of these to start, or write your own.'}
           </p>
           <div className="flex flex-wrap gap-2">
-            {agent.helps.slice(0, 3).map((h) => <button key={h} type="button" onClick={() => setText(h)} className="rounded-full border border-border px-3 py-1 text-xs hover:bg-muted">{h}</button>)}
+            {agent.helps.map((h) => <button key={h} type="button" onClick={() => setText(h)} className="rounded-full border border-border px-3 py-1 text-xs hover:bg-muted">{h}</button>)}
           </div>
+          <dl className="space-y-1 text-xs text-muted-foreground" data-testid="agent-choices">
+            {[['Must get right', agent.priorities?.join(', ')], ['Looks at', agent.areas?.join(', ')], ['Way of talking', agent.style]].map(([label, value]) =>
+              value ? (
+                <div key={label}><dt className="inline font-medium text-foreground">{label}: </dt><dd className="inline">{value}</dd></div>
+              ) : null,
+            )}
+          </dl>
           <div className="rounded-2xl border bg-card p-3">
             <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1500} rows={3} placeholder={`What should ${agent.name} take on?`} className="w-full resize-none bg-transparent p-1 text-sm outline-none" />
             <div className="flex justify-end">

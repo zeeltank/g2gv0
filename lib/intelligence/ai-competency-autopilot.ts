@@ -60,7 +60,9 @@ export interface AutopilotStatus {
   /** What somebody asked for. The competency autopilot works on all competencies with none; every other module waits for one. */
   jobs: AutopilotRequirement[]
   needs_requirement: boolean
-  filter_options: Record<string, { label: string; options: { id: string; label: string }[] }>
+  filter_options: Record<string, { label: string; options: { id: string; label: string; todo?: number }[] }>
+  /** Records of the module with no course yet, asked for or not. */
+  uncovered_all?: number
   /** How much was done and what could not be, with the role's tasks the courses cover (an estimate). */
   work_report?: { done: number; could_not: { name: string; state: string; reason: string }[]; could_not_count: number; tasks: number; tasks_covered: number; tasks_not_covered: { item: string; task: string }[]; method: string | null }
   items_total: number
@@ -138,7 +140,7 @@ const withSource = (source?: string) => (source && source !== 'competency' ? `?s
 export const getAutopilot = (source?: string) => aiRequest<AutopilotStatus>(`${BASE}${withSource(source)}`, 'GET')
 
 export const saveAutopilot = (
-  input: Partial<Pick<AutopilotStatus, 'enabled' | 'department_id' | 'batch' | 'modules' | 'lessons' | 'questions' | 'language'>> & { remove_job?: string; retry_failed?: boolean },
+  input: Partial<Pick<AutopilotStatus, 'enabled' | 'department_id' | 'batch' | 'modules' | 'lessons' | 'questions' | 'language'>> & { remove_job?: string; retry_failed?: boolean; job?: { requirement: string; filters: Record<string, string> } },
   source?: string,
 ) => aiRequest<AutopilotStatus>(BASE, 'POST', source && source !== 'competency' ? { ...input, source } : input)
 
