@@ -116,7 +116,7 @@ export function buildFieldEditPrompt(input: {
   if (related.length > 0) {
     lines.push("");
     lines.push("Nearby content, for reference only — do not rewrite or return any of it:");
-    for (const [label, text] of related.slice(0, 8)) {
+    for (const [label, text] of related.slice(0, 21)) {
       lines.push(`- ${label}: ${truncate(String(text), 500)}`);
     }
   }
@@ -184,7 +184,7 @@ export function buildFieldEditVariables(input: {
       ? [
           "",
           "Nearby content, for reference only — do not rewrite or return any of it:",
-          ...related.slice(0, 8).map(([label, text]) => `- ${label}: ${truncate(String(text), 500)}`),
+          ...related.slice(0, 21).map(([label, text]) => `- ${label}: ${truncate(String(text), 500)}`),
           "",
         ].join("\n")
       : "";

@@ -34,9 +34,13 @@ import { AiFieldAssistant } from "@/components/ai/AiFieldAssistant";
 // A chat or search box is a conversation, not a field of the form.
 const NOT = /chat|\bask\b|search|query|prompt|otp|captcha|password|e-?mail|phone|url|link|address|\b(json|sql|html|css|script|regex|xml|code|payload|webhook|headers?|curl|csv|token|secret|key)\b/i;
 const SKIP_PATHS = /^\/(login|signup|set-password|forgot-password)(\/|$)/;
-const MAX_RELATED = 10;
+const MAX_RELATED = 20;
+// What a form is filled with: typed boxes, native selects, and the button-shaped selects, ticks and switches.
+const CONTROLS = "input, select, textarea, button[role='combobox'], button[role='checkbox'], button[role='switch'], button[role='radio']";
+const TYPED = ["text", "", "number", "email", "date", "month", "time", "datetime-local"];
 
 type Field = HTMLTextAreaElement | HTMLInputElement;
+type Control = Field | HTMLSelectElement | HTMLButtonElement;
 
 interface Entry {
   field: Field;
@@ -46,7 +50,7 @@ interface Entry {
 
 let counter = 0;
 
-function labelOf(field: Field): string {
+function labelOf(field: Control): string {
   const id = field.id;
   if (id) {
     const explicit = document.querySelector(`label[for="${CSS.escape(id)}"]`);
@@ -55,6 +59,36 @@ function labelOf(field: Field): string {
   const wrapping = field.closest("label");
   if (wrapping?.textContent) return wrapping.textContent.trim();
   return (field.getAttribute("aria-label") ?? "").trim();
+}
+
+/** The label of another control of the form, including the common "label above the box" markup with no `for`. */
+function controlLabel(el: Control): string {
+  const own = labelOf(el);
+  if (own) return own;
+  for (let node = el.parentElement, i = 0; node && i < 2; node = node.parentElement, i += 1) {
+    const labels = node.querySelectorAll("label");
+    if (labels.length === 1) return labels[0].textContent?.trim() ?? "";
+  }
+  return el.getAttribute("name") || el.id || el.getAttribute("placeholder") || "";
+}
+
+/** What is chosen or typed in a control; empty when nothing is. */
+function chosenOf(el: Control): string {
+  if (el instanceof HTMLSelectElement) return el.value ? el.selectedOptions[0]?.textContent?.trim() ?? "" : "";
+  const role = el.getAttribute("role");
+  if (role === "checkbox" || role === "switch") return el.getAttribute("aria-checked") === "true" ? "Yes" : "";
+  if (role === "radio") return el.getAttribute("aria-checked") === "true" ? labelOf(el) : "";
+  if (role === "combobox" && el instanceof HTMLButtonElement) {
+    if (el.hasAttribute("data-placeholder")) return "";
+    const text = el.textContent?.trim() ?? "";
+    return /^(select|choose|pick)\b/i.test(text) ? "" : text;
+  }
+  if (el instanceof HTMLInputElement) {
+    if (el.type === "checkbox") return el.checked ? "Yes" : "";
+    if (el.type === "radio") return el.checked ? labelOf(el) || el.value : "";
+    if (!TYPED.includes(el.type)) return "";
+  }
+  return el.value.trim();
 }
 
 /** Where the field lives: the open dialog's title if there is one, else the page heading, else the tab title. */
@@ -86,26 +120,26 @@ function eligible(field: Field): boolean {
   return true;
 }
 
-/** The other filled text fields of the same form, so the model knows what the description is about. */
+/** Everything else filled in or selected on the same form, so the answer fits the data on screen. */
 function relatedOf(field: Field): Record<string, string> {
   const out: Record<string, string> = {};
-  let root: HTMLElement | null = field.closest("form");
+  // The whole dialog first: its filters and selects often sit outside the inner <form>.
+  let root: HTMLElement | null = field.closest<HTMLElement>('[role="dialog"]') ?? field.closest("form");
   if (!root) {
     root = field.parentElement;
-    for (let i = 0; i < 6 && root && root.querySelectorAll("input, select, textarea").length < 3; i += 1) {
+    for (let i = 0; i < 6 && root && root.querySelectorAll(CONTROLS).length < 3; i += 1) {
       root = root.parentElement;
     }
   }
   if (!root) return out;
-  for (const el of Array.from(root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea"))) {
+  for (const el of Array.from(root.querySelectorAll<Control>(CONTROLS))) {
     if (el === field || Object.keys(out).length >= MAX_RELATED) continue;
-    if (el instanceof HTMLInputElement && !["text", "", "number", "email"].includes(el.type)) continue;
-    const raw = el instanceof HTMLSelectElement ? el.selectedOptions[0]?.textContent ?? "" : el.value;
-    const value = raw.trim();
-    if (!value || value.length > 200) continue;
-    const label = labelOf(el as Field) || el.getAttribute("name") || el.id || el.getAttribute("placeholder") || "";
+    if (el.closest("[data-ai-assist]")) continue; // the assistant's own boxes
+    const value = chosenOf(el);
+    if (!value || value.length > 500) continue;
+    const label = controlLabel(el).replace(/\*|\(optional\)/gi, "").trim().slice(0, 40);
     if (!label || /password|token|secret/i.test(label)) continue;
-    out[label.replace(/\*|\(optional\)/gi, "").trim().slice(0, 40)] = value;
+    out[label] = value;
   }
   return out;
 }

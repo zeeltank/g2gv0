@@ -192,6 +192,8 @@ export interface RoleTask {
   blocker: '' | 'not_enough_data' | 'needs_person' | 'needs_system'
   /** The data of this organisation that was read for the task. */
   data: { source: string; total: number }[]
+  /** The published procedure (ESO) this task was done by, when it has one. */
+  eso?: { id: number; version: number }
 }
 
 export interface RoleTasksRun {

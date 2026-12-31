@@ -1,3 +1,4 @@
+import { isAiAssistTarget } from "@/lib/ai/assist-guard"
 import * as React from 'react'
 import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
@@ -58,6 +59,11 @@ const SheetContent = React.forwardRef<
       data-slot="sheet-content"
       className={cn(sheetVariants({ side }), className)}
       {...props}
+      // Using the AI box of one of this overlay's fields is not a click outside it.
+      onInteractOutside={(event) => {
+        if (isAiAssistTarget(event.target)) event.preventDefault()
+        props.onInteractOutside?.(event)
+      }}
     >
       {children}
       <SheetPrimitive.Close className="absolute right-1 top-1 inline-flex size-10 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary">

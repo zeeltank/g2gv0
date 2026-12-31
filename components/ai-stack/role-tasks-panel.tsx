@@ -111,6 +111,12 @@ export function RoleTasksPanel({ initial }: { initial: RoleTasksRun }) {
         </div>
       )}
 
+      {run.status === 'done' && run.tasks.some((t) => !t.eso) && (
+        <p className="text-xs text-muted-foreground" data-testid="role-tasks-eso">
+          {run.tasks.filter((t) => t.eso).length} of {c.total} tasks have a published ESO. The others were done without an approved procedure: publish an ESO for a task and the agent will follow it next time.
+        </p>
+      )}
+
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter tasks">
         {([['all', `All (${c.total})`], ['completed', `Completed (${c.completed})`], ['partly', `Partly (${c.partly})`], ['not_done', `Not done (${c.not_done})`]] as const).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)} className={`rounded-full border px-3 py-1 text-xs ${filter === k ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>{label}</button>
@@ -133,6 +139,11 @@ export function RoleTasksPanel({ initial }: { initial: RoleTasksRun }) {
                       <p className="font-medium">{t.n}. {t.task}</p>
                       <p className="mt-1 flex flex-wrap items-center gap-2">
                         <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${S.chip}`}>{S.text}</span>
+                        {t.status !== 'queued' && (
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${t.eso ? 'bg-violet-100 text-violet-800' : 'bg-slate-100 text-slate-600'}`}>
+                            {t.eso ? `Done by ESO #${t.eso.id} v${t.eso.version}` : 'No published ESO'}
+                          </span>
+                        )}
                         {t.blocker && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">{BLOCKER[t.blocker]}</span>}
                       </p>
                       {t.reason && <p className="mt-1 text-xs text-foreground/80">{t.reason}</p>}
