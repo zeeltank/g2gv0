@@ -51,6 +51,8 @@ export interface DoorLine {
   tone: DoorTone
   /** The state in a sentence, with the dates a person reads. */
   sentence: string
+  /** One quiet line under the sentence, when the server has one to say (the Login door's payroll note). Absent when there is none. */
+  note?: string
 }
 
 function on(value: string | null | undefined): string {
@@ -127,11 +129,26 @@ export interface AccessLines {
   rule: string
 }
 
-/** The card as the three plain lines the screen shows: the first door, the second door, and the rule under both. A door the server did not send is not made up. */
+/**
+ * The server's sentence about payroll, as it wrote it, trimmed; null when it sent none (null, nothing, an empty text or something that is not text). It is not rebuilt from dates here: the
+ * server knows which month's payroll and which day, and the screen only says it.
+ */
+export function payrollNote(card: Pick<ExitAccess, 'payroll_note'>): string | null {
+  const note: unknown = card.payroll_note
+
+  return typeof note === 'string' && note.trim() !== '' ? note.trim() : null
+}
+
+/**
+ * The card as the three plain lines the screen shows: the first door, the second door, and the rule under both. A door the server did not send is not made up. The payroll note is one quiet line
+ * of the Login door, since it is about when the login goes.
+ */
 export function accessLines(card: ExitAccess): AccessLines {
+  const note = payrollNote(card)
+
   return {
     work: card.work_access ? workDoorLine(card.work_access) : null,
-    login: card.login ? loginDoorLine(card.login) : null,
+    login: card.login ? { ...loginDoorLine(card.login), ...(note !== null ? { note } : {}) } : null,
     rule: ruleLine(card.grace_days),
   }
 }

@@ -42,6 +42,10 @@ export interface Employee {
   /** The center this person works at; null until one is assigned. */
   location_id?: number | null;
   location_name?: string | null;
+  /** The days this person does not work each week, as three-letter names in week order (["Sat","Sun"]); null when the server cannot say. */
+  weekly_off?: string[] | null;
+  /** True when this person has no schedule, so Sunday is counted for them by default, the way payroll counts it. */
+  weekly_off_is_default?: boolean;
   /** True for a person who has left (the list shows them only when asked to). */
   is_former?: boolean;
   /** The day they left (their last working day), "YYYY-MM-DD". */

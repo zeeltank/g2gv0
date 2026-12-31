@@ -68,6 +68,10 @@ export type DirectoryEmployee = {
   department_name: string | null
   jobrole: string | null
   jobrole_id: number | null
+  /** The days this person does not work each week, as three-letter names in week order (["Sat","Sun"]), from the one working-days service payroll uses; null when it cannot say. Absent on an older server. */
+  weekly_off?: string[] | null
+  /** True when this person has no schedule, so Sunday is counted for them by default, the way payroll counts it. Absent on an older server. */
+  weekly_off_is_default?: boolean
   /** True for a person who has left. Sent on every row by a server that has the former-employee rule; absent on an older one. */
   is_former?: boolean
   /** The day they left (their last working day), "YYYY-MM-DD", when the server sends one. */

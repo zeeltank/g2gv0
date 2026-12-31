@@ -46,6 +46,7 @@ import { useListFields, type AnswerReader } from '@/lib/fields/use-list-fields'
 import { employeeDirectoryCsv } from '@/lib/fields/directory-csv'
 import type { CustomListSort } from '@/lib/fields/list-params'
 import { FormerEmployeeNote, FormerEmployeesFilter } from './employee-directory-parts/former-employee'
+import { WEEKLY_OFF_COLUMNS, WeeklyOffLine, weeklyOffColumn } from './employee-directory-parts/weekly-off'
 import { FORMER_DEFAULT, formerIsFiltering, formerParam, type FormerChoice } from '@/lib/organization/former-employees'
 import { gradeCellText, gradeFilterOptions, showsGrade } from '@/lib/organization/grade-filter'
 
@@ -115,6 +116,8 @@ function toEmployee(row: DirectoryEmployee): Employee {
     shift_name: row.shift_name,
     location_id: row.location_id ?? null,
     location_name: row.location_name ?? null,
+    weekly_off: row.weekly_off ?? null,
+    weekly_off_is_default: row.weekly_off_is_default === true,
     is_former: row.is_former === true,
     last_working_day: row.last_working_day ?? null,
     grade_code: row.grade_code ?? null,
@@ -176,8 +179,8 @@ export function EmployeeDirectory() {
     entity: 'tbluser',
     recordIds: employees.map((employee) => Number(employee.id)),
     version: listVersion,
-    // the Grade column takes the room of one custom column (the table was already full at each width)
-    shown: Math.max(0, customColumnsThatFit(windowWidth) - (showGrade ? 1 : 0)),
+    // the Grade column and the Weekly off column each take the room of one custom column (the table was already full at each width)
+    shown: Math.max(0, customColumnsThatFit(windowWidth) - (showGrade ? 1 : 0) - WEEKLY_OFF_COLUMNS),
   })
 
   function clearCustomFilters() {
@@ -517,6 +520,7 @@ export function EmployeeDirectory() {
           ),
         } satisfies Column<Employee>]
       : []),
+    weeklyOffColumn,
     ...customFields.shownColumns.map((field): Column<Employee> => ({
       // A custom field has no key on the row; its text comes from the hook, so the id only has to be unique.
       id: `custom_${field.id}` as keyof Employee,
@@ -767,6 +771,7 @@ export function EmployeeDirectory() {
                         {showGrade && row.grade_words && (
                           <p className="truncate text-[11px] text-muted-foreground">Grade {row.grade_words}</p>
                         )}
+                        <WeeklyOffLine row={row} />
                       </div>
                       <StatusBadge
                         status={row.status}
