@@ -19,6 +19,7 @@ export type TemplateCategory =
   | 'circular'
   | 'ai'
   | 'general'
+  | 'email'
 
 export type TemplateStatus = 'draft' | 'published' | 'archived'
 
@@ -258,3 +259,83 @@ export async function aiEditTemplate(
   })
   return { content: data.content, summary: data.summary || 'Design updated.' }
 }
+
+// ── E-mail templates (31 Dec 2026) ───────────────────────────────────────────────
+// A category of the same gallery. Its `content` is a small JSON text, not a Craft.js drawing: which design, which accent colour and an optional footer line.
+// The organisation's own logo and name are put at the top of every mail by the server; every mail ends with an Unsubscribe button.
+
+export interface EmailDesign {
+  key: string
+  name: string
+  description: string
+}
+
+/** What an e-mail template's content says. */
+export interface EmailLook {
+  design: string
+  accent: string
+  footerNote: string
+}
+
+export interface EmailPreviews {
+  /** The e-mail itself (HTML, the organisation's own logo and name in it) per template id. */
+  previews: Record<number, string>
+  /** The template Outreach uses now, or null for the default look. */
+  inUseTemplateId: number | null
+  designs: EmailDesign[]
+  defaultAccent: string
+  branding: { name: string | null; logoUrl: string | null }
+}
+
+export const EMAIL_FOOTER_MAX = 300
+export const EMAIL_DEFAULT_LOOK: EmailLook = { design: 'editorial', accent: '#2563eb', footerNote: '' }
+export const EMAIL_HEX = /^#[0-9a-fA-F]{6}$/
+
+export function parseEmailContent(content: string): EmailLook {
+  try {
+    const data = JSON.parse(content) as Record<string, unknown>
+    return {
+      design: typeof data.design === 'string' ? data.design : EMAIL_DEFAULT_LOOK.design,
+      accent: typeof data.accent === 'string' && EMAIL_HEX.test(data.accent) ? data.accent.toLowerCase() : EMAIL_DEFAULT_LOOK.accent,
+      footerNote: typeof data.footer_note === 'string' ? data.footer_note : '',
+    }
+  } catch {
+    return { ...EMAIL_DEFAULT_LOOK }
+  }
+}
+
+export function encodeEmailContent(look: EmailLook): string {
+  return JSON.stringify({ v: 1, kind: 'email', design: look.design, accent: look.accent, footer_note: look.footerNote.trim() })
+}
+
+export async function fetchEmailPreviews(): Promise<EmailPreviews> {
+  const data = await aiRequest<{
+    previews?: Record<string, string>
+    in_use_template_id?: number | null
+    designs?: EmailDesign[]
+    default_accent?: string
+    branding?: { name?: string | null; logo_url?: string | null }
+  }>(`${base}/email/previews`)
+  const previews: Record<number, string> = {}
+  for (const [id, html] of Object.entries(data.previews ?? {})) previews[Number(id)] = html
+  return {
+    previews,
+    inUseTemplateId: data.in_use_template_id ?? null,
+    designs: data.designs ?? [],
+    defaultAccent: data.default_accent ?? EMAIL_DEFAULT_LOOK.accent,
+    branding: { name: data.branding?.name ?? null, logoUrl: data.branding?.logo_url ?? null },
+  }
+}
+
+/** All designs in one accent colour and footer line, as the e-mail itself. Saves nothing. */
+export async function previewEmailDesigns(accent: string, footerNote: string): Promise<Record<string, string>> {
+  const data = await aiRequest<{ designs: Record<string, string> }>(`${base}/email/preview`, 'POST', { accent, footer_note: footerNote })
+  return data.designs
+}
+
+/** Chooses (null: clears) the template Outreach uses. Administrators only; the server says so in words when it is refused. */
+export async function setEmailTemplateInUse(templateId: number | null): Promise<number | null> {
+  const data = await aiRequest<{ in_use_template_id: number | null }>(`${base}/email/default`, 'PUT', { template_id: templateId })
+  return data.in_use_template_id ?? null
+}
+

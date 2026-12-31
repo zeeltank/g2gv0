@@ -19,7 +19,6 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 
 import { DesignTemplateGallery } from '@/components/document-template/gallery/DesignTemplateGallery'
-import { EmailTemplatesPanel } from '@/components/document-template/email/EmailTemplatesPanel'
 
 export default function AiTemplatesPage() {
   return (
@@ -35,14 +34,12 @@ export default function AiTemplatesPage() {
       <header className="mt-3 mb-6">
         <h1 className="text-2xl font-semibold text-foreground">Template Management</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Design the documents your organisation issues — certificates, ID cards, circulars and letters. Start from a
-          ready-made design, edit it by hand or with AI, and save it.
+          Design the documents your organisation issues — certificates, ID cards, circulars and letters — and the look of
+          the emails it sends. Start from a ready-made design, make it yours and save it.
         </p>
       </header>
 
-      <EmailTemplatesPanel />
-
-      <DesignTemplateGallery categoryKeys={['certificate', 'id_card', 'circular', 'general']} />
+      <DesignTemplateGallery categoryKeys={['certificate', 'id_card', 'circular', 'general', 'email']} />
     </div>
   )
 }
