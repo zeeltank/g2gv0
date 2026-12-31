@@ -10,9 +10,9 @@ import type {
 
 export const OUTREACH_PAGE_SIZE = 20
 
-// ── The three views of the tab ───────────────────────────────────────────────────
+// ── The four views of the tab ───────────────────────────────────────────────────
 
-export const OUTREACH_VIEW_IDS = ['companies', 'people', 'messages'] as const
+export const OUTREACH_VIEW_IDS = ['companies', 'people', 'messages', 'calls'] as const
 export type OutreachView = (typeof OUTREACH_VIEW_IDS)[number]
 export const OUTREACH_VIEW_PARAM = 'view'
 
@@ -20,6 +20,7 @@ export const OUTREACH_VIEWS: ReadonlyArray<{ id: OutreachView; label: string }> 
   { id: 'companies', label: 'Companies' },
   { id: 'people', label: 'All people' },
   { id: 'messages', label: 'Messages' },
+  { id: 'calls', label: 'Calls' },
 ]
 
 /** The Messages view's own sections (`?section=`): the queue, the do-not-contact list, the SMS log. */

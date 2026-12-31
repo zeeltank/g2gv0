@@ -5,7 +5,7 @@ import { axeViolations } from '../agent/a11y'
 import { cleanup, outreachKit } from './outreach-screen-kit'
 
 /**
- * The Outreach tab's page: the switch between Companies, All people and Messages, in a fake browser with a router that keeps the address. The Messages view is a stand-in node (the
+ * The Outreach tab's page: the switch between Companies, All people, Messages and Calls, in a fake browser with a router that keeps the address. The Messages view is a stand-in node (the
  * real queue is another file with its own tests); what is proved here is that the page builds only the open view, keeps the address, keeps each list's search between views, and puts
  * the open list's button in the header row.
  */
@@ -25,12 +25,12 @@ async function open(search = '', options: Parameters<typeof outreachKit>[0] = {}
   return { ...s, built, tabs, tab, selected }
 }
 
-describe('the Outreach page: the three views', () => {
+describe('the Outreach page: the four views', () => {
   afterEach(cleanup)
 
-  it('offers Companies, All people and Messages, opens Companies, and says in one line what the tab is for', async () => {
+  it('offers Companies, All people, Messages and Calls, opens Companies, and says in one line what the tab is for', async () => {
     const s = await open()
-    assert.deepEqual(s.tabs().map((t) => t.textContent), ['Companies', 'All people', 'Messages'])
+    assert.deepEqual(s.tabs().map((t) => t.textContent), ['Companies', 'All people', 'Messages', 'Calls'])
     assert.deepEqual(s.selected(), ['Companies'])
     says(s.k.bodyText(), 'The companies your signals found and the people at them. Write to them, and turn the right ones into leads.')
     assert.ok(s.rowOf('Riverdale Public School'), 'the companies are on the page')

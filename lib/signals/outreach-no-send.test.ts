@@ -78,6 +78,9 @@ describe('the Outreach screens cannot send, approve or schedule anything', () =>
         const allowed = ['@/services/signals/outreach', '@/services/signals/outreach-types', '@/services/outreach/gate-service', '@/services/gtm/gtm', '@/services/core']
         // The place filter reads the shared, read-only location data (countries, states, cities) through the opportunities service, and nothing else of it.
         if (name === 'outreach-location-filter.tsx') allowed.push('@/services/signals/opportunities')
+        // AMENDED (31 Dec 2026; the owner asked for a calendar of booked calls on the Outreach tab, the cancel button is part of it): the Calls view reads the calls people booked from the Outreach e-mail
+        // and cancels one on the staff's word (the server then tells that person by e-mail). Its own files, and only they, may import its two-call service; every other rule above still holds for them.
+        if (name.startsWith('outreach-calls')) allowed.push('@/services/signals/outreach-calls')
         assert.deepEqual(services.filter((service) => !allowed.includes(service)), [], 'a service this screen has no business with')
       })
 

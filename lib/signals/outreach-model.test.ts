@@ -10,9 +10,9 @@ import { outreachQueryParams } from '../../services/signals/outreach'
 
 /** The words and rules of the Outreach tab, with no browser. */
 
-describe('the three views and where the retired addresses lead', () => {
-  it('has Companies, All people and Messages, in that order, and the company page has exactly Details and People', () => {
-    assert.deepEqual(OUTREACH_VIEWS.map((view) => view.label), ['Companies', 'All people', 'Messages'])
+describe('the four views and where the retired addresses lead', () => {
+  it('has Companies, All people, Messages and Calls, in that order, and the company page has exactly Details and People', () => {
+    assert.deepEqual(OUTREACH_VIEWS.map((view) => view.label), ['Companies', 'All people', 'Messages', 'Calls'])
     assert.deepEqual(COMPANY_TABS.map((tab) => tab.label), ['Details', 'People'])
   })
 
@@ -20,6 +20,7 @@ describe('the three views and where the retired addresses lead', () => {
     assert.equal(toOutreachView('nonsense'), 'companies')
     assert.equal(toOutreachView(null), 'companies')
     assert.equal(toOutreachView('people'), 'people')
+    assert.equal(toOutreachView('calls'), 'calls')
     assert.equal(toMessageSection('nonsense'), 'queue')
     assert.equal(toMessageSection('sms'), 'sms')
   })
@@ -29,6 +30,7 @@ describe('the three views and where the retired addresses lead', () => {
     assert.equal(outreachHref('companies'), '/signals/outreach')
     assert.equal(outreachHref('people'), '/signals/outreach?view=people')
     assert.equal(outreachHref('messages'), '/signals/outreach?view=messages')
+    assert.equal(outreachHref('calls'), '/signals/outreach?view=calls')
     assert.equal(outreachHref('messages', 'sms'), '/signals/outreach?view=messages&section=sms')
     assert.equal(outreachHref('people', 'sms'), '/signals/outreach?view=people', 'a section only means something inside Messages')
     assert.equal(outreachCompanyHref(12), '/signals/outreach/12')

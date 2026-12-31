@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
 /*
- * The headers of every public page that a secret link opens: the client presentation at /present (a signed link) and the Sales Kit share page at /share (a token). The address carries the secret, so:
+ * The headers of every public page that a secret link opens: the client presentation at /present (a signed link), the Sales Kit share page at /share (a token), and the Outreach "Book a call" page at /book (a token). The address carries the secret, so:
  * never indexed, cached, archived or sent on in a Referer; never framed by another site; nothing to sniff; no device features. Written once so the two cannot drift apart.
  */
 const PUBLIC_LINK_PAGE_HEADERS = [
@@ -90,6 +90,16 @@ const nextConfig = {
       },
       {
         source: '/interview/:path*',
+        headers: PUBLIC_LINK_PAGE_HEADERS,
+      },
+      {
+        // The public "Book a call" page of an Outreach e-mail (app/book/<token>): the address IS the visitor's secret, so the same rules as a secret link, on every response under the path
+        // (the plain page of a link that does not work included). `/book` and `/book/:path*` are both named, as for /interview.
+        source: '/book',
+        headers: PUBLIC_LINK_PAGE_HEADERS,
+      },
+      {
+        source: '/book/:path*',
         headers: PUBLIC_LINK_PAGE_HEADERS,
       },
       {
