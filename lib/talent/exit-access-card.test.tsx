@@ -53,7 +53,7 @@ describe('the first door, "Work access"', () => {
   it('says a door that is due closes now', async () => {
     const k = await open(fakeService({ getExitAccess: async () => ({ status: 1, data: card({ work_access: { state: 'due', enforced: true, closes_after: '2026-12-28', closed_at: null, closed_by: null } }) }) }))
 
-    assert.match(body(k), /Work access\s*Closing now\s*Closes now: the last working day has passed/)
+    assert.match(body(k), /Work access\s*Ready to close\s*The last working day has passed. Close it when you are ready./)
   })
 
   it('says who closed a closed door and when, by a person or by the daily job', async () => {
@@ -73,10 +73,10 @@ describe('the second door, "Login"', () => {
     assert.match(body(k), /Login\s*On\s*Switches off after 27 Jan 2027/)
   })
 
-  it('says a login that is due switches off now', async () => {
+  it('says a login that is due is ready to switch off', async () => {
     const k = await open(fakeService({ getExitAccess: async () => ({ status: 1, data: card({ login: { state: 'due', enforced: true, switches_off_after: '2026-09-29', closed_at: null, closed_by: null } }) }) }))
 
-    assert.match(body(k), /Login\s*Switching off now\s*Switches off now/)
+    assert.match(body(k), /Login\s*Ready to switch off\s*The days after the last working day are over/)
   })
 
   it('says who switched a login off and when', async () => {
@@ -317,7 +317,7 @@ describe('closing work access', () => {
 
     assert.match(textOf(k.one('[role="alert"]')), /The last working day \(30 Aug 2026\) has not passed yet\./)
     assert.ok(buttons(k).includes('Close work access'), 'the card is as it was, the button can be pressed again')
-    assert.match(body(k), /Closing now/)
+    assert.match(body(k), /Ready to close/)
   })
 
   it('shows the server’s sentence for a refusal of the press itself (no permission), and keeps the card', async () => {
@@ -331,7 +331,7 @@ describe('closing work access', () => {
 
     assert.match(textOf(k.one('[role="alert"]')), /You do not have permission to perform this action\./)
     assert.match(body(k), /Access after leaving/)
-    assert.match(body(k), /Closing now/)
+    assert.match(body(k), /Ready to close/)
   })
 
   it('says it plainly when the server gave no sentence', async () => {

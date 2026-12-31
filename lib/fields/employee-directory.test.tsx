@@ -79,16 +79,13 @@ async function openDirectory(opts: OpenOptions = {}) {
   const downloads: Array<{ blob: Blob; name: string }> = []
   const realCreate = URL.createObjectURL
   const realRevoke = URL.revokeObjectURL
-  const realConfirm = k.w.confirm
   const realWidth = Object.getOwnPropertyDescriptor(k.w, 'innerWidth')
   Object.defineProperty(k.w, 'innerWidth', { value: opts.width ?? 1440, configurable: true, writable: true })
   URL.createObjectURL = ((blob: Blob) => { downloads.push({ blob, name: '' }); return 'blob:test' }) as typeof URL.createObjectURL
   URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL
-  k.w.confirm = (() => true) as typeof k.w.confirm
   restoreGlobals = () => {
     URL.createObjectURL = realCreate
     URL.revokeObjectURL = realRevoke
-    k.w.confirm = realConfirm
     if (realWidth) Object.defineProperty(k.w, 'innerWidth', realWidth)
   }
 
@@ -112,8 +109,8 @@ async function openDirectory(opts: OpenOptions = {}) {
   return { ...screen, listCalls, button, press, downloads, fileText }
 }
 
-describe('the Employee Directory: Suspend and Restore on a list that is being searched', () => {
-  it('keeps the search when a person is suspended: the list is read again with what is typed in the box, not with the first render’s empty filters', async () => {
+describe('the Employee Directory: Deactivate on a list that is being searched', () => {
+  it('keeps the search when a person is deactivated: the list is read again with what is typed in the box, not with the first render’s empty filters', async () => {
     const s = await openDirectory()
     const { k } = s
 
@@ -135,14 +132,19 @@ describe('the Employee Directory: Suspend and Restore on a list that is being se
     assert.ok(trigger, 'the row’s action menu is drawn')
     await k.act(async () => { trigger.dispatchEvent(new k.w.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, ctrlKey: false })) })
     await settle(k, 6)
-    const item = k.all('[role="menuitem"]').find((candidate) => textOf(candidate) === 'Suspend Access')
-    assert.ok(item, 'Suspend Access is offered')
+    const item = k.all('[role="menuitem"]').find((candidate) => textOf(candidate) === 'Deactivate')
+    assert.ok(item, 'Deactivate is offered')
     await k.click(item)
+    await settle(k, 8)
+    const confirm = k.all('[role="alertdialog"] button').find((candidate) => textOf(candidate) === 'Deactivate')
+    assert.ok(confirm, 'the question is asked first')
+    assert.equal(s.calls.filter((call) => call.method === 'PATCH').length, 0, 'nothing is written before the answer')
+    await k.click(confirm)
     await k.tick(100)
     await settle(k, 10)
 
     const patch = s.calls.filter((call) => call.method === 'PATCH')
-    assert.equal(patch.length, 1, 'the person was suspended')
+    assert.equal(patch.length, 1, 'the person was deactivated')
     assert.ok(s.listCalls().length > before, 'and the list was read again')
     assert.equal(s.listCalls().at(-1)?.query.get('q'), 'Anil', 'with the search still in it')
     assert.equal(textOf(k.w.document.body).includes('Bina Rao'), false, 'so the list is still only Anil')
