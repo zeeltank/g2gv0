@@ -17,6 +17,7 @@ import type { RecurrenceScope, TaskSubtask } from '@/types/task-management'
 import { CreateTaskModal } from '../create-task-modal'
 import { RecurrenceScopeDialog } from '../recurrence-scope-dialog'
 import { TaskDutyContext } from '../task-duty-context'
+import { EsoAgentBox } from '../eso-agent-box'
 import { TaskInstructionsPanel } from '../task-instructions-panel'
 import { TaskSourceChip } from '../task-source-chip'
 import { ActivityTab } from './activity-tab'
@@ -416,6 +417,7 @@ function TaskDetailPanel({ taskId, open, onClose, onUpdated, dashboardContext }:
                               knows whether it came from one. */}
                           {dashboardContext && <TaskDutyContext taskId={Number(taskId)} />}
                           <TaskInstructionsPanel taskId={Number(taskId)} />
+                          <EsoAgentBox taskId={Number(taskId)} />
                         </div>
                       </TabPanel>
                       <TabPanel id="extension" active={tab} idPrefix="task-detail">
