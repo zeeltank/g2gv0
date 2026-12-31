@@ -32,8 +32,8 @@ const BUTTON = 'rounded-md border border-border bg-card px-2.5 py-1 text-xs font
  * is shown as out of date. `dirty` says the person has unsaved edits, which the server cannot see, so a re-check would answer about the old text.
  */
 export function OutreachChecks({
-  messageId, signature, dirty, productId, refusal, api = gateService,
-}: { messageId: number; signature: string; dirty: boolean; productId: number | null; refusal: GateRefusal | null; api?: GateApi }) {
+  messageId, signature, dirty, productId, refusal, api = gateService, onlyProblems = false,
+}: { messageId: number; signature: string; dirty: boolean; productId: number | null; refusal: GateRefusal | null; api?: GateApi; onlyProblems?: boolean }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
   const [busy, setBusy] = useState(true)
   const asked = useRef(0)
@@ -100,9 +100,10 @@ export function OutreachChecks({
           {busy && <p role="status" data-checks-busy className="mt-1 text-xs text-muted-foreground">Checking again…</p>}
           {dirty && <p data-checks-unsaved className={`mt-2 rounded-md border p-2 text-sm ${NOTE_TONE}`}>You have unsaved changes. The checks read the saved message: save your changes, then press Check again.</p>}
           {!dirty && stale && <p data-checks-stale className={`mt-2 rounded-md border p-2 text-sm ${NOTE_TONE}`}>This message changed after these checks ran, so they may be out of date. Press Check again.</p>}
-          {report.checks.length > 0 && (
+          {/* `onlyProblems` (the Messages dialog, 31 Dec 2026): the checks that passed are not listed, only what stops the message. The headline above still says how many failed. */}
+          {report.checks.filter((c) => !onlyProblems || !c.passed).length > 0 && (
             <ul className="mt-2 space-y-2">
-              {orderChecks(report.checks).map((c, i) => (
+              {orderChecks(report.checks).filter((c) => !onlyProblems || !c.passed).map((c, i) => (
                 <li key={`${c.key}-${i}`} data-check-key={c.key} data-check-passed={c.passed ? 'true' : 'false'} className={`flex gap-2 rounded-md border p-2 text-sm ${c.passed ? CHECK_TONE.passed : CHECK_TONE.failed}`}>
                   {c.passed ? <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 flex-none" /> : <XCircle aria-hidden="true" className="mt-0.5 size-4 flex-none" />}
                   <div className="min-w-0">
