@@ -5,12 +5,14 @@ import { useRouter } from 'next/navigation';
 import {
   Award,
   Building2,
+  Check,
   ChevronLeft,
   CreditCard,
   FileOutput,
   FileText,
   GraduationCap,
   Loader2,
+  Mail,
   Megaphone,
   Plus,
   Search,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react';
 
 import { TemplateThumbnail } from '@/components/document-template/gallery/TemplateThumbnail';
+import { EmailThumbnail } from '@/components/document-template/email/EmailThumbnail';
 import {
   AI_EDIT_AVAILABLE,
   RECORD_LABEL,
@@ -28,8 +31,11 @@ import {
   createTemplate,
   deleteTemplate,
   duplicateTemplate,
+  fetchEmailPreviews,
   fetchTemplate,
   fetchTemplates,
+  setEmailTemplateInUse,
+  type EmailPreviews,
   type TemplateSummary,
 } from '@/app/document-templates/api';
 
@@ -58,11 +64,15 @@ const CATEGORIES: Record<string, CategoryMeta> = {
   circular: { label: 'Circulars', singular: 'Circular', icon: Megaphone, tint: 'from-primary/10 to-primary/5' },
   ai: { label: 'AI templates', singular: 'AI template', icon: Sparkles, tint: 'from-primary/10 to-primary/5' },
   general: { label: 'General', singular: 'Document', icon: Building2, tint: 'from-muted to-muted/50' },
+  // 31 Dec 2026: the look of the organisation's outreach e-mail. Its templates are drawn by the server as the e-mail itself, and are edited on their own page (`${editorBase}/email/[id]`), not in the A4 designer.
+  email: { label: 'Email templates', singular: 'Email template', icon: Mail, tint: 'from-primary/10 to-primary/5' },
 };
 
 function categoryMeta(key: string): CategoryMeta {
   return CATEGORIES[key] ?? CATEGORIES.general;
 }
+
+const isEmail = (template: { category: string }) => template.category === 'email';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Couldn't complete that action. Try again.";
@@ -104,6 +114,10 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
   const [preview, setPreview] = useState<GalleryItem | null>(null);
   const [customizing, setCustomizing] = useState(false);
   const [aiText, setAiText] = useState('');
+  const [notice, setNotice] = useState('');
+  // E-mail templates are shown as the e-mail itself; the server builds each picture with the organisation's own logo and name. Without them the cards show a placeholder.
+  const [emailInfo, setEmailInfo] = useState<EmailPreviews | null>(null);
+  const [inUseId, setInUseId] = useState<number | null>(null);
 
   // The library is per-school and small: load it once and filter locally.
   useEffect(() => {
@@ -120,6 +134,24 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
       });
     return () => controller.abort();
   }, []);
+
+  const offersEmail = !categoryKeys || categoryKeys.includes('email');
+  useEffect(() => {
+    if (!offersEmail) return;
+    let live = true;
+    fetchEmailPreviews()
+      .then((info) => {
+        if (!live) return;
+        setEmailInfo(info);
+        setInUseId(info.inUseTemplateId);
+      })
+      .catch(() => {
+        /* the cards keep their placeholder; everything else works without the pictures */
+      });
+    return () => {
+      live = false;
+    };
+  }, [offersEmail]);
 
   const categoryEntries = useMemo(
     () => Object.entries(CATEGORIES).filter(([key]) => !categoryKeys || categoryKeys.includes(key)),
@@ -186,7 +218,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
         // Copying a sample (or your own template) saves a private copy for the organisation.
         copy = await duplicateTemplate(template.id);
       }
-      router.push(`${editorBase}/editor/${copy.id}`);
+      router.push(isEmail(template) ? `${editorBase}/email/${copy.id}` : `${editorBase}/editor/${copy.id}`);
     } catch (error) {
       setErrorText(errorMessage(error));
       setCustomizing(false);
@@ -199,6 +231,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
     try {
       await deleteTemplate(template.id);
       setTemplates((current) => current.filter((t) => t.id !== template.id));
+      if (inUseId === template.id) setInUseId(null);
       setPreview(null);
     } catch (error) {
       setErrorText(errorMessage(error));
@@ -218,9 +251,37 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
     }
   };
 
-  const useTemplate = (template: GalleryItem) => router.push(`${editorBase}/use/${template.id}`);
+  /** A certificate is filled for a person; an e-mail template is chosen as the look of the organisation's Outreach e-mail (null: back to the default look). */
+  const chooseForOutreach = async (template: GalleryItem | null) => {
+    setCustomizing(true);
+    setErrorText('');
+    setNotice('');
+    try {
+      const chosen = await setEmailTemplateInUse(template ? template.id : null);
+      setInUseId(chosen);
+      setNotice(template ? `“${template.name}” is now the look of your Outreach emails.` : 'Your Outreach emails are back to the default look.');
+    } catch (error) {
+      setErrorText(errorMessage(error));
+    } finally {
+      setCustomizing(false);
+    }
+  };
 
-  const blankHref = `${editorBase}/editor/new${category ? `?category=${encodeURIComponent(category)}` : ''}`;
+  const chooseTemplate = (template: GalleryItem) => {
+    if (isEmail(template)) {
+      void chooseForOutreach(template);
+      return;
+    }
+    router.push(`${editorBase}/use/${template.id}`);
+  };
+
+  const thumbnail = (template: GalleryItem) =>
+    isEmail(template) ? <EmailThumbnail html={emailInfo?.previews[template.id]} /> : <TemplateThumbnail templateId={template.id} />;
+
+  const blankHref =
+    category === 'email'
+      ? `${editorBase}/email/new`
+      : `${editorBase}/editor/new${category ? `?category=${encodeURIComponent(category)}` : ''}`;
   const activeMeta = category ? categoryMeta(category) : null;
   const showHome = !category && !searching;
 
@@ -273,6 +334,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
 
       <div className="mt-6 space-y-6">
         <Note tone="error">{errorText}</Note>
+        <Note tone="muted">{notice}</Note>
 
         {loading ? (
           <Note tone="muted">Loading templates…</Note>
@@ -307,7 +369,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                 Designs you have saved. Press Use to fill one with a {RECORD_LABEL}&apos;s details and download it.
               </p>
               {yours.length > 0 ? (
-                <TemplateGrid templates={yours.slice(0, 8)} onOpen={setPreview} onUse={useTemplate} />
+                <TemplateGrid templates={yours.slice(0, 8)} onOpen={setPreview} onUse={chooseTemplate} thumbnail={thumbnail} inUseId={inUseId} />
               ) : (
                 <Note tone="muted">
                   Nothing saved yet. Pick a design below, customize it and save — it will appear here.
@@ -318,7 +380,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
             {allItems.length > 0 ? (
               <section>
                 <h2 className="mb-3 text-xl font-semibold text-foreground">Start from a design</h2>
-                <TemplateGrid templates={allItems.slice(0, 8)} onOpen={setPreview} onUse={useTemplate} />
+                <TemplateGrid templates={allItems.slice(0, 8)} onOpen={setPreview} onUse={chooseTemplate} thumbnail={thumbnail} inUseId={inUseId} />
               </section>
             ) : null}
           </>
@@ -346,7 +408,9 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
               <TemplateGrid
                 templates={visible}
                 onOpen={setPreview}
-                onUse={useTemplate}
+                onUse={chooseTemplate}
+                thumbnail={thumbnail}
+                inUseId={inUseId}
                 blank={
                   category
                     ? { label: `Create a blank ${activeMeta?.singular}`, onClick: () => router.push(blankHref) }
@@ -383,30 +447,46 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
 
             <div className="grid gap-8 md:grid-cols-[minmax(0,360px)_1fr]">
               <div className="mx-auto w-full max-w-[360px] overflow-hidden rounded-xl shadow-xl">
-                <TemplateThumbnail templateId={preview.id} />
+                {isEmail(preview) ? (
+                  <EmailThumbnail html={emailInfo?.previews[preview.id]} scrollHeight={560} label={`Preview of ${preview.name}`} />
+                ) : (
+                  <TemplateThumbnail templateId={preview.id} />
+                )}
               </div>
 
               <div>
                 <h3 className="pr-10 text-2xl font-semibold">{preview.name}</h3>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  {categoryMeta(preview.category).singular} (A4, Portrait) · 210 × 297 mm · Version {preview.version}
+                  {isEmail(preview)
+                    ? `${categoryMeta(preview.category).singular} · your logo and name go at the top, an Unsubscribe button at the end · Version ${preview.version}`
+                    : `${categoryMeta(preview.category).singular} (A4, Portrait) · 210 × 297 mm · Version ${preview.version}`}
                 </p>
                 {preview.description ? (
                   <p className="mt-3 text-sm text-foreground/80">{preview.description}</p>
                 ) : null}
 
                 <div className="mt-6 space-y-3">
-                  {preview.isSample ? null : (
+                  {preview.isSample && !isEmail(preview) ? null : (
+                    <button
+                      type="button"
+                      disabled={customizing || (isEmail(preview) && inUseId === preview.id)}
+                      onClick={() => chooseTemplate(preview)}
+                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white transition hover:bg-primary/90 disabled:opacity-60"
+                    >
+                      {isEmail(preview) && inUseId === preview.id ? <Check className="size-4" /> : <FileOutput className="size-4" />}
+                      {!isEmail(preview) ? 'Use this template' : inUseId === preview.id ? 'Used for Outreach emails' : 'Use for Outreach emails'}
+                    </button>
+                  )}
+                  {isEmail(preview) && inUseId === preview.id ? (
                     <button
                       type="button"
                       disabled={customizing}
-                      onClick={() => useTemplate(preview)}
-                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white transition hover:bg-primary/90 disabled:opacity-60"
+                      onClick={() => void chooseForOutreach(null)}
+                      className="w-full text-center text-xs text-muted-foreground underline-offset-2 hover:text-foreground/80 hover:underline"
                     >
-                      <FileOutput className="size-4" />
-                      Use this template
+                      Go back to the default look
                     </button>
-                  )}
+                  ) : null}
                   <button
                     type="button"
                     disabled={customizing}
@@ -416,7 +496,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                     {customizing ? <Loader2 className="size-4 animate-spin" /> : null}
                     {preview.isSample ? 'Customize this template' : 'Customize a copy'}
                   </button>
-                  {AI_EDIT_AVAILABLE ? (
+                  {AI_EDIT_AVAILABLE && !isEmail(preview) ? (
                     <div className="rounded-xl border border-border p-3">
                       <p className="mb-2 flex items-center gap-2 text-sm font-medium">
                         <Sparkles className="size-4 text-primary" />
@@ -446,7 +526,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                   <button
                     type="button"
                     disabled={customizing}
-                    onClick={() => router.push(`${editorBase}/editor/${preview.id}`)}
+                    onClick={() => router.push(isEmail(preview) ? `${editorBase}/email/${preview.id}` : `${editorBase}/editor/${preview.id}`)}
                     className="w-full text-center text-xs text-muted-foreground underline-offset-2 hover:text-foreground/80 hover:underline"
                   >
                     Edit the original template instead
@@ -481,7 +561,7 @@ export function DesignTemplateGallery({ editorBase = '/document-templates', onDo
                       className="overflow-hidden rounded-lg border border-border text-left transition hover:border-primary"
                       title={t.name}
                     >
-                      <TemplateThumbnail templateId={t.id} />
+                      {thumbnail(t)}
                     </button>
                   ))}
                 </div>
@@ -498,10 +578,16 @@ function TemplateGrid({
   templates,
   onOpen,
   onUse,
+  thumbnail,
+  inUseId,
   blank,
 }: {
   templates: GalleryItem[];
   onOpen: (template: GalleryItem) => void;
+  /** The picture of a template: a drawn page, or an e-mail. */
+  thumbnail: (template: GalleryItem) => React.ReactNode;
+  /** The e-mail template Outreach uses now. */
+  inUseId: number | null;
   /** Present for saved templates only — samples are used after they are customized. */
   onUse?: (template: GalleryItem) => void;
   blank?: { label: string; onClick: () => void };
@@ -528,7 +614,13 @@ function TemplateGrid({
         >
           <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm transition group-hover:-translate-y-0.5 group-hover:border-primary group-hover:shadow-md">
             <div className="relative">
-              <TemplateThumbnail templateId={template.id} />
+              {thumbnail(template)}
+              {isEmail(template) && inUseId === template.id ? (
+                <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                  <Check className="size-3" />
+                  Used for Outreach
+                </span>
+              ) : null}
               {template.isSample ? (
                 <span className="absolute top-2 left-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-white">
                   Sample
@@ -539,14 +631,14 @@ function TemplateGrid({
           <p className="mt-2 truncate text-sm font-medium text-foreground">{template.name}</p>
           <p className="text-xs text-muted-foreground">{categoryMeta(template.category).label}</p>
         </button>
-        {onUse && !template.isSample ? (
+        {onUse && (!template.isSample || isEmail(template)) && !(isEmail(template) && inUseId === template.id) ? (
           <button
             type="button"
             onClick={() => onUse(template)}
             className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-primary/90"
           >
             <FileOutput className="size-3.5" />
-            Use
+            {isEmail(template) ? 'Use for Outreach' : 'Use'}
           </button>
         ) : null}
         </div>
