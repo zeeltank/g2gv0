@@ -236,8 +236,10 @@ export default function GraphCanvas({
       return parent ? { x: parent.x, y: parent.y } : { x: 0, y: 0 }
     }
 
+    let addedCount = 0
     for (const node of visibleNodes) {
       if (map.has(node.id)) continue
+      addedCount++
       const isCurrent = Boolean((node as GraphNode & { current?: boolean }).current)
       let { x, y } = isCurrent ? { x: 0, y: 0 } : parentPos(node)
       const angle = Math.random() * Math.PI * 2
@@ -269,7 +271,15 @@ export default function GraphCanvas({
         node.fy = node.y
       }
     }
-    alpha.current = Math.max(alpha.current, 0.9)
+    if (addedCount > 0) {
+      let a = Math.max(alpha.current, 0.9)
+      const warmupTicks = addedCount > 5 ? 180 : 60
+      for (let i = 0; i < warmupTicks && a > 0.012; i++) {
+        tick(map, links.current, a, config)
+        a *= 0.975
+      }
+      alpha.current = 0.01
+    }
     setPositions(new Map([...map].map(([id, node]) => [id, { x: node.x, y: node.y }])))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibleNodes, visibleEdges, pinned])
@@ -317,7 +327,7 @@ export default function GraphCanvas({
   )
 
   useEffect(() => {
-    const timer = window.setTimeout(() => fit(), 900)
+    const timer = window.setTimeout(() => fit(), 50)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibleNodes.length])
