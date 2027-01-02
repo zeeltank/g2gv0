@@ -91,7 +91,7 @@ function MyAgent() {
           {!home.can_work && <p className="text-sm text-amber-700">Your agent is saved. Giving it work is open to administrators and HR for now.</p>}
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">You have no agent yet. <Link href="/ai/welcome" className="text-primary hover:underline">Build one</Link>.</p>
+        <p className="text-sm text-muted-foreground">You have no agent yet. <Link href="/ai/engine" className="text-primary hover:underline">Ask the AI engine</Link>.</p>
       )}
 
       {error && <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
