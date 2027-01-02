@@ -1,18 +1,16 @@
 'use client'
 
 /**
- * On the dashboard: the first time, a person is taken to make their agent; after that their agents are waiting here. If the
- * server cannot say, the dashboard is simply shown as it was.
+ * On the dashboard: shows the person's existing personal agents. Onboarding redirect is disabled so new users stay on the dashboard
+ * while the backend personal-agent APIs remain available. If the server cannot say, the dashboard is simply shown as it was.
  */
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 
 import { personalHome, type PersonalAgent } from '@/lib/intelligence/personal-agent'
 
 export function MyAgentCard() {
-  const router = useRouter()
   const [agents, setAgents] = useState<PersonalAgent[]>([])
 
   useEffect(() => {
@@ -20,14 +18,13 @@ export function MyAgentCard() {
     personalHome()
       .then((h) => {
         if (!alive) return
-        if (h.needs_onboarding) router.push('/ai/welcome')
-        else setAgents(h.agents)
+        if (!h.needs_onboarding) setAgents(h.agents)
       })
       .catch(() => undefined)
     return () => {
       alive = false
     }
-  }, [router])
+  }, [])
 
   if (agents.length === 0) return null
 
